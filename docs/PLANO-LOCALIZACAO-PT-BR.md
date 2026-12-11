@@ -31,3 +31,7 @@ Antes desta etapa: 155 de 2.147 recursos textuais traduzíveis localizados (stri
 ### Lote 3 — contatos, chamadas e mensagens do sistema
 
 +240 recursos localizados, total 694/2147 (32.3%). Foram verificadas chaves existentes, duplicações e marcadores de formatação. Ainda falta revisão visual e linguística em aparelho.
+
+### Lote 4 — aparência e configurações avançadas
+
++220 recursos localizados, total 914/2147 (42.6%). Mantidas as ressalvas experimentais de vinculação e as distinções entre exclusão local e sincronizada. Revisão física pendente.
