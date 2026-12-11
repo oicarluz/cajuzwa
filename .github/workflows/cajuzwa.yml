@@ -47,7 +47,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.1'
-      - name: Validate pt-BR resources (dialogs and status)
+      - name: Validate pt-BR resources (onboarding and controls)
         run: python3 tools/check_ptbr.py
       - name: Test smart inbox rules
         run: gradle :app:testDebugUnitTest --tests '*SmartInboxTest' -PWUPP_VERSION_NAME=0.1.7 -PWUPP_VERSION_CODE=10799

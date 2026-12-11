@@ -47,3 +47,7 @@ Antes desta etapa: 155 de 2.147 recursos textuais traduzíveis localizados (stri
 ### Lote 7 — diálogos, status, cofre de mídia, figurinhas e controles por conversa
 
 +225 recursos localizados, total 1568/2147 (73.0%). Marcadores de formatação conferidos, inclusive números decimais. Compilação e revisão física pendentes.
+
+### Lote 8 — mensagens, inicialização, backups, localização, status e controles
+
++210 recursos localizados, total 1778/2147 (82.8%). Chaves e parâmetros conferidos. Compilação e revisão física pendentes.
