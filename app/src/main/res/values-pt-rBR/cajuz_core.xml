@@ -114,7 +114,7 @@
     <string name="channel_realtime_name">Sincronização CAJUZ WA</string>
     <string name="settings_lock_now_title">Bloquear CAJUZ WA agora</string>
     <plurals name="chat_lists_selected_count">
-        <item quantity="one">%d conversa selecionada</item>
-        <item quantity="other">%d conversas selecionadas</item>
+        <item quantity="one">%1$d conversa selecionada</item>
+        <item quantity="other">%1$d conversas selecionadas</item>
     </plurals>
 </resources>
