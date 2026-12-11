@@ -375,6 +375,9 @@ import com.wa.beastclient.ui.components.applyChatLongPress
 import com.wa.beastclient.ui.components.applyChatTapInSelection
 import com.wa.beastclient.ui.components.MessageHistorySheet
 import com.wa.beastclient.ui.components.ChatListEditorSheet
+import com.wa.beastclient.ui.components.LabelManagerDialog
+import com.wa.beastclient.domain.lists.countLabelChats
+import com.wa.beastclient.domain.lists.LabelColor
 import com.wa.beastclient.ui.components.PerChatQuickControlsSheet
 import com.wa.beastclient.ui.components.QuickContactDialog
 import com.wa.beastclient.ui.components.ReactionEmojiCustomizerDialog
@@ -564,6 +567,7 @@ fun HomeScreen(
     val selectedGroupsListId by viewModel.selectedGroupsListId.collectAsStateWithLifecycle()
     // Editor for your own chat lists (#279): Pair(list or null for a new one, opened from the Groups tab).
     var chatListEditor by remember { mutableStateOf<Pair<com.wa.beastclient.domain.lists.ChatList?, Boolean>?>(null) }
+    var labelManagerTab by remember { mutableStateOf<Boolean?>(null) }
     // Open "Find by username" dialog (#98), holding what to search for; null = closed.
     var usernameLookupQuery by remember { mutableStateOf<String?>(null) }
     val searchQuery by viewModel.homeSearchQuery.collectAsStateWithLifecycle()
@@ -2012,6 +2016,7 @@ fun HomeScreen(
                                     selectedListId = if (isGroupsTab) selectedGroupsListId else selectedListId,
                                     onSelectList = { id -> viewModel.selectChatList(id, groupsTab = isGroupsTab) },
                                     onEditList = { list -> chatListEditor = list to isGroupsTab },
+                                    onManageLists = { labelManagerTab = isGroupsTab },
                                     onSearchChange = { viewModel.updateHomeSearch(it) },
                                     heartbeat = heartbeat,
                                     bridgeStatus = bridgeStatus,
@@ -2538,6 +2543,24 @@ fun HomeScreen(
             contacts = allContacts,
             ownJid = bridgeStatus.ownJid,
             ownLid = bridgeStatus.ownLid
+        )
+    }
+
+    labelManagerTab?.let { groupsTab ->
+        val allowed = allChats.filter {
+            !it.isArchived && !it.isCommunityParent && !it.isPhantomEmptyDm() &&
+                !it.jid.endsWith("@newsletter") && !it.jid.endsWith("@broadcast") &&
+                it.jid !in hiddenLockedJids && it.jid.substringBefore("@") !in hiddenLockedJids &&
+                (!(appLockConfig.hideLockedChatsBehindLock || appLockConfig.hasSecretCode) || lockedChatsRevealed || !it.isLocked)
+        }
+        LabelManagerDialog(
+            lists = chatLists,
+            visibleChats = allowed,
+            aliases = WaRealtimeService.persistedLidToPn,
+            onMove = { id, delta -> viewModel.moveChatList(id, delta) },
+            onColor = { id, color -> viewModel.setChatListColor(id, color) },
+            onEdit = { list -> labelManagerTab = null; chatListEditor = list to groupsTab },
+            onDismiss = { labelManagerTab = null }
         )
     }
 
@@ -3784,6 +3807,7 @@ private fun ChatsTabContent(
     selectedListId: String? = null,
     onSelectList: (String) -> Unit = {},
     onEditList: (com.wa.beastclient.domain.lists.ChatList?) -> Unit = {},
+    onManageLists: () -> Unit = {},
     onSearchChange: (String) -> Unit,
     heartbeat: com.wa.beastclient.domain.stealth.PrimaryHeartbeatStatus,
     bridgeStatus: com.wa.beastclient.core.service.BridgeStatus,
@@ -4010,14 +4034,16 @@ private fun ChatsTabContent(
                                 // Your own lists (#279). Tap to show one; tap it again or long-press to edit.
                                 items(chatLists, key = { "chat_list_${it.id}" }) { list ->
                                     val active = list.id == selectedListId
+                                    val unread = countLabelChats(list, visibleChatsForCounts.filterNot { it.isArchived || it.jid.endsWith("@broadcast") }, WaRealtimeService.persistedLidToPn).second
+                                    val listAccent = if (list.color == LabelColor.DEFAULT) chipAccent else Color(list.color.argb)
                                     val listShape = RoundedCornerShape(if (active) 12.dp else 20.dp)
                                     Box(
                                         modifier = Modifier
                                             .clip(listShape)
-                                            .background(if (active) chipAccent.copy(alpha = 0.18f) else Color.Transparent)
+                                            .background(if (active) listAccent.copy(alpha = 0.18f) else Color.Transparent)
                                             .border(
                                                 1.dp,
-                                                if (active) chipAccent.copy(alpha = 0.55f) else colors.textSecondary.copy(alpha = 0.28f),
+                                                if (active) listAccent.copy(alpha = 0.55f) else colors.textSecondary.copy(alpha = 0.28f),
                                                 listShape
                                             )
                                             .combinedClickable(
@@ -4028,14 +4054,21 @@ private fun ChatsTabContent(
                                             .padding(horizontal = 14.dp, vertical = 7.dp)
                                     ) {
                                         Text(
-                                            text = list.name,
+                                            text = if (unread > 0) stringResource(R.string.home_filter_with_count, list.name, unread) else list.name,
                                             fontSize = WuppTextSize.BodySmall,
                                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (active) chipAccent else colors.textSecondary,
+                                            color = if (active || list.color != LabelColor.DEFAULT) listAccent else colors.textSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.widthIn(max = 160.dp)
                                         )
+                                    }
+                                }
+                                item(key = "manage_chat_lists") {
+                                    TextButton(onClick = onManageLists) {
+                                        Icon(Icons.Rounded.Settings, null, tint = chipAccent, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(stringResource(R.string.cajuz_labels_manage), color = chipAccent)
                                     }
                                 }
                                 if (showExtraFilters) {

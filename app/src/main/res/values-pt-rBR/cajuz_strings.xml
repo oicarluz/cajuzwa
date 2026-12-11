@@ -5,4 +5,18 @@
     <string name="cajuz_inbox_always">Sempre exibir</string>
     <string name="cajuz_inbox_unread">Exibir enquanto houver mensagens não lidas</string>
     <string name="cajuz_inbox_never">Nunca exibir na entrada</string>
+    <string name="cajuz_labels_manage">Gerenciar etiquetas</string>
+    <string name="cajuz_labels_empty">Nenhuma etiqueta criada</string>
+    <string name="cajuz_label_counts">%1$d conversas · %2$d não lidas</string>
+    <string name="cajuz_label_up">Subir</string>
+    <string name="cajuz_label_down">Descer</string>
+    <string name="cajuz_label_select_visible">Selecionar visíveis</string>
+    <string name="cajuz_label_clear_visible">Limpar visíveis</string>
+    <string name="cajuz_color_default">Padrão</string>
+    <string name="cajuz_color_red">Vermelho</string>
+    <string name="cajuz_color_green">Verde</string>
+    <string name="cajuz_color_blue">Azul</string>
+    <string name="cajuz_color_purple">Roxo</string>
+    <string name="cajuz_color_amber">Âmbar</string>
+    <string name="cajuz_color_teal">Turquesa</string>
 </resources>

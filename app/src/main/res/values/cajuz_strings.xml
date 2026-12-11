@@ -5,4 +5,18 @@
     <string name="cajuz_inbox_always">Always show</string>
     <string name="cajuz_inbox_unread">Show while unread</string>
     <string name="cajuz_inbox_never">Never show in inbox</string>
+    <string name="cajuz_labels_manage">Manage labels</string>
+    <string name="cajuz_labels_empty">No labels yet</string>
+    <string name="cajuz_label_counts">%1$d chats · %2$d unread</string>
+    <string name="cajuz_label_up">Up</string>
+    <string name="cajuz_label_down">Down</string>
+    <string name="cajuz_label_select_visible">Select visible</string>
+    <string name="cajuz_label_clear_visible">Clear visible</string>
+    <string name="cajuz_color_default">Default</string>
+    <string name="cajuz_color_red">Red</string>
+    <string name="cajuz_color_green">Green</string>
+    <string name="cajuz_color_blue">Blue</string>
+    <string name="cajuz_color_purple">Purple</string>
+    <string name="cajuz_color_amber">Amber</string>
+    <string name="cajuz_color_teal">Teal</string>
 </resources>

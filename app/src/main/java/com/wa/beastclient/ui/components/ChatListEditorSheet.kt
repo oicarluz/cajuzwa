@@ -177,6 +177,18 @@ fun ChatListEditorSheet(
                 }
             }
 
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    val remaining = (ChatListStore.MAX_CHATS_PER_LIST - picked.size).coerceAtLeast(0)
+                    picked.addAll(visible.asSequence().map { it.jid }.filter { it !in picked }.take(remaining).toList())
+                }, enabled = visible.any { it.jid !in picked } && picked.size < ChatListStore.MAX_CHATS_PER_LIST) {
+                    Text(stringResource(R.string.cajuz_label_select_visible))
+                }
+                TextButton(onClick = { picked.removeAll(visible.map { it.jid }.toSet()) }, enabled = visible.any { it.jid in picked }) {
+                    Text(stringResource(R.string.cajuz_label_clear_visible))
+                }
+            }
+
             Text(
                 text = pluralStringResource(R.plurals.chat_lists_selected_count, picked.size, picked.size),
                 color = colors.textSecondary,

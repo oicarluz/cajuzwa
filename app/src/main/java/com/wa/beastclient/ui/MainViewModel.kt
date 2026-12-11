@@ -918,6 +918,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ChatListStore.update(appContext, id, name, chatJids, visibility)
     }
 
+    fun moveChatList(id: String, delta: Int) = ChatListStore.move(appContext, id, delta)
+    fun setChatListColor(id: String, color: com.wa.beastclient.domain.lists.LabelColor) = ChatListStore.setColor(appContext, id, color)
+
     fun deleteChatList(id: String) {
         ChatListStore.delete(appContext, id)
         if (_selectedListId.value == id) _selectedListId.value = null

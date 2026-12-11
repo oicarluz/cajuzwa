@@ -4,6 +4,9 @@ import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.ChatListStore
 import com.wa.beastclient.domain.lists.InboxVisibility
+import com.wa.beastclient.domain.lists.LabelColor
+import com.wa.beastclient.domain.lists.moveChatList
+import com.wa.beastclient.domain.lists.countLabelChats
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,6 +37,21 @@ class SmartInboxTest {
         val labels = listOf(list(InboxVisibility.ALWAYS), list(InboxVisibility.NEVER, "777@lid"))
         assertEquals(false, visible(unread, labels, aliases = mapOf("777@lid" to read.jid)))
     }
+    @Test fun labelOrderAndColorPersist() {
+        val a = list(InboxVisibility.ALWAYS).copy(color = LabelColor.BLUE)
+        val b = list(InboxVisibility.NEVER)
+        val moved = moveChatList(listOf(a, b), b.id, -1)
+        assertEquals(listOf(b, a), moved)
+        assertEquals(moved, moveChatList(moved, b.id, -1))
+        assertEquals(moved, ChatListStore.decode(ChatListStore.encode(moved)))
+    }
+
+    @Test fun labelCountsDeduplicateAliases() {
+        val alias = unread.copy(jid = "777@lid")
+        assertEquals(1 to 1, countLabelChats(list(InboxVisibility.UNREAD), listOf(read, alias), mapOf(alias.jid to read.jid)))
+        assertEquals(0 to 0, countLabelChats(list(InboxVisibility.NEVER), emptyList(), emptyMap()))
+    }
+
     @Test fun existingLabelsRemainVisibleAndNewModePersists() {
         val legacy = """[{"id":"old","name":"Old","chats":["111@s.whatsapp.net"]}]"""
         assertEquals(InboxVisibility.ALWAYS, ChatListStore.decode(legacy).single().inboxVisibility)

@@ -13,12 +13,18 @@ import java.util.UUID
 /** Local visibility in the smart inbox. Older lists retain their original behavior. */
 enum class InboxVisibility { ALWAYS, UNREAD, NEVER }
 
+enum class LabelColor(val argb: Long) {
+    DEFAULT(0L), RED(0xFFD64D4DL), GREEN(0xFF25965CL), BLUE(0xFF427BCDL), PURPLE(0xFF9769C9L), AMBER(0xFFD08B32L), TEAL(0xFF209F9FL)
+}
+
+
 /** A list of chats you made yourself, shown as a filter chip on Home (#279). */
 data class ChatList(
     val id: String,
     val name: String,
     val chatJids: List<String>,
-    val inboxVisibility: InboxVisibility = InboxVisibility.ALWAYS
+    val inboxVisibility: InboxVisibility = InboxVisibility.ALWAYS,
+    val color: LabelColor = LabelColor.DEFAULT
 )
 
 /**
@@ -52,6 +58,7 @@ object ChatListStore {
                     .put("name", list.name)
                     .put("chats", JSONArray(list.chatJids))
                     .put("inboxVisibility", list.inboxVisibility.name)
+                    .put("color", list.color.name)
             )
         }
         return arr.toString()
@@ -78,7 +85,8 @@ object ChatListStore {
             val visibility = runCatching {
                 InboxVisibility.valueOf(obj.optString("inboxVisibility"))
             }.getOrDefault(InboxVisibility.ALWAYS)
-            out.add(ChatList(id, name, jids.take(MAX_CHATS_PER_LIST), visibility))
+            val color = runCatching { LabelColor.valueOf(obj.optString("color")) }.getOrDefault(LabelColor.DEFAULT)
+            out.add(ChatList(id, name, jids.take(MAX_CHATS_PER_LIST), visibility, color))
             if (out.size >= MAX_LISTS) break
         }
         return out
@@ -144,6 +152,18 @@ object ChatListStore {
         save(context, next)
     }
 
+    @Synchronized
+    fun move(context: Context, id: String, delta: Int) {
+        ensureLoaded(context)
+        save(context, moveChatList(lists.value, id, delta))
+    }
+
+    @Synchronized
+    fun setColor(context: Context, id: String, color: LabelColor) {
+        ensureLoaded(context)
+        save(context, lists.value.map { if (it.id == id) it.copy(color = color) else it })
+    }
+
     fun delete(context: Context, id: String) {
         ensureLoaded(context)
         save(context, lists.value.filterNot { it.id == id })
@@ -174,4 +194,18 @@ internal fun inboxVisibilityByJid(lists: List<ChatList>, lidToPn: Map<String, St
         }
     }
     return result
+}
+
+internal fun moveChatList(lists: List<ChatList>, id: String, delta: Int): List<ChatList> {
+    val index = lists.indexOfFirst { it.id == id }
+    if (index < 0 || delta !in listOf(-1, 1) || index + delta !in lists.indices) return lists
+    return lists.toMutableList().apply { add(index + delta, removeAt(index)) }
+}
+
+/** Count only the caller's visible rows and deduplicate alternate WhatsApp identities. */
+internal fun countLabelChats(list: ChatList, chats: List<com.wa.beastclient.data.db.ChatEntity>, aliases: Map<String, String>): Pair<Int, Int> {
+    fun canonical(jid: String) = aliases[jid]?.takeIf { it.isNotBlank() } ?: jid
+    val members = list.chatJids.mapTo(HashSet()) { canonical(it) }
+    val matched = chats.asSequence().filter { canonical(it.jid) in members }.groupBy { canonical(it.jid) }
+    return matched.size to matched.values.count { rows -> rows.any { it.unreadCount > 0 } }
 }
