@@ -1,0 +1,20 @@
+# CAJUZ WA — substituir etiquetas locais por etiquetas sincronizadas
+
+## Requisito revisado
+Usar as etiquetas/listas personalizadas reais da conta do WhatsApp, sem exigir duplicação manual. CAJUZ acrescenta regras locais de visibilidade na Entrada. Nomes, identificadores, cores, ordem e associações originais pertencem à conta; políticas de Entrada pertencem ao CAJUZ.
+
+## Evidência técnica
+A revisão do Cargo.toml confirma whatsapp-rust fixado em d1e0791fa3722f9d1664cefc4b0d51beef104aa0. Nessa revisão, src/features/labels.rs expõe client.labels().guard(), GuardedLabels.view(), rebuild_if_uninitialized(), write_label(), add_chat_label(), remove_chat_label(), apply_chat_labels(). wacore/src/types/labels.rs define ChatLabelsView, ChatLabelMembership e estados Uninitialized, Partial e Synced. A leitura materializada não garante atualização instantânea; a sincronização incremental e a reconstrução de baseline devem ser verificadas. A projeção documentada é de etiquetas/listas personalizadas; etiquetas Business predefinidas e de mensagens precisam de teste específico, sem presumir suporte idêntico.
+Fonte: https://github.com/hanzalaramz/whatsapp-rust/blob/d1e0791fa3722f9d1664cefc4b0d51beef104aa0/src/features/labels.rs
+Fonte: https://github.com/hanzalaramz/whatsapp-rust/blob/d1e0791fa3722f9d1664cefc4b0d51beef104aa0/wacore/src/types/labels.rs
+
+## Implementação por fases (prioridade após localização, antes de automação de pendências)
+1. Ponte Rust/JNI somente leitura, com resultado tipado, conta e geração de sessão; leitura e reconstrução somente se não inicializada. Diferenciar falha, parcial e vazio confirmado. Não esconder conversas por dados incompletos.
+2. Projeção de etiquetas reais e membros, reconciliada por ID remoto e JID canônico; apresentar origem/situação de sincronização. Configuração por (accountId, remoteLabelId), armazenada localmente; padrão inicial conservador Sempre exibir.
+3. Editor de visibilidade separado do editor de etiqueta: Sempre, Não lidas, Nunca; depois retorno por nova mensagem até responder ou resolver. Aplicar precedência mais restritiva em múltiplas etiquetas; preservar acesso em Todas, busca e etiqueta, respeitar bloqueio/arquivamento. Não modificar confirmações de leitura ou notificações para simular visibilidade.
+4. Migração das listas antigas: preservar backup e disponibilizar vinculação manual a uma etiqueta real por ID com confirmação. Não criar, renomear, excluir nem associar etiquetas remotas automaticamente; não igualar listas por nome.
+5. Após validar leitura real, permitir operações de criação/edição e associação com GuardedLabels, confirmar resultado, reconciliar antes de repetir. Preservar metadados; não gerar ID que colida; respeitar imutabilidade, desconexões, troca de conta e resultados incertos.
+6. Homologação com conta de teste: criar etiqueta no WhatsApp, verificar importação, associação e remoção, renomear sem perder configuração CAJUZ, receber mensagem, abrir, responder, trocar de conta, reconectar, reiniciar, validar modo offline e proteção de conversas bloqueadas. Validar WhatsApp Business e listas personalizadas do WhatsApp comum separadamente.
+
+## Critério de aceite
+A mesma etiqueta já existente no WhatsApp aparece sem recriação no CAJUZ, com suas conversas, e o usuário pode configurar sua visibilidade na Entrada sem alterar a organização do WhatsApp oficial. Não considerar entregue antes de teste de sincronização com sessão real.

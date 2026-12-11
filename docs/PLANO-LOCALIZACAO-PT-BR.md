@@ -51,3 +51,7 @@ Antes desta etapa: 155 de 2.147 recursos textuais traduzíveis localizados (stri
 ### Lote 8 — mensagens, inicialização, backups, localização, status e controles
 
 +210 recursos localizados, total 1778/2147 (82.8%). Chaves e parâmetros conferidos. Compilação e revisão física pendentes.
+
+### Lote 9 — sincronização, atualização, temas, áudio e filtros de chamadas
+
++150 recursos localizados; total 1928/2147 (89.8%). Chaves e marcadores conferidos; build e revisão física pendentes.
