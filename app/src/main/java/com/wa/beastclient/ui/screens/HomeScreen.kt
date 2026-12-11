@@ -2569,11 +2569,11 @@ fun HomeScreen(
                     hideAvatar = stealth.hidesDpsIn(chat.jid)
                 )
             },
-            onSave = { name, jids ->
+            onSave = { name, jids, visibility ->
                 if (editing == null) {
-                    viewModel.createChatList(name, jids, groupsTab = fromGroupsTab && stealth.separateGroupsAndChats)
+                    viewModel.createChatList(name, jids, groupsTab = fromGroupsTab && stealth.separateGroupsAndChats, visibility = visibility)
                 } else {
-                    viewModel.updateChatList(editing.id, name, jids)
+                    viewModel.updateChatList(editing.id, name, jids, visibility)
                 }
                 chatListEditor = null
             },
@@ -3920,6 +3920,7 @@ private fun ChatsTabContent(
                             }
                             val visibleChips = remember(showExtraFilters, hasLockedChats, groupFilterMode) {
                                 buildList {
+                                    add(HomeFilterChip.INBOX)
                                     add(HomeFilterChip.ALL)
                                     add(HomeFilterChip.UNREAD)
                                     add(HomeFilterChip.FAVORITES)
@@ -3938,6 +3939,7 @@ private fun ChatsTabContent(
                             ) {
                                 items(visibleChips) { chip ->
                                     val count = when (chip) {
+                                        HomeFilterChip.INBOX -> 0
                                         HomeFilterChip.ALL -> visibleChatsForCounts.size
                                         HomeFilterChip.UNREAD -> unreadChipCount
                                         HomeFilterChip.FAVORITES -> visibleChatsForCounts.count { it.isFavorite }
@@ -3977,6 +3979,7 @@ private fun ChatsTabContent(
                                             .padding(horizontal = 14.dp, vertical = 7.dp)
                                     ) {
                                         val baseLabel = when (chip) {
+                                            HomeFilterChip.INBOX -> stringResource(R.string.cajuz_inbox)
                                             HomeFilterChip.ALL -> stringResource(R.string.home_filter_all)
                                             HomeFilterChip.UNREAD -> stringResource(R.string.home_filter_unread)
                                             HomeFilterChip.FAVORITES -> stringResource(R.string.home_filter_favorites)

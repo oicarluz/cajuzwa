@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_inbox">Entrada</string>
+    <string name="cajuz_inbox_visibility">Visibilidade na entrada</string>
+    <string name="cajuz_inbox_always">Sempre exibir</string>
+    <string name="cajuz_inbox_unread">Exibir enquanto houver mensagens não lidas</string>
+    <string name="cajuz_inbox_never">Nunca exibir na entrada</string>
+</resources>

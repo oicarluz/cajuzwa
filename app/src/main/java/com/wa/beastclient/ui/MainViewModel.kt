@@ -55,6 +55,8 @@ import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.drafts.ChatDraftManager
 import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.ChatListStore
+import com.wa.beastclient.domain.lists.InboxVisibility
+import com.wa.beastclient.domain.lists.inboxVisibilityByJid
 import com.wa.beastclient.domain.mentions.UnreadMentionEntry
 import com.wa.beastclient.domain.mentions.UnreadMentionManager
 import com.wa.beastclient.domain.scheduling.ScheduledMessage
@@ -101,6 +103,7 @@ import org.json.JSONObject
 import java.io.File
 
 enum class HomeFilterChip(@androidx.annotation.StringRes val labelRes: Int) {
+    INBOX(R.string.cajuz_inbox),
     ALL(R.string.home_filter_all),
     UNREAD(R.string.home_filter_unread),
     FAVORITES(R.string.home_filter_favorites),
@@ -244,7 +247,8 @@ internal fun filterHomeThreads(
     groupFilter: Boolean? = null,
     includeCommunityParents: Boolean = false,
     listJids: Set<String>? = null,
-    lidToPn: Map<String, String> = emptyMap()
+    lidToPn: Map<String, String> = emptyMap(),
+    smartLists: List<ChatList> = emptyList()
 ): List<ChatEntity> {
     val pnToLid = if (listJids != null && lidToPn.isNotEmpty()) lidToPn.entries.associate { (k, v) -> v to k } else emptyMap()
     val chatThreads = chats.filter {
@@ -262,7 +266,15 @@ internal fun filterHomeThreads(
     } else {
         chip
     }
+    val inboxModes = if (effectiveChip == HomeFilterChip.INBOX && listJids == null && query.isBlank()) inboxVisibilityByJid(smartLists, lidToPn) else emptyMap()
     val byChip = when (effectiveChip) {
+        HomeFilterChip.INBOX -> chatThreads.filter { chat ->
+            (!hideLocked || !chat.isLocked) && when (inboxModes[lidToPn[chat.jid]?.takeIf { it.isNotBlank() } ?: chat.jid]) {
+                InboxVisibility.NEVER -> false
+                InboxVisibility.UNREAD -> chat.unreadCount > 0
+                else -> true
+            }
+        }
         HomeFilterChip.ALL -> chatThreads.filter { !hideLocked || !it.isLocked }
         HomeFilterChip.UNREAD -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.unreadCount > 0 }
         HomeFilterChip.FAVORITES -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.isFavorite }
@@ -431,10 +443,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private val _archivedScreenGroupFilter = MutableStateFlow<Boolean?>(null)
 
-    private val _selectedFilter = MutableStateFlow(HomeFilterChip.ALL)
+    private val _selectedFilter = MutableStateFlow(HomeFilterChip.INBOX)
     val selectedFilter: StateFlow<HomeFilterChip> = _selectedFilter.asStateFlow()
 
-    private val _selectedGroupsFilter = MutableStateFlow(HomeFilterChip.ALL)
+    private val _selectedGroupsFilter = MutableStateFlow(HomeFilterChip.INBOX)
     val selectedGroupsFilter: StateFlow<HomeFilterChip> = _selectedGroupsFilter.asStateFlow()
 
     /** Your own chat lists (#279) and which one each Home tab is showing (null = none). */
@@ -497,10 +509,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppLockManager.lockedChatsRevealed.collect { revealed ->
                 if (!revealed) {
                     if (_selectedFilter.value == HomeFilterChip.LOCKED) {
-                        _selectedFilter.value = HomeFilterChip.ALL
+                        _selectedFilter.value = HomeFilterChip.INBOX
                     }
                     if (_selectedGroupsFilter.value == HomeFilterChip.LOCKED) {
-                        _selectedGroupsFilter.value = HomeFilterChip.ALL
+                        _selectedGroupsFilter.value = HomeFilterChip.INBOX
                     }
                 }
             }
@@ -516,8 +528,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 AppLockManager.setLockedChatsRevealed(false)
                 ChatDraftManager.reloadForActiveAccount()
                 UnreadMentionManager.reloadForActiveAccount()
-                _selectedFilter.value = HomeFilterChip.ALL
-                _selectedGroupsFilter.value = HomeFilterChip.ALL
+                _selectedFilter.value = HomeFilterChip.INBOX
+                _selectedGroupsFilter.value = HomeFilterChip.INBOX
                 _selectedListId.value = null
                 _selectedGroupsListId.value = null
                 _archivedScreenOpen.value = false
@@ -765,15 +777,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedFilter,
         stealthConfig,
         communitiesTabHidden,
-        combine(chatLists, _selectedListId) { lists, id -> selectedListJids(lists, id) }
-    ) { state, chip, stealth, showCommunities, listJids ->
+        combine(chatLists, _selectedListId) { lists, id -> lists to selectedListJids(lists, id) }
+    ) { state, chip, stealth, showCommunities, listSelection ->
         val groupFilter = if (stealth.separateGroupsAndChats) false else null
         filterHomeThreads(
             state.chats, chip, state.query, state.hideLocked,
             groupFilter = groupFilter,
             includeCommunityParents = showCommunities,
-            listJids = listJids,
-            lidToPn = WaRealtimeService.persistedLidToPn
+            listJids = listSelection.second,
+            lidToPn = WaRealtimeService.persistedLidToPn,
+            smartLists = listSelection.first
         )
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -796,14 +809,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         homeFilterCriteria,
         _selectedGroupsFilter,
         communitiesTabHidden,
-        combine(chatLists, _selectedGroupsListId) { lists, id -> selectedListJids(lists, id) }
-    ) { state, chip, showCommunities, listJids ->
+        combine(chatLists, _selectedGroupsListId) { lists, id -> lists to selectedListJids(lists, id) }
+    ) { state, chip, showCommunities, listSelection ->
         filterHomeThreads(
             state.chats, chip, state.query, state.hideLocked,
             groupFilter = true,
             includeCommunityParents = showCommunities,
-            listJids = listJids,
-            lidToPn = WaRealtimeService.persistedLidToPn
+            listJids = listSelection.second,
+            lidToPn = WaRealtimeService.persistedLidToPn,
+            smartLists = listSelection.first
         )
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -883,16 +897,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Shows one of your lists on the Chats (or Groups) tab; built-in chips go back to All. */
     fun selectChatList(id: String, groupsTab: Boolean) {
         if (groupsTab) {
-            _selectedGroupsFilter.value = HomeFilterChip.ALL
+            _selectedGroupsFilter.value = HomeFilterChip.INBOX
             _selectedGroupsListId.value = id
         } else {
-            _selectedFilter.value = HomeFilterChip.ALL
+            _selectedFilter.value = HomeFilterChip.INBOX
             _selectedListId.value = id
         }
     }
 
-    fun createChatList(name: String, chatJids: Collection<String>, groupsTab: Boolean) {
-        val created = ChatListStore.create(appContext, name, chatJids)
+    fun createChatList(name: String, chatJids: Collection<String>, groupsTab: Boolean, visibility: InboxVisibility = InboxVisibility.UNREAD) {
+        val created = ChatListStore.create(appContext, name, chatJids, visibility)
         if (created == null) {
             showToast(appString(R.string.chat_lists_limit_reached, ChatListStore.MAX_LISTS))
             return
@@ -900,8 +914,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         selectChatList(created.id, groupsTab)
     }
 
-    fun updateChatList(id: String, name: String, chatJids: Collection<String>) {
-        ChatListStore.update(appContext, id, name, chatJids)
+    fun updateChatList(id: String, name: String, chatJids: Collection<String>, visibility: InboxVisibility? = null) {
+        ChatListStore.update(appContext, id, name, chatJids, visibility)
     }
 
     fun deleteChatList(id: String) {
@@ -932,10 +946,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         AppLockManager.setLockedChatsRevealed(revealed)
         if (!revealed) {
             if (_selectedFilter.value == HomeFilterChip.LOCKED) {
-                _selectedFilter.value = HomeFilterChip.ALL
+                _selectedFilter.value = HomeFilterChip.INBOX
             }
             if (_selectedGroupsFilter.value == HomeFilterChip.LOCKED) {
-                _selectedGroupsFilter.value = HomeFilterChip.ALL
+                _selectedGroupsFilter.value = HomeFilterChip.INBOX
             }
         }
     }

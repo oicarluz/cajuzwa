@@ -10,11 +10,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
+/** Local visibility in the smart inbox. Older lists retain their original behavior. */
+enum class InboxVisibility { ALWAYS, UNREAD, NEVER }
+
 /** A list of chats you made yourself, shown as a filter chip on Home (#279). */
 data class ChatList(
     val id: String,
     val name: String,
-    val chatJids: List<String>
+    val chatJids: List<String>,
+    val inboxVisibility: InboxVisibility = InboxVisibility.ALWAYS
 )
 
 /**
@@ -47,6 +51,7 @@ object ChatListStore {
                     .put("id", list.id)
                     .put("name", list.name)
                     .put("chats", JSONArray(list.chatJids))
+                    .put("inboxVisibility", list.inboxVisibility.name)
             )
         }
         return arr.toString()
@@ -70,7 +75,10 @@ object ChatListStore {
                     chatsArr.optString(j).trim().takeIf { it.isNotEmpty() }?.let { jids.add(it) }
                 }
             }
-            out.add(ChatList(id, name, jids.take(MAX_CHATS_PER_LIST)))
+            val visibility = runCatching {
+                InboxVisibility.valueOf(obj.optString("inboxVisibility"))
+            }.getOrDefault(InboxVisibility.ALWAYS)
+            out.add(ChatList(id, name, jids.take(MAX_CHATS_PER_LIST), visibility))
             if (out.size >= MAX_LISTS) break
         }
         return out
@@ -107,28 +115,30 @@ object ChatListStore {
     }
 
     /** Returns the new list, or null when the name is blank or the list limit is reached. */
-    fun create(context: Context, name: String, chatJids: Collection<String>): ChatList? {
+    fun create(context: Context, name: String, chatJids: Collection<String>, visibility: InboxVisibility = InboxVisibility.UNREAD): ChatList? {
         ensureLoaded(context)
         val clean = cleanName(name)
         if (clean.isEmpty() || lists.value.size >= MAX_LISTS) return null
         val created = ChatList(
             id = UUID.randomUUID().toString(),
             name = clean,
-            chatJids = chatJids.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_CHATS_PER_LIST)
+            chatJids = chatJids.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_CHATS_PER_LIST),
+            inboxVisibility = visibility
         )
         save(context, lists.value + created)
         return created
     }
 
     /** Renames and/or replaces the chats of one list. A blank name keeps the old one. */
-    fun update(context: Context, id: String, name: String, chatJids: Collection<String>) {
+    fun update(context: Context, id: String, name: String, chatJids: Collection<String>, visibility: InboxVisibility? = null) {
         ensureLoaded(context)
         val clean = cleanName(name)
         val next = lists.value.map { list ->
             if (list.id != id) list
             else list.copy(
                 name = clean.ifEmpty { list.name },
-                chatJids = chatJids.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_CHATS_PER_LIST)
+                chatJids = chatJids.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_CHATS_PER_LIST),
+                inboxVisibility = visibility ?: list.inboxVisibility
             )
         }
         save(context, next)
@@ -151,4 +161,17 @@ object ChatListStore {
         }
         save(context, next)
     }
+}
+
+/** Restrictive labels override ordinary labels; NEVER wins over UNREAD. */
+internal fun inboxVisibilityByJid(lists: List<ChatList>, lidToPn: Map<String, String> = emptyMap()): Map<String, InboxVisibility> {
+    val result = HashMap<String, InboxVisibility>()
+    lists.forEach { list ->
+        list.chatJids.forEach { jid ->
+            val key = lidToPn[jid]?.takeIf { it.isNotBlank() } ?: jid
+            val old = result[key] ?: InboxVisibility.ALWAYS
+            if (list.inboxVisibility.ordinal > old.ordinal) result[key] = list.inboxVisibility
+        }
+    }
+    return result
 }

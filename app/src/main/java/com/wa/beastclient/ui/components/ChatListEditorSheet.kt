@@ -27,6 +27,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -51,6 +52,7 @@ import com.wa.beastclient.R
 import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.ChatListStore
+import com.wa.beastclient.domain.lists.InboxVisibility
 import com.wa.beastclient.ui.icons.Icon
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppRadius
@@ -67,13 +69,14 @@ fun ChatListEditorSheet(
     chats: List<ChatEntity>,
     titleFor: (ChatEntity) -> String,
     avatar: @Composable (ChatEntity) -> Unit,
-    onSave: (name: String, chatJids: List<String>) -> Unit,
+    onSave: (name: String, chatJids: List<String>, visibility: InboxVisibility) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalWaColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by rememberSaveable(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
+    var visibilityName by rememberSaveable(existing?.id) { mutableStateOf((existing?.inboxVisibility ?: InboxVisibility.UNREAD).name) }
     var query by rememberSaveable { mutableStateOf("") }
     val picked = remember(existing?.id) { mutableStateListOf<String>().apply { addAll(existing?.chatJids.orEmpty()) } }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -159,6 +162,21 @@ fun ChatListEditorSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            Text(stringResource(R.string.cajuz_inbox_visibility), color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+            Column {
+                InboxVisibility.entries.forEach { mode ->
+                    val label = when (mode) {
+                        InboxVisibility.ALWAYS -> R.string.cajuz_inbox_always
+                        InboxVisibility.UNREAD -> R.string.cajuz_inbox_unread
+                        InboxVisibility.NEVER -> R.string.cajuz_inbox_never
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { visibilityName = mode.name }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = visibilityName == mode.name, onClick = { visibilityName = mode.name })
+                        Text(stringResource(label), color = colors.textPrimary, fontSize = WuppTextSize.Body)
+                    }
+                }
+            }
+
             Text(
                 text = pluralStringResource(R.plurals.chat_lists_selected_count, picked.size, picked.size),
                 color = colors.textSecondary,
@@ -209,7 +227,7 @@ fun ChatListEditorSheet(
             }
 
             Button(
-                onClick = { onSave(cleanName, picked.toList()) },
+                onClick = { onSave(cleanName, picked.toList(), InboxVisibility.valueOf(visibilityName)) },
                 enabled = canSave,
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accentGreen),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
