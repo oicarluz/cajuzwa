@@ -44,7 +44,7 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/27.0.12077973"
           bash rustbridge/build-android.sh
           test -s app/src/main/jniLibs/arm64-v8a/libwhatsbridge_rs.so
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '9.6.1'
       - name: Validate full pt-BR resource coverage
