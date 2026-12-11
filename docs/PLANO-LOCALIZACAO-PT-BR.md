@@ -39,3 +39,7 @@ Antes desta etapa: 155 de 2.147 recursos textuais traduzíveis localizados (stri
 ### Lote 5 — chamadas, mídias, câmera, enquetes e agendamentos
 
 +240 recursos localizados, total 1154/2147 (53.7%). Chaves e parâmetros conferidos antes do commit; validação do pipeline e revisão em aparelho pendentes.
+
+### Lote 6 — contas, contatos, comunidades, canais, diagnóstico e restauração
+
++189 recursos localizados, total 1343/2147 (62.6%). Conferência de chaves e parâmetros antes do commit. O aviso de Play Protect foi redigido de modo a não incentivar a desativação da proteção. Compilação e revisão física pendentes.
