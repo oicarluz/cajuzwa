@@ -74,7 +74,7 @@ internal object InboxAttentionStore {
         val raw = read(context, scope)
         val previous = raw.entries.groupBy { canonicalFollowUpJid(it.key, aliases) }
             .mapValues { (_, rows) -> rows.maxByOrNull { it.value.eventTimestamp }!!.value }
-        val next = reconcileInboxAttention(previous, inboxMemberships(lists, aliases), true, now)
+        val next = reconcileInboxAttention(previous, inboxMemberships(lists, aliases), true, now / 1000L * 1000L)
         return next == raw || write(context, scope, next)
     }
 
@@ -86,7 +86,7 @@ internal object InboxAttentionStore {
         val canonical = canonicalFollowUpJid(jid, aliases)
         val matching = previous.filterKeys { canonicalFollowUpJid(it, aliases) == canonical }
         val current = matching.values.maxByOrNull { it.eventTimestamp } ?: return
-        val next = reduceInboxAttention(current, event, timestamp, eventId)
+        val next = reduceInboxAttention(current, event, timestamp / 1000L * 1000L, eventId)
         if (next != current) write(context, scope, (previous - matching.keys) + (canonical to next))
     }
 }

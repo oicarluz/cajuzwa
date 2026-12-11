@@ -296,7 +296,7 @@ internal fun filterHomeThreads(
                     val key = lidToPn[chat.jid]?.takeIf { it.isNotBlank() } ?: chat.jid
                     if (remoteModes[key] == InboxVisibility.UNREAD) {
                         val attention = remoteAttention[key] ?: remoteAttention.entries.firstOrNull { (jid, _) -> (lidToPn[jid] ?: jid) == key }?.value
-                        isInboxAttentionVisible(InboxVisibility.UNREAD, attention)
+                        attention == null || isInboxAttentionVisible(InboxVisibility.UNREAD, attention)
                     } else chat.unreadCount > 0 || followUpFor(chat.jid, followUps, lidToPn) == FollowUpState.OPEN
                 }
                 else -> true

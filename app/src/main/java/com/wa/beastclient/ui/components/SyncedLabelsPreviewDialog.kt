@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -72,15 +74,19 @@ internal fun SyncedLabelsPreviewDialog(
                             Column(Modifier.padding(vertical = 8.dp)) {
                                 Text(label.name)
                                 Text(stringResource(R.string.cajuz_label_counts, total, unread))
-                                var open by remember(label.id) { mutableStateOf(false) }
                                 val current = policies[label.id] ?: InboxVisibility.ALWAYS
-                                TextButton(onClick = { open = true }) { Text(stringResource(visibilityText(current))) }
-                                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                                    InboxVisibility.entries.forEach { mode ->
-                                        DropdownMenuItem(text = { Text(stringResource(visibilityText(mode))) }, onClick = {
-                                            policies = policies + (label.id to mode); open = false
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = current != InboxVisibility.ALWAYS, onCheckedChange = {
+                                        policies = policies + (label.id to if (it) InboxVisibility.UNREAD else InboxVisibility.ALWAYS)
+                                    })
+                                    Text(stringResource(R.string.cajuz_remote_hide_on_assignment))
+                                }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = current == InboxVisibility.UNREAD,
+                                        enabled = current != InboxVisibility.ALWAYS, onCheckedChange = {
+                                            policies = policies + (label.id to if (it) InboxVisibility.UNREAD else InboxVisibility.NEVER)
                                         })
-                                    }
+                                    Text(stringResource(R.string.cajuz_remote_return_on_message))
                                 }
                             }
                         }
@@ -109,8 +115,3 @@ internal fun SyncedLabelsPreviewDialog(
     )
 }
 
-private fun visibilityText(mode: InboxVisibility): Int = when (mode) {
-    InboxVisibility.ALWAYS -> R.string.cajuz_inbox_always
-    InboxVisibility.UNREAD -> R.string.cajuz_inbox_unread
-    InboxVisibility.NEVER -> R.string.cajuz_inbox_never
-}

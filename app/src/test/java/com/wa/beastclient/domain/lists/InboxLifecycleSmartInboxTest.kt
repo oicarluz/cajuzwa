@@ -29,7 +29,7 @@ class InboxLifecycleSmartInboxTest {
     @Test fun oldAndDuplicateEventsCannotReopen() {
         val assigned = initial()
         assertEquals(assigned, reduceInboxAttention(assigned, InboxAttentionEvent.INCOMING, 999, "old"))
-        assertEquals(assigned, reduceInboxAttention(assigned, InboxAttentionEvent.INCOMING, 1000, "baseline"))
+        assertTrue(reduceInboxAttention(assigned, InboxAttentionEvent.INCOMING, 1000, "same-second-live").pending)
         val incoming = reduceInboxAttention(assigned, InboxAttentionEvent.INCOMING, 1001, "m1")
         val sent = reduceInboxAttention(incoming, InboxAttentionEvent.SENT, 1001, "s1")
         assertEquals(sent, reduceInboxAttention(sent, InboxAttentionEvent.INCOMING, 1001, "m1"))

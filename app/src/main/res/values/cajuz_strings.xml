@@ -55,4 +55,6 @@
     <string name="cajuz_labels_remote_apply">Apply WhatsApp labels</string>
     <string name="cajuz_labels_remote_disable">Return to local lists</string>
     <string name="cajuz_filter_tools">Filters and label tools</string>
+    <string name="cajuz_remote_hide_on_assignment">Remove from Inbox when labeled</string>
+    <string name="cajuz_remote_return_on_message">Return on a new message</string>
 </resources>

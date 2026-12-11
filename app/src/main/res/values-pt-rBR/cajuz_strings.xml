@@ -54,4 +54,6 @@
     <string name="cajuz_labels_remote_apply">Aplicar etiquetas do WhatsApp</string>
     <string name="cajuz_labels_remote_disable">Voltar às listas locais</string>
     <string name="cajuz_filter_tools">Filtros e ferramentas de etiquetas</string>
+    <string name="cajuz_remote_hide_on_assignment">Retirar da Entrada ao atribuir</string>
+    <string name="cajuz_remote_return_on_message">Retornar ao receber nova mensagem</string>
 </resources>

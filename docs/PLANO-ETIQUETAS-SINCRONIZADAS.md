@@ -61,3 +61,7 @@ Motor puro em InboxAttention.kt, sem dependência de unreadCount. Mantém compat
 ### Integração inicial do ciclo
 
 Persistência por conta e identidade, reconciliação apenas de snapshots SYNCED, evento novo recebido após inserção inédita e fora de histórico, encerramento após envio confirmado no outbox ou Resolver. Os filtros de etiquetas reais passam a consultar a atenção persistida. Listas locais ainda mantêm comportamento legado. Pendências: casos de mensagem no intervalo anterior à primeira reconciliação, envios fora do outbox/dispositivo oficial, precisão de timestamps, mudanças de alias, testes de persistência e integração, interface e CI. Não publicar ainda.
+
+### Interface e CI 0.1.9
+
+Duas opções dependentes no editor de etiquetas reais; valores legados preservados. Recursos pt-BR e inglês. Teste de regressão do filtro real independente de unreadCount. Normalização temporal em segundos para mensagens aceitas no mesmo segundo da atribuição; histórico e duplicatas devem ser rejeitados na origem. Se o estado local estiver indisponível, exibir conversa por segurança. CI experimental, não integrar antes de revisar a janela entre a alteração remota e sua primeira observação, envios fora do outbox e homologação real.

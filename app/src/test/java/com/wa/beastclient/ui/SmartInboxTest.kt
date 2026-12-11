@@ -24,6 +24,19 @@ class SmartInboxTest {
     private fun list(mode: InboxVisibility, jid: String = read.jid) = ChatList(mode.name, mode.name, listOf(jid), mode)
     private fun visible(chat: ChatEntity, labels: List<ChatList>, chip: HomeFilterChip = HomeFilterChip.INBOX, query: String = "", aliases: Map<String, String> = emptyMap()) =
         filterHomeThreads(listOf(chat), chip, query, true, lidToPn = aliases, smartLists = labels).isNotEmpty()
+    @Test fun remoteLabelIgnoresUnreadCounterAndKeepsAttentionUntilReply() {
+        val remote = list(InboxVisibility.UNREAD).copy(id = "wa:7")
+        val assigned = com.wa.beastclient.domain.lists.InboxAttention(setOf(remote.id), InboxVisibility.UNREAD, false, 1000)
+        val pending = assigned.copy(pending = true, eventTimestamp = 2000)
+        fun rows(chat: ChatEntity, attention: com.wa.beastclient.domain.lists.InboxAttention) =
+            filterHomeThreads(listOf(chat), HomeFilterChip.INBOX, "", true,
+                smartLists = listOf(remote), remoteAttention = mapOf(chat.jid to attention))
+        assertEquals(emptyList<ChatEntity>(), rows(unread, assigned))
+        assertEquals(listOf(read), rows(read, pending))
+        assertEquals(emptyList<ChatEntity>(), rows(read, assigned))
+        assertEquals(listOf(read), filterHomeThreads(listOf(read), HomeFilterChip.ALL, "", true, smartLists = listOf(remote)))
+    }
+
     @Test fun visibilityAndReading() {
         assertEquals(true, visible(read, emptyList()))
         assertEquals(true, visible(read, listOf(list(InboxVisibility.ALWAYS))))

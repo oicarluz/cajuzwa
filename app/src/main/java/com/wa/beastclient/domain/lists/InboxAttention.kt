@@ -63,7 +63,7 @@ internal fun reduceInboxAttention(
 ): InboxAttention {
     if (previous.mode != InboxVisibility.UNREAD || eventId.isBlank() ||
         timestamp < previous.eventTimestamp ||
-        (timestamp == previous.eventTimestamp && (previous.eventIds.isEmpty() || eventId in previous.eventIds))) return previous
+        (timestamp == previous.eventTimestamp && eventId in previous.eventIds)) return previous
     return previous.copy(
         pending = event == InboxAttentionEvent.INCOMING,
         eventTimestamp = timestamp,
