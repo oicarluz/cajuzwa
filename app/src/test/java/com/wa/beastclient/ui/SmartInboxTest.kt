@@ -6,6 +6,7 @@ import com.wa.beastclient.domain.lists.ChatListStore
 import com.wa.beastclient.domain.lists.InboxVisibility
 import com.wa.beastclient.domain.lists.FollowUpState
 import com.wa.beastclient.domain.lists.FollowUpStore
+import com.wa.beastclient.domain.lists.ProductivityStore
 import com.wa.beastclient.domain.lists.changeFollowUp
 import com.wa.beastclient.domain.lists.followUpFor
 import com.wa.beastclient.domain.lists.LabelColor
@@ -58,6 +59,27 @@ class SmartInboxTest {
         assertEquals(FollowUpState.WAITING, followUpFor(alias, next, aliases))
         assertEquals(next, FollowUpStore.decode(FollowUpStore.encode(next)))
         assertEquals(emptyMap<String, FollowUpState>(), changeFollowUp(next, alias, FollowUpState.NONE, aliases))
+    }
+
+    @Test fun privateNotesReplaceAliasesAndCanBeDeleted() {
+        val alias = "777@lid"
+        val aliases = mapOf(alias to read.jid)
+        val next = ProductivityStore.updateNotes(mapOf(alias to "Old"), read.jid, "New", aliases)
+        assertEquals(mapOf(read.jid to "New"), next)
+        assertEquals("New", ProductivityStore.noteFor(alias, next, aliases))
+        assertEquals(next, ProductivityStore.decodeNotes(ProductivityStore.encodeNotes(next)))
+        assertEquals(emptyMap<String, String>(), ProductivityStore.updateNotes(next, alias, "", aliases))
+    }
+
+    @Test fun quickReplyValidationAndRoundTrip() {
+        val created = requireNotNull(ProductivityStore.upsertReply(emptyList(), null, " Greeting ", "Hello"))
+        assertEquals("Greeting", created.single().title)
+        assertEquals(created, ProductivityStore.decodeReplies(ProductivityStore.encodeReplies(created)))
+        val edited = requireNotNull(ProductivityStore.upsertReply(created, created.single().id, "Updated", "Hi"))
+        assertEquals(created.single().id, edited.single().id)
+        assertEquals("Hi", edited.single().body)
+        assertEquals(null, ProductivityStore.upsertReply(created, null, "", "Hi"))
+        assertEquals(null, ProductivityStore.upsertReply(created, "missing", "Valid", "Hi"))
     }
 
     @Test fun labelOrderAndColorPersist() {

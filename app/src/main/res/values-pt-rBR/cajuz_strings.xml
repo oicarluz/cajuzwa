@@ -27,4 +27,17 @@
     <string name="cajuz_follow_help">Defina um status independente da leitura. A responder mantém na Entrada as conversas de etiquetas que exibem não lidas.</string>
     <string name="cajuz_follow_empty">Nenhuma conversa nesta visualização.</string>
     <string name="cajuz_follow_add">Mostrar todas as conversas</string>
+    <string name="cajuz_note">Anotação privada</string>
+    <string name="cajuz_note_help">Salva somente neste aparelho. Não é enviada ao contato nem possui criptografia adicional. Apague o texto e salve para excluir.</string>
+    <string name="cajuz_replies">Respostas rápidas</string>
+    <string name="cajuz_reply_help">Insira um modelo no campo de mensagem. Nada é enviado automaticamente.</string>
+    <string name="cajuz_reply_search">Buscar modelos</string>
+    <string name="cajuz_reply_empty">Nenhum modelo encontrado.</string>
+    <string name="cajuz_reply_insert">Inserir</string>
+    <string name="cajuz_reply_edit">Editar</string>
+    <string name="cajuz_reply_new">Novo modelo</string>
+    <string name="cajuz_reply_title">Título</string>
+    <string name="cajuz_reply_body">Mensagem</string>
+    <string name="cajuz_reply_delete_confirm">Excluir este modelo?</string>
+    <string name="cajuz_productivity_save_failed">Não foi possível salvar. Tente novamente.</string>
 </resources>

@@ -366,6 +366,11 @@ import com.wa.beastclient.ui.components.ScheduledMessagesSheet
 import com.wa.beastclient.ui.components.formatMessageClock
 import com.wa.beastclient.ui.components.formatLastSeenWhen
 import com.wa.beastclient.ui.components.insertTextAtSelection
+import com.wa.beastclient.ui.components.PrivateNoteDialog
+import com.wa.beastclient.ui.components.QuickRepliesDialog
+import com.wa.beastclient.ui.components.ChatFollowUpDialog
+import com.wa.beastclient.domain.lists.ProductivityStore
+import com.wa.beastclient.domain.lists.followUpFor
 import com.wa.beastclient.ui.components.isDocumentMessage
 import com.wa.beastclient.ui.components.openDocumentNatively
 import com.wa.beastclient.ui.components.popupFocusScrim
@@ -423,7 +428,11 @@ fun ChatScreen(
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
 
+    val productivityAccount by viewModel.activeAccountId.collectAsStateWithLifecycle()
+    val productivityFollowUps by viewModel.followUps.collectAsStateWithLifecycle()
+    var productivityDialog by remember(chatJid, productivityAccount) { mutableStateOf<String?>(null) }
     val isAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
+    LaunchedEffect(isAppLocked) { if (isAppLocked) productivityDialog = null }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     DisposableEffect(chatJid, lifecycleOwner, isAppLocked) {
@@ -2293,6 +2302,14 @@ fun ChatScreen(
                                     )
                                 }
                                 DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
+                                    if (!isChannel && !isAppLocked) {
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_note)) },
+                                            onClick = { showOverflow = false; productivityDialog = "note" })
+                                        if (!isGroupComposerBlocked) DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_replies)) },
+                                            onClick = { showOverflow = false; productivityDialog = "replies" })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_follow_ups)) },
+                                            onClick = { showOverflow = false; productivityDialog = "followup" })
+                                    }
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.ui_chat_quick_controls_privacy)) },
                                         leadingIcon = { Icon(Icons.Rounded.Shield, null) },
@@ -5100,6 +5117,33 @@ fun ChatScreen(
             onChatPositionChange = { scale, ox, oy -> viewModel.setPerChatWallpaperPosition(chatJid, scale, ox, oy) },
             onResetChatToGlobal = { viewModel.clearPerChatWallpaper(chatJid) }
         )
+    }
+
+    if (!isAppLocked && !isChannel) when (productivityDialog) {
+        "note" -> PrivateNoteDialog(
+            initial = remember(chatJid, productivityAccount) { ProductivityStore.note(context, productivityAccount, chatJid, WaRealtimeService.persistedLidToPn) },
+            onSave = { ProductivityStore.saveNote(context, productivityAccount, chatJid, it, WaRealtimeService.persistedLidToPn) },
+            onDismiss = { productivityDialog = null }
+        )
+        "replies" -> if (!isGroupComposerBlocked) QuickRepliesDialog(
+            initial = remember(productivityAccount) { ProductivityStore.replies(context, productivityAccount) },
+            onSave = { id, title, body -> ProductivityStore.saveReply(context, productivityAccount, id, title, body) },
+            onDelete = { ProductivityStore.deleteReply(context, productivityAccount, it) },
+            reload = { ProductivityStore.replies(context, productivityAccount) },
+            onInsert = { text ->
+                if (viewModel.activeAccountId.value == productivityAccount) {
+                    draftValue = insertTextAtSelection(draftValue, text)
+                }
+                productivityDialog = null
+            },
+            onDismiss = { productivityDialog = null }
+        )
+        "followup" -> ChatFollowUpDialog(
+            current = followUpFor(chatJid, productivityFollowUps, WaRealtimeService.persistedLidToPn),
+            onSet = { viewModel.setFollowUp(productivityAccount, chatJid, it) },
+            onDismiss = { productivityDialog = null }
+        )
+        else -> Unit
     }
 
     if (showScheduleDialog) {

@@ -27,4 +27,17 @@
     <string name="cajuz_follow_help">Set a status independently of read receipts. To reply keeps chats with unread-only labels in Inbox.</string>
     <string name="cajuz_follow_empty">No conversations in this view.</string>
     <string name="cajuz_follow_add">Show all chats</string>
+    <string name="cajuz_note">Private note</string>
+    <string name="cajuz_note_help">Stored on this device only. Not sent to the contact. Not separately encrypted. Clear the text and save to delete it.</string>
+    <string name="cajuz_replies">Quick replies</string>
+    <string name="cajuz_reply_help">Insert a template into the draft. Nothing is sent automatically.</string>
+    <string name="cajuz_reply_search">Search templates</string>
+    <string name="cajuz_reply_empty">No matching templates.</string>
+    <string name="cajuz_reply_insert">Insert</string>
+    <string name="cajuz_reply_edit">Edit</string>
+    <string name="cajuz_reply_new">New template</string>
+    <string name="cajuz_reply_title">Title</string>
+    <string name="cajuz_reply_body">Message</string>
+    <string name="cajuz_reply_delete_confirm">Delete this template?</string>
+    <string name="cajuz_productivity_save_failed">Unable to save. Try again.</string>
 </resources>

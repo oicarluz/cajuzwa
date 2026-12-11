@@ -54,7 +54,8 @@ object AccountManager {
         "wupp_settings_backup_pending",
         "wupp_chat_pin_sync",
         "wupp_chat_lists",
-        "cajuz_follow_up"
+        "cajuz_follow_up",
+        "cajuz_productivity"
     )
 
     private val _accounts = MutableStateFlow(listOf(defaultAccount()))
