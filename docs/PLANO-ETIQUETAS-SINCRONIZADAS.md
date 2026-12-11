@@ -53,3 +53,7 @@ Ao salvar políticas no editor, não reaplicar membros da prévia possivelmente 
 - Testar separadamente WhatsApp pessoal e Business. Registrar versão, tipo de conta, resultado e captura sem dados pessoais.
 
 Não liberar criação, edição ou associação remota antes de homologar os casos acima.
+
+## Otimização de compilação — próxima revisão
+
+Reutilizar o cache exato de libwhatsbridge_rs.so, inspirado no workflow upstream docs/upstream-ci/build-rust-so.yml. Chave por SO/arquitetura, ABI, NDK, versão do compilador Rust e hash de todos os arquivos rustbridge. Sem fallback de chave; apenas main grava. Validar ELF ARM64 e alinhamento de 16 KiB em toda execução, inclusive cache hit. Cargo --locked na recompilação. Testes, validação pt-BR e assinatura continuam obrigatórios. Não misturar a mudança com a publicação ativa; medir duração no primeiro cache miss e no próximo hit antes de declarar ganho.
