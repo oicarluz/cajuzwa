@@ -280,14 +280,15 @@ internal fun filterHomeThreads(
     } else {
         chip
     }
-    val inboxModes = if (effectiveChip == HomeFilterChip.INBOX && listJids == null && query.isBlank()) inboxVisibilityByJid(smartLists, lidToPn) else emptyMap()
+    // Inbox is the intersection of labeled and unread chats. Label selection and search
+    // bypass this rule; neither modifies WhatsApp read state or label membership.
+    val restrictInbox = effectiveChip == HomeFilterChip.INBOX && listJids == null && query.isBlank()
+    fun canonical(jid: String) = lidToPn[jid]?.takeIf { it.isNotBlank() } ?: jid
+    val labeledJids = if (restrictInbox) smartLists.flatMap { it.chatJids }.map(::canonical).toHashSet() else emptySet()
     val byChip = when (effectiveChip) {
         HomeFilterChip.INBOX -> chatThreads.filter { chat ->
-            (!hideLocked || !chat.isLocked) && when (inboxModes[lidToPn[chat.jid]?.takeIf { it.isNotBlank() } ?: chat.jid]) {
-                InboxVisibility.NEVER -> false
-                InboxVisibility.UNREAD -> chat.unreadCount > 0 || followUpFor(chat.jid, followUps, lidToPn) == FollowUpState.OPEN
-                else -> true
-            }
+            (!hideLocked || !chat.isLocked) && (!restrictInbox ||
+                (chat.unreadCount > 0 && canonical(chat.jid) in labeledJids))
         }
         HomeFilterChip.ALL -> chatThreads.filter { !hideLocked || !it.isLocked }
         HomeFilterChip.UNREAD -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.unreadCount > 0 }
@@ -472,7 +473,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         remote != null && remote.accountId == account && remote.generation == generation
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val chatLists: StateFlow<List<ChatList>> = combine(localChatLists, remoteLabels, activeAccountId, accountGeneration, bridgeStatus) { local, remote, account, generation, status ->
-        if (remote == null || remote.accountId != account || remote.generation != generation) local
+        if (remote == null || remote.accountId != account || remote.generation != generation) {
+            val identity = AccountManager.getActiveAccount().ownJid
+            if (RemoteLabelPolicyStore.isEnabled(appContext, account, identity)) emptyList() else local
+        }
         else if (status.connectionState != "CONNECTED" || !status.isLoggedIn ||
             AccountManager.getActiveAccount().ownJid != remote.identity) emptyList()
         else remote.lists

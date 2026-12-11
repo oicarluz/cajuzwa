@@ -3997,10 +3997,9 @@ private fun ChatsTabContent(
                                 !hideLockedCurrently && nonCommunityChats.any { it.isLocked }
                             }
                             val chipAccent = homeAppearance.accentStyle.resolve(colors.isDark)
-                            val primaryChips = listOf(HomeFilterChip.INBOX)
+                            val primaryChips = listOf(HomeFilterChip.INBOX, HomeFilterChip.ALL)
                             val extraChips = remember(hasLockedChats, groupFilterMode) {
                                 buildList {
-                                    add(HomeFilterChip.ALL)
                                     add(HomeFilterChip.UNREAD)
                                     add(HomeFilterChip.FAVORITES)
                                     if (groupFilterMode == null) add(HomeFilterChip.GROUPS)

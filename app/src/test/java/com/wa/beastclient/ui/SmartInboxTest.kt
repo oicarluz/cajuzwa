@@ -25,29 +25,38 @@ class SmartInboxTest {
     private fun visible(chat: ChatEntity, labels: List<ChatList>, chip: HomeFilterChip = HomeFilterChip.INBOX, query: String = "", aliases: Map<String, String> = emptyMap()) =
         filterHomeThreads(listOf(chat), chip, query, true, lidToPn = aliases, smartLists = labels).isNotEmpty()
     @Test fun visibilityAndReading() {
-        assertEquals(true, visible(read, emptyList()))
-        assertEquals(true, visible(read, listOf(list(InboxVisibility.ALWAYS))))
-        assertEquals(false, visible(read, listOf(list(InboxVisibility.UNREAD))))
-        assertEquals(true, visible(unread, listOf(list(InboxVisibility.UNREAD))))
-        assertEquals(false, visible(unread, listOf(list(InboxVisibility.NEVER))))
+        assertEquals(false, visible(read, emptyList()))
+        assertEquals(false, visible(unread, emptyList()))
+        for (mode in InboxVisibility.entries) {
+            assertEquals(false, visible(read, listOf(list(mode))))
+            assertEquals(true, visible(unread, listOf(list(mode))))
+        }
+        assertEquals(false, visible(unread.copy(unreadCount = 0), listOf(list(InboxVisibility.UNREAD))))
+        assertEquals(true, visible(read.copy(unreadCount = 1), listOf(list(InboxVisibility.UNREAD))))
     }
     @Test fun noConversationIsLost() {
         val labels = listOf(list(InboxVisibility.NEVER))
         assertEquals(true, visible(read, labels, HomeFilterChip.ALL))
+        assertEquals(true, visible(read, emptyList(), HomeFilterChip.ALL))
+        assertEquals(true, visible(unread, emptyList(), HomeFilterChip.ALL))
         assertEquals(true, visible(read, labels, query = "Alice"))
         assertEquals(true, visible(unread, labels, HomeFilterChip.UNREAD))
-        assertEquals(false, visible(unread.copy(isLocked = true), emptyList()))
+        assertEquals(false, visible(unread.copy(isLocked = true), labels))
+        assertEquals(listOf(read), filterHomeThreads(listOf(read), HomeFilterChip.INBOX, "", true,
+            listJids = setOf(read.jid), smartLists = labels))
     }
-    @Test fun restrictiveLabelsAndAliases() {
+    @Test fun membershipAliasesAndGroups() {
         val labels = listOf(list(InboxVisibility.ALWAYS), list(InboxVisibility.NEVER, "777@lid"))
-        assertEquals(false, visible(unread, labels, aliases = mapOf("777@lid" to read.jid)))
+        assertEquals(true, visible(unread, labels, aliases = mapOf("777@lid" to read.jid)))
+        assertEquals(true, visible(unread, listOf(list(InboxVisibility.NEVER, "777@lid")), aliases = mapOf("777@lid" to read.jid)))
+        val group = unread.copy(jid = "123@g.us", isGroup = true)
+        assertEquals(true, visible(group, listOf(list(InboxVisibility.UNREAD, group.jid))))
+        assertEquals(false, visible(group, emptyList()))
     }
-    @Test fun manualFollowUpSurvivesReadingButNeverOverridesHiddenLabel() {
-        val open = mapOf(read.jid to FollowUpState.OPEN)
+    @Test fun followUpDoesNotOverrideReadState() {
         val labels = listOf(list(InboxVisibility.UNREAD))
-        assertEquals(listOf(read), filterHomeThreads(listOf(read), HomeFilterChip.INBOX, "", true, smartLists = labels, followUps = open))
-        assertEquals(emptyList<ChatEntity>(), filterHomeThreads(listOf(read), HomeFilterChip.INBOX, "", true, smartLists = listOf(list(InboxVisibility.NEVER)), followUps = open))
-        assertEquals(emptyList<ChatEntity>(), filterHomeThreads(listOf(read), HomeFilterChip.INBOX, "", true, smartLists = labels, followUps = mapOf(read.jid to FollowUpState.RESOLVED)))
+        assertEquals(emptyList<ChatEntity>(), filterHomeThreads(listOf(read), HomeFilterChip.INBOX, "", true, smartLists = labels, followUps = mapOf(read.jid to FollowUpState.OPEN)))
+        assertEquals(listOf(unread), filterHomeThreads(listOf(unread), HomeFilterChip.INBOX, "", true, smartLists = labels, followUps = mapOf(read.jid to FollowUpState.RESOLVED)))
     }
 
     @Test fun followUpAliasesAndSerialization() {

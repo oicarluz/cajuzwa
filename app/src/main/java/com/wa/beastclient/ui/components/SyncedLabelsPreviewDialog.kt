@@ -34,7 +34,7 @@ internal fun SyncedLabelsPreviewDialog(
     val generation by AccountManager.accountGeneration.collectAsStateWithLifecycle()
     val accounts by AccountManager.accounts.collectAsStateWithLifecycle()
     val identity = accounts.firstOrNull { it.id == account }?.ownJid.orEmpty()
-    var policies by remember(account, generation, identity) { mutableStateOf(RemoteLabelPolicyStore.read(context, account, identity)) }
+    val policies by remember(account, generation, identity) { mutableStateOf(RemoteLabelPolicyStore.read(context, account, identity)) }
     var failed by remember(account, generation, identity) { mutableStateOf(false) }
     var refresh by remember(account, generation, identity) { mutableIntStateOf(0) }
     var snapshot by remember(account, generation, identity) { mutableStateOf(RemoteLabelSnapshot(RemoteLabelState.LOADING)) }
@@ -72,16 +72,7 @@ internal fun SyncedLabelsPreviewDialog(
                             Column(Modifier.padding(vertical = 8.dp)) {
                                 Text(label.name)
                                 Text(stringResource(R.string.cajuz_label_counts, total, unread))
-                                var open by remember(label.id) { mutableStateOf(false) }
-                                val current = policies[label.id] ?: InboxVisibility.ALWAYS
-                                TextButton(onClick = { open = true }) { Text(stringResource(visibilityText(current))) }
-                                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                                    InboxVisibility.entries.forEach { mode ->
-                                        DropdownMenuItem(text = { Text(stringResource(visibilityText(mode))) }, onClick = {
-                                            policies = policies + (label.id to mode); open = false
-                                        })
-                                    }
-                                }
+
                             }
                         }
                     }
@@ -109,8 +100,3 @@ internal fun SyncedLabelsPreviewDialog(
     )
 }
 
-private fun visibilityText(mode: InboxVisibility): Int = when (mode) {
-    InboxVisibility.ALWAYS -> R.string.cajuz_inbox_always
-    InboxVisibility.UNREAD -> R.string.cajuz_inbox_unread
-    InboxVisibility.NEVER -> R.string.cajuz_inbox_never
-}
