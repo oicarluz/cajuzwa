@@ -23,3 +23,7 @@
 - Não alterar identificador Android, assinatura ou protocolo de comunicação.
 
 A tradução atual é parcial. O layout desktop inicial terá duas colunas; a barra lateral independente de etiquetas permanece prevista para uma iteração posterior.
+
+## Inventário de localização (11/12/2026)
+
+Antes desta etapa: 155 de 2.147 recursos textuais traduzíveis localizados (strings e plurais; exclui translatable=false). Nesta etapa: 299 strings adicionais, com verificação de marcadores de formatação. Cobertura atual estimada: 454/2147 (21.1%). Não equivale à cobertura de telas nem à tradução completa. Restam 1693 recursos; validar plurais, recursos em outros XML e textos fixos em Kotlin.
