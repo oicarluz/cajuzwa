@@ -65,3 +65,7 @@ Persistência por conta e identidade, reconciliação apenas de snapshots SYNCED
 ### Interface e CI 0.1.9
 
 Duas opções dependentes no editor de etiquetas reais; valores legados preservados. Recursos pt-BR e inglês. Teste de regressão do filtro real independente de unreadCount. Normalização temporal em segundos para mensagens aceitas no mesmo segundo da atribuição; histórico e duplicatas devem ser rejeitados na origem. Se o estado local estiver indisponível, exibir conversa por segurança. CI experimental, não integrar antes de revisar a janela entre a alteração remota e sua primeira observação, envios fora do outbox e homologação real.
+
+### Revisão de eventos 0.1.9
+
+Mensagens próprias inéditas, confirmadas e recebidas ao vivo de outro dispositivo também encerram a atenção; não usar histórico, falha, envio local ou pendente. Resposta antiga em fila usa o timestamp original para não fechar uma pendência mais nova. Testes de serialização, identidade e elegibilidade do evento adicionados. Evitar exibir regras legadas durante restauração do modo remoto. A sincronização ainda observa associações com atraso potencial de 15 s; mensagem recebida antes de detectar a associação não é garantidamente reconhecida como posterior. Homologação real e validação de eventos do dispositivo oficial continuam obrigatórias.

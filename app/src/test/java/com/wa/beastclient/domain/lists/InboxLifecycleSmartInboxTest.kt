@@ -11,6 +11,27 @@ class InboxLifecycleSmartInboxTest {
     private val members = inboxMemberships(listOf(label), emptyMap())
     private fun initial() = reconcileInboxAttention(emptyMap(), members, true, 1000).getValue(jid)
 
+    @Test fun onlyLiveNewMessagesAndConfirmedOwnRepliesAffectAttention() {
+        fun event(new: Boolean = true, sync: Boolean = false, own: Boolean = false,
+                  status: String = "SENT", type: String = "TEXT", chat: String = jid) =
+            liveInboxAttentionEvent(new, sync, own, chat, type, status)
+        assertEquals(InboxAttentionEvent.INCOMING, event())
+        assertEquals(InboxAttentionEvent.SENT, event(own = true))
+        assertEquals(null, event(new = false))
+        assertEquals(null, event(sync = true))
+        assertEquals(null, event(own = true, status = "FAILED"))
+        assertEquals(null, event(own = true, status = "PENDING"))
+        assertEquals(null, event(own = true, status = "LOCAL_SENT"))
+        assertEquals(null, event(type = "CALL"))
+        assertEquals(null, event(chat = "status@broadcast"))
+        assertEquals(InboxAttentionEvent.INCOMING, event(chat = "123@g.us"))
+    }
+
+    @Test fun olderQueuedReplyCannotCloseNewerAttention() {
+        val current = reduceInboxAttention(initial(), InboxAttentionEvent.INCOMING, 3000, "new")
+        assertEquals(current, reduceInboxAttention(current, InboxAttentionEvent.SENT, 2000, "queued"))
+    }
+
     @Test fun assignmentNewMessageReadReplyAndReturn() {
         val assigned = initial()
         assertFalse(isInboxAttentionVisible(label.inboxVisibility, assigned))

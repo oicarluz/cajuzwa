@@ -354,7 +354,7 @@ object MessageOutbox {
                     dao.markOutboxSent(row.messageId)
                     com.wa.beastclient.domain.lists.InboxAttentionStore.event(context, attentionScope, row.chatJid,
                         WaRealtimeService.persistedLidToPn, com.wa.beastclient.domain.lists.InboxAttentionEvent.SENT,
-                        System.currentTimeMillis(), row.messageId)
+                        msg?.timestamp ?: System.currentTimeMillis(), row.messageId)
                     cleanUp(row)
                     sentThisRound++
                     continue

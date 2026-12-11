@@ -77,3 +77,16 @@ internal fun isInboxAttentionVisible(mode: InboxVisibility?, attention: InboxAtt
         InboxVisibility.UNREAD -> attention?.pending == true
         else -> true
     }
+
+/** Only newly inserted live chat messages are eligible. A confirmed own message from another
+ * linked device counts as a reply; pending/failed/local-only sends do not. */
+internal fun liveInboxAttentionEvent(
+    insertedNew: Boolean, historical: Boolean, fromMe: Boolean,
+    jid: String, type: String, deliveryStatus: String
+): InboxAttentionEvent? {
+    if (!insertedNew || historical || jid.isBlank() || jid.endsWith("@broadcast") ||
+        jid.endsWith("@newsletter") || type in setOf("CALL", "UNKNOWN", "SYSTEM", "UNDECRYPTABLE")) return null
+    return if (!fromMe) InboxAttentionEvent.INCOMING
+    else if (deliveryStatus in setOf("SENT", "DELIVERED", "READ", "PLAYED")) InboxAttentionEvent.SENT
+    else null
+}

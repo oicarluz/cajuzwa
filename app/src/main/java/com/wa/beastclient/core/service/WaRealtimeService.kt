@@ -2496,11 +2496,11 @@ class WaRealtimeService : Service() {
             isGroup = isGrp,
             incrementUnread = !isSync && !isActiveChat
         )
-        if (insertedNew && !isSync && !msg.isFromMe && !msg.chatJid.endsWith("@broadcast") &&
-            !msg.chatJid.endsWith("@newsletter") && msg.msgType !in setOf("CALL", "UNKNOWN", "SYSTEM", "UNDECRYPTABLE")) {
+        com.wa.beastclient.domain.lists.liveInboxAttentionEvent(
+            insertedNew, isSync, msg.isFromMe, msg.chatJid, msg.msgType, msg.deliveryStatus
+        )?.let { event ->
             com.wa.beastclient.domain.lists.InboxAttentionStore.event(applicationContext, attentionScope,
-                msg.chatJid, persistedLidToPn, com.wa.beastclient.domain.lists.InboxAttentionEvent.INCOMING,
-                msg.timestamp, msg.id)
+                msg.chatJid, persistedLidToPn, event, msg.timestamp, msg.id)
         }
         pendingDownloadedMedia.remove(msg.id)?.let { raceDl ->
             dao.updateMessageMedia(

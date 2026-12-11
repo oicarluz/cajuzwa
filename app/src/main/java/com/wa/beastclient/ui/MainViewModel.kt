@@ -485,7 +485,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         remote != null && remote.accountId == account && remote.generation == generation
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val chatLists: StateFlow<List<ChatList>> = combine(localChatLists, remoteLabels, activeAccountId, accountGeneration, bridgeStatus) { local, remote, account, generation, status ->
-        if (remote == null || remote.accountId != account || remote.generation != generation) local
+        if (remote == null || remote.accountId != account || remote.generation != generation) {
+            // Do not flash restrictive legacy lists while restoring the saved remote mode.
+            val identity = AccountManager.getActiveAccount().ownJid
+            if (RemoteLabelPolicyStore.isEnabled(appContext, account, identity)) emptyList() else local
+        }
         else if (status.connectionState != "CONNECTED" || !status.isLoggedIn ||
             AccountManager.getActiveAccount().ownJid != remote.identity) emptyList()
         else remote.lists

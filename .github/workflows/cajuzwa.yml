@@ -4,6 +4,8 @@ on:
     branches: [main, develop/dex, develop/labels, develop/labels-hardening, develop/inbox-lifecycle]
     paths:
       - '.github/workflows/cajuzwa.yml'
+      - 'app/src/**'
+      - 'rustbridge/**'
   workflow_dispatch:
 permissions:
   contents: read
