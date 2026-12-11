@@ -484,7 +484,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AccountManager.getActiveAccount().ownJid != identity ||
             bridgeStatus.value.connectionState != "CONNECTED" || !bridgeStatus.value.isLoggedIn) return false
         if (!RemoteLabelPolicyStore.save(appContext, account, generation, identity, policies)) return false
-        remoteLabels.value = ActiveRemoteLabels(account, generation, identity, remoteChatLists(snapshot, policies))
+        // The dialog's snapshot may be stale while the user edits policies.
+        // Suspend filtering until the refresh loop reads current verified memberships.
+        remoteLabels.value = ActiveRemoteLabels(account, generation, identity, emptyList())
         remotePolicyRevision.value += 1
         _selectedListId.value = null
         _selectedGroupsListId.value = null

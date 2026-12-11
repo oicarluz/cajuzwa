@@ -35,9 +35,9 @@ internal fun SyncedLabelsPreviewDialog(
     val accounts by AccountManager.accounts.collectAsStateWithLifecycle()
     val identity = accounts.firstOrNull { it.id == account }?.ownJid.orEmpty()
     var policies by remember(account, generation, identity) { mutableStateOf(RemoteLabelPolicyStore.read(context, account, identity)) }
-    var failed by remember(account, generation) { mutableStateOf(false) }
-    var refresh by remember(account, generation) { mutableIntStateOf(0) }
-    var snapshot by remember(account, generation) { mutableStateOf(RemoteLabelSnapshot(RemoteLabelState.LOADING)) }
+    var failed by remember(account, generation, identity) { mutableStateOf(false) }
+    var refresh by remember(account, generation, identity) { mutableIntStateOf(0) }
+    var snapshot by remember(account, generation, identity) { mutableStateOf(RemoteLabelSnapshot(RemoteLabelState.LOADING)) }
     LaunchedEffect(account, generation, identity, refresh) {
         val expectedAccount = account
         val expectedGeneration = generation

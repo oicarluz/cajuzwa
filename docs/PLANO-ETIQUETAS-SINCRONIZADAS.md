@@ -38,3 +38,18 @@ Somente Entrada fica fixa na barra, seguida de etiquetas com rolagem. Todas cont
 ## 0.1.8.4 — atualização automática
 
 O modo de etiquetas reais passa a ser persistido por conta e identidade após Aplicar etiquetas. Releitura automática da projeção local verificada a cada 15 s com ViewModel ativo e conectado; a biblioteca continua responsável pelo recebimento das alterações remotas. Não força reconstrução de baseline durante a atualização automática; somente leitura explícita pode reconstruir. Leituras serializadas; resultados de conta, identidade, geração ou revisão de políticas antigas descartados. Dados incompletos e desconexão suspendem regras, sem apagar políticas. Etiqueta removida deixa de filtrar e seleção correspondente retorna à Entrada. Retorno às listas locais desativa a atualização automática. Não há gravações remotas. Homologação real pendente.
+
+## 0.1.8.5 — segurança de aplicação de políticas
+
+Ao salvar políticas no editor, não reaplicar membros da prévia possivelmente antiga. A Entrada permanece sem filtros remotos até a próxima leitura verificada; as políticas locais continuam persistidas por conta e identidade. Estados do editor são reiniciados quando a identidade vinculada muda. Nenhuma alteração no protocolo ou gravação remota.
+
+### Roteiro obrigatório de homologação (conta de teste)
+
+- Criar duas listas no WhatsApp oficial, incluindo nomes iguais se permitido; confirmar IDs distintos e membros no CAJUZ.
+- Com o editor aberto no CAJUZ, remover uma conversa de uma etiqueta no WhatsApp oficial; salvar uma regra restritiva no CAJUZ. A associação antiga não deve voltar a esconder a conversa após salvar.
+- Validar Sempre, Não lidas e Nunca; abrir a conversa pela etiqueta e pelo filtro Todas; verificar que busca, arquivamento e bloqueio preservam suas regras.
+- Renomear ou excluir a etiqueta no WhatsApp oficial; confirmar atualização sem perder a política de uma etiqueta renomeada.
+- Desconectar, alternar conta, revincular outra identidade e reiniciar. Nenhuma política de uma identidade anterior deve afetar outra.
+- Testar separadamente WhatsApp pessoal e Business. Registrar versão, tipo de conta, resultado e captura sem dados pessoais.
+
+Não liberar criação, edição ou associação remota antes de homologar os casos acima.
