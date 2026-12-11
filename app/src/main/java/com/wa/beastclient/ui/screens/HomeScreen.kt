@@ -376,6 +376,7 @@ import com.wa.beastclient.ui.components.applyChatTapInSelection
 import com.wa.beastclient.ui.components.MessageHistorySheet
 import com.wa.beastclient.ui.components.ChatListEditorSheet
 import com.wa.beastclient.ui.components.LabelManagerDialog
+import com.wa.beastclient.ui.components.SyncedLabelsPreviewDialog
 import com.wa.beastclient.ui.components.FollowUpDialog
 import com.wa.beastclient.domain.lists.FollowUpState
 import com.wa.beastclient.domain.lists.followUpFor
@@ -574,6 +575,8 @@ fun HomeScreen(
     val followUps by viewModel.followUps.collectAsStateWithLifecycle()
     val followUpAccount by viewModel.activeAccountId.collectAsStateWithLifecycle()
     var showFollowUps by remember(followUpAccount) { mutableStateOf(false) }
+    var showSyncedLabels by remember(followUpAccount) { mutableStateOf(false) }
+    val syncedLabelsAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
     // Open "Find by username" dialog (#98), holding what to search for; null = closed.
     var usernameLookupQuery by remember { mutableStateOf<String?>(null) }
     val searchQuery by viewModel.homeSearchQuery.collectAsStateWithLifecycle()
@@ -2585,8 +2588,23 @@ fun HomeScreen(
             onMove = { id, delta -> viewModel.moveChatList(id, delta) },
             onColor = { id, color -> viewModel.setChatListColor(id, color) },
             onEdit = { list -> labelManagerTab = null; chatListEditor = list to groupsTab },
-            onDismiss = { labelManagerTab = null }
+            onDismiss = { labelManagerTab = null },
+            onReadSynced = { labelManagerTab = null; showSyncedLabels = true }
         )
+    }
+
+    LaunchedEffect(syncedLabelsAppLocked) {
+        if (syncedLabelsAppLocked) showSyncedLabels = false
+    }
+    if (showSyncedLabels && !syncedLabelsAppLocked) {
+        val allowed = allChats.filter {
+            !it.isArchived && !it.isCommunityParent && !it.isPhantomEmptyDm() &&
+                !it.jid.endsWith("@newsletter") && !it.jid.endsWith("@broadcast") &&
+                it.jid !in hiddenLockedJids && it.jid.substringBefore("@") !in hiddenLockedJids &&
+                (!(appLockConfig.hideLockedChatsBehindLock || appLockConfig.hasSecretCode) || lockedChatsRevealed || !it.isLocked)
+        }
+        SyncedLabelsPreviewDialog(visibleChats = allowed, aliases = WaRealtimeService.persistedLidToPn,
+            onDismiss = { showSyncedLabels = false })
     }
 
     chatListEditor?.let { (editing, fromGroupsTab) ->

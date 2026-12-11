@@ -41,4 +41,13 @@
     <string name="cajuz_reply_delete_confirm">Excluir este modelo?</string>
     <string name="cajuz_productivity_save_failed">Não foi possível salvar. Tente novamente.</string>
     <string name="cajuz_desktop_select_chat">Selecione uma conversa para começar</string>
+    <string name="cajuz_labels_read_remote">Ler etiquetas do WhatsApp (teste)</string>
+    <string name="cajuz_labels_remote_title">Etiquetas do WhatsApp</string>
+    <string name="cajuz_labels_remote_preview">Prévia somente leitura das etiquetas personalizadas sincronizadas. Os contadores incluem conversas visíveis neste aparelho. Nenhuma alteração na sua conta ou Entrada.</string>
+    <string name="cajuz_labels_remote_loading">Lendo etiquetas…</string>
+    <string name="cajuz_labels_remote_incomplete">Sincronização de etiquetas incompleta. Atualize após a sincronização.</string>
+    <string name="cajuz_labels_remote_failed">Não foi possível ler as etiquetas. Conecte-se ao WhatsApp e tente novamente.</string>
+    <string name="cajuz_labels_remote_empty">A base verificada não contém etiquetas personalizadas.</string>
+    <string name="cajuz_labels_remote_verified">Dados locais de sincronização verificados.</string>
+    <string name="cajuz_labels_remote_refresh">Atualizar</string>
 </resources>

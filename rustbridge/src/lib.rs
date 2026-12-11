@@ -4,6 +4,7 @@ mod contacts_groups;
 mod events;
 mod interactive;
 mod jid_helpers;
+mod labels;
 mod jni_api;
 mod messaging;
 mod meta_db;

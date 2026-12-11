@@ -42,4 +42,13 @@
     <string name="cajuz_productivity_save_failed">Unable to save. Try again.</string>
     <string name="language_portuguese_brazil">Português (Brasil)</string>
     <string name="cajuz_desktop_select_chat">Select a conversation to get started</string>
+    <string name="cajuz_labels_read_remote">Read WhatsApp labels (test)</string>
+    <string name="cajuz_labels_remote_title">WhatsApp labels</string>
+    <string name="cajuz_labels_remote_preview">Read-only preview of synced custom labels. Counts include visible conversations on this device. No changes to your account or Inbox.</string>
+    <string name="cajuz_labels_remote_loading">Reading labels…</string>
+    <string name="cajuz_labels_remote_incomplete">Label synchronization is incomplete. Refresh after syncing.</string>
+    <string name="cajuz_labels_remote_failed">Unable to read labels. Connect to WhatsApp and try again.</string>
+    <string name="cajuz_labels_remote_empty">Verified snapshot contains no custom labels.</string>
+    <string name="cajuz_labels_remote_verified">Verified local synchronization data.</string>
+    <string name="cajuz_labels_remote_refresh">Refresh</string>
 </resources>

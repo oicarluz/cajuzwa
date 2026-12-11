@@ -43,7 +43,8 @@ fun LabelManagerDialog(
     onMove: (String, Int) -> Unit,
     onColor: (String, LabelColor) -> Unit,
     onEdit: (ChatList?) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onReadSynced: () -> Unit = {}
 ) {
     val colors = LocalWaColors.current
     AlertDialog(
@@ -51,6 +52,7 @@ fun LabelManagerDialog(
         title = { Text(stringResource(R.string.cajuz_labels_manage)) },
         text = {
             Column {
+                TextButton(onClick = onReadSynced) { Text(stringResource(R.string.cajuz_labels_read_remote)) }
                 if (lists.isEmpty()) Text(stringResource(R.string.cajuz_labels_empty))
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     itemsIndexed(lists, key = { _, list -> list.id }) { index, list ->

@@ -1613,3 +1613,19 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSetOutbo
         },
     );
 }
+
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeGetChatLabelsJson<'a>(
+    mut env: JNIEnv<'a>,
+    _cls: JClass<'a>,
+    expected_dir: JString<'a>,
+) -> jstring {
+    let expected = jstr(&mut env, &expected_dir);
+    let Some(rt) = get_rt(&mut env) else { return std::ptr::null_mut(); };
+    let result = rt.rt.block_on(crate::labels::snapshot(&rt, &expected));
+    match result {
+        Ok(payload) => new_jstr(&mut env, &payload),
+        Err(code) => new_jstr(&mut env, &serde_json::json!({"state":"error","code":code}).to_string()),
+    }
+}

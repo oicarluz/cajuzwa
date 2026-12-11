@@ -18,3 +18,7 @@ Fonte: https://github.com/hanzalaramz/whatsapp-rust/blob/d1e0791fa3722f9d1664cef
 
 ## Critério de aceite
 A mesma etiqueta já existente no WhatsApp aparece sem recriação no CAJUZ, com suas conversas, e o usuário pode configurar sua visibilidade na Entrada sem alterar a organização do WhatsApp oficial. Não considerar entregue antes de teste de sincronização com sessão real.
+
+## Execução 0.1.8 — etapa 1
+
+Ponte Rust/JNI somente leitura e prévia de etiquetas no gerenciador. A sessão exige diretório da conta esperada, autenticação e geração válida; reconstrução apenas sem baseline, timeout de 20 s. Dados parciais/erros não são apresentados como coleção vazia. Prévia não persiste nem modifica etiqueta, membro ou regras de Entrada; contadores limitados a conversas visíveis. Próxima etapa: homologação da leitura e política por identificador remoto.
