@@ -3,7 +3,7 @@
     <string name="cajuz_inbox">Inbox</string>
     <string name="cajuz_inbox_visibility">Inbox visibility</string>
     <string name="cajuz_inbox_always">Always show</string>
-    <string name="cajuz_inbox_unread">Inbox shows only labeled, unread chats.</string>
+    <string name="cajuz_inbox_unread">Inbox shows unread chats whether labeled or not. Locked chats are excluded.</string>
     <string name="cajuz_inbox_never">Never show in inbox</string>
     <string name="cajuz_labels_manage">Manage labels</string>
     <string name="cajuz_labels_empty">No labels yet</string>
@@ -51,7 +51,7 @@
     <string name="cajuz_labels_remote_empty">Verified snapshot contains no custom labels.</string>
     <string name="cajuz_labels_remote_verified">Verified local synchronization data.</string>
     <string name="cajuz_labels_remote_refresh">Refresh</string>
-    <string name="cajuz_labels_remote_policy_help">Inbox shows only labeled, unread chats. Read chats remain in their labels and All. Unlabeled chats stay in All. No WhatsApp labels are changed.</string>
+    <string name="cajuz_labels_remote_policy_help">Unread chats appear in Inbox with or without labels. Read chats stay in All and in their labels, if any. WhatsApp labels are not changed.</string>
     <string name="cajuz_labels_remote_apply">Apply WhatsApp labels</string>
     <string name="cajuz_labels_remote_disable">Return to local lists</string>
     <string name="cajuz_filter_tools">Filters and label tools</string>

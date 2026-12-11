@@ -280,15 +280,12 @@ internal fun filterHomeThreads(
     } else {
         chip
     }
-    // Inbox is the intersection of labeled and unread chats. Label selection and search
-    // bypass this rule; neither modifies WhatsApp read state or label membership.
+    // Inbox follows read state, regardless of label membership. A selected label or search
+    // remains an independent way to browse conversations.
     val restrictInbox = effectiveChip == HomeFilterChip.INBOX && listJids == null && query.isBlank()
-    fun canonical(jid: String) = lidToPn[jid]?.takeIf { it.isNotBlank() } ?: jid
-    val labeledJids = if (restrictInbox) smartLists.flatMap { it.chatJids }.map(::canonical).toHashSet() else emptySet()
     val byChip = when (effectiveChip) {
         HomeFilterChip.INBOX -> chatThreads.filter { chat ->
-            (!hideLocked || !chat.isLocked) && (!restrictInbox ||
-                (chat.unreadCount > 0 && canonical(chat.jid) in labeledJids))
+            !chat.isLocked && (!restrictInbox || chat.unreadCount > 0)
         }
         HomeFilterChip.ALL -> chatThreads.filter { !hideLocked || !it.isLocked }
         HomeFilterChip.UNREAD -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.unreadCount > 0 }
