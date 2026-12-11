@@ -27,3 +27,7 @@ A tradução atual é parcial. O layout desktop inicial terá duas colunas; a ba
 ## Inventário de localização (11/12/2026)
 
 Antes desta etapa: 155 de 2.147 recursos textuais traduzíveis localizados (strings e plurais; exclui translatable=false). Nesta etapa: 299 strings adicionais, com verificação de marcadores de formatação. Cobertura atual estimada: 454/2147 (21.1%). Não equivale à cobertura de telas nem à tradução completa. Restam 1693 recursos; validar plurais, recursos em outros XML e textos fixos em Kotlin.
+
+### Lote 3 — contatos, chamadas e mensagens do sistema
+
++240 recursos localizados, total 694/2147 (32.3%). Foram verificadas chaves existentes, duplicações e marcadores de formatação. Ainda falta revisão visual e linguística em aparelho.
