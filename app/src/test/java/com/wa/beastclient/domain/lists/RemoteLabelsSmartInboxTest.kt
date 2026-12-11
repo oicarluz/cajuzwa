@@ -24,4 +24,15 @@ class RemoteLabelsSmartInboxTest {
     @Test fun partialDoesNotExposeUnverifiedMemberships() {
         assertEquals(emptyList<RemoteLabel>(), decodeRemoteLabels("""{"state":"partial","labels":[{"id":"7","name":"Work"}]}""").labels)
     }
+    @Test fun remotePoliciesFollowIdAndIdentityNotName() {
+        val policy = mapOf("7" to InboxVisibility.NEVER, "8" to InboxVisibility.UNREAD)
+        val saved = RemoteLabelPolicyStore.encode("111@s.whatsapp.net", policy)
+        assertEquals(policy, RemoteLabelPolicyStore.decode(saved, "111@s.whatsapp.net"))
+        assertEquals(emptyMap<String, InboxVisibility>(), RemoteLabelPolicyStore.decode(saved, "222@s.whatsapp.net"))
+        val snap = RemoteLabelSnapshot(RemoteLabelState.SYNCED, listOf(RemoteLabel("7","Renamed",null,listOf("a")), RemoteLabel("9","New",null,listOf("b"))))
+        val projected = remoteChatLists(snap, policy)
+        assertEquals(listOf("wa:7","wa:9"), projected.map { it.id })
+        assertEquals(listOf(InboxVisibility.NEVER,InboxVisibility.ALWAYS), projected.map { it.inboxVisibility })
+        assertEquals(emptyList<ChatList>(), remoteChatLists(snap.copy(state = RemoteLabelState.PARTIAL), policy))
+    }
 }

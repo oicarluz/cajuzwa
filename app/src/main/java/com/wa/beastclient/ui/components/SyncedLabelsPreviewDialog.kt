@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -23,10 +25,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun SyncedLabelsPreviewDialog(visibleChats: List<ChatEntity>, aliases: Map<String, String>, onDismiss: () -> Unit) {
+internal fun SyncedLabelsPreviewDialog(
+    visibleChats: List<ChatEntity>, aliases: Map<String, String>, active: Boolean,
+    onApply: (String, Long, String, RemoteLabelSnapshot, Map<String, InboxVisibility>) -> Boolean,
+    onUnavailable: (String, Long) -> Unit,
+    onDisable: () -> Unit,
+    onDismiss: () -> Unit
+) {
     val context = LocalContext.current.applicationContext
     val account by AccountManager.activeAccountId.collectAsStateWithLifecycle()
     val generation by AccountManager.accountGeneration.collectAsStateWithLifecycle()
+    val accounts by AccountManager.accounts.collectAsStateWithLifecycle()
+    val identity = accounts.firstOrNull { it.id == account }?.ownJid.orEmpty()
+    var policies by remember(account, generation, identity) { mutableStateOf(RemoteLabelPolicyStore.read(context, account, identity)) }
+    var failed by remember(account, generation) { mutableStateOf(false) }
     var refresh by remember(account, generation) { mutableIntStateOf(0) }
     var snapshot by remember(account, generation) { mutableStateOf(RemoteLabelSnapshot(RemoteLabelState.LOADING)) }
     LaunchedEffect(account, generation, refresh) {
@@ -38,14 +50,18 @@ internal fun SyncedLabelsPreviewDialog(visibleChats: List<ChatEntity>, aliases: 
             decodeRemoteLabels(runCatching { Whatsbridge.getChatLabelsJson(dir) }.getOrDefault(""))
         }
         if (AccountManager.activeAccountId.value == expectedAccount &&
-            AccountManager.accountGeneration.value == expectedGeneration) snapshot = result
+            AccountManager.accountGeneration.value == expectedGeneration) {
+            snapshot = result
+            if (result.state != RemoteLabelState.SYNCED) onUnavailable(expectedAccount, expectedGeneration)
+        }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.cajuz_labels_remote_title)) },
         text = {
             Column {
-                Text(stringResource(R.string.cajuz_labels_remote_preview))
+                Text(stringResource(R.string.cajuz_labels_remote_policy_help))
+                if (failed) Text(stringResource(R.string.cajuz_productivity_save_failed))
                 val status = when (snapshot.state) {
                     RemoteLabelState.LOADING -> R.string.cajuz_labels_remote_loading
                     RemoteLabelState.PARTIAL, RemoteLabelState.UNINITIALIZED -> R.string.cajuz_labels_remote_incomplete
@@ -60,15 +76,45 @@ internal fun SyncedLabelsPreviewDialog(visibleChats: List<ChatEntity>, aliases: 
                             Column(Modifier.padding(vertical = 8.dp)) {
                                 Text(label.name)
                                 Text(stringResource(R.string.cajuz_label_counts, total, unread))
+                                var open by remember(label.id) { mutableStateOf(false) }
+                                val current = policies[label.id] ?: InboxVisibility.ALWAYS
+                                TextButton(onClick = { open = true }) { Text(stringResource(visibilityText(current))) }
+                                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                                    InboxVisibility.entries.forEach { mode ->
+                                        DropdownMenuItem(text = { Text(stringResource(visibilityText(mode))) }, onClick = {
+                                            policies = policies + (label.id to mode); open = false
+                                        })
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { refresh++ }, enabled = snapshot.state != RemoteLabelState.LOADING) {
-            Text(stringResource(R.string.cajuz_labels_remote_refresh))
-        } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) } }
+        confirmButton = {
+            Column {
+                TextButton(onClick = {
+                    if (onApply(account, generation, identity, snapshot, policies)) onDismiss() else failed = true
+                }, enabled = snapshot.state == RemoteLabelState.SYNCED && identity.isNotBlank()) {
+                    Text(stringResource(R.string.cajuz_labels_remote_apply))
+                }
+                TextButton(onClick = { refresh++ }, enabled = snapshot.state != RemoteLabelState.LOADING) {
+                    Text(stringResource(R.string.cajuz_labels_remote_refresh))
+                }
+            }
+        },
+        dismissButton = {
+            Column {
+                if (active) TextButton(onClick = onDisable) { Text(stringResource(R.string.cajuz_labels_remote_disable)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
+            }
+        }
     )
+}
+
+private fun visibilityText(mode: InboxVisibility): Int = when (mode) {
+    InboxVisibility.ALWAYS -> R.string.cajuz_inbox_always
+    InboxVisibility.UNREAD -> R.string.cajuz_inbox_unread
+    InboxVisibility.NEVER -> R.string.cajuz_inbox_never
 }

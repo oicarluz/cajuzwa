@@ -22,3 +22,7 @@ A mesma etiqueta já existente no WhatsApp aparece sem recriação no CAJUZ, com
 ## Execução 0.1.8 — etapa 1
 
 Ponte Rust/JNI somente leitura e prévia de etiquetas no gerenciador. A sessão exige diretório da conta esperada, autenticação e geração válida; reconstrução apenas sem baseline, timeout de 20 s. Dados parciais/erros não são apresentados como coleção vazia. Prévia não persiste nem modifica etiqueta, membro ou regras de Entrada; contadores limitados a conversas visíveis. Próxima etapa: homologação da leitura e política por identificador remoto.
+
+## Execução 0.1.8.1 — etapa 2
+
+Projeção opcional das etiquetas verificadas na tela inicial e filtro Entrada, com políticas locais por ID remoto, conta e identidade vinculada. Padrão Sempre; Não lidas preserva a regra de pendência manual já existente; Nunca tem precedência. Listas antigas continuam armazenadas separadamente; não se misturam às etiquetas reais no modo ativo. Ativação e atualização manuais por sessão (não há sincronização contínua). Sem conexão, dados remotos não devem ocultar conversas; falha de leitura invalida projeção. Nenhuma gravação de etiquetas/membros no WhatsApp. Cores remotas ainda não são renderizadas; fase posterior. Homologação e compilação pendentes.

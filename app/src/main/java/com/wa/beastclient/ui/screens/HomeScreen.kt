@@ -567,6 +567,8 @@ fun HomeScreen(
     val selectedChip by viewModel.selectedFilter.collectAsStateWithLifecycle()
     val selectedGroupsChip by viewModel.selectedGroupsFilter.collectAsStateWithLifecycle()
     val chatLists by viewModel.chatLists.collectAsStateWithLifecycle()
+    val localChatLists by viewModel.localChatLists.collectAsStateWithLifecycle()
+    val remoteLabelsEnabled by viewModel.remoteLabelsEnabled.collectAsStateWithLifecycle()
     val selectedListId by viewModel.selectedListId.collectAsStateWithLifecycle()
     val selectedGroupsListId by viewModel.selectedGroupsListId.collectAsStateWithLifecycle()
     // Editor for your own chat lists (#279): Pair(list or null for a new one, opened from the Groups tab).
@@ -2024,8 +2026,11 @@ fun HomeScreen(
                                     chatLists = chatLists,
                                     selectedListId = if (isGroupsTab) selectedGroupsListId else selectedListId,
                                     onSelectList = { id -> viewModel.selectChatList(id, groupsTab = isGroupsTab) },
-                                    onEditList = { list -> chatListEditor = list to isGroupsTab },
-                                    onManageLists = { labelManagerTab = isGroupsTab },
+                                    onEditList = { list ->
+                                        if (remoteLabelsEnabled || list?.id?.startsWith("wa:") == true) showSyncedLabels = true
+                                        else chatListEditor = list to isGroupsTab
+                                    },
+                                    onManageLists = { if (remoteLabelsEnabled) showSyncedLabels = true else labelManagerTab = isGroupsTab },
                                     onFollowUps = { showFollowUps = true },
                                     followUps = followUps,
                                     onSearchChange = { viewModel.updateHomeSearch(it) },
@@ -2582,7 +2587,7 @@ fun HomeScreen(
                 (!(appLockConfig.hideLockedChatsBehindLock || appLockConfig.hasSecretCode) || lockedChatsRevealed || !it.isLocked)
         }
         LabelManagerDialog(
-            lists = chatLists,
+            lists = localChatLists,
             visibleChats = allowed,
             aliases = WaRealtimeService.persistedLidToPn,
             onMove = { id, delta -> viewModel.moveChatList(id, delta) },
@@ -2604,6 +2609,9 @@ fun HomeScreen(
                 (!(appLockConfig.hideLockedChatsBehindLock || appLockConfig.hasSecretCode) || lockedChatsRevealed || !it.isLocked)
         }
         SyncedLabelsPreviewDialog(visibleChats = allowed, aliases = WaRealtimeService.persistedLidToPn,
+            active = remoteLabelsEnabled, onApply = viewModel::applyRemoteLabels,
+            onUnavailable = viewModel::invalidateRemoteLabels,
+            onDisable = { viewModel.disableRemoteLabels(); showSyncedLabels = false },
             onDismiss = { showSyncedLabels = false })
     }
 
