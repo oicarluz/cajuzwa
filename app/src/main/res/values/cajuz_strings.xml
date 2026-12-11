@@ -51,4 +51,8 @@
     <string name="cajuz_labels_remote_empty">Verified snapshot contains no custom labels.</string>
     <string name="cajuz_labels_remote_verified">Verified local synchronization data.</string>
     <string name="cajuz_labels_remote_refresh">Refresh</string>
+    <string name="cajuz_labels_remote_policy_help">Choose Inbox visibility for each WhatsApp label, then apply. CAJUZ remembers this choice and refreshes verified local labels while connected. No changes are sent to WhatsApp. When disconnected, remote rules are suspended.</string>
+    <string name="cajuz_labels_remote_apply">Apply WhatsApp labels</string>
+    <string name="cajuz_labels_remote_disable">Return to local lists</string>
+    <string name="cajuz_filter_tools">Filters and label tools</string>
 </resources>

@@ -55,6 +55,15 @@ import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.drafts.ChatDraftManager
 import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.ChatListStore
+import com.wa.beastclient.domain.lists.ActiveRemoteLabels
+import com.wa.beastclient.domain.lists.RemoteLabelReader
+import com.wa.beastclient.domain.lists.RemoteLabelRefreshKey
+import com.wa.beastclient.domain.lists.canAcceptRemoteRefresh
+import com.wa.beastclient.domain.lists.RemoteLabelSnapshot
+import com.wa.beastclient.domain.lists.RemoteLabelState
+import com.wa.beastclient.domain.lists.RemoteLabelPolicyStore
+import com.wa.beastclient.domain.lists.remoteChatLists
+import com.wa.beastclient.domain.lists.isRemoteChatListId
 import com.wa.beastclient.domain.lists.InboxVisibility
 import com.wa.beastclient.domain.lists.FollowUpState
 import com.wa.beastclient.domain.lists.FollowUpStore
@@ -82,6 +91,7 @@ import com.wa.beastclient.ui.theme.LocaleHelper
 import com.wa.beastclient.ui.theme.WuppThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOn
 import com.wa.beastclient.core.flow.throttleLatest
 import java.util.concurrent.ConcurrentHashMap
@@ -454,8 +464,73 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val selectedGroupsFilter: StateFlow<HomeFilterChip> = _selectedGroupsFilter.asStateFlow()
 
     /** Your own chat lists (#279) and which one each Home tab is showing (null = none). */
-    val chatLists: StateFlow<List<ChatList>> = ChatListStore.observe(appContext)
+    val localChatLists: StateFlow<List<ChatList>> = ChatListStore.observe(appContext)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    private val remoteLabels = MutableStateFlow<ActiveRemoteLabels?>(null)
+    private val remotePolicyRevision = MutableStateFlow(0L)
+    val remoteLabelsEnabled: StateFlow<Boolean> = combine(remoteLabels, activeAccountId, accountGeneration) { remote, account, generation ->
+        remote != null && remote.accountId == account && remote.generation == generation
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val chatLists: StateFlow<List<ChatList>> = combine(localChatLists, remoteLabels, activeAccountId, accountGeneration, bridgeStatus) { local, remote, account, generation, status ->
+        if (remote == null || remote.accountId != account || remote.generation != generation) local
+        else if (status.connectionState != "CONNECTED" || !status.isLoggedIn ||
+            AccountManager.getActiveAccount().ownJid != remote.identity) emptyList()
+        else remote.lists
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    internal fun applyRemoteLabels(account: String, generation: Long, identity: String, snapshot: RemoteLabelSnapshot, policies: Map<String, InboxVisibility>): Boolean {
+        if (snapshot.state != RemoteLabelState.SYNCED || identity.isBlank() ||
+            activeAccountId.value != account || accountGeneration.value != generation ||
+            AccountManager.getActiveAccount().ownJid != identity ||
+            bridgeStatus.value.connectionState != "CONNECTED" || !bridgeStatus.value.isLoggedIn) return false
+        if (!RemoteLabelPolicyStore.save(appContext, account, generation, identity, policies)) return false
+        remoteLabels.value = ActiveRemoteLabels(account, generation, identity, remoteChatLists(snapshot, policies))
+        remotePolicyRevision.value += 1
+        _selectedListId.value = null
+        _selectedGroupsListId.value = null
+        _selectedFilter.value = HomeFilterChip.INBOX
+        _selectedGroupsFilter.value = HomeFilterChip.INBOX
+        return true
+    }
+
+    internal fun invalidateRemoteLabels(account: String, generation: Long) {
+        val current = remoteLabels.value ?: return
+        if (current.accountId == account && current.generation == generation)
+            remoteLabels.value = current.copy(lists = emptyList())
+    }
+
+    internal fun disableRemoteLabels() {
+        val account = activeAccountId.value
+        val generation = accountGeneration.value
+        val identity = AccountManager.getActiveAccount().ownJid
+        if (!RemoteLabelPolicyStore.disable(appContext, account, generation, identity)) {
+            showToast(appString(R.string.cajuz_productivity_save_failed))
+            return
+        }
+        remoteLabels.value = null
+        remotePolicyRevision.value += 1
+        _selectedListId.value = null
+        _selectedGroupsListId.value = null
+    }
+
+    private fun currentRemoteRefreshKey(): RemoteLabelRefreshKey =
+        RemoteLabelRefreshKey(activeAccountId.value, accountGeneration.value,
+            AccountManager.getActiveAccount().ownJid,
+            bridgeStatus.value.connectionState == "CONNECTED" && bridgeStatus.value.isLoggedIn,
+            remotePolicyRevision.value)
+
+    private fun reconcileRemoteProjection(key: RemoteLabelRefreshKey, lists: List<ChatList>) {
+        remoteLabels.value = ActiveRemoteLabels(key.accountId, key.generation, key.identity, lists)
+        val ids = lists.mapTo(hashSetOf()) { it.id }
+        if (_selectedListId.value?.let { isRemoteChatListId(it) && it !in ids } == true) {
+            _selectedListId.value = null
+            _selectedFilter.value = HomeFilterChip.INBOX
+        }
+        if (_selectedGroupsListId.value?.let { isRemoteChatListId(it) && it !in ids } == true) {
+            _selectedGroupsListId.value = null
+            _selectedGroupsFilter.value = HomeFilterChip.INBOX
+        }
+    }
     val followUps: StateFlow<Map<String, FollowUpState>> = FollowUpStore.observe(appContext)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
     fun setFollowUp(accountId: String, jid: String, state: FollowUpState) {
@@ -523,6 +598,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (_selectedGroupsFilter.value == HomeFilterChip.LOCKED) {
                         _selectedGroupsFilter.value = HomeFilterChip.INBOX
                     }
+                }
+            }
+        }
+        viewModelScope.launch {
+            combine(activeAccountId, accountGeneration, accounts,
+                bridgeStatus.map { it.connectionState == "CONNECTED" && it.isLoggedIn }.distinctUntilChanged(),
+                remotePolicyRevision
+            ) { account, generation, registered, connected, revision ->
+                RemoteLabelRefreshKey(account, generation, registered.firstOrNull { it.id == account }?.ownJid.orEmpty(), connected, revision)
+            }.distinctUntilChanged().collectLatest { key ->
+                if (key != currentRemoteRefreshKey()) return@collectLatest
+                if (!RemoteLabelPolicyStore.isEnabled(appContext, key.accountId, key.identity)) {
+                    remoteLabels.value = null
+                    return@collectLatest
+                }
+                val prior = remoteLabels.value
+                if (!key.connected || prior == null || prior.accountId != key.accountId ||
+                    prior.generation != key.generation || prior.identity != key.identity) {
+                    reconcileRemoteProjection(key, emptyList())
+                }
+                if (!key.connected) return@collectLatest
+                while (canAcceptRemoteRefresh(key, currentRemoteRefreshKey()) &&
+                    RemoteLabelPolicyStore.isEnabled(appContext, key.accountId, key.identity)) {
+                    val result = RemoteLabelReader.read(appContext, key.accountId, key.generation, rebuild = false)
+                    if (!canAcceptRemoteRefresh(key, currentRemoteRefreshKey()) ||
+                        !RemoteLabelPolicyStore.isEnabled(appContext, key.accountId, key.identity)) break
+                    val policies = RemoteLabelPolicyStore.read(appContext, key.accountId, key.identity)
+                    reconcileRemoteProjection(key, remoteChatLists(result, policies))
+                    delay(15_000L)
                 }
             }
         }
@@ -779,7 +883,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The chats of the selected list, or null when no list is selected (or it was deleted). */
     private fun selectedListJids(lists: List<ChatList>, id: String?): Set<String>? =
-        id?.let { wanted -> lists.firstOrNull { it.id == wanted }?.chatJids?.toSet() }
+        id?.let { wanted -> lists.firstOrNull { it.id == wanted }?.chatJids?.toSet() ?: if (isRemoteChatListId(wanted)) emptySet() else null }
 
     val filteredChats: StateFlow<List<ChatEntity>> = combine(
         homeFilterCriteria,
@@ -926,19 +1030,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateChatList(id: String, name: String, chatJids: Collection<String>, visibility: InboxVisibility? = null) {
+        if (isRemoteChatListId(id)) return
         ChatListStore.update(appContext, id, name, chatJids, visibility)
     }
 
-    fun moveChatList(id: String, delta: Int) = ChatListStore.move(appContext, id, delta)
-    fun setChatListColor(id: String, color: com.wa.beastclient.domain.lists.LabelColor) = ChatListStore.setColor(appContext, id, color)
+    fun moveChatList(id: String, delta: Int) { if (!isRemoteChatListId(id)) ChatListStore.move(appContext, id, delta) }
+    fun setChatListColor(id: String, color: com.wa.beastclient.domain.lists.LabelColor) { if (!isRemoteChatListId(id)) ChatListStore.setColor(appContext, id, color) }
 
     fun deleteChatList(id: String) {
+        if (isRemoteChatListId(id)) return
         ChatListStore.delete(appContext, id)
         if (_selectedListId.value == id) _selectedListId.value = null
         if (_selectedGroupsListId.value == id) _selectedGroupsListId.value = null
     }
 
     fun setChatListMembership(id: String, chatJid: String, member: Boolean) {
+        if (isRemoteChatListId(id)) return
         ChatListStore.setMembership(appContext, id, chatJid, member)
     }
 

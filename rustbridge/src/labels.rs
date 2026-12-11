@@ -3,7 +3,7 @@ use crate::runtime::BridgeRuntime;
 use serde_json::{json, Value};
 use std::time::Duration;
 
-pub async fn snapshot(runtime: &BridgeRuntime, expected_dir: &str) -> Result<String, String> {
+pub async fn snapshot(runtime: &BridgeRuntime, expected_dir: &str, rebuild: bool) -> Result<String, String> {
     let generation = runtime.current_session_gen();
     if !runtime.is_session_authenticated(generation) || runtime.files_dir_string() != expected_dir {
         return Err("session_unavailable".into());
@@ -13,7 +13,7 @@ pub async fn snapshot(runtime: &BridgeRuntime, expected_dir: &str) -> Result<Str
     let guard = api.guard().map_err(|_| "session_unavailable")?;
     let view = tokio::time::timeout(Duration::from_secs(20), async {
         let view = guard.view().await?;
-        if view.version().is_none() {
+        if rebuild && view.version().is_none() {
             let rebuilt = guard.rebuild_if_uninitialized().await?;
             Ok::<_, whatsapp_rust::AppStateError>(rebuilt.view)
         } else {

@@ -22,3 +22,19 @@ A mesma etiqueta já existente no WhatsApp aparece sem recriação no CAJUZ, com
 ## Execução 0.1.8 — etapa 1
 
 Ponte Rust/JNI somente leitura e prévia de etiquetas no gerenciador. A sessão exige diretório da conta esperada, autenticação e geração válida; reconstrução apenas sem baseline, timeout de 20 s. Dados parciais/erros não são apresentados como coleção vazia. Prévia não persiste nem modifica etiqueta, membro ou regras de Entrada; contadores limitados a conversas visíveis. Próxima etapa: homologação da leitura e política por identificador remoto.
+
+## Execução 0.1.8.1 — etapa 2
+
+Projeção opcional das etiquetas verificadas na tela inicial e filtro Entrada, com políticas locais por ID remoto, conta e identidade vinculada. Padrão Sempre; Não lidas preserva a regra de pendência manual já existente; Nunca tem precedência. Listas antigas continuam armazenadas separadamente; não se misturam às etiquetas reais no modo ativo. Ativação e atualização manuais por sessão (não há sincronização contínua). Sem conexão, dados remotos não devem ocultar conversas; falha de leitura invalida projeção. Nenhuma gravação de etiquetas/membros no WhatsApp. Cores remotas ainda não são renderizadas; fase posterior. Homologação e compilação pendentes.
+
+## 0.1.8.2 — correção visual a partir do print da 0.1.7
+
+Entrada e Todas ficam fixas; somente etiquetas rolam horizontalmente. Pendências, gerenciamento, criação local e filtros secundários passam para menu compacto. Toque na etiqueta seleciona; toque prolongado abre editor, sem abrir editor ao tocar novamente. Criação de lista local não aparece no modo de etiquetas sincronizadas. Compilação e teste visual em tela estreita e DeX pendentes.
+
+## 0.1.8.3 — simplificação solicitada pelo usuário
+
+Somente Entrada fica fixa na barra, seguida de etiquetas com rolagem. Todas continua disponível no menu de filtros para consulta sem restrições de etiquetas; mantém as demais regras de segurança. Não altera a lógica de visibilidade, somente a apresentação. Compilação e homologação pendentes.
+
+## 0.1.8.4 — atualização automática
+
+O modo de etiquetas reais passa a ser persistido por conta e identidade após Aplicar etiquetas. Releitura automática da projeção local verificada a cada 15 s com ViewModel ativo e conectado; a biblioteca continua responsável pelo recebimento das alterações remotas. Não força reconstrução de baseline durante a atualização automática; somente leitura explícita pode reconstruir. Leituras serializadas; resultados de conta, identidade, geração ou revisão de políticas antigas descartados. Dados incompletos e desconexão suspendem regras, sem apagar políticas. Etiqueta removida deixa de filtrar e seleção correspondente retorna à Entrada. Retorno às listas locais desativa a atualização automática. Não há gravações remotas. Homologação real pendente.
