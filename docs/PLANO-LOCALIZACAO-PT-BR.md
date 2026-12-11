@@ -43,3 +43,7 @@ Antes desta etapa: 155 de 2.147 recursos textuais traduzíveis localizados (stri
 ### Lote 6 — contas, contatos, comunidades, canais, diagnóstico e restauração
 
 +189 recursos localizados, total 1343/2147 (62.6%). Conferência de chaves e parâmetros antes do commit. O aviso de Play Protect foi redigido de modo a não incentivar a desativação da proteção. Compilação e revisão física pendentes.
+
+### Lote 7 — diálogos, status, cofre de mídia, figurinhas e controles por conversa
+
++225 recursos localizados, total 1568/2147 (73.0%). Marcadores de formatação conferidos, inclusive números decimais. Compilação e revisão física pendentes.
