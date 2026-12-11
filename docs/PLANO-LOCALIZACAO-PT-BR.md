@@ -35,3 +35,7 @@ Antes desta etapa: 155 de 2.147 recursos textuais traduzíveis localizados (stri
 ### Lote 4 — aparência e configurações avançadas
 
 +220 recursos localizados, total 914/2147 (42.6%). Mantidas as ressalvas experimentais de vinculação e as distinções entre exclusão local e sincronizada. Revisão física pendente.
+
+### Lote 5 — chamadas, mídias, câmera, enquetes e agendamentos
+
++240 recursos localizados, total 1154/2147 (53.7%). Chaves e parâmetros conferidos antes do commit; validação do pipeline e revisão em aparelho pendentes.
