@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Wupp</string>
-    <string name="channel_realtime_name">Wupp Realtime Sync</string>
+    <string name="app_name" translatable="false">CAJUZ WA</string>
+    <string name="channel_realtime_name">CAJUZ WA Realtime Sync</string>
     <string name="channel_realtime_desc">Maintains encrypted companion session and local media vault</string>
     <!-- Common -->
     <string name="common_cancel">Cancel</string>
@@ -119,13 +119,13 @@
     <string name="reaction_reset_defaults">Reset to defaults</string>
 
     <!-- App Lock (#18 & #20) -->
-    <string name="applock_prompt_title">Unlock Wupp</string>
+    <string name="applock_prompt_title">Unlock CAJUZ WA</string>
     <string name="applock_prompt_subtitle">Verify your device screen lock or biometrics</string>
     <string name="applock_no_device_lock">No device screen lock is configured in Android Settings.</string>
     <string name="applock_wrong_pin">Incorrect PIN. Try again.</string>
-    <string name="applock_overlay_title">Wupp is Locked</string>
+    <string name="applock_overlay_title">CAJUZ WA is Locked</string>
     <string name="applock_overlay_device_hint">Use fingerprint, face unlock, or your device PIN while background sync keeps running.</string>
-    <string name="applock_overlay_pin_hint">Enter your Wupp PIN. Background sync stays active while locked.</string>
+    <string name="applock_overlay_pin_hint">Enter your CAJUZ WA PIN. Background sync stays active while locked.</string>
     <string name="applock_unlock_button">Unlock with Device Lock</string>
     <string name="applock_config_title">App Lock &amp; Privacy</string>
     <string name="applock_config_subtitle">Local on-device protection. Realtime sync stays connected in the background.</string>
@@ -142,7 +142,7 @@
     <string name="applock_hide_recents_title">Hide content in Recents</string>
     <string name="applock_hide_recents_subtitle">Hides app preview in Recent Apps on Android 13+</string>
     <string name="settings_allow_screenshots_title">Allow Screenshots</string>
-    <string name="settings_allow_screenshots_subtitle">Allow capturing screenshots anywhere inside Wupp</string>
+    <string name="settings_allow_screenshots_subtitle">Allow capturing screenshots anywhere inside CAJUZ WA</string>
     <string name="applock_hide_locked_chats_title">Hide locked chats behind App Lock</string>
     <string name="applock_hide_locked_chats_subtitle">Hides locked chats and silences their notifications and calls until unlocked</string>
     <string name="applock_set_pin_title">Set Custom PIN</string>
@@ -181,7 +181,7 @@
     <string name="settings_applock_row_subtitle_secret">Secret Code active · Hidden chats, alerts &amp; calls silenced</string>
     <string name="settings_applock_row_subtitle_device">Device Lock active · Local protection</string>
     <string name="settings_applock_row_subtitle_pin">Custom PIN active · Local protection</string>
-    <string name="settings_lock_now_title">Lock Wupp Now</string>
+    <string name="settings_lock_now_title">Lock CAJUZ WA Now</string>
     <string name="settings_lock_now_subtitle">Immediately show lock screen</string>
 
     <string name="settings_section_appearance">APPEARANCE &amp; LOOKS</string>
@@ -226,11 +226,11 @@
     <string name="wallpaper_reset_fit">Reset fit</string>
 
     <!-- Onboarding & Device Linking (#17) -->
-    <string name="setup_welcome_title">Welcome to Wupp</string>
-    <string name="setup_welcome_subtitle">Before we start, allow Wupp to deliver messages reliably, play and save media, and stay connected in the background.</string>
+    <string name="setup_welcome_title">Welcome to CAJUZ WA</string>
+    <string name="setup_welcome_subtitle">Before we start, allow CAJUZ WA to deliver messages reliably, play and save media, and stay connected in the background.</string>
     <string name="link_title">Link to WhatsApp</string>
-    <string name="link_subtitle">Connect Wupp alongside your main WhatsApp app.</string>
-    <string name="link_companion_notice">Keep official WhatsApp installed — Wupp is a companion client, not a standalone replacement.</string>
+    <string name="link_subtitle">Connect CAJUZ WA alongside your main WhatsApp app.</string>
+    <string name="link_companion_notice">Keep official WhatsApp installed — CAJUZ WA is a companion client, not a standalone replacement.</string>
     <string name="link_mode_qr">QR code</string>
     <string name="link_mode_phone">Phone number</string>
 
@@ -398,7 +398,7 @@
     <string name="ui_media_policy_show_newly_downloaded_media_from">Show newly downloaded media from this chat in your device\'s gallery</string>
     <string name="ui_media_vault_media_vault_locked">Media Vault Locked</string>
     <string name="ui_media_vault_biometric_or_pin_verification_required">Biometric or PIN verification required to view private media folders.</string>
-    <string name="ui_media_vault_enter_wupp_pin">Enter Wupp PIN</string>
+    <string name="ui_media_vault_enter_wupp_pin">Enter CAJUZ WA PIN</string>
     <string name="ui_media_vault_unlock_vault">Unlock Vault</string>
     <string name="ui_media_vault_require_lock_to_open_vault">Require Lock to Open Vault</string>
     <string name="ui_media_vault_protects_saved_view_once_statuses">Protects saved View Once, Statuses &amp; Recordings</string>
@@ -679,7 +679,7 @@
     <string name="shortcut_new_chat_short">New chat</string>
     <string name="shortcut_new_chat_long">Start a new chat</string>
     <string name="shortcut_settings_short">Settings</string>
-    <string name="shortcut_settings_long">Open Wupp settings</string>
+    <string name="shortcut_settings_long">Open CAJUZ WA settings</string>
     <string name="shortcut_unavailable">This shortcut is no longer available</string>
     <string name="ui_contact_info_add_shortcut">Add to Home screen</string>
     <string name="ui_contact_info_add_shortcut_subtitle">Pin a direct shortcut to this chat</string>
@@ -1025,8 +1025,8 @@
     <!-- Moved out of FirstInstallSetupScreen.kt -->
     <string name="first_install_setup_granted">Granted</string>
     <string name="first_install_setup_continue_anyway">Continue anyway</string>
-    <string name="first_install_setup_enter_wupp">Enter Wupp</string>
-    <string name="first_install_setup_continue_to_wupp">Continue to Wupp</string>
+    <string name="first_install_setup_enter_wupp">Enter CAJUZ WA</string>
+    <string name="first_install_setup_continue_to_wupp">Continue to CAJUZ WA</string>
     <string name="first_install_setup_allow_background_running">Allow Background Running</string>
     <string name="first_install_setup_grant_permissions">Grant Permissions (%1$s)</string>
     <string name="first_install_setup_enable">Enable</string>
@@ -1038,7 +1038,7 @@
     <string name="first_install_setup_photos_videos_amp_audio">Photos, Videos &amp; Audio</string>
     <string name="first_install_setup_show_new_message_alerts_you_can">Show new message alerts (you can hide the sync banner anytime in Settings)</string>
     <string name="first_install_setup_notifications">Notifications</string>
-    <string name="first_install_setup_wupp_logo">Wupp Logo</string>
+    <string name="first_install_setup_wupp_logo">CAJUZ WA Logo</string>
     <!-- Moved out of LinkDeviceScreen.kt -->
     <string name="link_device_view_diagnostics">View Diagnostics</string>
     <string name="link_device_3_enter_the_8_character_code">3. Enter the 8-character code shown above.</string>

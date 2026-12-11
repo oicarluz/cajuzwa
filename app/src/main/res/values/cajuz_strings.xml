@@ -40,4 +40,5 @@
     <string name="cajuz_reply_body">Message</string>
     <string name="cajuz_reply_delete_confirm">Delete this template?</string>
     <string name="cajuz_productivity_save_failed">Unable to save. Try again.</string>
+    <string name="language_portuguese_brazil">Português (Brasil)</string>
 </resources>

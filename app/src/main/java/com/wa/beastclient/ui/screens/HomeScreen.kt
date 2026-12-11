@@ -1612,7 +1612,7 @@ fun HomeScreen(
                         label = "home_tab_title"
                     ) { titleTab ->
                         val titleText = when (titleTab) {
-                            0 -> if (homeAppearance.layoutPreset == HomeLayoutPreset.CLASSIC) "Wupp" else stringResource(R.string.nav_chats)
+                            0 -> if (homeAppearance.layoutPreset == HomeLayoutPreset.CLASSIC) stringResource(R.string.app_name) else stringResource(R.string.nav_chats)
                             4 -> stringResource(R.string.nav_groups)
                             1 -> stringResource(R.string.nav_updates)
                             6 -> stringResource(R.string.nav_channels)
@@ -8014,6 +8014,7 @@ private fun ToolsVaultTab(
                     ExpressiveSegmentedGroup(title = stringResource(R.string.settings_section_appearance)) {
                         val langSubtitle = when (stealth.appLanguage) {
                             LocaleHelper.LANG_TR -> stringResource(R.string.language_turkish)
+                            LocaleHelper.LANG_PT_BR -> stringResource(R.string.language_portuguese_brazil)
                             LocaleHelper.LANG_EN -> stringResource(R.string.language_english)
                             LocaleHelper.LANG_ES -> stringResource(R.string.language_spanish)
                             LocaleHelper.LANG_FR -> stringResource(R.string.language_french)
@@ -9630,8 +9631,8 @@ private fun LinkCompanionDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Image(
-                    painter = painterResource(R.drawable.wupp_logo),
-                    contentDescription = "Wupp",
+                    painter = painterResource(R.drawable.cajuz_brand_mark),
+                    contentDescription = stringResource(R.string.app_name),
                     modifier = Modifier.size(28.dp)
                 )
                 Text(stringResource(R.string.ui_home_link_companion_device), color = colors.textPrimary, fontWeight = FontWeight.Bold)
