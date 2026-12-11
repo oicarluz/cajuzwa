@@ -37,13 +37,42 @@ jobs:
           targets: aarch64-linux-android
       - name: Install SDK and NDK
         run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0" "ndk;27.0.12077973"
+      - name: Identify Rust compiler
+        id: rust-compiler
+        run: echo "fingerprint=$(rustc -vV | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Restore exact native library cache
+        id: native-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: app/src/main/jniLibs/arm64-v8a/libwhatsbridge_rs.so
+          key: cajuzwa-so-v1-${{ runner.os }}-${{ runner.arch }}-arm64-ndk27.0.12077973-${{ steps.rust-compiler.outputs.fingerprint }}-${{ hashFiles('rustbridge/**') }}
       - name: Build Rust ARM64 library
+        if: steps.native-cache.outputs.cache-hit != 'true'
         env:
           WUPP_RUST_ABIS: arm64-v8a
         run: |
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/27.0.12077973"
-          bash rustbridge/build-android.sh
-          test -s app/src/main/jniLibs/arm64-v8a/libwhatsbridge_rs.so
+          bash rustbridge/build-android.sh --locked
+      - name: Verify native library on every build
+        run: |
+          set -euo pipefail
+          SO=app/src/main/jniLibs/arm64-v8a/libwhatsbridge_rs.so
+          test -s "$SO"
+          readelf -h "$SO" | grep -Eq 'Machine:[[:space:]]+AArch64'
+          ALIGNS="$(readelf -lW "$SO" | awk '$1 == "LOAD" {print $NF}')"
+          test -n "$ALIGNS"
+          for a in $ALIGNS; do
+            if (( a < 0x4000 )); then
+              echo "::error::Invalid ELF alignment $a"
+              exit 1
+            fi
+          done
+      - name: Save verified native library from main only
+        if: github.ref == 'refs/heads/main' && steps.native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: app/src/main/jniLibs/arm64-v8a/libwhatsbridge_rs.so
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.1'
