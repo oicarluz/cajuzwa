@@ -64,6 +64,11 @@ import com.wa.beastclient.domain.lists.RemoteLabelState
 import com.wa.beastclient.domain.lists.RemoteLabelPolicyStore
 import com.wa.beastclient.domain.lists.remoteChatLists
 import com.wa.beastclient.domain.lists.isRemoteChatListId
+import com.wa.beastclient.domain.lists.InboxAttention
+import com.wa.beastclient.domain.lists.InboxAttentionScope
+import com.wa.beastclient.domain.lists.InboxAttentionStore
+import com.wa.beastclient.domain.lists.InboxAttentionEvent
+import com.wa.beastclient.domain.lists.isInboxAttentionVisible
 import com.wa.beastclient.domain.lists.InboxVisibility
 import com.wa.beastclient.domain.lists.FollowUpState
 import com.wa.beastclient.domain.lists.FollowUpStore
@@ -262,7 +267,8 @@ internal fun filterHomeThreads(
     listJids: Set<String>? = null,
     lidToPn: Map<String, String> = emptyMap(),
     smartLists: List<ChatList> = emptyList(),
-    followUps: Map<String, FollowUpState> = emptyMap()
+    followUps: Map<String, FollowUpState> = emptyMap(),
+    remoteAttention: Map<String, InboxAttention> = emptyMap()
 ): List<ChatEntity> {
     val pnToLid = if (listJids != null && lidToPn.isNotEmpty()) lidToPn.entries.associate { (k, v) -> v to k } else emptyMap()
     val chatThreads = chats.filter {
@@ -281,11 +287,18 @@ internal fun filterHomeThreads(
         chip
     }
     val inboxModes = if (effectiveChip == HomeFilterChip.INBOX && listJids == null && query.isBlank()) inboxVisibilityByJid(smartLists, lidToPn) else emptyMap()
+    val remoteModes = if (effectiveChip == HomeFilterChip.INBOX && listJids == null && query.isBlank()) inboxVisibilityByJid(smartLists.filter { isRemoteChatListId(it.id) }, lidToPn) else emptyMap()
     val byChip = when (effectiveChip) {
         HomeFilterChip.INBOX -> chatThreads.filter { chat ->
             (!hideLocked || !chat.isLocked) && when (inboxModes[lidToPn[chat.jid]?.takeIf { it.isNotBlank() } ?: chat.jid]) {
                 InboxVisibility.NEVER -> false
-                InboxVisibility.UNREAD -> chat.unreadCount > 0 || followUpFor(chat.jid, followUps, lidToPn) == FollowUpState.OPEN
+                InboxVisibility.UNREAD -> {
+                    val key = lidToPn[chat.jid]?.takeIf { it.isNotBlank() } ?: chat.jid
+                    if (remoteModes[key] == InboxVisibility.UNREAD) {
+                        val attention = remoteAttention[key] ?: remoteAttention.entries.firstOrNull { (jid, _) -> (lidToPn[jid] ?: jid) == key }?.value
+                        isInboxAttentionVisible(InboxVisibility.UNREAD, attention)
+                    } else chat.unreadCount > 0 || followUpFor(chat.jid, followUps, lidToPn) == FollowUpState.OPEN
+                }
                 else -> true
             }
         }
@@ -533,10 +546,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _selectedGroupsFilter.value = HomeFilterChip.INBOX
         }
     }
+    private val inboxAttention = InboxAttentionStore.observe(appContext)
     val followUps: StateFlow<Map<String, FollowUpState>> = FollowUpStore.observe(appContext)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
     fun setFollowUp(accountId: String, jid: String, state: FollowUpState) {
         FollowUpStore.set(appContext, accountId, jid, state, WaRealtimeService.persistedLidToPn)
+        val scope = InboxAttentionScope.capture()
+        if (accountId == scope.account && state == FollowUpState.RESOLVED) {
+            val now = System.currentTimeMillis()
+            InboxAttentionStore.event(appContext, scope, jid, WaRealtimeService.persistedLidToPn,
+                InboxAttentionEvent.RESOLVED, now, "resolve:$now")
+        }
     }
     private val _selectedListId = MutableStateFlow<String?>(null)
     val selectedListId: StateFlow<String?> = _selectedListId.asStateFlow()
@@ -627,7 +647,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (!canAcceptRemoteRefresh(key, currentRemoteRefreshKey()) ||
                         !RemoteLabelPolicyStore.isEnabled(appContext, key.accountId, key.identity)) break
                     val policies = RemoteLabelPolicyStore.read(appContext, key.accountId, key.identity)
-                    reconcileRemoteProjection(key, remoteChatLists(result, policies))
+                    val lists = remoteChatLists(result, policies)
+                    val scope = InboxAttentionScope(key.accountId, key.generation, key.identity)
+                    val ready = result.state == RemoteLabelState.SYNCED && InboxAttentionStore.reconcile(appContext, scope, lists, WaRealtimeService.persistedLidToPn)
+                    reconcileRemoteProjection(key, if (ready) lists else emptyList())
                     delay(15_000L)
                 }
             }
@@ -892,17 +915,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedFilter,
         stealthConfig,
         communitiesTabHidden,
-        combine(chatLists, _selectedListId, followUps) { lists, id, states -> Triple(lists, selectedListJids(lists, id), states) }
+        combine(chatLists, _selectedListId, followUps, inboxAttention) { lists, id, states, attention ->
+            Triple(lists, selectedListJids(lists, id), states) to (if (attention.scope.isCurrent()) attention.states else emptyMap())
+        }
     ) { state, chip, stealth, showCommunities, listSelection ->
         val groupFilter = if (stealth.separateGroupsAndChats) false else null
         filterHomeThreads(
             state.chats, chip, state.query, state.hideLocked,
             groupFilter = groupFilter,
             includeCommunityParents = showCommunities,
-            listJids = listSelection.second,
+            listJids = listSelection.first.second,
             lidToPn = WaRealtimeService.persistedLidToPn,
-            smartLists = listSelection.first,
-            followUps = listSelection.third
+            smartLists = listSelection.first.first,
+            followUps = listSelection.first.third,
+            remoteAttention = listSelection.second
         )
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -925,16 +951,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         homeFilterCriteria,
         _selectedGroupsFilter,
         communitiesTabHidden,
-        combine(chatLists, _selectedGroupsListId, followUps) { lists, id, states -> Triple(lists, selectedListJids(lists, id), states) }
+        combine(chatLists, _selectedGroupsListId, followUps, inboxAttention) { lists, id, states, attention ->
+            Triple(lists, selectedListJids(lists, id), states) to (if (attention.scope.isCurrent()) attention.states else emptyMap())
+        }
     ) { state, chip, showCommunities, listSelection ->
         filterHomeThreads(
             state.chats, chip, state.query, state.hideLocked,
             groupFilter = true,
             includeCommunityParents = showCommunities,
-            listJids = listSelection.second,
+            listJids = listSelection.first.second,
             lidToPn = WaRealtimeService.persistedLidToPn,
-            smartLists = listSelection.first,
-            followUps = listSelection.third
+            smartLists = listSelection.first.first,
+            followUps = listSelection.first.third,
+            remoteAttention = listSelection.second
         )
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 

@@ -57,3 +57,7 @@ Não liberar criação, edição ou associação remota antes de homologar os ca
 ## P0 #12 — 0.1.9, ciclo de atenção
 
 Motor puro em InboxAttention.kt, sem dependência de unreadCount. Mantém compatibilidade dos valores armazenados ALWAYS/NEVER/UNREAD, com UNREAD passando a significar retorno por mensagem nova quando integrado. Testes de atribuição, recebimento, leitura neutra, resposta, resolução, duplicatas, snapshot parcial e precedência. Próximo: persistência por conta/identidade, canonização de estado quando aliases mudarem, integrar evento novo confirmado e envio confirmado, reconciliar baseline usando relógio da mensagem e validar unidade temporal, integrar filtro e textos. Não publicar apenas o motor isolado.
+
+### Integração inicial do ciclo
+
+Persistência por conta e identidade, reconciliação apenas de snapshots SYNCED, evento novo recebido após inserção inédita e fora de histórico, encerramento após envio confirmado no outbox ou Resolver. Os filtros de etiquetas reais passam a consultar a atenção persistida. Listas locais ainda mantêm comportamento legado. Pendências: casos de mensagem no intervalo anterior à primeira reconciliação, envios fora do outbox/dispositivo oficial, precisão de timestamps, mudanças de alias, testes de persistência e integração, interface e CI. Não publicar ainda.

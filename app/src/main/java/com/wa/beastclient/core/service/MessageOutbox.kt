@@ -318,6 +318,7 @@ object MessageOutbox {
 
     suspend fun flush(context: Context) {
         if (!canSendNow()) return
+        val attentionScope = com.wa.beastclient.domain.lists.InboxAttentionScope.capture()
         val dao = WaUiDatabase.getInstance(context).waDao()
         var retryAfterMs = 0L
         flushLock.withLock {
@@ -351,6 +352,9 @@ object MessageOutbox {
                 val error = runCatching { sendNow(context, dao, row.messageId, send) }.exceptionOrNull()
                 if (error == null) {
                     dao.markOutboxSent(row.messageId)
+                    com.wa.beastclient.domain.lists.InboxAttentionStore.event(context, attentionScope, row.chatJid,
+                        WaRealtimeService.persistedLidToPn, com.wa.beastclient.domain.lists.InboxAttentionEvent.SENT,
+                        System.currentTimeMillis(), row.messageId)
                     cleanUp(row)
                     sentThisRound++
                     continue
