@@ -162,20 +162,7 @@ fun ChatListEditorSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Text(stringResource(R.string.cajuz_inbox_visibility), color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
-            Column {
-                InboxVisibility.entries.forEach { mode ->
-                    val label = when (mode) {
-                        InboxVisibility.ALWAYS -> R.string.cajuz_inbox_always
-                        InboxVisibility.UNREAD -> R.string.cajuz_inbox_unread
-                        InboxVisibility.NEVER -> R.string.cajuz_inbox_never
-                    }
-                    Row(Modifier.fillMaxWidth().clickable { visibilityName = mode.name }, verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = visibilityName == mode.name, onClick = { visibilityName = mode.name })
-                        Text(stringResource(label), color = colors.textPrimary, fontSize = WuppTextSize.Body)
-                    }
-                }
-            }
+            Text(stringResource(R.string.cajuz_inbox_unread), color = colors.textSecondary)
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = {

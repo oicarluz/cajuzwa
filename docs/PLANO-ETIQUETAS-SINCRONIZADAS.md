@@ -53,3 +53,7 @@ Ao salvar políticas no editor, não reaplicar membros da prévia possivelmente 
 - Testar separadamente WhatsApp pessoal e Business. Registrar versão, tipo de conta, resultado e captura sem dados pessoais.
 
 Não liberar criação, edição ou associação remota antes de homologar os casos acima.
+
+## 0.1.9 — requisito definitivo (substitui motor de pendência)
+
+Entrada = conversa associada a pelo menos uma etiqueta E unreadCount > 0. Lida com etiqueta permanece na etiqueta e Todas. Sem etiqueta permanece em Todas, mesmo não lida. Busca e filtros especiais não mudam; proteção de conversas bloqueadas e arquivadas é preservada. Nenhuma associação é removida automaticamente. Aplicar mesma regra a listas locais e reais; configurações de visibilidade antigas preservadas mas não usadas. Sem estado de pendência no filtro. Todas volta a ser atalho fixo. Se a projeção remota não estiver disponível, Entrada não presume associação; Todas continua acessível. Testes dos quatro estados, aliases, grupos, leitura manual e independência de pendência. PR #13 não será integrado. Validar em CI e aparelho.

@@ -3,7 +3,7 @@
     <string name="cajuz_inbox">Entrada</string>
     <string name="cajuz_inbox_visibility">Visibilidade na entrada</string>
     <string name="cajuz_inbox_always">Sempre exibir</string>
-    <string name="cajuz_inbox_unread">Exibir enquanto houver mensagens não lidas</string>
+    <string name="cajuz_inbox_unread">A Entrada mostra somente conversas etiquetadas e não lidas.</string>
     <string name="cajuz_inbox_never">Nunca exibir na entrada</string>
     <string name="cajuz_labels_manage">Gerenciar etiquetas</string>
     <string name="cajuz_labels_empty">Nenhuma etiqueta criada</string>
@@ -50,7 +50,7 @@
     <string name="cajuz_labels_remote_empty">A base verificada não contém etiquetas personalizadas.</string>
     <string name="cajuz_labels_remote_verified">Dados locais de sincronização verificados.</string>
     <string name="cajuz_labels_remote_refresh">Atualizar</string>
-    <string name="cajuz_labels_remote_policy_help">Escolha a visibilidade de cada etiqueta na Entrada e aplique. O CAJUZ guarda a escolha e atualiza os dados locais verificados enquanto estiver conectado. Nenhuma alteração é enviada ao WhatsApp. Sem conexão, as regras remotas ficam suspensas.</string>
+    <string name="cajuz_labels_remote_policy_help">A Entrada mostra somente conversas etiquetadas e não lidas. Ao marcar como lida, a conversa permanece na etiqueta e em Todas. Conversas sem etiqueta ficam em Todas. Nenhuma etiqueta é alterada no WhatsApp.</string>
     <string name="cajuz_labels_remote_apply">Aplicar etiquetas do WhatsApp</string>
     <string name="cajuz_labels_remote_disable">Voltar às listas locais</string>
     <string name="cajuz_filter_tools">Filtros e ferramentas de etiquetas</string>
