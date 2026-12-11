@@ -34,3 +34,7 @@ Entrada e Todas ficam fixas; somente etiquetas rolam horizontalmente. Pendência
 ## 0.1.8.3 — simplificação solicitada pelo usuário
 
 Somente Entrada fica fixa na barra, seguida de etiquetas com rolagem. Todas continua disponível no menu de filtros para consulta sem restrições de etiquetas; mantém as demais regras de segurança. Não altera a lógica de visibilidade, somente a apresentação. Compilação e homologação pendentes.
+
+## 0.1.8.4 — atualização automática
+
+O modo de etiquetas reais passa a ser persistido por conta e identidade após Aplicar etiquetas. Releitura automática da projeção local verificada a cada 15 s com ViewModel ativo e conectado; a biblioteca continua responsável pelo recebimento das alterações remotas. Não força reconstrução de baseline durante a atualização automática; somente leitura explícita pode reconstruir. Leituras serializadas; resultados de conta, identidade, geração ou revisão de políticas antigas descartados. Dados incompletos e desconexão suspendem regras, sem apagar políticas. Etiqueta removida deixa de filtrar e seleção correspondente retorna à Entrada. Retorno às listas locais desativa a atualização automática. Não há gravações remotas. Homologação real pendente.

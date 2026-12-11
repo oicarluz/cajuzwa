@@ -50,7 +50,7 @@
     <string name="cajuz_labels_remote_empty">A base verificada não contém etiquetas personalizadas.</string>
     <string name="cajuz_labels_remote_verified">Dados locais de sincronização verificados.</string>
     <string name="cajuz_labels_remote_refresh">Atualizar</string>
-    <string name="cajuz_labels_remote_policy_help">Escolha a visibilidade na Entrada para cada etiqueta do WhatsApp e aplique. Isso altera apenas o CAJUZ. Atualize para consultar as etiquetas atuais; sem conexão, as regras remotas ficam suspensas.</string>
+    <string name="cajuz_labels_remote_policy_help">Escolha a visibilidade de cada etiqueta na Entrada e aplique. O CAJUZ guarda a escolha e atualiza os dados locais verificados enquanto estiver conectado. Nenhuma alteração é enviada ao WhatsApp. Sem conexão, as regras remotas ficam suspensas.</string>
     <string name="cajuz_labels_remote_apply">Aplicar etiquetas do WhatsApp</string>
     <string name="cajuz_labels_remote_disable">Voltar às listas locais</string>
     <string name="cajuz_filter_tools">Filtros e ferramentas de etiquetas</string>

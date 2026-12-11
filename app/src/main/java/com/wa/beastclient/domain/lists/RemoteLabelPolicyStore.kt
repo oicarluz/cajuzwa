@@ -11,6 +11,18 @@ internal fun isRemoteChatListId(id: String) = id.startsWith(REMOTE_LABEL_PREFIX)
 internal object RemoteLabelPolicyStore {
     private const val PREFS = "cajuz_remote_label_policies"
 
+    fun isEnabled(context: Context, accountId: String, identity: String): Boolean =
+        identity.isNotBlank() && AccountManager.getScopedPreferences(context, PREFS, accountId)
+            .getString("enabled_identity", null) == identity
+
+    fun disable(context: Context, accountId: String, generation: Long, identity: String): Boolean {
+        if (AccountManager.activeAccountId.value != accountId ||
+            AccountManager.accountGeneration.value != generation ||
+            AccountManager.getActiveAccount().ownJid != identity) return false
+        return AccountManager.getScopedPreferences(context, PREFS, accountId)
+            .edit().remove("enabled_identity").commit()
+    }
+
     fun read(context: Context, accountId: String, identity: String): Map<String, InboxVisibility> {
         if (identity.isBlank()) return emptyMap()
         val raw = AccountManager.getScopedPreferences(context, PREFS, accountId).getString("policies_v1", null)
@@ -22,7 +34,8 @@ internal object RemoteLabelPolicyStore {
             AccountManager.accountGeneration.value != generation ||
             AccountManager.getActiveAccount().ownJid != identity) return false
         val prefs = AccountManager.getScopedPreferences(context, PREFS, accountId)
-        return prefs.edit().putString("policies_v1", encode(identity, policies)).commit()
+        return prefs.edit().putString("policies_v1", encode(identity, policies))
+            .putString("enabled_identity", identity).commit()
     }
 
     internal fun encode(identity: String, policies: Map<String, InboxVisibility>): String {
@@ -53,3 +66,9 @@ internal fun remoteChatLists(snapshot: RemoteLabelSnapshot, policies: Map<String
     }
 
 internal data class ActiveRemoteLabels(val accountId: String, val generation: Long, val identity: String, val lists: List<ChatList>)
+
+/** The refresh key deliberately excludes changing sync counters and message events. */
+internal data class RemoteLabelRefreshKey(val accountId: String, val generation: Long, val identity: String, val connected: Boolean, val revision: Long)
+
+internal fun canAcceptRemoteRefresh(request: RemoteLabelRefreshKey, current: RemoteLabelRefreshKey): Boolean =
+    request.connected && request.identity.isNotBlank() && request == current

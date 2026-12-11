@@ -20,9 +20,6 @@ import com.wa.beastclient.R
 import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.domain.accounts.AccountManager
 import com.wa.beastclient.domain.lists.*
-import com.wa.bridge.whatsbridge.Whatsbridge
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
 internal fun SyncedLabelsPreviewDialog(
@@ -41,16 +38,15 @@ internal fun SyncedLabelsPreviewDialog(
     var failed by remember(account, generation) { mutableStateOf(false) }
     var refresh by remember(account, generation) { mutableIntStateOf(0) }
     var snapshot by remember(account, generation) { mutableStateOf(RemoteLabelSnapshot(RemoteLabelState.LOADING)) }
-    LaunchedEffect(account, generation, refresh) {
+    LaunchedEffect(account, generation, identity, refresh) {
         val expectedAccount = account
         val expectedGeneration = generation
         snapshot = RemoteLabelSnapshot(RemoteLabelState.LOADING)
-        val result = withContext(Dispatchers.IO) {
-            val dir = AccountManager.dataDir(context, expectedAccount).absolutePath
-            decodeRemoteLabels(runCatching { Whatsbridge.getChatLabelsJson(dir) }.getOrDefault(""))
-        }
+        val expectedIdentity = identity
+        val result = RemoteLabelReader.read(context, expectedAccount, expectedGeneration, rebuild = true)
         if (AccountManager.activeAccountId.value == expectedAccount &&
-            AccountManager.accountGeneration.value == expectedGeneration) {
+            AccountManager.accountGeneration.value == expectedGeneration &&
+            AccountManager.getActiveAccount().ownJid == expectedIdentity) {
             snapshot = result
             if (result.state != RemoteLabelState.SYNCED) onUnavailable(expectedAccount, expectedGeneration)
         }

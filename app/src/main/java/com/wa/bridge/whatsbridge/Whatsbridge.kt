@@ -474,8 +474,8 @@ object Whatsbridge {
     ) = nativePinChatMessage(chatJid, msgId, fromMe, senderJid, durationSecs, isUnpin)
 
     @JvmStatic
-    fun getChatLabelsJson(expectedDataDir: String): String =
-        nativeGetChatLabelsJson(expectedDataDir) ?: """{"state":"error","code":"bridge_unavailable"}"""
+    fun getChatLabelsJson(expectedDataDir: String, rebuild: Boolean = true): String =
+        nativeGetChatLabelsJson(expectedDataDir, rebuild) ?: """{"state":"error","code":"bridge_unavailable"}"""
 
     @JvmStatic
     fun getOwnProfileJson(): String = nativeGetOwnProfileJson() ?: "{}"
@@ -726,7 +726,7 @@ object Whatsbridge {
         durationSecs: Long,
         isUnpin: Boolean
     )
-    private external fun nativeGetChatLabelsJson(expectedDataDir: String): String?
+    private external fun nativeGetChatLabelsJson(expectedDataDir: String, rebuild: Boolean): String?
     private external fun nativeGetOwnProfileJson(): String?
     private external fun nativeSetOwnPushName(name: String)
     private external fun nativeSetOwnAbout(about: String)

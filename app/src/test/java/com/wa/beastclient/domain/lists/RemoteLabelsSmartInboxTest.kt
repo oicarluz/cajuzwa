@@ -35,4 +35,22 @@ class RemoteLabelsSmartInboxTest {
         assertEquals(listOf(InboxVisibility.NEVER,InboxVisibility.ALWAYS), projected.map { it.inboxVisibility })
         assertEquals(emptyList<ChatList>(), remoteChatLists(snap.copy(state = RemoteLabelState.PARTIAL), policy))
     }
+    @Test fun rejectStaleRefreshAfterAccountConnectionOrPolicyChange() {
+        val request = RemoteLabelRefreshKey("a", 10, "111@s.whatsapp.net", true, 3)
+        assertEquals(true, canAcceptRemoteRefresh(request, request))
+        assertEquals(false, canAcceptRemoteRefresh(request, request.copy(accountId = "b")))
+        assertEquals(false, canAcceptRemoteRefresh(request, request.copy(generation = 11)))
+        assertEquals(false, canAcceptRemoteRefresh(request, request.copy(identity = "222@s.whatsapp.net")))
+        assertEquals(false, canAcceptRemoteRefresh(request, request.copy(connected = false)))
+        assertEquals(false, canAcceptRemoteRefresh(request, request.copy(revision = 4)))
+    }
+    @Test fun refreshReplacesMembershipAndDropsRemovedLabelsWithoutChangingPolicy() {
+        val policies = mapOf("7" to InboxVisibility.NEVER, "8" to InboxVisibility.UNREAD)
+        val updated = RemoteLabelSnapshot(RemoteLabelState.SYNCED, listOf(RemoteLabel("7","New name",null,listOf("222@s.whatsapp.net"))))
+        val labels = remoteChatLists(updated, policies)
+        assertEquals(listOf("wa:7"), labels.map { it.id })
+        assertEquals(listOf("222@s.whatsapp.net"), labels.first().chatJids)
+        assertEquals(InboxVisibility.NEVER, labels.first().inboxVisibility)
+        assertEquals(emptyList<ChatList>(), remoteChatLists(updated.copy(state = RemoteLabelState.ERROR), policies))
+    }
 }
