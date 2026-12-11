@@ -53,3 +53,7 @@ Ao salvar políticas no editor, não reaplicar membros da prévia possivelmente 
 - Testar separadamente WhatsApp pessoal e Business. Registrar versão, tipo de conta, resultado e captura sem dados pessoais.
 
 Não liberar criação, edição ou associação remota antes de homologar os casos acima.
+
+## P0 #12 — 0.1.9, ciclo de atenção
+
+Motor puro em InboxAttention.kt, sem dependência de unreadCount. Mantém compatibilidade dos valores armazenados ALWAYS/NEVER/UNREAD, com UNREAD passando a significar retorno por mensagem nova quando integrado. Testes de atribuição, recebimento, leitura neutra, resposta, resolução, duplicatas, snapshot parcial e precedência. Próximo: persistência por conta/identidade, canonização de estado quando aliases mudarem, integrar evento novo confirmado e envio confirmado, reconciliar baseline usando relógio da mensagem e validar unidade temporal, integrar filtro e textos. Não publicar apenas o motor isolado.
