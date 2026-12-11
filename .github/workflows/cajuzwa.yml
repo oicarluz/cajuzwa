@@ -74,7 +74,7 @@ jobs:
           "$TOOLS/apksigner" verify --verbose --print-certs dist/CAJUZ-WA-0.1.9-arm64.apk | tee "$RUNNER_TEMP/cert.txt"
           grep -Fqi "Signer #1 certificate SHA-256 digest: 4c207a4b5e2d7d587f88559bac44221d8864954b71dc4168098110dba991c5d8" "$RUNNER_TEMP/cert.txt"
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.ref == 'refs/heads/main'
         with:
           name: CAJUZ-WA-0.1.9-arm64-signed
