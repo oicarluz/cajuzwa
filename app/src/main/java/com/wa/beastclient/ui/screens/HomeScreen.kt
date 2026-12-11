@@ -2024,6 +2024,7 @@ fun HomeScreen(
                                     hideStealthBadges = stealth.hideStealthStatusBadges,
                                     groupFilterMode = tabGroupFilterMode,
                                     chatLists = chatLists,
+                                    remoteLabelsEnabled = remoteLabelsEnabled,
                                     selectedListId = if (isGroupsTab) selectedGroupsListId else selectedListId,
                                     onSelectList = { id -> viewModel.selectChatList(id, groupsTab = isGroupsTab) },
                                     onEditList = { list ->
@@ -3856,6 +3857,7 @@ private fun ChatsTabContent(
     groupFilterMode: Boolean? = null,
     chatLists: List<com.wa.beastclient.domain.lists.ChatList> = emptyList(),
     selectedListId: String? = null,
+    remoteLabelsEnabled: Boolean = false,
     onSelectList: (String) -> Unit = {},
     onEditList: (com.wa.beastclient.domain.lists.ChatList?) -> Unit = {},
     onManageLists: () -> Unit = {},
@@ -3877,7 +3879,6 @@ private fun ChatsTabContent(
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
     val scope = rememberCoroutineScope()
-    var showExtraFilters by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
 
@@ -3995,26 +3996,27 @@ private fun ChatsTabContent(
                             val hasLockedChats = remember(nonCommunityChats, hideLockedCurrently) {
                                 !hideLockedCurrently && nonCommunityChats.any { it.isLocked }
                             }
-                            val visibleChips = remember(showExtraFilters, hasLockedChats, groupFilterMode) {
+                            val chipAccent = homeAppearance.accentStyle.resolve(colors.isDark)
+                            val primaryChips = listOf(HomeFilterChip.INBOX, HomeFilterChip.ALL)
+                            val extraChips = remember(hasLockedChats, groupFilterMode) {
                                 buildList {
-                                    add(HomeFilterChip.INBOX)
-                                    add(HomeFilterChip.ALL)
                                     add(HomeFilterChip.UNREAD)
                                     add(HomeFilterChip.FAVORITES)
                                     if (groupFilterMode == null) add(HomeFilterChip.GROUPS)
                                     if (hasLockedChats) add(HomeFilterChip.LOCKED)
-                                    if (showExtraFilters) {
-                                        add(HomeFilterChip.DELETED)
-                                        add(HomeFilterChip.EDITED)
-                                    }
+                                    add(HomeFilterChip.DELETED)
+                                    add(HomeFilterChip.EDITED)
                                 }
                             }
-                            val chipAccent = homeAppearance.accentStyle.resolve(colors.isDark)
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            var toolsOpen by remember { mutableStateOf(false) }
+                            val pending = visibleChatsForCounts.filterNot { it.isArchived || it.jid.endsWith("@broadcast") }
+                                .count { followUpFor(it.jid, followUps, WaRealtimeService.persistedLidToPn) in setOf(FollowUpState.OPEN, FollowUpState.WAITING) }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                items(visibleChips) { chip ->
+                                primaryChips.forEach { chip ->
                                     val count = when (chip) {
                                         HomeFilterChip.INBOX -> 0
                                         HomeFilterChip.ALL -> visibleChatsForCounts.size
@@ -4053,7 +4055,7 @@ private fun ChatsTabContent(
                                             .background(chipBg)
                                             .border(1.dp, borderColor, chipShape)
                                             .clickable { onSelectChip(chip) }
-                                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                                            .padding(horizontal = 10.dp, vertical = 7.dp)
                                     ) {
                                         val baseLabel = when (chip) {
                                             HomeFilterChip.INBOX -> stringResource(R.string.cajuz_inbox)
@@ -4084,15 +4086,11 @@ private fun ChatsTabContent(
                                         )
                                     }
                                 }
-                                item(key = "cajuz_follow_ups") {
-                                    val pending = visibleChatsForCounts.filterNot { it.isArchived || it.jid.endsWith("@broadcast") }
-                                        .count { followUpFor(it.jid, followUps, WaRealtimeService.persistedLidToPn) in setOf(FollowUpState.OPEN, FollowUpState.WAITING) }
-                                    TextButton(onClick = onFollowUps) {
-                                        val label = stringResource(R.string.cajuz_follow_ups)
-                                        Text(if (pending > 0) stringResource(R.string.home_filter_with_count, label, pending) else label, color = chipAccent)
-                                    }
-                                }
-                                // Your own lists (#279). Tap to show one; tap it again or long-press to edit.
+                                LazyRow(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                 items(chatLists, key = { "chat_list_${it.id}" }) { list ->
                                     val active = list.id == selectedListId
                                     val unread = countLabelChats(list, visibleChatsForCounts.filterNot { it.isArchived || it.jid.endsWith("@broadcast") }, WaRealtimeService.persistedLidToPn).second
@@ -4108,11 +4106,11 @@ private fun ChatsTabContent(
                                                 listShape
                                             )
                                             .combinedClickable(
-                                                onClick = { if (active) onEditList(list) else onSelectList(list.id) },
+                                                onClick = { onSelectList(list.id) },
                                                 onLongClick = { onEditList(list) },
                                                 onLongClickLabel = appString(R.string.chat_lists_edit_title)
                                             )
-                                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                                            .padding(horizontal = 10.dp, vertical = 7.dp)
                                     ) {
                                         Text(
                                             text = if (unread > 0) stringResource(R.string.home_filter_with_count, list.name, unread) else list.name,
@@ -4121,58 +4119,41 @@ private fun ChatsTabContent(
                                             color = if (active || list.color != LabelColor.DEFAULT) listAccent else colors.textSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 160.dp)
+                                            modifier = Modifier.widthIn(max = 128.dp)
                                         )
                                     }
                                 }
-                                item(key = "manage_chat_lists") {
-                                    TextButton(onClick = onManageLists) {
-                                        Icon(Icons.Rounded.Settings, null, tint = chipAccent, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(stringResource(R.string.cajuz_labels_manage), color = chipAccent)
-                                    }
                                 }
-                                if (showExtraFilters) {
-                                    item(key = "new_chat_list_chip") {
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(WuppRadius.XLarge))
-                                                .border(1.dp, chipAccent.copy(alpha = 0.45f), RoundedCornerShape(WuppRadius.XLarge))
-                                                .clickable { onEditList(null) }
-                                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(Icons.Rounded.Add, null, tint = chipAccent, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                text = stringResource(R.string.chat_lists_new_chip),
-                                                fontSize = WuppTextSize.BodySmall,
-                                                fontWeight = FontWeight.Medium,
-                                                color = chipAccent
+                                Box {
+                                    IconButton(onClick = { toolsOpen = true }) {
+                                        Icon(Icons.Rounded.MoreHoriz,
+                                            contentDescription = stringResource(R.string.cajuz_filter_tools),
+                                            tint = if (selectedListId == null && selectedChip in extraChips || pending > 0) chipAccent else colors.textSecondary)
+                                    }
+                                    DropdownMenu(expanded = toolsOpen, onDismissRequest = { toolsOpen = false }) {
+                                        extraChips.forEach { chip ->
+                                            val label = when (chip) {
+                                                HomeFilterChip.UNREAD -> stringResource(R.string.home_filter_unread)
+                                                HomeFilterChip.FAVORITES -> stringResource(R.string.home_filter_favorites)
+                                                HomeFilterChip.GROUPS -> stringResource(R.string.home_filter_groups)
+                                                HomeFilterChip.LOCKED -> stringResource(R.string.home_filter_locked)
+                                                else -> chip.label
+                                            }
+                                            DropdownMenuItem(
+                                                text = { Text(if (selectedListId == null && selectedChip == chip) "✓ " + label else label) },
+                                                onClick = { toolsOpen = false; onSelectChip(chip) }
                                             )
                                         }
-                                    }
-                                }
-                                item(key = "filter_plus_chip") {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(WuppRadius.XLarge))
-                                            .background(if (showExtraFilters) chipAccent.copy(alpha = 0.18f) else Color.Transparent)
-                                            .border(
-                                                1.dp,
-                                                if (showExtraFilters) chipAccent.copy(alpha = 0.45f) else colors.textSecondary.copy(alpha = 0.28f),
-                                                RoundedCornerShape(WuppRadius.XLarge)
-                                            )
-                                            .clickable { showExtraFilters = !showExtraFilters }
-                                            .padding(horizontal = 13.dp, vertical = 6.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (showExtraFilters) Icons.Rounded.Close else Icons.Rounded.Add,
-                                            contentDescription = appString(R.string.home_more_filters),
-                                            tint = if (showExtraFilters) chipAccent else colors.textSecondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                        DropdownMenuItem(text = {
+                                            val label = stringResource(R.string.cajuz_follow_ups)
+                                            Text(if (pending > 0) stringResource(R.string.home_filter_with_count, label, pending) else label)
+                                        }, onClick = { toolsOpen = false; onFollowUps() })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_labels_manage)) },
+                                            onClick = { toolsOpen = false; onManageLists() })
+                                        if (!remoteLabelsEnabled) {
+                                            DropdownMenuItem(text = { Text(stringResource(R.string.chat_lists_new_chip)) },
+                                                onClick = { toolsOpen = false; onEditList(null) })
+                                        }
                                     }
                                 }
                             }

@@ -26,3 +26,7 @@ Ponte Rust/JNI somente leitura e prévia de etiquetas no gerenciador. A sessão 
 ## Execução 0.1.8.1 — etapa 2
 
 Projeção opcional das etiquetas verificadas na tela inicial e filtro Entrada, com políticas locais por ID remoto, conta e identidade vinculada. Padrão Sempre; Não lidas preserva a regra de pendência manual já existente; Nunca tem precedência. Listas antigas continuam armazenadas separadamente; não se misturam às etiquetas reais no modo ativo. Ativação e atualização manuais por sessão (não há sincronização contínua). Sem conexão, dados remotos não devem ocultar conversas; falha de leitura invalida projeção. Nenhuma gravação de etiquetas/membros no WhatsApp. Cores remotas ainda não são renderizadas; fase posterior. Homologação e compilação pendentes.
+
+## 0.1.8.2 — correção visual a partir do print da 0.1.7
+
+Entrada e Todas ficam fixas; somente etiquetas rolam horizontalmente. Pendências, gerenciamento, criação local e filtros secundários passam para menu compacto. Toque na etiqueta seleciona; toque prolongado abre editor, sem abrir editor ao tocar novamente. Criação de lista local não aparece no modo de etiquetas sincronizadas. Compilação e teste visual em tela estreita e DeX pendentes.

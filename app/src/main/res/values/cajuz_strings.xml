@@ -54,4 +54,5 @@
     <string name="cajuz_labels_remote_policy_help">Choose Inbox visibility for each WhatsApp label, then apply. This changes only CAJUZ. Refresh to get current labels; when disconnected, remote rules are suspended.</string>
     <string name="cajuz_labels_remote_apply">Apply WhatsApp labels</string>
     <string name="cajuz_labels_remote_disable">Return to local lists</string>
+    <string name="cajuz_filter_tools">Filters and label tools</string>
 </resources>
