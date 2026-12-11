@@ -30,3 +30,7 @@ Projeção opcional das etiquetas verificadas na tela inicial e filtro Entrada, 
 ## 0.1.8.2 — correção visual a partir do print da 0.1.7
 
 Entrada e Todas ficam fixas; somente etiquetas rolam horizontalmente. Pendências, gerenciamento, criação local e filtros secundários passam para menu compacto. Toque na etiqueta seleciona; toque prolongado abre editor, sem abrir editor ao tocar novamente. Criação de lista local não aparece no modo de etiquetas sincronizadas. Compilação e teste visual em tela estreita e DeX pendentes.
+
+## 0.1.8.3 — simplificação solicitada pelo usuário
+
+Somente Entrada fica fixa na barra, seguida de etiquetas com rolagem. Todas continua disponível no menu de filtros para consulta sem restrições de etiquetas; mantém as demais regras de segurança. Não altera a lógica de visibilidade, somente a apresentação. Compilação e homologação pendentes.
