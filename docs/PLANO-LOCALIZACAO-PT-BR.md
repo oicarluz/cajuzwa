@@ -55,3 +55,7 @@ Antes desta etapa: 155 de 2.147 recursos textuais traduzíveis localizados (stri
 ### Lote 9 — sincronização, atualização, temas, áudio e filtros de chamadas
 
 +150 recursos localizados; total 1928/2147 (89.8%). Chaves e marcadores conferidos; build e revisão física pendentes.
+
+### Lote 10 — conclusão do inventário de strings e plurais
+
++219 recursos localizados, total 2147/2147 (100%). Inclui plurais, atualização, estilos, filtros, segurança, acessibilidade e chamadas. A cobertura integral é do inventário de recursos; textos fixos em Kotlin/Rust e telas físicas ainda devem ser auditados. Compilação final pendente.

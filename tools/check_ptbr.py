@@ -6,7 +6,7 @@ import re
 import xml.etree.ElementTree as ET
 
 ROOT = Path("app/src/main/res")
-FMT = re.compile(r"%(?:\d+\$)?[a-zA-Z%]")
+FMT = re.compile(r"%(?:\d+\$)?(?:[-#+ 0,(]*\d*(?:\.\d+)?)?[a-zA-Z%]")
 
 def load(directory):
     result = {}
@@ -44,6 +44,9 @@ for key, value in pt.items():
                 errors.append(f"Plural format mismatch: {key}/{q}")
         if not any(e.get("quantity") == "other" for e in value):
             errors.append(f"Missing other: {key}")
+missing = base.keys() - pt.keys()
+for key in sorted(missing):
+    errors.append(f"Missing pt-BR resource: {key}")
 covered = len(base.keys() & pt.keys())
 print(f"pt-BR: {covered}/{len(base)} resources ({100*covered/len(base):.1f}%)")
 if errors:
