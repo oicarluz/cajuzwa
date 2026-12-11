@@ -19,4 +19,12 @@
     <string name="cajuz_color_purple">Purple</string>
     <string name="cajuz_color_amber">Amber</string>
     <string name="cajuz_color_teal">Teal</string>
+    <string name="cajuz_follow_ups">Follow-ups</string>
+    <string name="cajuz_follow_none">Not tracked</string>
+    <string name="cajuz_follow_open">To reply</string>
+    <string name="cajuz_follow_waiting">Waiting for reply</string>
+    <string name="cajuz_follow_resolved">Resolved</string>
+    <string name="cajuz_follow_help">Set a status independently of read receipts. To reply keeps chats with unread-only labels in Inbox.</string>
+    <string name="cajuz_follow_empty">No conversations in this view.</string>
+    <string name="cajuz_follow_add">Show all chats</string>
 </resources>

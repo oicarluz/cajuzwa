@@ -376,6 +376,9 @@ import com.wa.beastclient.ui.components.applyChatTapInSelection
 import com.wa.beastclient.ui.components.MessageHistorySheet
 import com.wa.beastclient.ui.components.ChatListEditorSheet
 import com.wa.beastclient.ui.components.LabelManagerDialog
+import com.wa.beastclient.ui.components.FollowUpDialog
+import com.wa.beastclient.domain.lists.FollowUpState
+import com.wa.beastclient.domain.lists.followUpFor
 import com.wa.beastclient.domain.lists.countLabelChats
 import com.wa.beastclient.domain.lists.LabelColor
 import com.wa.beastclient.ui.components.PerChatQuickControlsSheet
@@ -568,6 +571,9 @@ fun HomeScreen(
     // Editor for your own chat lists (#279): Pair(list or null for a new one, opened from the Groups tab).
     var chatListEditor by remember { mutableStateOf<Pair<com.wa.beastclient.domain.lists.ChatList?, Boolean>?>(null) }
     var labelManagerTab by remember { mutableStateOf<Boolean?>(null) }
+    val followUps by viewModel.followUps.collectAsStateWithLifecycle()
+    val followUpAccount by viewModel.activeAccountId.collectAsStateWithLifecycle()
+    var showFollowUps by remember(followUpAccount) { mutableStateOf(false) }
     // Open "Find by username" dialog (#98), holding what to search for; null = closed.
     var usernameLookupQuery by remember { mutableStateOf<String?>(null) }
     val searchQuery by viewModel.homeSearchQuery.collectAsStateWithLifecycle()
@@ -2017,6 +2023,8 @@ fun HomeScreen(
                                     onSelectList = { id -> viewModel.selectChatList(id, groupsTab = isGroupsTab) },
                                     onEditList = { list -> chatListEditor = list to isGroupsTab },
                                     onManageLists = { labelManagerTab = isGroupsTab },
+                                    onFollowUps = { showFollowUps = true },
+                                    followUps = followUps,
                                     onSearchChange = { viewModel.updateHomeSearch(it) },
                                     heartbeat = heartbeat,
                                     bridgeStatus = bridgeStatus,
@@ -2543,6 +2551,23 @@ fun HomeScreen(
             contacts = allContacts,
             ownJid = bridgeStatus.ownJid,
             ownLid = bridgeStatus.ownLid
+        )
+    }
+
+    if (showFollowUps) {
+        val allowed = allChats.filter {
+            !it.isArchived && !it.isCommunityParent && !it.isPhantomEmptyDm() &&
+                !it.jid.endsWith("@newsletter") && !it.jid.endsWith("@broadcast") &&
+                it.jid !in hiddenLockedJids && it.jid.substringBefore("@") !in hiddenLockedJids &&
+                (!(appLockConfig.hideLockedChatsBehindLock || appLockConfig.hasSecretCode) || lockedChatsRevealed || !it.isLocked)
+        }
+        FollowUpDialog(
+            chats = allowed,
+            states = followUps,
+            aliases = WaRealtimeService.persistedLidToPn,
+            onSet = { jid, state -> viewModel.setFollowUp(followUpAccount, jid, state) },
+            onOpen = { jid -> showFollowUps = false; onOpenChat(jid) },
+            onDismiss = { showFollowUps = false }
         )
     }
 
@@ -3808,6 +3833,8 @@ private fun ChatsTabContent(
     onSelectList: (String) -> Unit = {},
     onEditList: (com.wa.beastclient.domain.lists.ChatList?) -> Unit = {},
     onManageLists: () -> Unit = {},
+    onFollowUps: () -> Unit = {},
+    followUps: Map<String, FollowUpState> = emptyMap(),
     onSearchChange: (String) -> Unit,
     heartbeat: com.wa.beastclient.domain.stealth.PrimaryHeartbeatStatus,
     bridgeStatus: com.wa.beastclient.core.service.BridgeStatus,
@@ -4029,6 +4056,14 @@ private fun ChatsTabContent(
                                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                             color = if (active) chipAccent else colors.textSecondary
                                         )
+                                    }
+                                }
+                                item(key = "cajuz_follow_ups") {
+                                    val pending = visibleChatsForCounts.filterNot { it.isArchived || it.jid.endsWith("@broadcast") }
+                                        .count { followUpFor(it.jid, followUps, WaRealtimeService.persistedLidToPn) in setOf(FollowUpState.OPEN, FollowUpState.WAITING) }
+                                    TextButton(onClick = onFollowUps) {
+                                        val label = stringResource(R.string.cajuz_follow_ups)
+                                        Text(if (pending > 0) stringResource(R.string.home_filter_with_count, label, pending) else label, color = chipAccent)
                                     }
                                 }
                                 // Your own lists (#279). Tap to show one; tap it again or long-press to edit.

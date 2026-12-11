@@ -4,6 +4,10 @@ import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.ChatListStore
 import com.wa.beastclient.domain.lists.InboxVisibility
+import com.wa.beastclient.domain.lists.FollowUpState
+import com.wa.beastclient.domain.lists.FollowUpStore
+import com.wa.beastclient.domain.lists.changeFollowUp
+import com.wa.beastclient.domain.lists.followUpFor
 import com.wa.beastclient.domain.lists.LabelColor
 import com.wa.beastclient.domain.lists.moveChatList
 import com.wa.beastclient.domain.lists.countLabelChats
@@ -37,6 +41,25 @@ class SmartInboxTest {
         val labels = listOf(list(InboxVisibility.ALWAYS), list(InboxVisibility.NEVER, "777@lid"))
         assertEquals(false, visible(unread, labels, aliases = mapOf("777@lid" to read.jid)))
     }
+    @Test fun manualFollowUpSurvivesReadingButNeverOverridesHiddenLabel() {
+        val open = mapOf(read.jid to FollowUpState.OPEN)
+        val labels = listOf(list(InboxVisibility.UNREAD))
+        assertEquals(listOf(read), filterHomeThreads(listOf(read), HomeFilterChip.INBOX, "", true, smartLists = labels, followUps = open))
+        assertEquals(emptyList<ChatEntity>(), filterHomeThreads(listOf(read), HomeFilterChip.INBOX, "", true, smartLists = listOf(list(InboxVisibility.NEVER)), followUps = open))
+        assertEquals(emptyList<ChatEntity>(), filterHomeThreads(listOf(read), HomeFilterChip.INBOX, "", true, smartLists = labels, followUps = mapOf(read.jid to FollowUpState.RESOLVED)))
+    }
+
+    @Test fun followUpAliasesAndSerialization() {
+        val alias = "777@lid"
+        val aliases = mapOf(alias to read.jid)
+        val previous = mapOf(alias to FollowUpState.OPEN)
+        val next = changeFollowUp(previous, read.jid, FollowUpState.WAITING, aliases)
+        assertEquals(mapOf(read.jid to FollowUpState.WAITING), next)
+        assertEquals(FollowUpState.WAITING, followUpFor(alias, next, aliases))
+        assertEquals(next, FollowUpStore.decode(FollowUpStore.encode(next)))
+        assertEquals(emptyMap<String, FollowUpState>(), changeFollowUp(next, alias, FollowUpState.NONE, aliases))
+    }
+
     @Test fun labelOrderAndColorPersist() {
         val a = list(InboxVisibility.ALWAYS).copy(color = LabelColor.BLUE)
         val b = list(InboxVisibility.NEVER)

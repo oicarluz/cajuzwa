@@ -56,6 +56,9 @@ import com.wa.beastclient.domain.drafts.ChatDraftManager
 import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.ChatListStore
 import com.wa.beastclient.domain.lists.InboxVisibility
+import com.wa.beastclient.domain.lists.FollowUpState
+import com.wa.beastclient.domain.lists.FollowUpStore
+import com.wa.beastclient.domain.lists.followUpFor
 import com.wa.beastclient.domain.lists.inboxVisibilityByJid
 import com.wa.beastclient.domain.mentions.UnreadMentionEntry
 import com.wa.beastclient.domain.mentions.UnreadMentionManager
@@ -248,7 +251,8 @@ internal fun filterHomeThreads(
     includeCommunityParents: Boolean = false,
     listJids: Set<String>? = null,
     lidToPn: Map<String, String> = emptyMap(),
-    smartLists: List<ChatList> = emptyList()
+    smartLists: List<ChatList> = emptyList(),
+    followUps: Map<String, FollowUpState> = emptyMap()
 ): List<ChatEntity> {
     val pnToLid = if (listJids != null && lidToPn.isNotEmpty()) lidToPn.entries.associate { (k, v) -> v to k } else emptyMap()
     val chatThreads = chats.filter {
@@ -271,7 +275,7 @@ internal fun filterHomeThreads(
         HomeFilterChip.INBOX -> chatThreads.filter { chat ->
             (!hideLocked || !chat.isLocked) && when (inboxModes[lidToPn[chat.jid]?.takeIf { it.isNotBlank() } ?: chat.jid]) {
                 InboxVisibility.NEVER -> false
-                InboxVisibility.UNREAD -> chat.unreadCount > 0
+                InboxVisibility.UNREAD -> chat.unreadCount > 0 || followUpFor(chat.jid, followUps, lidToPn) == FollowUpState.OPEN
                 else -> true
             }
         }
@@ -452,6 +456,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Your own chat lists (#279) and which one each Home tab is showing (null = none). */
     val chatLists: StateFlow<List<ChatList>> = ChatListStore.observe(appContext)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    val followUps: StateFlow<Map<String, FollowUpState>> = FollowUpStore.observe(appContext)
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
+    fun setFollowUp(accountId: String, jid: String, state: FollowUpState) {
+        FollowUpStore.set(appContext, accountId, jid, state, WaRealtimeService.persistedLidToPn)
+    }
     private val _selectedListId = MutableStateFlow<String?>(null)
     val selectedListId: StateFlow<String?> = _selectedListId.asStateFlow()
     private val _selectedGroupsListId = MutableStateFlow<String?>(null)
@@ -777,7 +786,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedFilter,
         stealthConfig,
         communitiesTabHidden,
-        combine(chatLists, _selectedListId) { lists, id -> lists to selectedListJids(lists, id) }
+        combine(chatLists, _selectedListId, followUps) { lists, id, states -> Triple(lists, selectedListJids(lists, id), states) }
     ) { state, chip, stealth, showCommunities, listSelection ->
         val groupFilter = if (stealth.separateGroupsAndChats) false else null
         filterHomeThreads(
@@ -786,7 +795,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             includeCommunityParents = showCommunities,
             listJids = listSelection.second,
             lidToPn = WaRealtimeService.persistedLidToPn,
-            smartLists = listSelection.first
+            smartLists = listSelection.first,
+            followUps = listSelection.third
         )
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -809,7 +819,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         homeFilterCriteria,
         _selectedGroupsFilter,
         communitiesTabHidden,
-        combine(chatLists, _selectedGroupsListId) { lists, id -> lists to selectedListJids(lists, id) }
+        combine(chatLists, _selectedGroupsListId, followUps) { lists, id, states -> Triple(lists, selectedListJids(lists, id), states) }
     ) { state, chip, showCommunities, listSelection ->
         filterHomeThreads(
             state.chats, chip, state.query, state.hideLocked,
@@ -817,7 +827,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             includeCommunityParents = showCommunities,
             listJids = listSelection.second,
             lidToPn = WaRealtimeService.persistedLidToPn,
-            smartLists = listSelection.first
+            smartLists = listSelection.first,
+            followUps = listSelection.third
         )
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 

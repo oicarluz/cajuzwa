@@ -19,4 +19,12 @@
     <string name="cajuz_color_purple">Roxo</string>
     <string name="cajuz_color_amber">Âmbar</string>
     <string name="cajuz_color_teal">Turquesa</string>
+    <string name="cajuz_follow_ups">Pendências</string>
+    <string name="cajuz_follow_none">Sem acompanhamento</string>
+    <string name="cajuz_follow_open">A responder</string>
+    <string name="cajuz_follow_waiting">Aguardando retorno</string>
+    <string name="cajuz_follow_resolved">Resolvida</string>
+    <string name="cajuz_follow_help">Defina um status independente da leitura. A responder mantém na Entrada as conversas de etiquetas que exibem não lidas.</string>
+    <string name="cajuz_follow_empty">Nenhuma conversa nesta visualização.</string>
+    <string name="cajuz_follow_add">Mostrar todas as conversas</string>
 </resources>
