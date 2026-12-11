@@ -26,7 +26,9 @@ class SmartInboxTest {
         filterHomeThreads(listOf(chat), chip, query, true, lidToPn = aliases, smartLists = labels).isNotEmpty()
     @Test fun visibilityAndReading() {
         assertEquals(false, visible(read, emptyList()))
-        assertEquals(false, visible(unread, emptyList()))
+        assertEquals(true, visible(unread, emptyList()))
+        assertEquals(true, visible(read.copy(unreadCount = 2), emptyList()))
+        assertEquals(true, visible(unread, listOf(list(InboxVisibility.NEVER, "999@s.whatsapp.net"))))
         for (mode in InboxVisibility.entries) {
             assertEquals(false, visible(read, listOf(list(mode))))
             assertEquals(true, visible(unread, listOf(list(mode))))
@@ -42,6 +44,9 @@ class SmartInboxTest {
         assertEquals(true, visible(read, labels, query = "Alice"))
         assertEquals(true, visible(unread, labels, HomeFilterChip.UNREAD))
         assertEquals(false, visible(unread.copy(isLocked = true), labels))
+        assertEquals(emptyList<ChatEntity>(), filterHomeThreads(
+            listOf(unread.copy(isLocked = true)), HomeFilterChip.INBOX, "", false
+        ))
         assertEquals(listOf(read), filterHomeThreads(listOf(read), HomeFilterChip.INBOX, "", true,
             listJids = setOf(read.jid), smartLists = labels))
     }
@@ -51,7 +56,7 @@ class SmartInboxTest {
         assertEquals(true, visible(unread, listOf(list(InboxVisibility.NEVER, "777@lid")), aliases = mapOf("777@lid" to read.jid)))
         val group = unread.copy(jid = "123@g.us", isGroup = true)
         assertEquals(true, visible(group, listOf(list(InboxVisibility.UNREAD, group.jid))))
-        assertEquals(false, visible(group, emptyList()))
+        assertEquals(true, visible(group, emptyList()))
     }
     @Test fun followUpDoesNotOverrideReadState() {
         val labels = listOf(list(InboxVisibility.UNREAD))
