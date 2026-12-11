@@ -82,6 +82,19 @@ class SmartInboxTest {
         assertEquals(null, ProductivityStore.upsertReply(created, "missing", "Valid", "Hi"))
     }
 
+    @Test fun desktopAndDefaultLanguagePolicies() {
+        assertEquals(false, com.wa.beastclient.ui.navigation.useDesktopLayout(411f))
+        assertEquals(false, com.wa.beastclient.ui.navigation.useDesktopLayout(999f))
+        assertEquals(true, com.wa.beastclient.ui.navigation.useDesktopLayout(1000f))
+        assertEquals(true, com.wa.beastclient.ui.navigation.useDesktopLayout(1440f))
+        assertEquals(false, com.wa.beastclient.ui.navigation.useDesktopLayout(Float.NaN))
+        val locale = com.wa.beastclient.ui.theme.LocaleHelper
+        assertEquals("pt-BR", locale.resolveLanguage(null))
+        assertEquals("pt-BR", locale.resolveLanguage("unknown"))
+        assertEquals("en", locale.resolveLanguage("en"))
+        assertEquals("system", locale.resolveLanguage("system"))
+    }
+
     @Test fun labelOrderAndColorPersist() {
         val a = list(InboxVisibility.ALWAYS).copy(color = LabelColor.BLUE)
         val b = list(InboxVisibility.NEVER)

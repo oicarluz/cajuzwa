@@ -1,0 +1,25 @@
+# CAJUZ WA — Plano de localização pt-BR
+
+## Política de idioma
+
+- Novas instalações: português brasileiro (`pt-BR`), inclusive em dispositivos configurados em outro idioma.
+- Preservar preferências de idioma existentes, inclusive a opção de seguir o sistema; não é possível distinguir a antiga preferência automática de uma seleção consciente.
+- Permitir escolha manual dos idiomas disponíveis.
+- O idioma é global ao aplicativo, compartilhado entre contas. Não traduzir mensagens, nomes de contatos ou dados do usuário.
+
+## Etapas
+
+1. **0.1.5:** recursos iniciais pt-BR e seletor de idiomas.
+2. **0.1.6:** padrão pt-BR aplicado à inicialização, configuração e fallback de preferências inválidas; testes da política de idioma; layout responsivo em duas colunas.
+3. **0.1.7 (planejada):** inventariar textos faltantes; traduzir navegação, conversa, configuração, vinculação, permissões, chamadas, notificações, mensagens de erro, atalhos, plurais e acessibilidade. Revisar textos fixos no Kotlin e preservar marcadores de formatação.
+4. **0.2.0:** exigir auditoria de cobertura e revisão em aparelho físico, incluindo DeX, telas pequenas, dark mode, formatação brasileira de data/hora, pluralização e truncamento.
+
+## Critérios de aceitação
+
+- Instalação limpa inicia em pt-BR sem intervenção.
+- Idioma manual permanece após reinício, troca de conta e atualização.
+- Todos os textos próprios do aplicativo aparecem em pt-BR ao escolher esse idioma; textos de terceiros e conteúdo do usuário permanecem originais.
+- Recursos localizados conservam argumentos, plurais e semântica.
+- Não alterar identificador Android, assinatura ou protocolo de comunicação.
+
+A tradução atual é parcial. O layout desktop inicial terá duas colunas; a barra lateral independente de etiquetas permanece prevista para uma iteração posterior.

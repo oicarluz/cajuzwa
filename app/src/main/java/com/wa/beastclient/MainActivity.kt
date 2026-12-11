@@ -20,6 +20,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import com.wa.beastclient.ui.navigation.useDesktopLayout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
@@ -516,8 +522,8 @@ open class MainActivity : FragmentActivity() {
                             verticalArrangement = Arrangement.Center
                         ) {
                             Image(
-                                painter = painterResource(R.drawable.wupp_logo),
-                                contentDescription = "Wupp",
+                                painter = painterResource(R.drawable.cajuz_brand_mark),
+                                contentDescription = stringResource(R.string.app_name),
                                 modifier = Modifier
                                     .size(76.dp)
                                     .clip(RoundedCornerShape(WuppRadius.XXLarge))
@@ -556,6 +562,54 @@ open class MainActivity : FragmentActivity() {
                         val callsListState = rememberLazyListState()
                         val toolsListState = rememberLazyListState()
 
+                        val homeContent: @Composable () -> Unit = {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            com.wa.beastclient.ui.navigation.LocalChatPrewarm provides remember(vm) { { jid: String -> vm.prewarmChat(jid) } }
+                        ) {
+                            HomeScreen(
+                                viewModel = vm,
+                                onOpenChat = { jid -> WuppBackStackOps.openChat(backStack, jid) },
+                                onOpenContactInfo = { jid -> WuppBackStackOps.openContactInfo(backStack, jid) },
+                                currentTab = homeTab,
+                                onSelectTab = { homeTab = it },
+                                chatsListState = chatsListState,
+                                groupsListState = groupsListState,
+                                updatesListState = updatesListState,
+                                communitiesListState = communitiesListState,
+                                callsListState = callsListState,
+                                toolsListState = toolsListState,
+                                highlightTelegramInSettings = highlightTelegramInSettings,
+                                onTelegramSettingsHighlightConsumed = {
+                                    setupPrefs.edit()
+                                        .putBoolean(PREF_TELEGRAM_SETTINGS_HIGHLIGHT_DONE, true)
+                                        .apply()
+                                    telegramSettingsHighlightDone = true
+                                },
+                                pendingShortcutAction = requestedShortcutAction.takeIf { !isAppLocked },
+                                onShortcutActionConsumed = { pendingShortcutAction.value = null },
+                                onCameraCaptured = { media ->
+                                    // Photo or video first, then the usual "send to" picker (#297, #384).
+                                    if (media.isNotEmpty()) {
+                                        pendingShareData.value = IncomingShareData(
+                                            uris = media.map { it.uri },
+                                            mimeType = media.first().mimeType
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                        }
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val desktop = useDesktopLayout(maxWidth.value)
+                            val paneWidth = (maxWidth.value * 0.36f).coerceIn(340f, 440f).dp
+                            Row(Modifier.fillMaxSize()) {
+                                if (desktop) {
+                                    Box(Modifier.width(paneWidth).fillMaxHeight()) {
+                                        homeContent()
+                                    }
+                                    Box(Modifier.width(1.dp).fillMaxHeight().background(LocalWaColors.current.divider))
+                                }
+                                Box(Modifier.weight(1f).fillMaxHeight()) {
                         @OptIn(ExperimentalMaterial3ExpressiveApi::class)
                         NavDisplay(
                             backStack = backStack,
@@ -570,41 +624,15 @@ open class MainActivity : FragmentActivity() {
                             predictivePopTransitionSpec = { WuppMotion.pop(isRtlLayout, reducedMotionNav) },
                             entryProvider = entryProvider {
                                 entry<WuppRoute.Home> {
-                                    androidx.compose.runtime.CompositionLocalProvider(
-                                        com.wa.beastclient.ui.navigation.LocalChatPrewarm provides remember(vm) { { jid: String -> vm.prewarmChat(jid) } }
-                                    ) {
-                                        HomeScreen(
-                                            viewModel = vm,
-                                            onOpenChat = { jid -> WuppBackStackOps.openChat(backStack, jid) },
-                                            onOpenContactInfo = { jid -> WuppBackStackOps.openContactInfo(backStack, jid) },
-                                            currentTab = homeTab,
-                                            onSelectTab = { homeTab = it },
-                                            chatsListState = chatsListState,
-                                            groupsListState = groupsListState,
-                                            updatesListState = updatesListState,
-                                            communitiesListState = communitiesListState,
-                                            callsListState = callsListState,
-                                            toolsListState = toolsListState,
-                                            highlightTelegramInSettings = highlightTelegramInSettings,
-                                            onTelegramSettingsHighlightConsumed = {
-                                                setupPrefs.edit()
-                                                    .putBoolean(PREF_TELEGRAM_SETTINGS_HIGHLIGHT_DONE, true)
-                                                    .apply()
-                                                telegramSettingsHighlightDone = true
-                                            },
-                                            pendingShortcutAction = requestedShortcutAction.takeIf { !isAppLocked },
-                                            onShortcutActionConsumed = { pendingShortcutAction.value = null },
-                                            onCameraCaptured = { media ->
-                                                // Photo or video first, then the usual "send to" picker (#297, #384).
-                                                if (media.isNotEmpty()) {
-                                                    pendingShareData.value = IncomingShareData(
-                                                        uris = media.map { it.uri },
-                                                        mimeType = media.first().mimeType
-                                                    )
-                                                }
+                                    if (desktop) {
+                                        Box(Modifier.fillMaxSize().background(LocalWaColors.current.appSurface), contentAlignment = Alignment.Center) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Image(painterResource(R.drawable.cajuz_brand_mark), contentDescription = null, modifier = Modifier.size(72.dp))
+                                                Spacer(Modifier.height(16.dp))
+                                                Text(stringResource(R.string.cajuz_desktop_select_chat), color = LocalWaColors.current.textSecondary)
                                             }
-                                        )
-                                    }
+                                        }
+                                    } else homeContent()
                                 }
                                 entry<WuppRoute.Chat> { route ->
                                     // Photo decoding and read-ahead wait until the chat has slid in.
@@ -642,6 +670,9 @@ open class MainActivity : FragmentActivity() {
                                 }
                             }
                         )
+                                }
+                            }
+                        }
                     }
                 }
 

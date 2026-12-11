@@ -18,6 +18,7 @@ object LocaleHelper {
     const val LANG_IT = "it"
     const val LANG_AR = "ar"
     const val LANG_PT_BR = "pt-BR"
+    const val DEFAULT_LANGUAGE = LANG_PT_BR
 
     /** Languages the in-app picker offers, besides following the system. */
     val SUPPORTED_LANGUAGES = setOf(LANG_EN, LANG_TR, LANG_ES, LANG_FR, LANG_IT, LANG_AR, LANG_PT_BR)
@@ -31,8 +32,11 @@ object LocaleHelper {
     fun getSavedLanguage(context: Context): String {
         storedGlobalLanguage(context)?.let { return it }
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_APP_LANGUAGE, LANG_SYSTEM) ?: LANG_SYSTEM
+        return resolveLanguage(prefs.getString(KEY_APP_LANGUAGE, null))
     }
+
+    internal fun resolveLanguage(stored: String?): String =
+        stored?.takeIf { it == LANG_SYSTEM || it in SUPPORTED_LANGUAGES } ?: DEFAULT_LANGUAGE
 
     fun storedGlobalLanguage(context: Context): String? =
         context.getSharedPreferences(GLOBAL_PREFS, Context.MODE_PRIVATE)
@@ -40,7 +44,7 @@ object LocaleHelper {
             ?.takeIf { it == LANG_SYSTEM || it in SUPPORTED_LANGUAGES }
 
     fun saveGlobalLanguage(context: Context, language: String) {
-        val clean = if (language in SUPPORTED_LANGUAGES) language else LANG_SYSTEM
+        val clean = resolveLanguage(language)
         context.getSharedPreferences(GLOBAL_PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY_APP_LANGUAGE, clean).apply()
     }
