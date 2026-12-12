@@ -2198,8 +2198,8 @@ fun HomeScreen(
                                         visibleCajuzCommunityChats(allChats, hiddenLockedJids)
                                     }
                                 } else emptyList()
-                                Column(Modifier.fillMaxSize()) {
-                                    if (!isGroupsTab && !chatSelectionState.hasAnySelection) {
+                                val conversationTabs: (@Composable (Modifier) -> Unit)? =
+                                    if (isGroupsTab || chatSelectionState.hasAnySelection) null else { modifier ->
                                         val unreadByLabel = remember(allChats, chatLists, hiddenLockedJids) {
                                             val countable = allChats.filter {
                                                 !it.isArchived && !it.isLocked && !it.isCommunityParent &&
@@ -2219,7 +2219,12 @@ fun HomeScreen(
                                             reducedMotion = isReducedMotion,
                                             onSelect = selectConversationDestination,
                                             onEditLabel = editConversationList,
+                                            modifier = modifier
                                         )
+                                    }
+                                Column(Modifier.fillMaxSize()) {
+                                    if (communitiesOpen) {
+                                        conversationTabs?.invoke(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
                                     }
                                     val canSwipe = tabIndex == latestCurrentTab && !isGroupsTab &&
                                         !chatSelectionState.hasAnySelection && peekChat == null &&
@@ -2245,7 +2250,7 @@ fun HomeScreen(
                                             )
                                         } else {
                                         ChatsTabContent(
-                                            externalConversationTabs = !isGroupsTab,
+                                            conversationTabs = conversationTabs,
                                             chats = if (isGroupsTab) groupsChats else chats,
                                             allChats = allChats,
                                             selectedChip = if (isGroupsTab) selectedGroupsChip else selectedChip,
@@ -4016,7 +4021,7 @@ private val DEFAULT_AVATAR_FG_LIGHT = Color(0xFFFFFFFF)
 
 @Composable
 private fun ChatsTabContent(
-    externalConversationTabs: Boolean,
+    conversationTabs: (@Composable (Modifier) -> Unit)?,
     chats: List<ChatEntity>,
     allChats: List<ChatEntity>,
     selectedChip: HomeFilterChip,
@@ -4176,11 +4181,11 @@ private fun ChatsTabContent(
                     }
                 }
                 HomeSectionKind.FILTER_CHIPS -> {
-                    if (homeAppearance.showFilterChips || externalConversationTabs) {
+                    if (homeAppearance.showFilterChips) {
                         item(key = "filter_chips") {
                             val showProtectedFolder = true
                             val chipAccent = homeAppearance.accentStyle.resolve(colors.isDark)
-                            val primaryChips = if (externalConversationTabs) emptyList() else listOf(HomeFilterChip.INBOX, HomeFilterChip.ALL)
+                            val primaryChips = if (conversationTabs != null) emptyList() else listOf(HomeFilterChip.INBOX, HomeFilterChip.ALL)
                             val extraChips = remember(groupFilterMode) {
                                 buildList {
                                     add(HomeFilterChip.UNREAD)
@@ -4269,7 +4274,7 @@ private fun ChatsTabContent(
                                         )
                                     }
                                 }
-                                if (externalConversationTabs) Spacer(Modifier.weight(1f))
+                                if (conversationTabs != null) conversationTabs(Modifier.weight(1f))
                                 else LazyRow(
                                     modifier = Modifier.weight(1f),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),

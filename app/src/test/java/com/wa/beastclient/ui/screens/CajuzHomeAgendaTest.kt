@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -31,6 +32,7 @@ import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,6 +93,16 @@ class CajuzHomeAgendaTest {
             }
         }
         ui.onNodeWithText("Entrada").assertIsSelected()
+        val strip = ui.onNodeWithTag("cajuz-label-strip")
+        val entrada = ui.onNodeWithText("Entrada").getBoundsInRoot()
+        val todas = ui.onNodeWithText("Todas").getBoundsInRoot()
+        val comunidades = ui.onNodeWithText("Comunidades").getBoundsInRoot()
+        val firstLabel = ui.onNodeWithText("Etiqueta 1").getBoundsInRoot()
+        assertEquals(entrada.top, todas.top)
+        assertEquals(entrada.top, comunidades.top)
+        assertEquals(entrada.top, firstLabel.top)
+        assertTrue(strip.getBoundsInRoot().height < 42.dp)
+        assertTrue(entrada.width < 95.dp)
         ui.onNodeWithTag("chat-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
         ui.onNodeWithText("Todas").assertIsSelected()
         ui.onNodeWithTag("chat-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
@@ -99,6 +111,7 @@ class CajuzHomeAgendaTest {
         ui.onNodeWithText("Etiqueta 18").performClick().assertIsSelected()
         ui.onNodeWithTag("chat-body").performTouchInput { swipeRight(startX = width * 0.2f, endX = width * 0.8f) }
         ui.onNodeWithText("Etiqueta 17").assertIsSelected()
+        strip.performScrollToNode(hasText("Entrada"))
         ui.onNodeWithText("Entrada").performClick().assertIsSelected()
     }
 
