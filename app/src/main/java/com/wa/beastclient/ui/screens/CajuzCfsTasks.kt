@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,12 +13,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -100,18 +109,25 @@ internal fun CajuzCfsTasksPane(
     if (!isActive) return
     key(accountScope, accountGeneration) {
         var refresh by remember { mutableStateOf(0) }
-        val connection = rememberCfsConnection(accountScope, accountGeneration, refresh)
+        val connection = rememberCfsConnection(accountScope, accountGeneration)
         val client = remember(connection) { connection?.let { CfsTasksClient(it) } }
         var items by remember(client) { mutableStateOf(emptyList<CfsTask>()) }
         var busy by remember(client) { mutableStateOf(client != null) }
         var error by remember(client) { mutableStateOf(false) }
-        var editor by remember { mutableStateOf(false) }
+        var editor by remember(client) { mutableStateOf(false) }
+        var confirmed by remember(client) { mutableStateOf(emptyList<CfsTask>()) }
         LaunchedEffect(client, refresh) {
             if (client == null) return@LaunchedEffect
             busy = true
             error = false
             when (val result = client.listTasks()) {
-                is CfsResult.Ok -> items = result.value
+                is CfsResult.Ok -> {
+                    val ids = result.value.mapTo(mutableSetOf()) { it.id }
+                    confirmed = confirmed.filterNot { it.id in ids }
+                    // Keep acknowledged tasks visible until the server list includes them.
+                    items = confirmed + result.value
+                    error = confirmed.isNotEmpty()
+                }
                 is CfsResult.Error -> error = true
             }
             busy = false
@@ -122,7 +138,9 @@ internal fun CajuzCfsTasksPane(
                 onDismiss = { editor = false },
                 onCreated = { created ->
                     items = listOf(created) + items.filterNot { it.id == created.id }
+                    confirmed = listOf(created) + confirmed.filterNot { it.id == created.id }
                     editor = false
+                    refresh++
                 },
             )
         }
@@ -138,16 +156,44 @@ internal fun CajuzCfsTasksPane(
                 }
             } else {
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { editor = true }) { Text(stringResource(R.string.cajuz_cfs_new_task)) }
-                        TextButton(onClick = { refresh++ }, enabled = !busy) {
-                            Text(stringResource(R.string.cajuz_cfs_refresh))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(onClick = { editor = true }, enabled = !busy) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(stringResource(R.string.cajuz_cfs_new_task), Modifier.padding(start = 6.dp))
+                        }
+                        IconButton(onClick = { refresh++ }, enabled = !busy) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.cajuz_cfs_refresh))
                         }
                     }
                 }
-                if (busy) item { Text(stringResource(R.string.cajuz_cfs_loading)) }
-                if (error) item { Text(stringResource(R.string.cajuz_cfs_list_error)) }
-                if (!busy && !error && items.isEmpty()) item { Text(stringResource(R.string.cajuz_cfs_empty)) }
+                if (busy) item {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().testTag("cajuz-cfs-loading"),
+                    )
+                }
+                if (error) item {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                stringResource(if (confirmed.isNotEmpty()) R.string.cajuz_cfs_created else R.string.cajuz_cfs_list_error),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.cajuz_cfs_retry)) }
+                        }
+                    }
+                }
+                if (!busy && !error && items.isEmpty()) item {
+                    Text(
+                        stringResource(R.string.cajuz_cfs_empty),
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 items(items, key = { it.id }) { task ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
