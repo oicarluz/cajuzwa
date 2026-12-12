@@ -44,6 +44,47 @@ import org.robolectric.annotation.Config
 class CajuzHomeAgendaTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun conversationSwipeSlideUsesReadingDirection() {
+        assertEquals(1f, conversationSlideSign(1, leftToRight = true))
+        assertEquals(-1f, conversationSlideSign(-1, leftToRight = true))
+        assertEquals(-1f, conversationSlideSign(1, leftToRight = false))
+        assertEquals(1f, conversationSlideSign(-1, leftToRight = false))
+    }
+
+    @Test fun disabledSlideKeepsIncomingListAndChromeInPlace() {
+        ui.setContent {
+            val request = remember { ConversationSwipe(ConversationDestination.All, 1f) }
+            val motion = conversationSlideModifier(request, ready = true, enabled = false) {
+                error("Reduced motion should not start an animation")
+            }
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().height(42.dp).testTag("chip-header"))
+                Box(Modifier.fillMaxWidth().height(180.dp).then(motion).testTag("incoming-list"))
+            }
+        }
+        val header = ui.onNodeWithTag("chip-header").getBoundsInRoot()
+        val rows = ui.onNodeWithTag("incoming-list").getBoundsInRoot()
+        assertEquals(header.left, rows.left)
+        assertEquals(header.right, rows.right)
+        assertEquals(header.bottom, rows.top)
+    }
+
+    @Test fun readyConversationSlideFinishesWithoutMovingChipHeader() {
+        var finished = false
+        ui.setContent {
+            val request = remember { ConversationSwipe(ConversationDestination.All, -1f) }
+            val motion = conversationSlideModifier(request, ready = true, enabled = true) { finished = true }
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().height(42.dp).testTag("stable-header"))
+                Box(Modifier.fillMaxWidth().height(180.dp).then(motion).testTag("sliding-list"))
+            }
+        }
+        ui.mainClock.advanceTimeBy(1000)
+        ui.runOnIdle { assertTrue(finished) }
+        assertEquals(ui.onNodeWithTag("stable-header").getBoundsInRoot().left,
+            ui.onNodeWithTag("sliding-list").getBoundsInRoot().left)
+    }
+
     @Test fun swipeMovesOneSubviewAndRecoversFromMissingLabel() {
         val ids = listOf("a", "b", "b", "c")
         val expected = listOf(

@@ -13,6 +13,9 @@ import android.provider.ContactsContract
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.activity.compose.BackHandler
@@ -558,7 +561,8 @@ fun HomeScreen(
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
 
-    val chats by viewModel.filteredChats.collectAsStateWithLifecycle()
+    val chatProjection by viewModel.filteredChats.collectAsStateWithLifecycle()
+    val chats = chatProjection.rows
     val groupsChats by viewModel.filteredGroups.collectAsStateWithLifecycle()
     val allChats by viewModel.allChats.collectAsStateWithLifecycle()
     val allContacts by viewModel.allContacts.collectAsStateWithLifecycle()
@@ -2140,7 +2144,7 @@ fun HomeScreen(
                         if (orderChanged) {
                             pagerState.scrollToPage(targetPage)
                         } else {
-                            pagerState.animateScrollToPage(targetPage)
+                            pagerState.animateScrollToPage(targetPage, animationSpec = homeNavigationSpring())
                         }
                     }
                 }
@@ -2166,6 +2170,17 @@ fun HomeScreen(
                                     stealth.separateGroupsAndChats -> false
                                     else -> null
                                 }
+                                var pendingSwipe by remember(followUpAccount, pinAccountGeneration) {
+                                    mutableStateOf<ConversationSwipe?>(null)
+                                }
+                                val leftToRight = LocalLayoutDirection.current == LayoutDirection.Ltr
+                                val projectedDestination = conversationDestination(
+                                    communitiesOpen = false,
+                                    selectedLabelId = chatProjection.labelId,
+                                    allSelected = chatProjection.chip == HomeFilterChip.ALL,
+                                    inboxSelected = chatProjection.chip == HomeFilterChip.INBOX,
+                                    groupsSelected = chatProjection.chip == HomeFilterChip.GROUPS
+                                )
                                 val selectConversationDestination: (ConversationDestination) -> Unit = { target ->
                                     if (target != conversationTarget && target != ConversationDestination.Communities) {
                                         conversationScope.launch { chatsListState.scrollToItem(0) }
@@ -2225,7 +2240,7 @@ fun HomeScreen(
                                             unreadByLabel = unreadByLabel,
                                             accent = homeAccent,
                                             reducedMotion = isReducedMotion,
-                                            onSelect = selectConversationDestination,
+                                            onSelect = { target -> pendingSwipe = null; selectConversationDestination(target) },
                                             onEditLabel = editConversationList,
                                             modifier = modifier
                                         )
@@ -2238,15 +2253,31 @@ fun HomeScreen(
                                         !chatSelectionState.hasAnySelection && peekChat == null &&
                                         searchQuery.isBlank() && !archivedScreenOpen && !settingsScreenOpen &&
                                         !lockedChatsRevealed
+                                    val swipe = pendingSwipe?.takeIf { canSwipe && !isReducedMotion }
+                                    val bodyReady = swipe == null || (swipe.destination == conversationTarget &&
+                                        (communitiesOpen || swipe.destination == projectedDestination))
+                                    LaunchedEffect(pendingSwipe, canSwipe, isReducedMotion) {
+                                        val request = pendingSwipe ?: return@LaunchedEffect
+                                        // A disappearing label or interruption must never leave a blank list.
+                                        if (canSwipe && !isReducedMotion) delay(900)
+                                        if (pendingSwipe === request) pendingSwipe = null
+                                    }
+                                    val bodyMotion = conversationSlideModifier(swipe, bodyReady, enabled = canSwipe) { finished ->
+                                        if (pendingSwipe === finished) pendingSwipe = null
+                                    }
                                     Box(
-                                        Modifier.fillMaxWidth().weight(1f).swipeHomeSections(canSwipe) { step ->
-                                            conversationSwipeTarget(conversationTarget, chatLists.map { it.id }, step)
-                                                ?.let(selectConversationDestination)
+                                        Modifier.fillMaxWidth().weight(1f).clipToBounds().swipeHomeSections(canSwipe) { step ->
+                                            conversationSwipeTarget(conversationTarget, chatLists.map { it.id }, step)?.let { target ->
+                                                pendingSwipe = if (isReducedMotion) null else
+                                                    ConversationSwipe(target, conversationSlideSign(step, leftToRight))
+                                                selectConversationDestination(target)
+                                            }
                                         }
                                     ) {
                                         if (!isGroupsTab && communitiesOpen) {
                                             CommunitiesTab(
                                                 allChats = safeCommunityChats,
+                                                bodyMotion = bodyMotion,
                                                 listState = communitiesListState,
                                                 bottomPadding = contentBottomPad,
                                                 selectedChatJids = chatSelectionState.multiSelectedJids,
@@ -2259,10 +2290,16 @@ fun HomeScreen(
                                         } else {
                                         ChatsTabContent(
                                             conversationTabs = conversationTabs,
+                                            bodyMotion = bodyMotion,
+                                            showConversationBody = bodyReady,
+                                            swipeChanging = swipe != null,
                                             chats = when {
                                                 isGroupsTab -> groupsChats
                                                 conversationTarget == ConversationDestination.Groups ->
                                                     remember(chats, hiddenLockedJids) { visibleCajuzStandaloneGroups(chats, hiddenLockedJids) }
+                                                swipe != null -> remember(chats, hiddenLockedJids) {
+                                                    chats.filterNot { it.isLocked || it.jid in hiddenLockedJids || it.jid.substringBefore("@") in hiddenLockedJids }
+                                                }
                                                 else -> chats
                                             },
                                             allChats = allChats,
@@ -4035,6 +4072,9 @@ private val DEFAULT_AVATAR_FG_LIGHT = Color(0xFFFFFFFF)
 @Composable
 private fun ChatsTabContent(
     conversationTabs: (@Composable (Modifier) -> Unit)?,
+    bodyMotion: Modifier,
+    showConversationBody: Boolean,
+    swipeChanging: Boolean,
     chats: List<ChatEntity>,
     allChats: List<ChatEntity>,
     selectedChip: HomeFilterChip,
@@ -4448,6 +4488,8 @@ private fun ChatsTabContent(
             }
         }
 
+        // Header and chips stay still; never draw the previous query as the incoming list.
+        if (showConversationBody) {
         // Empty state (not while searching: contact and message matches below may still show)
         if (chats.isEmpty() && searchQuery.isBlank()) {
             item(key = "empty_state") {
@@ -4457,6 +4499,7 @@ private fun ChatsTabContent(
                     color = colors.elevatedBar.copy(alpha = if (colors.isDark) 0.72f else 0.94f),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(bodyMotion)
                         .padding(horizontal = 18.dp, vertical = 28.dp)
                 ) {
                     Column(
@@ -4503,7 +4546,13 @@ private fun ChatsTabContent(
         } else {
             items(chats, key = { it.jid }) { chat ->
                 // A chat that gets a new message glides to the top instead of jumping there.
-                Column(modifier = Modifier.then(if (reducedMotion) Modifier else Modifier.animateItem(placementSpec = homeRowPlacementSpec()))) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (reducedMotion || swipeChanging) Modifier else if (conversationTabs != null)
+                            Modifier.animateItem(fadeOutSpec = null, placementSpec = homeRowPlacementSpec())
+                        else Modifier.animateItem(placementSpec = homeRowPlacementSpec())
+                    ).then(bodyMotion)
+                ) {
                     ChatListRow(
                         chat = chat,
                         selected = chat.jid == singleSelectedChatJid || chat.jid in selectedChatJids,
@@ -4626,6 +4675,7 @@ private fun ChatsTabContent(
             }
         }
 
+        }
     }
     }
 }
@@ -6522,6 +6572,7 @@ internal fun visibleCajuzStandaloneGroups(chats: List<ChatEntity>, hiddenLockedJ
 @Composable
 private fun CommunitiesTab(
     allChats: List<ChatEntity>,
+    bodyMotion: Modifier = Modifier,
     listState: LazyListState,
     bottomPadding: Dp = 96.dp,
     selectedChatJids: Set<String> = emptySet(),
@@ -6599,6 +6650,7 @@ private fun CommunitiesTab(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .then(bodyMotion)
             .then(
                 if (singleSelectedChatJid != null && selectedChatJids.isEmpty()) {
                     Modifier.clickable(

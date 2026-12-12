@@ -1,10 +1,15 @@
 package com.wa.beastclient.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -53,6 +58,38 @@ internal fun conversationSwipeTarget(
     val index = destinations.indexOf(current)
     // If a label disappears during sync, recover to a real view, never a phantom chip.
     return if (index < 0) ConversationDestination.Inbox else destinations.getOrNull(index + step)
+}
+
+// Same spatial spring for bottom-tab taps and an incoming conversation list.
+internal fun homeNavigationSpring() = spring<Float>()
+
+internal fun conversationSlideSign(step: Int, leftToRight: Boolean): Float {
+    require(step == -1 || step == 1)
+    return if (leftToRight) step.toFloat() else -step.toFloat()
+}
+
+/** A request contains navigation state only, never an outgoing chat list or screenshot. */
+internal class ConversationSwipe(val destination: ConversationDestination, val direction: Float)
+
+@Composable
+internal fun conversationSlideModifier(
+    request: ConversationSwipe?,
+    ready: Boolean,
+    enabled: Boolean,
+    onFinished: (ConversationSwipe) -> Unit
+): Modifier {
+    if (request == null || !enabled) return Modifier
+    val slide = remember(request) { Animatable(request.direction) }
+    val latestOnFinished by rememberUpdatedState(onFinished)
+    LaunchedEffect(request, ready) {
+        if (ready) {
+            slide.animateTo(0f, homeNavigationSpring())
+            latestOnFinished(request)
+        }
+    }
+    return if (ready) Modifier.graphicsLayer {
+        translationX = size.width * slide.value
+    } else Modifier
 }
 
 /** Scoped to the list body so a drag of the label strip only scrolls that strip. */

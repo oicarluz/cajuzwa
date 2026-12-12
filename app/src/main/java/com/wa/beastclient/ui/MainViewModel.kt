@@ -890,24 +890,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun selectedListJids(lists: List<ChatList>, id: String?): Set<String>? =
         id?.let { wanted -> lists.firstOrNull { it.id == wanted }?.chatJids?.toSet() ?: if (isRemoteChatListId(wanted)) emptySet() else null }
 
-    val filteredChats: StateFlow<List<ChatEntity>> = combine(
+    data class HomeChatProjection(val chip: HomeFilterChip, val labelId: String?, val rows: List<ChatEntity>)
+
+    val filteredChats: StateFlow<HomeChatProjection> = combine(
         homeFilterCriteria,
         _selectedFilter,
         stealthConfig,
         communitiesViewUnavailable,
-        combine(chatLists, _selectedListId, followUps) { lists, id, states -> Triple(lists, selectedListJids(lists, id), states) }
+        combine(chatLists, _selectedListId, followUps) { lists, id, states -> Triple(lists, id, states) }
     ) { state, chip, stealth, showCommunities, listSelection ->
         val groupFilter = if (stealth.separateGroupsAndChats && chip != HomeFilterChip.GROUPS) false else null
-        filterHomeThreads(
+        val rows = filterHomeThreads(
             state.chats, chip, state.query, state.hideLocked,
             groupFilter = groupFilter,
             includeCommunityParents = showCommunities,
-            listJids = listSelection.second,
+            listJids = selectedListJids(listSelection.first, listSelection.second),
             lidToPn = WaRealtimeService.persistedLidToPn,
             smartLists = listSelection.first,
             followUps = listSelection.third
         )
-    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+        HomeChatProjection(chip, listSelection.second, rows)
+    }.stateIn(viewModelScope, SharingStarted.Lazily, HomeChatProjection(HomeFilterChip.INBOX, null, emptyList()))
 
     val homeUnreadCounts: StateFlow<HomeUnreadCounts> = combine(
         homeFilterCriteria,
