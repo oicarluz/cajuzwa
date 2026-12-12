@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -72,7 +71,7 @@ class CajuzStatusSearchUiTest {
         ui.onNodeWithText(myStatus).assertDoesNotExist()
         ui.onNodeWithText(chat.name).performClick()
         ui.runOnIdle { assertEquals(chat.jid, opened) }
-        ui.onNodeWithContentDescription(context.getString(R.string.ui_home_clear_search)).performClick()
+        ui.onNodeWithTag("cajuz-inline-search-clear").performClick()
         ui.onNodeWithText(chat.name).assertDoesNotExist()
         ui.onNodeWithText(myStatus).assertExists()
     }
@@ -88,7 +87,7 @@ class CajuzStatusSearchUiTest {
         }
         val title = ui.onNodeWithTag("title").getBoundsInRoot()
         val action = ui.onNodeWithText("Nova").getBoundsInRoot()
-        assertTrue(action.height >= 47.5.dp)
+        assertTrue((action.bottom - action.top) >= 47.5.dp)
         assertTrue(title.right <= action.left)
         assertTrue(kotlin.math.abs(((title.top + title.bottom - action.top - action.bottom) / 2f).value) < 1.5f)
     }

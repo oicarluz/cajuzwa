@@ -167,6 +167,7 @@ internal fun CajuzCfsTaskEditorContent(
     initialBody: String,
     onDismiss: () -> Unit,
     onCreated: (CfsTask) -> Unit,
+    displayInDialog: Boolean = true,
 ) {
     // The selected text stays in memory; no automatic submission, clipboard or Android saved-state.
     var title by remember { mutableStateOf(cfsDraftTitle(initialBody)) }
@@ -184,10 +185,7 @@ internal fun CajuzCfsTaskEditorContent(
         val result = listPeople()
         if (result is CfsResult.Ok) people = result.value
     }
-    AlertDialog(
-        onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text(stringResource(R.string.cajuz_cfs_new_task)) },
-        text = {
+    val fields: @Composable () -> Unit = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -230,8 +228,8 @@ internal fun CajuzCfsTaskEditorContent(
                 }
                 if (error) Text(stringResource(R.string.cajuz_cfs_write_unconfirmed))
             }
-        },
-        confirmButton = {
+    }
+    val confirm: @Composable () -> Unit = {
             TextButton(
                 enabled = title.isNotBlank() && cfsTaskDateValid(due) && !saving,
                 onClick = {
@@ -252,11 +250,21 @@ internal fun CajuzCfsTaskEditorContent(
                     }
                 },
             ) { Text(stringResource(if (error) R.string.cajuz_cfs_retry else R.string.cajuz_cfs_send)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !saving) { Text(stringResource(R.string.common_cancel)) }
-        },
-    )
+    }
+    val dismiss: @Composable () -> Unit = {
+        TextButton(onClick = onDismiss, enabled = !saving) { Text(stringResource(R.string.common_cancel)) }
+    }
+    val heading: @Composable () -> Unit = { Text(stringResource(R.string.cajuz_cfs_new_task)) }
+    if (displayInDialog) {
+        AlertDialog(onDismissRequest = { if (!saving) onDismiss() },
+            title = heading, text = fields, confirmButton = confirm, dismissButton = dismiss)
+    } else {
+        Column {
+            heading()
+            fields()
+            Row { dismiss(); confirm() }
+        }
+    }
 }
 
 @Composable

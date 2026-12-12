@@ -48,7 +48,7 @@ jobs:
           gradle-version: '9.6.1'
       - name: Validate full pt-BR resource coverage
         run: python3 tools/check_ptbr.py
-      - name: Test calendar, task drafts, navigation and protected chats
+      - name: Test calendar, task drafts, Status search and protected chats
         run: gradle :app:testDebugUnitTest --tests '*CajuzHomeAgendaTest' --tests '*CajuzCfsTaskUiPolicyTest' --tests '*CajuzCfsTaskEditorTest' --tests '*CfsTasksClientTest' --tests '*CajuzChatRowLabelTest' --tests '*CajuzIcalAgendaTest' --tests '*CajuzSearchResultsTest' --tests '*CajuzStatusSearchUiTest' --tests '*HomeNavCustomizationTest' --tests '*HomeTabFilterTest' --tests '*SmartInboxTest' --tests '*AppLockSecretCodePolicyTest' -PWUPP_VERSION_NAME=0.1.16 -PWUPP_VERSION_CODE=11600
       - name: Assemble release
         run: gradle assembleRelease -PWUPP_GITHUB_REPO=oicarluz/cajuzwa -PWUPP_VERSION_NAME=0.1.16 -PWUPP_VERSION_CODE=11600

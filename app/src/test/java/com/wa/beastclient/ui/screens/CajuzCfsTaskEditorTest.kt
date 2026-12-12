@@ -38,6 +38,7 @@ class CajuzCfsTaskEditorTest {
                 initialBody = "Confira as fotos da feira",
                 onDismiss = {},
                 onCreated = { created += it },
+                displayInDialog = false,
             )
         }
         ui.onNodeWithText("Nova tarefa").assertIsDisplayed()
