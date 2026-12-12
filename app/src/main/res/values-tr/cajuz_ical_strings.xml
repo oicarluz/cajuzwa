@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_ical_calendar">Takvim</string>
+    <string name="cajuz_ical_upcoming">Yaklaşan etkinlikler</string>
+    <string name="cajuz_ical_all_day">Tüm gün</string>
+    <string name="cajuz_ical_untitled">Başlıksız etkinlik</string>
+    <string name="cajuz_ical_ends">Bitiş: %1$s</string>
+    <string name="cajuz_ical_connect">Takvimi bağla</string>
+    <string name="cajuz_ical_manage">Takvim bağlantısı</string>
+    <string name="cajuz_ical_url">HTTPS iCal adresi</string>
+    <string name="cajuz_ical_readonly">iCal abonelik bağlantısını yapıştırın. Etkinlikler salt okunurdur.</string>
+    <string name="cajuz_ical_invalid">Geçerli bir HTTPS bağlantısı girin.</string>
+    <string name="cajuz_ical_failed">Takvim yüklenemedi. Bağlantıyı ve internet erişimini kontrol edin.</string>
+    <string name="cajuz_ical_disconnect">Bağlantıyı kes</string>
+    <string name="cajuz_ical_refresh">Yenile</string>
+    <string name="cajuz_ical_loading">Yenileniyor…</string>
+    <string name="cajuz_ical_empty_source">Bağlı takvim yok.</string>
+    <string name="cajuz_ical_partial">Bazı etkinlikler içe aktarılamadı.</string>
+    <string name="cajuz_ical_previous_month">Önceki ay</string>
+    <string name="cajuz_ical_next_month">Sonraki ay</string>
+    <string name="cajuz_ical_stale">Takvim yenilenemedi. Son yüklenen etkinlikler gösteriliyor.</string>
+</resources>

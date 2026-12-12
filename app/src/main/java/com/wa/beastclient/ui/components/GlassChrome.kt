@@ -121,6 +121,8 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Tune
+import com.wa.beastclient.domain.appearance.CAJUZ_SEARCH_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
 
@@ -857,7 +859,8 @@ fun WuppGlassNavBar(
     channelsLabel: String = appString(R.string.nav_channels),
     agendaLabel: String = appString(R.string.cajuz_nav_agenda),
     callsLabel: String = appString(R.string.nav_calls),
-    youLabel: String = appString(R.string.nav_you),
+    youLabel: String = appString(R.string.cajuz_nav_profile),
+    searchLabel: String = appString(R.string.cajuz_nav_search),
     trailingActionIcon: ImageVector? = null,
     trailingActionDrawableRes: Int? = null,
     trailingActionDescription: String = "",
@@ -897,6 +900,7 @@ fun WuppGlassNavBar(
         channelsLabel,
         agendaLabel,
         callsLabel,
+        searchLabel,
         youLabel
     ) {
         val visible = sanitizeNavTabOrder(navTabOrder).mapNotNull { id ->
@@ -905,14 +909,15 @@ fun WuppGlassNavBar(
                 6 -> separateChannelsTab
                 else -> true
             }
-            if (!available || id in hiddenNavTabs) return@mapNotNull null
+            if (!available || id != CAJUZ_PROFILE_TAB_ID && id in hiddenNavTabs) return@mapNotNull null
             val label = when (id) {
                 4 -> groupsLabel
                 1 -> updatesLabel
                 6 -> channelsLabel
                 2 -> agendaLabel
                 5 -> callsLabel
-                3 -> youLabel
+                CAJUZ_SEARCH_TAB_ID -> searchLabel
+                CAJUZ_PROFILE_TAB_ID -> youLabel
                 else -> chatsLabel
             }
             val badge = when (id) {
@@ -1531,7 +1536,7 @@ private fun NavTabLongPressMenu(
                 }
             )
         }
-        if (onHideTab != null) {
+        if (onHideTab != null && tabId != CAJUZ_PROFILE_TAB_ID) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.nav_tab_hide)) },
                 leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },

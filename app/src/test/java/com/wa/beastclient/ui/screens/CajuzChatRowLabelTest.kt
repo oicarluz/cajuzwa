@@ -1,0 +1,78 @@
+package com.wa.beastclient.ui.screens
+
+import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
+import com.wa.beastclient.data.db.ChatEntity
+import com.wa.beastclient.domain.lists.ChatList
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR-w360dp-h640dp")
+class CajuzChatRowLabelTest {
+    @get:Rule val ui = createComposeRule()
+
+    @Test fun membershipFollowsAliasAndPrefersCurrentLabel() {
+        val alias = "42@lid"
+        val canonical = "123@s.whatsapp.net"
+        val first = ChatList("a", "Ciclo", listOf(alias))
+        val second = ChatList("b", "Escola", listOf(canonical))
+        val aliases = mapOf(alias to canonical)
+        assertEquals(first, chatPreviewLabels(listOf(first, second), aliases)[canonical])
+        assertEquals(second, chatPreviewLabels(listOf(first, second), aliases, "b")[canonical])
+        assertFalse(chatPreviewLabels(listOf(first, second), aliases).containsKey("other"))
+    }
+
+    @Test fun badgePrecedesPreviewWithoutAddingARowAndIsNotShownForLockedChat() {
+        val label = ChatList("a", "Ciclo", emptyList())
+        ui.setContent {
+            Column(Modifier.width(330.dp)) {
+                ChatListRow(ChatEntity(jid = "1@s.whatsapp.net", name = "Pessoa", lastMessagePreview = "Olá, tudo bem?"),
+                    reducedMotion = true, previewLabel = label, onAvatarClick = {}, onRowClick = {})
+                ChatListRow(ChatEntity(jid = "2@s.whatsapp.net", name = "Outra", lastMessagePreview = "Protegida", isLocked = true),
+                    reducedMotion = true, previewLabel = label, onAvatarClick = {}, onRowClick = {})
+            }
+        }
+        val badge = ui.onNodeWithTag("cajuz-chat-preview-label", useUnmergedTree = true)
+        badge.assertIsDisplayed()
+        val chip = badge.getBoundsInRoot()
+        val message = ui.onNodeWithText("Olá, tudo bem?", useUnmergedTree = true).getBoundsInRoot()
+        val name = ui.onNodeWithText("Pessoa", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(chip.right <= message.left)
+        assertTrue(name.bottom <= chip.bottom && chip.top <= message.bottom && message.top <= chip.bottom)
+        assertTrue((chip.bottom - chip.top) <= (message.bottom - message.top) + 2.dp)
+    }
+
+    @Test fun protectedChipRequestsPinWithoutChangingPublicTab() {
+        var pinRequests = 0
+        var selectionRequests = 0
+        ui.setContent {
+            CajuzConversationTabs(ConversationDestination.Inbox, emptyList(), emptyMap(), Color.Green, true,
+                onSelect = { selectionRequests++ }, onEditLabel = {}, onOpenLocked = { pinRequests++ })
+        }
+        ui.onNodeWithTag("cajuz-label-strip").performScrollToNode(hasTestTag("cajuz-locked-folder"))
+        ui.onNodeWithTag("cajuz-locked-folder").performClick()
+        ui.runOnIdle {
+            assertEquals(1, pinRequests)
+            assertEquals(0, selectionRequests)
+        }
+    }
+}

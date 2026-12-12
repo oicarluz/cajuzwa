@@ -92,7 +92,6 @@ import com.wa.beastclient.domain.appearance.HomeNewChatStyle
 import com.wa.beastclient.domain.appearance.HomeRowDensity
 import com.wa.beastclient.domain.appearance.HomeSectionKind
 import com.wa.beastclient.domain.appearance.HomeSurfaceTone
-import com.wa.beastclient.domain.appearance.moveSectionInOrder
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.contrastingContentColor
 import com.wa.beastclient.ui.theme.WuppTextSize
@@ -420,25 +419,7 @@ private fun HomeAppearanceLivePreview(cfg: HomeAppearanceConfig) {
             // Dynamic Section Order preview
             cfg.sectionOrder.forEach { sec ->
                 when (sec) {
-                    HomeSectionKind.SEARCH_BAR -> if (cfg.showSearchBar) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(WuppRadius.Medium))
-                                .background(colors.elevatedBar)
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(stringResource(R.string.ui_home_appearance_search), color = colors.textSecondary, fontSize = WuppTextSize.Caption)
-                        }
-                    }
+                    HomeSectionKind.SEARCH_BAR -> Unit
                     HomeSectionKind.FILTER_CHIPS -> if (cfg.showFilterChips) {
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             listOf(appString(R.string.home_filter_all) to true, appString(R.string.home_appearance_unread_3) to false, appString(R.string.nav_groups) to false).forEach { (lbl, act) ->
@@ -888,11 +869,11 @@ private fun SectionOrderControls(cfg: HomeAppearanceConfig) {
     val accent = cfg.accentStyle.resolve(colors.isDark)
 
     Text(stringResource(R.string.ui_home_appearance_section_order), color = colors.textPrimary, fontSize = WuppTextSize.Body, fontWeight = FontWeight.SemiBold)
-    var order by remember { mutableStateOf(cfg.sectionOrder) }
+    var order by remember { mutableStateOf(cfg.sectionOrder.filterNot { it == HomeSectionKind.SEARCH_BAR }) }
     var dragging by remember { mutableStateOf(false) }
     // Follow saved changes (arrows, restore) but never swap the list out from under an active drag.
     LaunchedEffect(cfg.sectionOrder) {
-        if (!dragging) order = cfg.sectionOrder
+        if (!dragging) order = cfg.sectionOrder.filterNot { it == HomeSectionKind.SEARCH_BAR }
     }
     ReorderableColumn(
         list = order,
@@ -944,7 +925,7 @@ private fun SectionOrderControls(cfg: HomeAppearanceConfig) {
                         enabled = idx > 0 && !dragging,
                         onClick = {
                             HomeAppearanceManager.update {
-                                it.copy(sectionOrder = moveSectionInOrder(it.sectionOrder, section, -1))
+                                it.copy(sectionOrder = order.toMutableList().apply { add(idx - 1, removeAt(idx)) })
                             }
                         }
                     ) {
@@ -959,7 +940,7 @@ private fun SectionOrderControls(cfg: HomeAppearanceConfig) {
                         enabled = idx < order.lastIndex && !dragging,
                         onClick = {
                             HomeAppearanceManager.update {
-                                it.copy(sectionOrder = moveSectionInOrder(it.sectionOrder, section, 1))
+                                it.copy(sectionOrder = order.toMutableList().apply { add(idx + 1, removeAt(idx)) })
                             }
                         }
                     ) {
@@ -975,13 +956,6 @@ private fun SectionOrderControls(cfg: HomeAppearanceConfig) {
         }
     }
 
-    ToggleRow(
-        title = appString(R.string.home_appearance_show_search_bar),
-        subtitle = appString(R.string.home_appearance_keep_inline_search_visible_at_the),
-        checked = cfg.showSearchBar,
-        accent = accent,
-        onCheckedChange = { checked -> HomeAppearanceManager.update { it.copy(showSearchBar = checked) } }
-    )
     ToggleRow(
         title = appString(R.string.home_appearance_show_filter_chips),
         subtitle = appString(R.string.home_appearance_all_unread_favorites_and_groups),

@@ -26,7 +26,7 @@ class HomeTabFilterTest {
         assertEquals(listOf(dm1, grp1), result)
 
         val groupsOnlyChip = filterHomeThreads(sampleList, HomeFilterChip.GROUPS, query = "", hideLocked = false, groupFilter = null)
-        assertEquals(listOf(grp1, grpLocked), groupsOnlyChip)
+        assertEquals(listOf(grp1), groupsOnlyChip)
     }
 
     @Test
@@ -35,7 +35,7 @@ class HomeTabFilterTest {
         assertEquals(listOf(dm1), dmsOnly)
 
         val dmsWithGroupsChipFallsBack = filterHomeThreads(sampleList, HomeFilterChip.GROUPS, query = "", hideLocked = false, groupFilter = false)
-        assertEquals(listOf(dm1, dmLocked), dmsWithGroupsChipFallsBack)
+        assertEquals(listOf(dm1), dmsWithGroupsChipFallsBack)
 
         val groupsOnly = filterHomeThreads(sampleList, HomeFilterChip.ALL, query = "", hideLocked = true, groupFilter = true)
         assertEquals(listOf(grp1), groupsOnly)
@@ -47,32 +47,32 @@ class HomeTabFilterTest {
     @Test
     fun homeTabPagerMapping_handlesUnifiedAndSeparatedLayouts() {
         val unified = resolveHomeTabOrder(separateGroupsAndChats = false)
-        assertEquals(listOf(0, 1, 2, 5, 3), unified)
-        assertEquals(1, resolvePagerIndexForTab(unified, 1))
+        assertEquals(listOf(0, 7, 1, 2, 5, 3), unified)
+        assertEquals(2, resolvePagerIndexForTab(unified, 1))
         assertEquals(0, resolvePagerIndexForTab(unified, 4))
-        assertEquals(3, resolvePagerIndexForTab(unified, 5))
-        assertEquals(4, resolvePagerIndexForTab(unified, 3))
-        assertEquals(2, resolveTabIdForPagerIndex(unified, 2))
-        assertEquals(5, resolveTabIdForPagerIndex(unified, 3))
+        assertEquals(4, resolvePagerIndexForTab(unified, 5))
+        assertEquals(5, resolvePagerIndexForTab(unified, 3))
+        assertEquals(2, resolveTabIdForPagerIndex(unified, 3))
+        assertEquals(5, resolveTabIdForPagerIndex(unified, 4))
         assertEquals(0, resolveTabIdForPagerIndex(unified, 99))
 
         val separated = resolveHomeTabOrder(separateGroupsAndChats = true)
-        assertEquals(listOf(0, 4, 1, 2, 5, 3), separated)
-        assertEquals(1, resolvePagerIndexForTab(separated, 4))
-        assertEquals(2, resolvePagerIndexForTab(separated, 1))
-        assertEquals(4, resolvePagerIndexForTab(separated, 5))
-        assertEquals(5, resolvePagerIndexForTab(separated, 3))
-        assertEquals(4, resolveTabIdForPagerIndex(separated, 1))
-        assertEquals(5, resolveTabIdForPagerIndex(separated, 4))
-        assertEquals(3, resolveTabIdForPagerIndex(separated, 5))
+        assertEquals(listOf(0, 7, 4, 1, 2, 5, 3), separated)
+        assertEquals(2, resolvePagerIndexForTab(separated, 4))
+        assertEquals(3, resolvePagerIndexForTab(separated, 1))
+        assertEquals(5, resolvePagerIndexForTab(separated, 5))
+        assertEquals(6, resolvePagerIndexForTab(separated, 3))
+        assertEquals(4, resolveTabIdForPagerIndex(separated, 2))
+        assertEquals(5, resolveTabIdForPagerIndex(separated, 5))
+        assertEquals(3, resolveTabIdForPagerIndex(separated, 6))
 
         val separatedBoth = resolveHomeTabOrder(
             separateGroupsAndChats = true,
             separateChannelsTab = true
         )
-        assertEquals(listOf(0, 4, 1, 6, 2, 5, 3), separatedBoth)
-        assertEquals(3, resolvePagerIndexForTab(separatedBoth, 6))
-        assertEquals(6, resolveTabIdForPagerIndex(separatedBoth, 3))
+        assertEquals(listOf(0, 7, 4, 1, 6, 2, 5, 3), separatedBoth)
+        assertEquals(4, resolvePagerIndexForTab(separatedBoth, 6))
+        assertEquals(6, resolveTabIdForPagerIndex(separatedBoth, 4))
     }
 
     @Test

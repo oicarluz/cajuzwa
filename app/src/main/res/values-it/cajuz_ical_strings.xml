@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_ical_calendar">Calendario</string>
+    <string name="cajuz_ical_upcoming">Prossimi eventi</string>
+    <string name="cajuz_ical_all_day">Tutto il giorno</string>
+    <string name="cajuz_ical_untitled">Evento senza titolo</string>
+    <string name="cajuz_ical_ends">Termina: %1$s</string>
+    <string name="cajuz_ical_connect">Collega calendario</string>
+    <string name="cajuz_ical_manage">Link del calendario</string>
+    <string name="cajuz_ical_url">URL iCal HTTPS</string>
+    <string name="cajuz_ical_readonly">Incolla il link di iscrizione iCal. Gli eventi sono di sola lettura.</string>
+    <string name="cajuz_ical_invalid">Inserisci un link HTTPS valido.</string>
+    <string name="cajuz_ical_failed">Impossibile caricare il calendario. Controlla il link e la connessione.</string>
+    <string name="cajuz_ical_disconnect">Scollega</string>
+    <string name="cajuz_ical_refresh">Aggiorna</string>
+    <string name="cajuz_ical_loading">Aggiornamento…</string>
+    <string name="cajuz_ical_empty_source">Nessun calendario collegato.</string>
+    <string name="cajuz_ical_partial">Alcuni eventi non sono stati importati.</string>
+    <string name="cajuz_ical_previous_month">Mese precedente</string>
+    <string name="cajuz_ical_next_month">Mese successivo</string>
+    <string name="cajuz_ical_stale">Impossibile aggiornare. Sono visibili gli ultimi eventi caricati.</string>
+</resources>

@@ -52,6 +52,8 @@ internal fun CajuzConversationTabs(
     onSelect: (ConversationDestination) -> Unit,
     onEditLabel: (ChatList) -> Unit,
     modifier: Modifier = Modifier,
+    lockedSelected: Boolean = false,
+    onOpenLocked: (() -> Unit)? = null,
 ) {
     val colors = LocalWaColors.current
     val classic = LocalWuppClassicUi.current
@@ -62,9 +64,10 @@ internal fun CajuzConversationTabs(
         ConversationDestination.Communities to R.string.nav_communities,
         ConversationDestination.Groups to R.string.nav_groups
     )
-    val activeIndex = when (active) {
-        is ConversationDestination.Label -> labels.indexOfFirst { it.id == active.id }
-            .let { if (it < 0) -1 else fixed.size + it }
+    val activeIndex = when {
+        lockedSelected && onOpenLocked != null -> fixed.size
+        active is ConversationDestination.Label -> labels.indexOfFirst { it.id == active.id }
+            .let { if (it < 0) -1 else fixed.size + (if (onOpenLocked != null) 1 else 0) + it }
         else -> fixed.indexOfFirst { it.first == active }
     }
     LaunchedEffect(activeIndex, reducedMotion) {
@@ -84,7 +87,7 @@ internal fun CajuzConversationTabs(
         verticalAlignment = Alignment.CenterVertically
     ) {
         items(fixed, key = { it.second }) { (target, title) ->
-            val selected = active == target
+            val selected = !lockedSelected && active == target
             val radius by animateDpAsState(
                 targetValue = if (classic || !selected) 20.dp else 12.dp,
                 animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastSpatialSpec(),
@@ -109,9 +112,26 @@ internal fun CajuzConversationTabs(
                     color = if (selected) accent else colors.textSecondary, maxLines = 1)
             }
         }
+        if (onOpenLocked != null) {
+            item(key = "cajuz-protected-folder") {
+                val shape = RoundedCornerShape(if (lockedSelected && !classic) 12.dp else 20.dp)
+                Box(
+                    Modifier.testTag("cajuz-locked-folder")
+                        .clip(shape)
+                        .background(if (lockedSelected) accent.copy(alpha = 0.18f) else Color.Transparent)
+                        .border(1.dp, if (lockedSelected) accent.copy(alpha = 0.55f) else colors.textSecondary.copy(alpha = 0.28f), shape)
+                        .selectable(selected = lockedSelected, role = Role.Tab, onClick = onOpenLocked)
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text(stringResource(R.string.home_filter_locked), fontSize = WuppTextSize.BodySmall,
+                        fontWeight = if (lockedSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (lockedSelected) accent else colors.textSecondary, maxLines = 1)
+                }
+            }
+        }
         items(labels, key = { "chat_list_${it.id}" }) { label ->
             val target = ConversationDestination.Label(label.id)
-            val selected = active == target
+            val selected = !lockedSelected && active == target
             val labelAccent = if (label.color == LabelColor.DEFAULT) accent else Color(label.color.argb)
             val shape = RoundedCornerShape(if (selected) 12.dp else 20.dp)
             val unread = unreadByLabel[label.id] ?: 0

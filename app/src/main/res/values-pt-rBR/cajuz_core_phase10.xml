@@ -148,7 +148,7 @@
     <string name="settings_composer_swap_camera_subtitle">Inverter a posição dos botões de câmera e anexar (+) na barra de mensagem.</string>
     <string name="settings_composer_attach_inside_title">Botão de anexos no campo de mensagem</string>
     <string name="settings_composer_attach_inside_subtitle">Mover o botão de anexos (+) para dentro do campo de mensagem, ao lado do botão de figurinhas.</string>
-    <string name="home_open_locked_chats">Abrir conversas bloqueadas</string>
+    <string name="home_open_locked_chats">Abrir conversas trancadas</string>
     <string name="chat_select_text">Selecionar texto</string>
     <string name="chat_select_text_hint">Mantenha pressionado para selecionar palavras e depois copie ou compartilhe.</string>
     <string name="chat_copy_all_text">Copiar tudo</string>

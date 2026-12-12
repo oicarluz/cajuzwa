@@ -713,19 +713,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .toSet()
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Lazily, emptySet())
 
-    val ftsSearchResults: StateFlow<List<MessageEntity>> = AccountManager.accountGeneration
-        .flatMapLatest {
-            val searchDao = dao
-            _homeSearchQuery.flatMapLatest { query ->
-                val cleaned = query.trim().replace("\"", "")
-                if (cleaned.length < 2) flowOf(emptyList<MessageEntity>())
-                else kotlinx.coroutines.flow.flow<List<MessageEntity>> {
-                    emit(emptyList())
-                    emitAll(searchDao.observeHomeMessageSearch("$cleaned*"))
-                }.catch { emit(emptyList()) }
+    /** Search is a separate destination: it never changes the list filter or scroll state. */
+    internal fun observeCajuzSearch(query: String): Flow<com.wa.beastclient.ui.screens.CajuzSearchResults> {
+        val cleaned = query.trim()
+        if (cleaned.isEmpty()) return flowOf(com.wa.beastclient.ui.screens.CajuzSearchResults())
+        val words = Regex("[\\p{L}\\p{N}]+").findAll(cleaned).take(12)
+            .map { it.value }.filter { it.length >= 2 }.joinToString(" ") { "$it*" }
+        return activeDaoFlow.flatMapLatest { searchDao ->
+            val hits = if (words.isEmpty()) flowOf(emptyList()) else
+                searchDao.observeHomeMessageSearch(words).catch { emit(emptyList()) }
+            combine(searchDao.observeChats(true), searchDao.observeContacts(), hits) { threads, contacts, messages ->
+                com.wa.beastclient.ui.screens.buildCajuzSearchResults(
+                    cleaned, threads, contacts, messages, WaRealtimeService.persistedLidToPn
+                )
             }
-        }.flowOn(Dispatchers.IO)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0, 0), emptyList())
+        }.catch { emit(com.wa.beastclient.ui.screens.CajuzSearchResults()) }.flowOn(Dispatchers.Default)
+    }
 
     val allContacts: StateFlow<List<ContactEntity>> = activeDaoFlow
         .flatMapLatest { it.observeContacts() }
@@ -829,12 +832,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     /** Chats-only / groups-only / everything, depending on which tab opened the Archived screen. */
-    val archivedScreenGroupFilter: StateFlow<Boolean?> = combine(
-        _archivedScreenGroupFilter,
-        stealthConfig
-    ) { requested, stealth ->
-        resolveArchivedGroupFilter(stealth.separateGroupsAndChats, requested)
-    }.stateIn(viewModelScope, SharingStarted.Lazily, null)
+    val archivedScreenGroupFilter: StateFlow<Boolean?> = _archivedScreenGroupFilter.asStateFlow()
 
     /** What the Archived screen lists right now. */
     val archivedChats: StateFlow<List<ChatEntity>> = combine(
@@ -866,13 +864,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .distinctUntilChanged()
 
     private val homeFilterCriteria = combine(
-        allChats,
-        _homeSearchQuery,
+        allChatsIncludingArchived,
         appLockConfig,
         lockedChatsRevealed,
         localPinnedChats
-    ) { chats, query, lockCfg, revealed, localPins ->
-        QuadFilterState(inheritCommunityAvatars(applyLocalPins(chats, localPins, WaRealtimeService.persistedLidToPn)), query, AppLockManager.shouldHideLockedChats(lockCfg, revealed))
+    ) { chats, lockCfg, revealed, localPins ->
+        QuadFilterState(inheritCommunityAvatars(applyLocalPins(chats, localPins, WaRealtimeService.persistedLidToPn)), "", AppLockManager.shouldHideLockedChats(lockCfg, revealed))
     }
 
     private data class QuadFilterState(
@@ -895,15 +892,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val filteredChats: StateFlow<HomeChatProjection> = combine(
         homeFilterCriteria,
         _selectedFilter,
-        stealthConfig,
         communitiesViewUnavailable,
         combine(chatLists, _selectedListId, followUps) { lists, id, states -> Triple(lists, id, states) }
-    ) { state, chip, stealth, showCommunities, listSelection ->
-        val groupFilter = if (stealth.separateGroupsAndChats && chip != HomeFilterChip.GROUPS) false else null
+    ) { state, chip, showCommunities, listSelection ->
         val rows = filterHomeThreads(
-            state.chats, chip, state.query, state.hideLocked,
-            groupFilter = groupFilter,
-            includeCommunityParents = showCommunities,
+            state.chats.filter { chip == HomeFilterChip.LOCKED || !it.isArchived },
+            chip, state.query, state.hideLocked,
+            includeCommunityParents = chip == HomeFilterChip.LOCKED || showCommunities,
             listJids = selectedListJids(listSelection.first, listSelection.second),
             lidToPn = WaRealtimeService.persistedLidToPn,
             smartLists = listSelection.first,
@@ -914,13 +909,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val homeUnreadCounts: StateFlow<HomeUnreadCounts> = combine(
         homeFilterCriteria,
-        stealthConfig,
         communitiesViewUnavailable
-    ) { state, stealth, showCommunities ->
+    ) { state, showCommunities ->
         computeHomeUnreadCounts(
-            chats = state.chats,
+            chats = state.chats.filterNot { it.isArchived },
             hideLocked = state.hideLocked,
-            separateGroupsAndChats = stealth.separateGroupsAndChats,
+            separateGroupsAndChats = false,
             includeCommunityParents = showCommunities
         )
     }.distinctUntilChanged()
@@ -934,7 +928,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         combine(chatLists, _selectedGroupsListId, followUps) { lists, id, states -> Triple(lists, selectedListJids(lists, id), states) }
     ) { state, chip, showCommunities, listSelection ->
         filterHomeThreads(
-            state.chats, chip, state.query, state.hideLocked,
+            state.chats.filter { chip == HomeFilterChip.LOCKED || !it.isArchived },
+            chip, state.query, state.hideLocked,
             groupFilter = true,
             includeCommunityParents = showCommunities,
             listJids = listSelection.second,

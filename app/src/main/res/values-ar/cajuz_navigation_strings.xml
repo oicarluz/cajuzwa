@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_nav_search">بحث</string>
+    <string name="cajuz_nav_profile">الملف الشخصي</string>
+    <string name="cajuz_profile_tools">الأدوات</string>
+    <string name="cajuz_search_hint">البحث في المحادثات وجهات الاتصال والرسائل</string>
+</resources>

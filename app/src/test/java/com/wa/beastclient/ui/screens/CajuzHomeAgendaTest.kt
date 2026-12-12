@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.getBoundsInRoot
@@ -28,9 +27,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.domain.lists.ChatList
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -117,15 +114,6 @@ class CajuzHomeAgendaTest {
         assertEquals(ConversationDestination.Groups, conversationDestination(false, null, false, false, groupsSelected = true))
     }
 
-    @Test fun demoTodayUpcomingAndMineDoNotMix() {
-        val today = LocalDate.of(2026, 12, 12)
-        val data = cajuzAgendaDemo(today)
-        assertEquals(listOf("demo-team", "demo-calendar"), filterDemoAppointments(data, today, CajuzAgendaRange.TODAY, false).map { it.id })
-        assertEquals(listOf("demo-team"), filterDemoAppointments(data, today, CajuzAgendaRange.TODAY, true).map { it.id })
-        assertEquals(listOf("demo-planning", "demo-review"), filterDemoAppointments(data, today, CajuzAgendaRange.UPCOMING, false).map { it.id })
-        assertEquals(listOf("demo-planning"), filterDemoAppointments(data, today, CajuzAgendaRange.UPCOMING, true).map { it.id })
-        assertFalse(filterDemoAppointments(data, today.plusDays(3), CajuzAgendaRange.UPCOMING, true).any())
-    }
 
     @Test fun fixedChipsAndAllLabelsCanBeReachedWithoutSwipingBottomBar() {
         val labels = (1..18).map { ChatList("label-$it", "Etiqueta $it", emptyList()) }
@@ -165,16 +153,5 @@ class CajuzHomeAgendaTest {
         ui.onNodeWithText("Entrada").performClick().assertIsSelected()
     }
 
-    @Test fun agendaOpenDetailTapFiltersAndSwipe() {
-        ui.setContent { CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true) }
-        ui.onNodeWithText("Demonstração · dados fictícios · nenhuma escola conectada").assertIsDisplayed()
-        ui.onNodeWithText("Reunião de equipe").performClick()
-        ui.onNodeWithText("Exemplo de uma conversa breve com a equipe. Nenhum convite foi enviado.").assertIsDisplayed()
-        ui.onNodeWithText("Fechar").performClick()
-        ui.onNodeWithText("Minhas").performClick()
-        ui.onNodeWithText("Calendário escolar").assertDoesNotExist()
-        ui.onNodeWithTag("cajuz-agenda-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
-        ui.onNodeWithText("Planejamento semanal").assertIsDisplayed()
-        ui.onNodeWithText("Revisão de atividades").assertDoesNotExist()
-    }
+
 }
