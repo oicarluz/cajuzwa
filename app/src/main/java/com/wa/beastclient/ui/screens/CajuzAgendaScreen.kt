@@ -1,9 +1,9 @@
 package com.wa.beastclient.ui.screens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,11 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,8 +45,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -60,7 +54,8 @@ import com.wa.beastclient.domain.agenda.CajuzCalendarEvent
 import com.wa.beastclient.domain.agenda.CajuzCalendarFeed
 import com.wa.beastclient.domain.agenda.CajuzCalendarSource
 import com.wa.beastclient.domain.agenda.DeviceCajuzCalendarSource
-import com.wa.beastclient.domain.agenda.validCajuzCalendarUrl
+import com.wa.beastclient.domain.agenda.IcalProblem
+import com.wa.beastclient.domain.agenda.icalProblem
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTextSize
 import java.time.LocalDate
@@ -72,9 +67,8 @@ import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
-private enum class AgendaSection { CALENDAR, UPCOMING }
+private enum class AgendaSection { CALENDAR, UPCOMING, TASKS }
 
 @Composable
 internal fun CajuzAgendaScreen(
@@ -84,6 +78,7 @@ internal fun CajuzAgendaScreen(
     accountGeneration: Long = 0L,
     sourceOverride: CajuzCalendarSource? = null,
     today: LocalDate = LocalDate.now(),
+    onOpenProfile: () -> Unit = {},
 ) {
     val context = LocalContext.current.applicationContext
     if (sourceOverride == null && accountScope.isBlank()) return
@@ -92,17 +87,17 @@ internal fun CajuzAgendaScreen(
         val source = remember(context, sourceOverride) {
             sourceOverride ?: DeviceCajuzCalendarSource(context, accountScope)
         }
-        CajuzAgendaContent(bottomPadding, isActive, source, today)
+        CajuzAgendaContent(bottomPadding, isActive, source, today, accountScope, accountGeneration, onOpenProfile)
     }
 }
 
 @Composable
 private fun CajuzAgendaContent(
     bottomPadding: Dp, isActive: Boolean, source: CajuzCalendarSource, today: LocalDate,
+    accountScope: String, accountGeneration: Long, onOpenProfile: () -> Unit,
 ) {
     val colors = LocalWaColors.current
     val zone = ZoneId.systemDefault()
-    val jobs = rememberCoroutineScope()
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     var section by rememberSaveable { mutableStateOf(AgendaSection.CALENDAR) }
     var monthValue by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
@@ -112,28 +107,25 @@ private fun CajuzAgendaContent(
     var configured by remember(source) { mutableStateOf(false) }
     var feed by remember(source) { mutableStateOf<CajuzCalendarFeed?>(null) }
     var refreshing by remember(source) { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(false) }
-    var saving by remember(source) { mutableStateOf(false) }
     var refreshCount by remember { mutableStateOf(0) }
-    var problem by remember(source) { mutableStateOf(false) }
+    var problem by remember(source) { mutableStateOf<IcalProblem?>(null) }
     var detail by remember { mutableStateOf<CajuzCalendarEvent?>(null) }
 
-    LaunchedEffect(isActive, source, refreshCount, zone) {
-        if (!isActive) {
-            editing = false
+    LaunchedEffect(isActive, source, refreshCount, zone, section == AgendaSection.TASKS) {
+        if (!isActive || section == AgendaSection.TASKS) {
             detail = null
             return@LaunchedEffect
         }
         refreshing = true
-        problem = false
+        problem = null
         try {
             val address = source.configuredAddress()
             configured = address != null
             feed = if (address == null) null else source.download(address, zone)
         } catch (cancel: CancellationException) {
             throw cancel
-        } catch (_: Exception) {
-            problem = true
+        } catch (error: Exception) {
+            problem = icalProblem(error)
         } finally {
             refreshing = false
         }
@@ -144,6 +136,7 @@ private fun CajuzAgendaContent(
         when (section) {
             AgendaSection.CALENDAR -> entries.filter { it.occursOn(selectedDay) }
             AgendaSection.UPCOMING -> entries.filter { it.start.toLocalDate() >= today || it.occursOn(today) }
+            AgendaSection.TASKS -> emptyList()
         }
     }
     val dayFormat = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
@@ -177,82 +170,9 @@ private fun CajuzAgendaContent(
             confirmButton = { TextButton(onClick = { detail = null }) { Text(stringResource(R.string.common_close)) } }
         )
     }
-    BackHandler(enabled = isActive && editing && !saving) { editing = false }
-    // Keep the input while scrolling, but never store it in Android's saved-state bundle.
-    var address by remember(editing) { mutableStateOf("") }
-    var badAddress by remember(editing) { mutableStateOf(false) }
-    var failed by remember(editing) { mutableStateOf(false) }
-    val connectionForm: @Composable () -> Unit = {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.cajuz_ical_readonly))
-                OutlinedTextField(
-                    value = address,
-                    onValueChange = { address = it.take(4096); badAddress = false; failed = false },
-                    label = { Text(stringResource(R.string.cajuz_ical_url)) },
-                    modifier = Modifier.fillMaxWidth().testTag("cajuz-ical-url"),
-                    enabled = !saving,
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    isError = badAddress || failed,
-                )
-                if (badAddress || failed) Text(stringResource(
-                    if (badAddress) R.string.cajuz_ical_invalid else R.string.cajuz_ical_failed
-                ), color = colors.textSecondary)
-                if (configured) TextButton(enabled = !saving, onClick = {
-                    saving = true
-                    jobs.launch {
-                        try {
-                            source.disconnect()
-                            feed = null
-                            configured = false
-                            problem = false
-                            editing = false
-                        } catch (cancel: CancellationException) {
-                            throw cancel
-                        } catch (_: Exception) {
-                            failed = true
-                        } finally {
-                            saving = false
-                        }
-                    }
-                }) { Text(stringResource(R.string.cajuz_ical_disconnect)) }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(enabled = !saving, onClick = { editing = false }) {
-                        Text(stringResource(R.string.common_cancel))
-                    }
-                    TextButton(enabled = !saving, modifier = Modifier.testTag("cajuz-ical-submit"), onClick = {
-                        val validated = validCajuzCalendarUrl(address)
-                        if (validated == null) {
-                            badAddress = true
-                        } else {
-                            saving = true
-                            jobs.launch {
-                                try {
-                                    val feedResult = source.download(validated.toString(), zone)
-                                    source.saveAddress(validated.toString())
-                                    feed = feedResult
-                                    configured = true
-                                    problem = false
-                                    editing = false
-                                } catch (cancel: CancellationException) {
-                                    throw cancel
-                                } catch (_: Exception) {
-                                    failed = true
-                                } finally {
-                                    saving = false
-                                }
-                            }
-                        }
-                    }) { Text(stringResource(if (saving) R.string.cajuz_ical_loading else R.string.cajuz_ical_connect)) }
-                }
-            }
-        }
-    }
-    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).selectableGroup(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).horizontalScroll(rememberScrollState()).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -262,30 +182,41 @@ private fun CajuzAgendaContent(
             AgendaChip(stringResource(R.string.cajuz_ical_upcoming), section == AgendaSection.UPCOMING) {
                 section = AgendaSection.UPCOMING
             }
+            AgendaChip(stringResource(R.string.cajuz_cfs_tasks), section == AgendaSection.TASKS) {
+                section = AgendaSection.TASKS
+            }
+        }
+        if (section == AgendaSection.TASKS) {
+            Box(Modifier.fillMaxWidth().weight(1f).swipeHomeSections(isActive) { step ->
+                if (step < 0) section = AgendaSection.UPCOMING
+            }) {
+                CajuzCfsTasksPane(accountScope = accountScope, accountGeneration = accountGeneration,
+                    isActive = isActive, bottomPadding = bottomPadding, onOpenProfile = onOpenProfile)
+            }
+            return@Column
         }
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f).testTag("cajuz-agenda-body")
-                .swipeHomeSections(isActive && detail == null && !editing) { step ->
-                    section = if (step > 0) AgendaSection.UPCOMING else AgendaSection.CALENDAR
+                .swipeHomeSections(isActive && detail == null) { step ->
+                    AgendaSection.entries.getOrNull(section.ordinal + step)?.let { section = it }
                 },
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (isActive && editing) item(key = "agenda-link-form") { connectionForm() }
-            else item(key = "agenda-link-status") {
+            item(key = "agenda-link-status") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(enabled = !refreshing && !saving, onClick = { editing = true },
-                        modifier = Modifier.testTag("cajuz-ical-connect")) {
-                        Text(stringResource(if (configured) R.string.cajuz_ical_manage else R.string.cajuz_ical_connect))
+                    if (!configured && !refreshing) TextButton(onClick = onOpenProfile,
+                        modifier = Modifier.testTag("cajuz-ical-open-profile")) {
+                        Text(stringResource(R.string.cajuz_ical_open_profile))
                     }
-                    if (configured) TextButton(enabled = !refreshing && !saving, onClick = { refreshCount++ }) {
+                    if (configured) TextButton(enabled = !refreshing, onClick = { refreshCount++ }) {
                         Text(stringResource(R.string.cajuz_ical_refresh))
                     }
                 }
                 val status = when {
                     refreshing -> R.string.cajuz_ical_loading
-                    problem && feed != null -> R.string.cajuz_ical_stale
-                    problem -> R.string.cajuz_ical_failed
+                    problem != null && feed != null -> R.string.cajuz_ical_stale
+                    problem != null -> problem?.asIcalMessage()
                     !configured -> R.string.cajuz_ical_empty_source
                     feed?.incomplete == true -> R.string.cajuz_ical_partial
                     else -> null

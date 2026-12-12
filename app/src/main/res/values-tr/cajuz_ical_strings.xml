@@ -19,4 +19,14 @@
     <string name="cajuz_ical_previous_month">Önceki ay</string>
     <string name="cajuz_ical_next_month">Sonraki ay</string>
     <string name="cajuz_ical_stale">Takvim yenilenemedi. Son yüklenen etkinlikler gösteriliyor.</string>
+    <string name="cajuz_ical_open_profile">Profilde yapılandır</string>
+    <string name="cajuz_ical_direct_hint">Doğrudan iCal bağlantısını (HTTPS veya webcal) yapıştırın. Oturum gerektirmemeli. Salt okunur.</string>
+    <string name="cajuz_ical_error_access">Bağlantı oturum açmayı gerektiriyor veya erişim reddedildi. Doğrudan abonelik bağlantısını kullanın.</string>
+    <string name="cajuz_ical_error_missing">Takvim bulunamadı. Bağlantının süresini kontrol edin.</string>
+    <string name="cajuz_ical_error_format">Bağlantı iCal takvimi döndürmedi. Site sayfası yerine abonelik bağlantısını kullanın.</string>
+    <string name="cajuz_ical_error_redirect">Bağlantı farklı veya uyumsuz bir adrese yönlendiriyor. Son HTTPS bağlantısını kullanın.</string>
+    <string name="cajuz_ical_error_network">Takvime ulaşılamadı. Bağlantınızı ve HTTPS adresini kontrol edin.</string>
+    <string name="cajuz_ical_error_server">Takvim sunucusu işlemi tamamlayamadı. Daha sonra tekrar deneyin.</string>
+    <string name="cajuz_ical_error_size">Takvim boyut sınırını aşıyor.</string>
+    <string name="cajuz_ical_error_storage">Bağlantı bu cihazda açılamadı veya kaydedilemedi.</string>
 </resources>

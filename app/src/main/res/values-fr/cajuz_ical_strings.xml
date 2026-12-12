@@ -19,4 +19,14 @@
     <string name="cajuz_ical_previous_month">Mois précédent</string>
     <string name="cajuz_ical_next_month">Mois suivant</string>
     <string name="cajuz_ical_stale">Échec de l’actualisation. Les derniers événements chargés restent affichés.</string>
+    <string name="cajuz_ical_open_profile">Configurer dans Profil</string>
+    <string name="cajuz_ical_direct_hint">Collez le lien iCal direct (HTTPS ou webcal). Il doit ouvrir sans connexion. Lecture seule.</string>
+    <string name="cajuz_ical_error_access">Le lien nécessite une connexion ou son accès est refusé. Utilisez le lien direct.</string>
+    <string name="cajuz_ical_error_missing">Calendrier introuvable. Vérifiez si le lien a expiré.</string>
+    <string name="cajuz_ical_error_format">Le lien ne renvoie pas de calendrier iCal. Utilisez le lien direct, pas la page web.</string>
+    <string name="cajuz_ical_error_redirect">Le lien redirige vers une autre adresse ou une adresse incompatible. Utilisez le lien HTTPS final.</string>
+    <string name="cajuz_ical_error_network">Calendrier inaccessible. Vérifiez la connexion et le lien HTTPS.</string>
+    <string name="cajuz_ical_error_server">Le serveur du calendrier a échoué. Réessayez plus tard.</string>
+    <string name="cajuz_ical_error_size">Le calendrier dépasse la taille maximale.</string>
+    <string name="cajuz_ical_error_storage">Impossible de lire ou de sauvegarder le lien sur cet appareil.</string>
 </resources>

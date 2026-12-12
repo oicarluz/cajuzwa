@@ -21,6 +21,11 @@ import androidx.compose.ui.unit.dp
 import com.wa.beastclient.domain.agenda.CajuzCalendarFeed
 import com.wa.beastclient.domain.agenda.CajuzCalendarParser
 import com.wa.beastclient.domain.agenda.CajuzCalendarSource
+import com.wa.beastclient.domain.agenda.IcalProblem
+import com.wa.beastclient.domain.agenda.IcalReadFailure
+import com.wa.beastclient.domain.agenda.httpIcalProblem
+import com.wa.beastclient.domain.agenda.icalSameOriginRedirect
+import com.wa.beastclient.domain.agenda.parseIcalResponse
 import com.wa.beastclient.domain.agenda.validCajuzCalendarUrl
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -89,8 +94,8 @@ class CajuzIcalAgendaTest {
         val source = TestSource(false)
         ui.setContent { CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source) }
         ui.onNodeWithText("Nenhuma agenda conectada.").assertIsDisplayed()
-        ui.onNodeWithTag("cajuz-ical-connect").performClick()
-        ui.onNodeWithTag("cajuz-ical-url").assertIsDisplayed()
+        ui.onNodeWithTag("cajuz-ical-open-profile").assertIsDisplayed()
+        ui.onNodeWithTag("cajuz-ical-url").assertDoesNotExist()
         ui.onNodeWithText("Demonstração · dados fictícios · nenhuma escola conectada").assertDoesNotExist()
         assertEquals(0, source.calls)
     }
@@ -98,10 +103,9 @@ class CajuzIcalAgendaTest {
     @Test fun savingRequiresAValidCalendarAndSupportsDisconnect() {
         val source = TestSource(false)
         ui.setContent {
-            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
-                today = LocalDate.of(2026, 12, 12))
+            CajuzIcalProfileSettings(accountScope = "person", accountGeneration = 1, sourceOverride = source)
         }
-        ui.onNodeWithTag("cajuz-ical-connect").performClick()
+        ui.onNodeWithTag("cajuz-ical-profile").performClick()
         ui.onNodeWithTag("cajuz-ical-url").performSemanticsAction(SemanticsActions.SetText) {
             it(AnnotatedString("https://example.invalid/a.ics"))
         }
@@ -111,8 +115,44 @@ class CajuzIcalAgendaTest {
         assertTrue(source.saved)
         ui.onNodeWithText("Link da agenda").performClick()
         ui.onNodeWithText("Desconectar").performClick()
-        ui.onNodeWithText("Nenhuma agenda conectada.").assertIsDisplayed()
+        ui.onNodeWithText("Conectar agenda").assertIsDisplayed()
         assertFalse(source.saved)
+    }
+
+    @Test fun failedReplacementInProfileKeepsPriorCalendarAddress() {
+        val source = TestSource(true)
+        source.problem = IcalProblem.ACCESS
+        ui.setContent {
+            CajuzIcalProfileSettings(accountScope = "person", accountGeneration = 1, sourceOverride = source)
+        }
+        ui.onNodeWithText("Link da agenda").performClick()
+        ui.onNodeWithTag("cajuz-ical-url").performSemanticsAction(SemanticsActions.SetText) {
+            it(AnnotatedString("https://example.invalid/not-a-calendar"))
+        }
+        ui.onNodeWithTag("cajuz-ical-submit").performClick()
+        ui.onNodeWithText("O link pede login ou o acesso foi negado. Use o link direto de assinatura.").assertIsDisplayed()
+        assertTrue(source.saved)
+        assertEquals(0, source.replacements)
+    }
+
+    @Test fun categorizesErrorsAndNeverForwardsTheSecretToADifferentOrigin() {
+        val good = requireNotNull(validCajuzCalendarUrl("webcal://example.invalid/private.ics?token=fixture"))
+        assertEquals("https", good.scheme)
+        assertEquals(null, icalSameOriginRedirect(good, "/final.ics").query)
+        fun failure(block: () -> Any?): IcalProblem? =
+            (runCatching(block).exceptionOrNull() as? IcalReadFailure)?.problem
+        assertEquals(IcalProblem.REDIRECT, failure { icalSameOriginRedirect(good, "https://else.invalid/final.ics") })
+        assertEquals(IcalProblem.REDIRECT, failure { icalSameOriginRedirect(good, "http://example.invalid/final.ics") })
+        assertEquals(IcalProblem.ACCESS, failure { icalSameOriginRedirect(good, "/wp-login.php") })
+        assertEquals(IcalProblem.ACCESS, httpIcalProblem(403))
+        assertEquals(IcalProblem.MISSING, httpIcalProblem(404))
+        assertEquals(IcalProblem.SERVER, httpIcalProblem(503))
+        assertEquals(IcalProblem.ACCESS, failure {
+            parseIcalResponse("<html><input type='password'></html>", ZoneOffset.UTC)
+        })
+        assertEquals(IcalProblem.FORMAT, failure { parseIcalResponse("<html>Not a feed</html>", ZoneOffset.UTC) })
+        assertEquals(IcalProblem.FORMAT, failure { parseIcalResponse("{\"data\":0}", ZoneOffset.UTC) })
+        assertEquals(2, parseIcalResponse(fixture, ZoneOffset.UTC).events.size)
     }
 
     @Test fun changingAccountClearsPreviousCalendarsEvents() {
@@ -133,12 +173,15 @@ class CajuzIcalAgendaTest {
 
     private inner class TestSource(val connected: Boolean) : CajuzCalendarSource {
         var calls = 0
+        var replacements = 0
+        var problem: IcalProblem? = null
         var saved = connected
         override suspend fun configuredAddress() = if (saved) "https://example.invalid/a.ics?token=fixture" else null
-        override suspend fun saveAddress(address: String) { check(calls > 0); saved = true }
+        override suspend fun saveAddress(address: String) { check(calls > 0); replacements++; saved = true }
         override suspend fun disconnect() { saved = false }
         override suspend fun download(address: String, zone: ZoneId): CajuzCalendarFeed {
             calls += 1
+            problem?.let { throw IcalReadFailure(it) }
             return CajuzCalendarParser.parse(fixture, zone)
         }
     }

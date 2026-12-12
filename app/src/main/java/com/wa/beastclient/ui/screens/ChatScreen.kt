@@ -469,6 +469,15 @@ fun ChatScreen(
     // status on the first frame (no blank-then-jump while the database answers).
     val chat by remember(chatJid) { viewModel.observeChat(chatJid) }
         .collectAsStateWithLifecycle(initialValue = remember(chatJid) { viewModel.cachedChat(chatJid) })
+    val cfsGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
+    val cfsHiddenChats by viewModel.hiddenLockedJids.collectAsStateWithLifecycle()
+    val cfsConnection = rememberCfsConnection(productivityAccount, cfsGeneration)
+    val cfsChatIsPublic = chat?.isLocked == false && !isAppLocked &&
+        chatJid !in cfsHiddenChats && chatJid.substringBefore('@').substringBefore(':') !in cfsHiddenChats
+    val cfsClient = remember(cfsConnection) { cfsConnection?.let { com.wa.beastclient.domain.cfs.CfsTasksClient(it) } }
+    var cfsTaskTarget by remember(chatJid, productivityAccount, cfsGeneration, cfsClient, cfsChatIsPublic) {
+        mutableStateOf<MessageEntity?>(null)
+    }
     val contact by remember(chatJid) { viewModel.observeContact(chatJid) }.collectAsStateWithLifecycle(initialValue = null)
     val pinnedMessages by remember(chatJid) { viewModel.observePinnedMessages(chatJid) }.collectAsStateWithLifecycle(initialValue = emptyList())
     var pinDurationDialogTarget by remember(chatJid) { mutableStateOf<MessageEntity?>(null) }
@@ -1633,6 +1642,20 @@ fun ChatScreen(
         )
     }
 
+    if (cfsChatIsPublic && cfsClient != null && !isChannel) {
+        cfsTaskTarget?.let { target ->
+            CajuzCfsTaskEditor(
+                client = cfsClient,
+                initialBody = target.body,
+                onDismiss = { cfsTaskTarget = null },
+                onCreated = {
+                    cfsTaskTarget = null
+                    Toast.makeText(context, appString(R.string.cajuz_cfs_created), Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
+    }
+
     val triggerSingleMessageAction: (MessageEntity, Boolean, SelectionBarAction) -> Unit = { selectedMsg, isSelectedDoc, action ->
         showSelectionOverflow = false
         when (action) {
@@ -1673,6 +1696,13 @@ fun ChatScreen(
             SelectionBarAction.COPY -> {
                 clipboard.setText(AnnotatedString(selectedMsg.body))
                 Toast.makeText(context, appString(R.string.chat_message_copied), Toast.LENGTH_SHORT).show()
+                actionMenuTarget = null
+                showMoreReactionEmojis = false
+            }
+            SelectionBarAction.CREATE_CFS_TASK -> {
+                if (cfsClient != null && cfsChatIsPublic && canDraftCfsTaskFromMessage(selectedMsg, isChannel)) {
+                    cfsTaskTarget = selectedMsg
+                }
                 actionMenuTarget = null
                 showMoreReactionEmojis = false
             }
@@ -1744,6 +1774,7 @@ fun ChatScreen(
             SelectionBarAction.PIN_UNPIN -> Icons.Rounded.PushPin
             SelectionBarAction.EDIT -> Icons.Rounded.Edit
             SelectionBarAction.COPY -> Icons.Rounded.ContentCopy
+            SelectionBarAction.CREATE_CFS_TASK -> Icons.Rounded.EventNote
             SelectionBarAction.SAVE_MEDIA -> Icons.Rounded.Download
             SelectionBarAction.MESSAGE_INFO -> Icons.Rounded.Info
             SelectionBarAction.EDIT_HISTORY -> Icons.Rounded.History
@@ -1764,6 +1795,7 @@ fun ChatScreen(
             }
             SelectionBarAction.EDIT -> appString(R.string.scheduled_messages_edit)
             SelectionBarAction.COPY -> appString(R.string.ui_git_hub_copy)
+            SelectionBarAction.CREATE_CFS_TASK -> appString(R.string.cajuz_cfs_create_from_message)
             SelectionBarAction.SAVE_MEDIA -> if (isSelectedDoc) {
                 context.getString(R.string.chat_doc_save_downloads)
             } else {
@@ -3462,13 +3494,18 @@ fun ChatScreen(
                                     target.isEdited,
                                     isChannel,
                                     isGroupAnnounceLocked,
-                                    isTargetDoc
+                                    isTargetDoc,
+                                    cfsClient != null && cfsChatIsPublic,
+                                    target.isViewOnce,
+                                    target.isEphemeral,
+                                    target.isDeletedBySender,
                                 ) {
                                     resolveFloatingContextActions(
                                         msg = target,
                                         isChannel = isChannel,
                                         isGroupAnnounceLocked = isGroupComposerBlocked,
-                                        isDocument = isTargetDoc
+                                        isDocument = isTargetDoc,
+                                        allowCfsTask = cfsClient != null && cfsChatIsPublic,
                                     )
                                 }
                                 val maxMenuHeightDp = with(overlayDensity) {
@@ -6644,6 +6681,7 @@ internal enum class SelectionBarAction {
     OPEN_DOCUMENT,
     /** Opens the text in a sheet where any part of it can be selected and copied (#465). */
     SELECT_TEXT,
+    CREATE_CFS_TASK,
     DELETE
 }
 
@@ -6695,7 +6733,8 @@ internal fun resolveFloatingContextActions(
     msg: MessageEntity,
     isChannel: Boolean,
     isGroupAnnounceLocked: Boolean,
-    isDocument: Boolean
+    isDocument: Boolean,
+    allowCfsTask: Boolean = false,
 ): Pair<List<SelectionBarAction>, List<SelectionBarAction>> {
     val primary = buildList {
         if (!isChannel && !isGroupAnnounceLocked) add(SelectionBarAction.REPLY)
@@ -6703,6 +6742,7 @@ internal fun resolveFloatingContextActions(
             add(SelectionBarAction.FORWARD)
         }
         if (msg.body.isNotBlank()) add(SelectionBarAction.COPY)
+        if (allowCfsTask && canDraftCfsTaskFromMessage(msg, isChannel)) add(SelectionBarAction.CREATE_CFS_TASK)
         if (msg.isFromMe && msg.msgType == "TEXT") add(SelectionBarAction.EDIT)
         add(SelectionBarAction.DELETE)
         add(SelectionBarAction.MESSAGE_INFO)
@@ -8473,6 +8513,12 @@ private fun ContextMenuActionGlyph(
                     close()
                 }
                 drawPath(path = p, color = tint, style = stroke)
+            }
+            SelectionBarAction.CREATE_CFS_TASK -> {
+                drawRoundRect(tint, Offset(w * .2f, h * .18f), Size(w * .59f, h * .64f),
+                    CornerRadius(w * .07f), style = stroke)
+                drawLine(tint, Offset(w * .34f, h * .44f), Offset(w * .65f, h * .44f), sw)
+                drawLine(tint, Offset(w * .34f, h * .61f), Offset(w * .55f, h * .61f), sw)
             }
             SelectionBarAction.COPY -> {
                 // Two crisp overlapping outlined pages

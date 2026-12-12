@@ -19,4 +19,14 @@
     <string name="cajuz_ical_previous_month">Mês anterior</string>
     <string name="cajuz_ical_next_month">Próximo mês</string>
     <string name="cajuz_ical_stale">Não foi possível atualizar. Mostrando os últimos eventos carregados.</string>
+    <string name="cajuz_ical_open_profile">Configurar no Perfil</string>
+    <string name="cajuz_ical_direct_hint">Cole o link direto de assinatura iCal (HTTPS ou webcal). Ele deve abrir sem pedir login. Os eventos são só para leitura.</string>
+    <string name="cajuz_ical_error_access">O link pede login ou o acesso foi negado. Use o link direto de assinatura.</string>
+    <string name="cajuz_ical_error_missing">Agenda não encontrada. Confira se o link expirou.</string>
+    <string name="cajuz_ical_error_format">O link não retornou um calendário iCal. Use o link de assinatura, não uma página do site.</string>
+    <string name="cajuz_ical_error_redirect">O link redireciona para outro endereço ou para um endereço incompatível. Use o link HTTPS final da agenda.</string>
+    <string name="cajuz_ical_error_network">Não deu para acessar a agenda. Confira a conexão e o endereço HTTPS.</string>
+    <string name="cajuz_ical_error_server">O servidor da agenda não concluiu a consulta. Tente novamente mais tarde.</string>
+    <string name="cajuz_ical_error_size">A agenda ultrapassa o limite de tamanho.</string>
+    <string name="cajuz_ical_error_storage">Não foi possível abrir ou salvar o link neste aparelho.</string>
 </resources>

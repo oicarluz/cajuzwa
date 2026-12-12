@@ -1,22 +1,11 @@
 package com.wa.beastclient.ui.screens
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,20 +14,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.data.db.ContactEntity
 import com.wa.beastclient.data.db.MessageEntity
-import com.wa.beastclient.domain.appearance.CAJUZ_SEARCH_TAB_ID
 import com.wa.beastclient.ui.HomeFilterChip
 import com.wa.beastclient.ui.MainViewModel
 import com.wa.beastclient.ui.filterHomeThreads
@@ -47,17 +30,45 @@ import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTextSize
 import kotlinx.coroutines.delay
 
-internal fun resolveSearchReturnTab(previous: Int, visible: List<Int>): Int =
-    previous.takeIf { it != CAJUZ_SEARCH_TAB_ID && it in visible }
-        ?: visible.firstOrNull { it != CAJUZ_SEARCH_TAB_ID } ?: 0
-
 internal data class CajuzSearchResults(
     val chats: List<ChatEntity> = emptyList(),
     val contacts: List<ContactEntity> = emptyList(),
     val messages: List<MessageEntity> = emptyList()
-)
+) {
+    val hasRows: Boolean get() = chats.isNotEmpty() || contacts.isNotEmpty() || messages.isNotEmpty()
+}
 
-private fun searchIdentity(jid: String) = jid.substringBefore('@').substringBefore(':')
+internal fun searchIdentity(jid: String) = jid.trim().substringBefore('@').substringBefore(':')
+
+internal fun cajuzSearchProtectedIdentities(lockedIds: Iterable<String>, lidToPn: Map<String, String>): Set<String> {
+    val locked = lockedIds.mapTo(hashSetOf(), ::searchIdentity).apply { remove("") }
+    if (locked.isEmpty() || lidToPn.isEmpty()) return locked
+    val neighbors = HashMap<String, MutableList<String>>()
+    lidToPn.forEach { (lid, pn) ->
+        val l = searchIdentity(lid)
+        val p = searchIdentity(pn)
+        if (l.isNotEmpty() && p.isNotEmpty() && l != p) {
+            neighbors.getOrPut(l, ::mutableListOf).add(p)
+            neighbors.getOrPut(p, ::mutableListOf).add(l)
+        }
+    }
+    val pending = ArrayDeque(locked)
+    while (pending.isNotEmpty()) {
+        val key = pending.removeFirst()
+        for (next in neighbors[key].orEmpty()) if (locked.add(next)) pending.addLast(next)
+    }
+    return locked
+}
+
+internal fun isCajuzSearchProtected(jid: String, lockedIds: Iterable<String>, lidToPn: Map<String, String>): Boolean =
+    searchIdentity(jid) in cajuzSearchProtectedIdentities(lockedIds, lidToPn)
+
+internal fun CajuzSearchResults.withoutProtected(locked: Set<String>): CajuzSearchResults =
+    CajuzSearchResults(
+        chats = chats.filterNot { it.isLocked || searchIdentity(it.jid) in locked },
+        contacts = contacts.filterNot { searchIdentity(it.jid) in locked },
+        messages = messages.filterNot { searchIdentity(it.chatJid) in locked }
+    )
 
 internal fun buildCajuzSearchResults(
     query: String,
@@ -67,15 +78,7 @@ internal fun buildCajuzSearchResults(
     lidToPn: Map<String, String>
 ): CajuzSearchResults {
     if (query.isBlank()) return CajuzSearchResults()
-    val locked = chats.asSequence().filter { it.isLocked }.map { searchIdentity(it.jid) }.toHashSet()
-    // Match both halves of known phone/LID aliases, including different device suffixes.
-    lidToPn.forEach { (lid, pn) ->
-        val lidKey = searchIdentity(lid); val pnKey = searchIdentity(pn)
-        if (lidKey in locked || pnKey in locked) {
-            locked.add(lidKey)
-            locked.add(pnKey)
-        }
-    }
+    val locked = cajuzSearchProtectedIdentities(chats.filter { it.isLocked }.map { it.jid }, lidToPn)
     val publicChats = chats.filterNot { searchIdentity(it.jid) in locked }
     val publicJids = publicChats.mapTo(hashSetOf()) { it.jid }
     return CajuzSearchResults(
@@ -88,85 +91,45 @@ internal fun buildCajuzSearchResults(
 }
 
 @Composable
-internal fun CajuzSearchScreen(
+internal fun rememberCajuzSearchResults(
     viewModel: MainViewModel,
     accountGeneration: Long,
-    hiddenLockedJids: Set<String>,
-    bottomPadding: Dp,
-    onOpen: (String) -> Unit
-) {
-    var query by remember(accountGeneration) { mutableStateOf("") }
-    var results by remember(accountGeneration, query) { mutableStateOf<CajuzSearchResults?>(null) }
-    LaunchedEffect(accountGeneration, query) {
-        if (query.isNotBlank()) {
+    query: String,
+    active: Boolean
+): CajuzSearchResults? {
+    var results by remember(accountGeneration, query, active) { mutableStateOf<CajuzSearchResults?>(null) }
+    LaunchedEffect(accountGeneration, query, active) {
+        if (active && query.isNotBlank()) {
             delay(120)
-            viewModel.observeCajuzSearch(query).collect { if (viewModel.accountGeneration.value == accountGeneration) results = it }
+            viewModel.observeCajuzSearch(query).collect {
+                if (viewModel.accountGeneration.value == accountGeneration) results = it
+            }
         }
     }
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) {
-        focus.requestFocus()
-        keyboard?.show()
+    return results
+}
+
+internal fun LazyListScope.cajuzSearchRows(visible: CajuzSearchResults, onOpen: (String) -> Unit) {
+    if (visible.chats.isNotEmpty()) {
+        item(key = "status_search_chats") { SearchGroupHeading(stringResource(R.string.nav_chats)) }
+        items(visible.chats, key = { "status_search_chat_${it.jid}" }) {
+            SearchResultRow(it.name.ifBlank { searchIdentity(it.jid) }, it.lastMessagePreview) { onOpen(it.jid) }
+        }
     }
-    fun public(jid: String) = jid !in hiddenLockedJids && searchIdentity(jid) !in hiddenLockedJids
-    val colors = LocalWaColors.current
-    Column(Modifier.fillMaxSize().imePadding()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it.take(180) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus),
-            placeholder = { Text(stringResource(R.string.cajuz_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            trailingIcon = if (query.isBlank()) null else {
-                { IconButton(onClick = { query = "" }) {
-                    Icon(Icons.Rounded.Close, stringResource(R.string.ui_home_clear_search))
-                } }
-            }
-        )
-        val visible = results
-        if (visible != null) {
-            val chatRows = visible.chats.filter { !it.isLocked && public(it.jid) }
-            val contactRows = visible.contacts.filter { public(it.jid) }
-            val messageRows = visible.messages.filter { public(it.chatJid) }
-            fun handleOpen(jid: String) {
-                if (viewModel.accountGeneration.value == accountGeneration && public(jid)) {
-                    keyboard?.hide()
-                    onOpen(jid)
-                }
-            }
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(bottom = bottomPadding),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                if (chatRows.isNotEmpty()) {
-                    item(key = "chats") { SearchGroupHeading(stringResource(R.string.nav_chats)) }
-                    items(chatRows, key = { "chat_${it.jid}" }) {
-                        SearchResultRow(it.name.ifBlank { searchIdentity(it.jid) }, it.lastMessagePreview) { handleOpen(it.jid) }
-                    }
-                }
-                if (contactRows.isNotEmpty()) {
-                    item(key = "contacts") { SearchGroupHeading(stringResource(R.string.home_search_contacts_header)) }
-                    items(contactRows, key = { "contact_${it.jid}" }) {
-                        SearchResultRow(it.name, "") { handleOpen(it.jid) }
-                    }
-                }
-                if (messageRows.isNotEmpty()) {
-                    val namesByJid = visible.chats.associate { it.jid to it.name }
-                    item(key = "messages") { SearchGroupHeading(stringResource(R.string.home_message_matches, messageRows.size)) }
-                    items(messageRows, key = { "message_${it.id}" }) {
-                        SearchResultRow(namesByJid[it.chatJid].orEmpty().ifBlank { searchIdentity(it.chatJid) },
-                            it.body.ifBlank { it.audioTranscript.orEmpty() }) { handleOpen(it.chatJid) }
-                    }
-                }
-                if (chatRows.isEmpty() && contactRows.isEmpty() && messageRows.isEmpty()) {
-                    item(key = "empty") { Text(stringResource(R.string.ui_chat_no_matches_found),
-                        modifier = Modifier.padding(16.dp), color = colors.textSecondary) }
-                }
-            }
+    if (visible.contacts.isNotEmpty()) {
+        item(key = "status_search_contacts") { SearchGroupHeading(stringResource(R.string.home_search_contacts_header)) }
+        items(visible.contacts, key = { "status_search_contact_${it.jid}" }) {
+            SearchResultRow(it.name, "") { onOpen(it.jid) }
+        }
+    }
+    if (visible.messages.isNotEmpty()) {
+        val namesByJid = visible.chats.associate { it.jid to it.name }
+        item(key = "status_search_messages") {
+            SearchGroupHeading(stringResource(R.string.home_message_matches, visible.messages.size))
+        }
+        items(visible.messages, key = { "status_search_message_${it.id}" }) {
+            SearchResultRow(namesByJid[it.chatJid].orEmpty().ifBlank { searchIdentity(it.chatJid) },
+                it.body.ifBlank { it.audioTranscript.orEmpty() }) { onOpen(it.chatJid) }
         }
     }
 }

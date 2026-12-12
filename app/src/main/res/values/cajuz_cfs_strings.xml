@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_cfs_tasks">Tasks</string>
+    <string name="cajuz_cfs_new_task">New task</string>
+    <string name="cajuz_cfs_refresh">Refresh</string>
+    <string name="cajuz_cfs_loading">Loading tasks…</string>
+    <string name="cajuz_cfs_list_error">Could not load tasks. Check the connection in Profile.</string>
+    <string name="cajuz_cfs_empty">No tasks in the recent records.</string>
+    <string name="cajuz_cfs_no_connection">Connect CAJUZ for Schools in Profile to see tasks.</string>
+    <string name="cajuz_cfs_open_profile">Open Profile</string>
+    <string name="cajuz_cfs_due_value">Due: %1$s</string>
+    <string name="cajuz_cfs_due">Due date (YYYY-MM-DD)</string>
+    <string name="cajuz_cfs_responsible">Assign to (optional)</string>
+    <string name="cajuz_cfs_unassigned">Unassigned</string>
+    <string name="cajuz_cfs_create_from_message">Create task in CFS</string>
+    <string name="cajuz_cfs_created">Task created in CAJUZ for Schools</string>
+    <string name="cajuz_cfs_review_before_send">Only the text shown below will be sent to the connected school. Review it before sending.</string>
+    <string name="cajuz_cfs_title">Title</string>
+    <string name="cajuz_cfs_description">Description</string>
+    <string name="cajuz_cfs_write_unconfirmed">Creation not confirmed. Try again with this same draft to avoid a duplicate.</string>
+    <string name="cajuz_cfs_retry">Try again</string>
+    <string name="cajuz_cfs_send">Send to CFS</string>
+    <string name="cajuz_cfs_connection_title">CAJUZ for Schools · Tasks</string>
+    <string name="cajuz_cfs_connection_help">Use the site address and an application password from your WordPress account, not your usual login password.</string>
+    <string name="cajuz_cfs_site">Site address (HTTPS)</string>
+    <string name="cajuz_cfs_user">WordPress username</string>
+    <string name="cajuz_cfs_app_password">Application password</string>
+    <string name="cajuz_cfs_connect">Test and save</string>
+    <string name="cajuz_cfs_connected">CAJUZ for Schools connected.</string>
+    <string name="cajuz_cfs_save_error">Could not save the connection on this device.</string>
+    <string name="cajuz_cfs_connection_error">Could not connect to CFS. Check the address, application password and Agenda permissions.</string>
+    <string name="cajuz_cfs_disconnect">Disconnect CFS</string>
+    <string name="cajuz_cfs_disconnect_prompt">This removes the connection only from this account on this device. It does not delete tasks at the school.</string>
+</resources>

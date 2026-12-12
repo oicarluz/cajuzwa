@@ -19,4 +19,14 @@
     <string name="cajuz_ical_previous_month">Previous month</string>
     <string name="cajuz_ical_next_month">Next month</string>
     <string name="cajuz_ical_stale">This calendar could not refresh. Showing the last events loaded.</string>
+    <string name="cajuz_ical_open_profile">Configure in Profile</string>
+    <string name="cajuz_ical_direct_hint">Paste the direct iCal subscription link (HTTPS or webcal). It must open without signing in. Events are read-only.</string>
+    <string name="cajuz_ical_error_access">This link requires sign-in or access was denied. Use a direct subscription link.</string>
+    <string name="cajuz_ical_error_missing">Calendar not found. Check whether the link has expired.</string>
+    <string name="cajuz_ical_error_format">The link did not return an iCal calendar. Use the subscription link, not the website page.</string>
+    <string name="cajuz_ical_error_redirect">The link redirects to a different or unsupported address. Use the final HTTPS subscription link.</string>
+    <string name="cajuz_ical_error_network">Could not reach the calendar. Check the internet connection and the HTTPS address.</string>
+    <string name="cajuz_ical_error_server">The calendar server could not complete the request. Try again later.</string>
+    <string name="cajuz_ical_error_size">This calendar exceeds the size limit.</string>
+    <string name="cajuz_ical_error_storage">Could not open or save the link on this device.</string>
 </resources>

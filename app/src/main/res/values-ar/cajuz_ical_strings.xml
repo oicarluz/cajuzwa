@@ -19,4 +19,14 @@
     <string name="cajuz_ical_previous_month">الشهر السابق</string>
     <string name="cajuz_ical_next_month">الشهر التالي</string>
     <string name="cajuz_ical_stale">تعذّر تحديث التقويم. تُعرض آخر الأحداث المحمّلة.</string>
+    <string name="cajuz_ical_open_profile">الإعداد في الملف الشخصي</string>
+    <string name="cajuz_ical_direct_hint">ألصق رابط الاشتراك المباشر في iCal ‏(HTTPS أو webcal). يجب أن يعمل دون تسجيل الدخول. للقراءة فقط.</string>
+    <string name="cajuz_ical_error_access">يتطلب الرابط تسجيل الدخول أو رُفض الوصول. استخدم رابط الاشتراك المباشر.</string>
+    <string name="cajuz_ical_error_missing">لم يُعثر على التقويم. تحقق من صلاحية الرابط.</string>
+    <string name="cajuz_ical_error_format">لم يُرجع الرابط تقويم iCal. استخدم رابط الاشتراك لا صفحة الموقع.</string>
+    <string name="cajuz_ical_error_redirect">يُعيد الرابط التوجيه إلى عنوان مختلف أو غير مدعوم. استخدم رابط HTTPS النهائي.</string>
+    <string name="cajuz_ical_error_network">تعذّر الوصول إلى التقويم. تحقّق من الاتصال وعنوان HTTPS.</string>
+    <string name="cajuz_ical_error_server">لم يكمل خادم التقويم الطلب. أعد المحاولة لاحقًا.</string>
+    <string name="cajuz_ical_error_size">يتجاوز التقويم الحد المسموح للحجم.</string>
+    <string name="cajuz_ical_error_storage">تعذّر فتح الرابط أو حفظه على هذا الجهاز.</string>
 </resources>

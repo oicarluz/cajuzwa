@@ -61,9 +61,17 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -261,7 +269,6 @@ import com.wa.beastclient.domain.mentions.UnreadMentionManager
 import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.appearance.CAJUZ_AGENDA_TAB_ID
-import com.wa.beastclient.domain.appearance.CAJUZ_SEARCH_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
@@ -824,6 +831,7 @@ fun HomeScreen(
 
     val hostActivity = remember(context) { context.findFragmentActivity() }
     val pinAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
+    var statusSearchQuery by remember(pinAccountGeneration) { mutableStateOf("") }
     var lockedPinPrompt by remember(pinAccountGeneration) { mutableStateOf(false) }
     var lockedPinEnrolling by remember(pinAccountGeneration) { mutableStateOf(false) }
     var lockedPinError by remember(pinAccountGeneration) { mutableStateOf<Int?>(null) }
@@ -1046,7 +1054,7 @@ fun HomeScreen(
 
     // Back steps out one level at a time, like WhatsApp: another tab goes to Chats first,
     // and an active search clears before the app closes. Handlers below take priority.
-    BackHandler(enabled = currentTab != 0 && currentTab != CAJUZ_SEARCH_TAB_ID && !archivedScreenOpen) {
+    BackHandler(enabled = currentTab != 0 && !archivedScreenOpen) {
         onSelectTab(0)
     }
     BackHandler(enabled = currentTab == 0 &&
@@ -1056,8 +1064,11 @@ fun HomeScreen(
         if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
         viewModel.selectFilter(HomeFilterChip.INBOX)
     }
-    BackHandler(enabled = currentTab != CAJUZ_SEARCH_TAB_ID && searchQuery.isNotEmpty() && !archivedScreenOpen) {
+    BackHandler(enabled = (currentTab == 5 || currentTab == 6) && searchQuery.isNotEmpty() && !archivedScreenOpen) {
         viewModel.updateHomeSearch("")
+    }
+    BackHandler(enabled = currentTab == 1 && statusSearchQuery.isNotEmpty() && !archivedScreenOpen) {
+        statusSearchQuery = ""
     }
 
     BackHandler(enabled = archivedScreenOpen) {
@@ -1087,19 +1098,6 @@ fun HomeScreen(
             navTabOrder = homeAppearance.navTabOrder
         )
     }
-    var returnFromSearch by rememberSaveable { mutableIntStateOf(0) }
-    val closeSearch: () -> Unit = {
-        onSelectTab(resolveSearchReturnTab(returnFromSearch, activeTabOrder))
-    }
-    BackHandler(enabled = currentTab == CAJUZ_SEARCH_TAB_ID && !archivedScreenOpen) { closeSearch() }
-    val onBottomTabClick: (Int) -> Unit = { tab ->
-        if (tab == CAJUZ_SEARCH_TAB_ID && currentTab != CAJUZ_SEARCH_TAB_ID) {
-            returnFromSearch = currentTab
-            // Never resume an authenticated protected view merely by returning from Search.
-            if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
-        }
-        onSelectTab(tab)
-    }
     LaunchedEffect(activeTabOrder, currentTab) {
         if (currentTab !in activeTabOrder) {
             onSelectTab(activeTabOrder.first())
@@ -1108,6 +1106,14 @@ fun HomeScreen(
     // Settings normally lives on the You tab. When that tab is hidden, the menu opens Settings
     // as its own screen instead of un-hiding the tab (#335).
     var settingsScreenOpen by rememberSaveable { mutableStateOf(false) }
+    var openAgendaProfileNonce by rememberSaveable { mutableIntStateOf(0) }
+    val openAgendaProfile: () -> Unit = {
+        openAgendaProfileNonce++
+        if (3 in activeTabOrder) {
+            settingsScreenOpen = false
+            onSelectTab(3)
+        } else settingsScreenOpen = true
+    }
     // Owned up here so the top bar and the tab pill can follow the swipe live, not just its result.
     val homePagerState = rememberPagerState(
         initialPage = resolvePagerIndexForTab(activeTabOrder, currentTab),
@@ -1498,128 +1504,14 @@ fun HomeScreen(
                 val iosCircleBg = if (colors.isDark) Color(0xFF1F2024) else Color(0xFFEBEBF0)
                 val showTopBarNewChat = homeAppearance.newChatButtonStyle == HomeNewChatStyle.TOP_BAR_ONLY ||
                     homeAppearance.newChatButtonStyle == HomeNewChatStyle.BOTH
-                Column(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(if (homeWallpaperOn) Color.Transparent else effectiveAppSurface)
                         .statusBarsPadding()
-                        .padding(
-                            horizontal = 16.dp,
-                            vertical = if (homeAppearance.layoutPreset == HomeLayoutPreset.COMPACT) 4.dp else 6.dp
-                        )
+                        .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp)
                 ) {
-                    // Row 1: iOS circular utility bar
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(42.dp)
-                    ) {
-                        // Right circular controls
-                        Row(
-                            modifier = Modifier.align(Alignment.CenterEnd),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            when (chromeTab) {
-                                0, 4 -> {
-                                    if (!stealth.hideHomeCameraShortcut) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(iosCircleBg)
-                                                .clickable { showPairingDialog = true },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_camera_reply),
-                                                contentDescription = appString(R.string.chat_camera),
-                                                tint = colors.textPrimary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                    if (showTopBarNewChat) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(homeAccent)
-                                                .combinedClickable(
-                                                    onClick = { showQuickContactPicker = true },
-                                                    onLongClick = openLockedChatsFromNewChat,
-                                                    onLongClickLabel = appString(R.string.home_open_locked_chats)
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Add,
-                                                contentDescription = appString(R.string.home_new_chat),
-                                                tint = homeAccent.contrastingContentColor(),
-                                                modifier = Modifier.size(22.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                                5 -> {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(iosCircleBg)
-                                            .clickable { showQuickContactPicker = true },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Add,
-                                            contentDescription = appString(R.string.home_new_call),
-                                            tint = colors.textPrimary,
-                                            modifier = Modifier.size(21.dp)
-                                        )
-                                    }
-                                }
-                                3 -> {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(iosCircleBg)
-                                            .clickable { showAccountSwitcherSheet = true },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Add,
-                                            contentDescription = appString(R.string.ui_home_switch_account),
-                                            tint = colors.textPrimary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(iosCircleBg)
-                                            .clickable { editProfileRequestNonce++ },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Edit,
-                                            contentDescription = appString(R.string.home_edit_profile),
-                                            tint = colors.textPrimary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Row 2: Section title — large editorial for iOS-inspired, sleek branded bar for Classic, slim for Compact.
-                    // Every tab has this row, Settings too, so the bar keeps one height while swiping.
-                    // Settings used to drop it, and the height change shoved the whole page up or down.
-                    Spacer(modifier = Modifier.height(
-                        if (chromeTab == 0) 0.dp else if (homeAppearance.layoutPreset == HomeLayoutPreset.COMPACT) 2.dp else 6.dp
-                    ))
+                    val compactHeader = maxWidth < 420.dp || LocalDensity.current.fontScale > 1.12f
                     AnimatedContent(
                         targetState = chromeTab,
                         transitionSpec = {
@@ -1636,15 +1528,15 @@ fun HomeScreen(
                             1 -> stringResource(R.string.nav_updates)
                             6 -> stringResource(R.string.nav_channels)
                             CAJUZ_AGENDA_TAB_ID -> stringResource(R.string.cajuz_nav_agenda)
-                            CAJUZ_SEARCH_TAB_ID -> stringResource(R.string.cajuz_nav_search)
                             CAJUZ_PROFILE_TAB_ID -> stringResource(R.string.cajuz_nav_profile)
                             else -> stringResource(R.string.nav_calls)
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
+                        CajuzHomeHeaderRow {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                             if (homeAppearance.layoutPreset == HomeLayoutPreset.CLASSIC) {
                                 WuppBrandMark(accent = homeAccent, size = 26.dp)
                             }
@@ -1670,7 +1562,9 @@ fun HomeScreen(
                                     null
                                 },
                                 letterSpacing = tightLetterSpacing(titleText, (-0.5).sp),
-                                maxLines = 1
+                                modifier = Modifier.weight(1f, fill = false),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             if (titleTab == 0) {
                                 val badge = resolveTopBarConnectionBadge(
@@ -1701,7 +1595,8 @@ fun HomeScreen(
                                                     Modifier
                                                 }
                                             )
-                                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                                            .semantics { contentDescription = badge.label }
+                                            .padding(horizontal = if (compactHeader) 6.dp else 8.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
@@ -1720,7 +1615,7 @@ fun HomeScreen(
                                                     .background(statusColor)
                                             )
                                         }
-                                        Text(
+                                        if (!compactHeader) Text(
                                             text = badge.label,
                                             color = statusColor,
                                             fontSize = WuppTextSize.Caption,
@@ -1744,17 +1639,63 @@ fun HomeScreen(
                                     ) {
                                         Icon(
                                             imageVector = WuppGlyphs.Ghost,
-                                            contentDescription = appString(R.string.ghost_profiles_title),
+                                            contentDescription = if (visibleLive) appString(R.string.ghost_profile_visible) else appString(R.string.ghost_profile_ghost),
                                             tint = chipTint,
                                             modifier = Modifier.size(12.dp)
                                         )
-                                        Text(
+                                        if (!compactHeader) Text(
                                             text = if (visibleLive) appString(R.string.ghost_profile_visible) else appString(R.string.ghost_profile_ghost),
                                             color = chipTint,
                                             fontSize = WuppTextSize.Caption,
                                             fontWeight = FontWeight.SemiBold,
                                             lineHeight = 12.sp
                                         )
+                                    }
+                                }
+                            }
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                when (titleTab) {
+                                    0, 4 -> {
+                                        if (!stealth.hideHomeCameraShortcut) {
+                                            CajuzHomeHeaderAction(iosCircleBg, onClick = { showPairingDialog = true }) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_camera_reply),
+                                                    contentDescription = appString(R.string.chat_camera),
+                                                    tint = colors.textPrimary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                        if (showTopBarNewChat) {
+                                            CajuzHomeHeaderAction(
+                                                homeAccent,
+                                                onClick = { showQuickContactPicker = true },
+                                                onLongClick = openLockedChatsFromNewChat,
+                                                longClickLabel = appString(R.string.home_open_locked_chats)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Add,
+                                                    contentDescription = appString(R.string.home_new_chat),
+                                                    tint = homeAccent.contrastingContentColor(),
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    5 -> CajuzHomeHeaderAction(iosCircleBg, onClick = { showQuickContactPicker = true }) {
+                                        Icon(Icons.Rounded.Add, appString(R.string.home_new_call), Modifier.size(21.dp), tint = colors.textPrimary)
+                                    }
+                                    3 -> {
+                                        CajuzHomeHeaderAction(iosCircleBg, onClick = { showAccountSwitcherSheet = true }) {
+                                            Icon(Icons.Rounded.Add, appString(R.string.ui_home_switch_account), Modifier.size(20.dp), tint = colors.textPrimary)
+                                        }
+                                        CajuzHomeHeaderAction(iosCircleBg, onClick = { editProfileRequestNonce++ }) {
+                                            Icon(Icons.Rounded.Edit, appString(R.string.home_edit_profile), Modifier.size(18.dp), tint = colors.textPrimary)
+                                        }
                                     }
                                 }
                             }
@@ -1828,7 +1769,7 @@ fun HomeScreen(
             if (!archivedScreenOpen && !settingsScreenOpen) WuppGlassNavBar(
                 currentTab = chromeTab,
                 unreadChatsCount = unreadChatsCount,
-                onSelectTab = onBottomTabClick,
+                onSelectTab = onSelectTab,
                 backdropState = backdropState,
                 classicMode = stealth.classicFlatLook || homeAppearance.navBarStyle == HomeNavStyle.DOCKED_BAR,
                 showLabels = homeAppearance.showNavLabels && homeAppearance.navBarStyle != HomeNavStyle.COMPACT_ICONS,
@@ -1856,7 +1797,6 @@ fun HomeScreen(
                 agendaLabel = stringResource(R.string.cajuz_nav_agenda),
                 callsLabel = stringResource(R.string.nav_calls),
                 youLabel = stringResource(R.string.cajuz_nav_profile),
-                searchLabel = stringResource(R.string.cajuz_nav_search),
                 livePagerPosition = livePagerPosition,
                 pagerTabOrder = activeTabOrder
             )
@@ -1918,6 +1858,7 @@ fun HomeScreen(
                 customStickerCount = customStickers.size,
                 editProfileRequestNonce = editProfileRequestNonce,
                 isTabActive = isActive,
+                openAgendaProfileNonce = openAgendaProfileNonce,
                 highlightTelegramInSettings = highlightTelegramInSettings,
                 onTelegramHighlightConsumed = onTelegramSettingsHighlightConsumed,
                 onOpenStarredChats = {
@@ -2228,7 +2169,15 @@ fun HomeScreen(
                                 hiddenLockedJids = hiddenLockedJids,
                                 preferPhonebookNames = stealth.preferPhonebookContactNames,
                                 ownJid = bridgeStatus.ownJid,
-                                searchQuery = searchQuery,
+                                searchQuery = statusSearchQuery,
+                                searchResults = rememberCajuzSearchResults(viewModel, pinAccountGeneration,
+                                    statusSearchQuery, active = currentTab == 1),
+                                searchLockedIds = WaRealtimeService.persistedLidToPn,
+                                onOpenSearchChat = { jid ->
+                                    if (viewModel.accountGeneration.value == pinAccountGeneration &&
+                                        !isCajuzSearchProtected(jid, viewModel.hiddenLockedJids.value, WaRealtimeService.persistedLidToPn)
+                                    ) onOpenChat(jid)
+                                },
                                 listState = updatesListState,
                                 bottomPadding = contentBottomPad,
                                 verticalStatusLayout = stealth.statusVerticalLayout,
@@ -2239,7 +2188,7 @@ fun HomeScreen(
                                 onRowBoundsChanged = recordRowBounds,
                                 onChannelLongClick = handleLongClick,
                                 onDismissSelection = { chatSelectionState = ChatSelectionState() },
-                                onSearchChange = { viewModel.updateHomeSearch(it) },
+                                onSearchChange = { statusSearchQuery = it.take(180) },
                                 onOpenStatus = { activeStatusViewer = it },
                                 onAddStatus = { mode -> statusComposerInitialMode = mode },
                                 onOpenChannel = handleChatClick,
@@ -2266,21 +2215,12 @@ fun HomeScreen(
                                 onOpenChannel = handleChatClick
                             )
 
-                            CAJUZ_SEARCH_TAB_ID -> if (currentTab == CAJUZ_SEARCH_TAB_ID) {
-                                CajuzSearchScreen(
-                                    viewModel = viewModel,
-                                    accountGeneration = pinAccountGeneration,
-                                    hiddenLockedJids = hiddenLockedJids,
-                                    bottomPadding = contentBottomPad,
-                                    onOpen = onOpenChat
-                                )
-                            }
-
                             CAJUZ_AGENDA_TAB_ID -> CajuzAgendaScreen(
                                 bottomPadding = contentBottomPad,
                                 isActive = currentTab == CAJUZ_AGENDA_TAB_ID,
                                 accountScope = followUpAccount.orEmpty(),
-                                accountGeneration = pinAccountGeneration.toLong()
+                                accountGeneration = pinAccountGeneration,
+                                onOpenProfile = openAgendaProfile,
                             )
 
                             5 -> CallsTab(
@@ -3212,6 +3152,40 @@ private const val HOME_WALLPAPER_SURFACE_ALPHA = 0.55f
 
 /** How long Home must sit without list changes before the top chats are pre-loaded. */
 private const val HOME_IDLE_PREWARM_DELAY_MS = 1_500L
+
+@Composable
+internal fun CajuzHomeHeaderRow(content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        content = content
+    )
+}
+
+@Composable
+internal fun CajuzHomeHeaderAction(
+    background: Color,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    longClickLabel: String? = null,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = Modifier.size(48.dp).clip(CircleShape).then(
+            if (onLongClick != null) Modifier.combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = longClickLabel
+            ) else Modifier.clickable(onClick = onClick)
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.size(34.dp).background(background, CircleShape), contentAlignment = Alignment.Center) {
+            content()
+        }
+    }
+}
 
 @Composable
 private fun IosInlineSearchBar(
@@ -5343,7 +5317,7 @@ private fun ChannelsTabContent(
 }
 
 @Composable
-private fun UpdatesStatusTab(
+internal fun UpdatesStatusTab(
     statuses: List<StatusEntity>,
     channels: List<ChatEntity>,
     allChats: List<ChatEntity>,
@@ -5352,6 +5326,9 @@ private fun UpdatesStatusTab(
     preferPhonebookNames: Boolean = false,
     ownJid: String = "",
     searchQuery: String,
+    searchResults: CajuzSearchResults? = null,
+    searchLockedIds: Map<String, String> = emptyMap(),
+    onOpenSearchChat: (String) -> Unit = {},
     listState: LazyListState,
     bottomPadding: Dp = 96.dp,
     verticalStatusLayout: Boolean = false,
@@ -5370,11 +5347,20 @@ private fun UpdatesStatusTab(
     cardVideosAllowed: Boolean = false
 ) {
     val colors = LocalWaColors.current
-    val (chatsByJid, chatsByUser) = remember(allChats) { buildStatusChatLookup(allChats) }
-    val (contactsByJid, contactsByUser) = remember(allContacts) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val searching = searchQuery.isNotBlank()
+    val lockedIds = remember(allChats, hiddenLockedJids, searchLockedIds) {
+        cajuzSearchProtectedIdentities(hiddenLockedJids + allChats.filter { it.isLocked }.map { it.jid }, searchLockedIds)
+    }
+    val visibleSearch = remember(searchResults, lockedIds) { searchResults?.withoutProtected(lockedIds) }
+    val (chatsByJid, chatsByUser) = remember(allChats, lockedIds) {
+        buildStatusChatLookup(allChats.filterNot { it.isLocked || searchIdentity(it.jid) in lockedIds })
+    }
+    val (contactsByJid, contactsByUser) = remember(allContacts, lockedIds) {
         val byJid = HashMap<String, ContactEntity>(allContacts.size * 2)
         val byUser = HashMap<String, ContactEntity>(allContacts.size * 2)
         for (c in allContacts) {
+            if (searchIdentity(c.jid) in lockedIds) continue
             val norm = normalizeStatusSenderJid(c.jid)
             byJid[c.jid] = c
             byJid[norm] = c
@@ -5390,12 +5376,8 @@ private fun UpdatesStatusTab(
     val ownAvatarPath = remember(ownJid, chatsByJid, chatsByUser) {
         if (ownJid.isBlank()) null else resolveStatusSenderChat(ownJid, chatsByJid, chatsByUser)?.avatarPath
     }
-    val groupedStatuses = remember(contactStatuses, allChats, allContacts, hiddenLockedJids, preferPhonebookNames, searchQuery) {
-        val visibleStatuses = if (hiddenLockedJids.isEmpty()) contactStatuses else contactStatuses.filter { st ->
-            val norm = normalizeStatusSenderJid(st.senderJid)
-            val bare = norm.substringBefore("@").trim()
-            st.senderJid !in hiddenLockedJids && norm !in hiddenLockedJids && bare !in hiddenLockedJids
-        }
+    val groupedStatuses = remember(contactStatuses, chatsByJid, contactsByJid, lockedIds, preferPhonebookNames, searchQuery) {
+        val visibleStatuses = contactStatuses.filterNot { searchIdentity(normalizeStatusSenderJid(it.senderJid)) in lockedIds }
         val q = searchQuery.trim().lowercase()
         val summaries = buildContactStatusSummaries(visibleStatuses)
         if (q.isEmpty()) summaries
@@ -5408,15 +5390,17 @@ private fun UpdatesStatusTab(
             name.lowercase().contains(q) || summary.items.any { it.caption.lowercase().contains(q) }
         }
     }
-    val filteredChannels = remember(channels, searchQuery) {
-        filterChannelsByQuery(channels, searchQuery)
+    val filteredChannels = remember(channels, searchQuery, lockedIds) {
+        filterChannelsByQuery(channels.filterNot { it.isLocked || searchIdentity(it.jid) in lockedIds }, searchQuery)
     }
+    val matchingStatusOrChannel = groupedStatuses.isNotEmpty() || (!hideChannels && filteredChannels.isNotEmpty())
     val iosCircleBg = if (colors.isDark) Color(0xFF1F2024) else Color(0xFFEBEBF0)
 
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .then(
                 if (singleSelectedChatJid != null && selectedChatJids.isEmpty()) {
                     Modifier.clickable(
@@ -5432,11 +5416,25 @@ private fun UpdatesStatusTab(
             IosInlineSearchBar(
                 query = searchQuery,
                 onQueryChange = onSearchChange,
-                placeholder = appString(R.string.ui_home_appearance_search)
+                placeholder = stringResource(R.string.cajuz_search_hint)
             )
         }
+        if (searching && visibleSearch != null) {
+            cajuzSearchRows(visibleSearch) { jid ->
+                if (searchIdentity(jid) !in lockedIds) {
+                    keyboard?.hide()
+                    onOpenSearchChat(jid)
+                }
+            }
+            if (!visibleSearch.hasRows && !matchingStatusOrChannel) {
+                item(key = "status_search_empty") {
+                    Text(stringResource(R.string.ui_chat_no_matches_found),
+                        modifier = Modifier.padding(16.dp), color = colors.textSecondary)
+                }
+            }
+        }
 
-        item(key = "updates_status_header") {
+        if (!searching || groupedStatuses.isNotEmpty()) item(key = "updates_status_header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -5450,7 +5448,7 @@ private fun UpdatesStatusTab(
                     color = colors.textPrimary,
                     modifier = Modifier.weight(1f)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!searching) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
                         modifier = Modifier
                             .size(34.dp)
@@ -5486,7 +5484,7 @@ private fun UpdatesStatusTab(
         }
 
         if (verticalStatusLayout) {
-            item(key = "updates_my_status_vertical") {
+            if (!searching) item(key = "updates_my_status_vertical") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -5590,7 +5588,7 @@ private fun UpdatesStatusTab(
                 }
             }
             if (groupedStatuses.isEmpty()) {
-                item(key = "updates_status_empty_vertical") {
+                if (!searching) item(key = "updates_status_empty_vertical") {
                     Text(
                         text = stringResource(R.string.home_empty_updates),
                         color = colors.textSecondary,
@@ -5669,7 +5667,7 @@ private fun UpdatesStatusTab(
                     }
                 }
             }
-        } else {
+        } else if (!searching || groupedStatuses.isNotEmpty()) {
             item(key = "updates_status_cards_row") {
                 val rowState = rememberLazyListState()
                 // Every downloaded video card that's on screen plays, muted and looping (up to
@@ -5683,7 +5681,7 @@ private fun UpdatesStatusTab(
                 val powerSave = remember(resumed) {
                     cardContext.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
                 }
-                val videosOn = cardVideosAllowed && resumed && !smoothMode && !powerSave
+                val videosOn = !searching && cardVideosAllowed && resumed && !smoothMode && !powerSave
                 val videoCardKeys = remember(groupedStatuses, latestOwnStatus) {
                     buildSet<Any> {
                         if (latestOwnStatus != null && StatusPreview.isVideo(latestOwnStatus.msgType, latestOwnStatus.mimeType)) {
@@ -5715,7 +5713,7 @@ private fun UpdatesStatusTab(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    item(key = "add_status_card") {
+                    if (!searching) item(key = "add_status_card") {
                         AddStatusStoryCard(
                             latestOwnStatus = latestOwnStatus,
                             ownJid = ownJid,
@@ -5747,7 +5745,7 @@ private fun UpdatesStatusTab(
             }
         }
 
-        if (!hideChannels) {
+        if (!hideChannels && (!searching || filteredChannels.isNotEmpty())) {
             item(key = "updates_channels_header") {
                 Text(
                     text = stringResource(R.string.nav_channels),
@@ -6938,6 +6936,7 @@ private fun ToolsVaultTab(
     customStickerCount: Int = 0,
     editProfileRequestNonce: Int = 0,
     isTabActive: Boolean = false,
+    openAgendaProfileNonce: Int = 0,
     highlightTelegramInSettings: Boolean = false,
     onTelegramHighlightConsumed: () -> Unit = {},
     onOpenStarredChats: () -> Unit = {},
@@ -6963,12 +6962,22 @@ private fun ToolsVaultTab(
     val allChats by viewModel.allChats.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
+    val agendaAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
     val isSwitchingAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val includePreReleases by viewModel.includePreReleases.collectAsStateWithLifecycle()
     var ownProfile by remember { mutableStateOf(OwnProfileUi()) }
     var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.ALL) }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
+    var agendaProfileHandled by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(isTabActive, openAgendaProfileNonce) {
+        if (isTabActive && openAgendaProfileNonce != agendaProfileHandled) {
+            agendaProfileHandled = openAgendaProfileNonce
+            settingsSearchQuery = ""
+            selectedCategory = SettingsCategory.ALL
+            listState.requestScrollToItem(0)
+        }
+    }
 
     // Switching category swaps almost every item in the list. A plain scrollToItem() can run
     // against the old items, and the list then keeps its old position against the much shorter
@@ -7300,6 +7309,15 @@ private fun ToolsVaultTab(
                     )
                 }
 
+            }
+
+            if (!isSearching && selectedCategory == SettingsCategory.ALL && !isSwitchingAccount) {
+                item(key = "cajuz_profile_ical") {
+                    CajuzIcalProfileSettings(activeAccountId, agendaAccountGeneration, isTabActive)
+                }
+                if (isTabActive) item(key = "cajuz_profile_cfs_tasks") {
+                    CajuzCfsProfileSettings(activeAccountId, agendaAccountGeneration)
+                }
             }
 
             if (!isSearching && selectedCategory == SettingsCategory.ALL) {

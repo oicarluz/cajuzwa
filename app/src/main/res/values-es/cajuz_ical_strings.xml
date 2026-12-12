@@ -19,4 +19,14 @@
     <string name="cajuz_ical_previous_month">Mes anterior</string>
     <string name="cajuz_ical_next_month">Mes siguiente</string>
     <string name="cajuz_ical_stale">No se pudo actualizar. Se muestran los últimos eventos cargados.</string>
+    <string name="cajuz_ical_open_profile">Configurar en Perfil</string>
+    <string name="cajuz_ical_direct_hint">Pega el enlace directo iCal (HTTPS o webcal). Debe abrir sin iniciar sesión. Solo lectura.</string>
+    <string name="cajuz_ical_error_access">El enlace requiere iniciar sesión o se denegó el acceso. Usa el enlace de suscripción directo.</string>
+    <string name="cajuz_ical_error_missing">No se encontró el calendario. Comprueba si el enlace ha caducado.</string>
+    <string name="cajuz_ical_error_format">No se recibió un calendario iCal. Usa el enlace de suscripción, no una página web.</string>
+    <string name="cajuz_ical_error_redirect">El enlace redirige a otra dirección o a una incompatible. Usa el enlace HTTPS final.</string>
+    <string name="cajuz_ical_error_network">No se pudo acceder al calendario. Comprueba la conexión y la dirección HTTPS.</string>
+    <string name="cajuz_ical_error_server">El servidor del calendario no completó la solicitud. Inténtalo más tarde.</string>
+    <string name="cajuz_ical_error_size">El calendario supera el límite de tamaño.</string>
+    <string name="cajuz_ical_error_storage">No se pudo abrir ni guardar el enlace en este dispositivo.</string>
 </resources>

@@ -1,0 +1,95 @@
+package com.wa.beastclient.ui.screens
+
+import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import com.wa.beastclient.R
+import com.wa.beastclient.data.db.ChatEntity
+import com.wa.beastclient.data.db.ContactEntity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR-w360dp-h640dp")
+class CajuzStatusSearchUiTest {
+    @get:Rule val ui = createComposeRule()
+
+    @Test fun searchInStatusDisplaysSafeChatAndContactThenClearRestoresStatusCards() {
+        val context = RuntimeEnvironment.getApplication()
+        var opened: String? = null
+        val chat = ChatEntity("101@s.whatsapp.net", "Projeto escola", lastMessagePreview = "Apresentação")
+        val contact = ContactEntity("102@s.whatsapp.net", "Contato escola")
+        val alias = ContactEntity("718@lid", "Trancada escola")
+        ui.setContent {
+            var query by remember { mutableStateOf("") }
+            UpdatesStatusTab(
+                statuses = emptyList(),
+                channels = emptyList(),
+                allChats = emptyList(),
+                hiddenLockedJids = setOf("201@s.whatsapp.net"),
+                searchQuery = query,
+                searchResults = if (query.isNotBlank()) CajuzSearchResults(chats = listOf(chat), contacts = listOf(contact, alias)) else null,
+                searchLockedIds = mapOf("718@lid" to "201@s.whatsapp.net"),
+                onOpenSearchChat = { opened = it },
+                listState = rememberLazyListState(),
+                verticalStatusLayout = true,
+                onSearchChange = { query = it },
+                onOpenStatus = {},
+                onAddStatus = {},
+                onOpenChannel = {}
+            )
+        }
+        val myStatus = context.getString(R.string.status_my_status)
+        ui.onNodeWithText(myStatus).assertExists()
+        ui.onNode(hasSetTextAction()).performTextInput("escola")
+        ui.onNodeWithText(chat.name).assertExists()
+        ui.onNodeWithText(contact.name).assertExists()
+        ui.onNodeWithText(alias.name).assertDoesNotExist()
+        ui.onNodeWithText(myStatus).assertDoesNotExist()
+        ui.onNodeWithText(chat.name).performClick()
+        ui.runOnIdle { assertEquals(chat.jid, opened) }
+        ui.onNodeWithContentDescription(context.getString(R.string.ui_home_clear_search)).performClick()
+        ui.onNodeWithText(chat.name).assertDoesNotExist()
+        ui.onNodeWithText(myStatus).assertExists()
+    }
+
+    @Test fun sharedHeaderPlacesTitleAndActionOnOneLineWith48dpTarget() {
+        ui.setContent {
+            Box(Modifier.width(360.dp)) {
+                CajuzHomeHeaderRow {
+                    Text("Conversas", modifier = Modifier.weight(1f).testTag("title"))
+                    CajuzHomeHeaderAction(Color.Black, onClick = {}) { Text("Nova") }
+                }
+            }
+        }
+        val title = ui.onNodeWithTag("title").getBoundsInRoot()
+        val action = ui.onNodeWithText("Nova").getBoundsInRoot()
+        assertTrue(action.height >= 47.5.dp)
+        assertTrue(title.right <= action.left)
+        assertTrue(kotlin.math.abs(((title.top + title.bottom - action.top - action.bottom) / 2f).value) < 1.5f)
+    }
+}

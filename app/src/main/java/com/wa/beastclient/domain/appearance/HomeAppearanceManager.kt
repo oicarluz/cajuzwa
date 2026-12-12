@@ -292,23 +292,19 @@ internal fun moveSectionInOrder(
 }
 
 internal const val CAJUZ_AGENDA_TAB_ID = 2
-internal const val CAJUZ_SEARCH_TAB_ID = 7
 internal const val CAJUZ_PROFILE_TAB_ID = 3
 
-internal val VALID_NAV_TAB_IDS = setOf(0, 4, 1, 6, 2, 5, 3, CAJUZ_SEARCH_TAB_ID)
+internal val VALID_NAV_TAB_IDS = setOf(0, 4, 1, 6, 2, 5, 3)
 
 /** Bottom bar tab IDs in their default left-to-right order: Chats, Groups, Updates, Channels, Agenda, Calls, You. */
-val DEFAULT_NAV_TAB_ORDER: List<Int> = listOf(0, CAJUZ_SEARCH_TAB_ID, 4, 1, 6, 2, 5, CAJUZ_PROFILE_TAB_ID)
+val DEFAULT_NAV_TAB_ORDER: List<Int> = listOf(0, 4, 1, 6, 2, 5, CAJUZ_PROFILE_TAB_ID)
 
 /** Keeps known tab IDs once each, in the saved order, and appends any missing ones in default order. */
 internal fun sanitizeNavTabOrder(raw: List<Int>): List<Int> {
     val clean = LinkedHashSet<Int>()
     raw.forEach { if (it in VALID_NAV_TAB_IDS) clean.add(it) }
-    DEFAULT_NAV_TAB_ORDER.forEach { if (it != CAJUZ_SEARCH_TAB_ID) clean.add(it) }
-    // Add Search beside Chats on legacy installs while preserving every saved relative position.
-    val order = clean.toMutableList()
-    if (CAJUZ_SEARCH_TAB_ID !in clean) order.add(order.indexOf(0) + 1, CAJUZ_SEARCH_TAB_ID)
-    return order
+    DEFAULT_NAV_TAB_ORDER.forEach { clean.add(it) }
+    return clean.toList()
 }
 
 /**

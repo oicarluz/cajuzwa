@@ -3,7 +3,6 @@ package com.wa.beastclient.ui.screens
 import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.data.db.ContactEntity
 import com.wa.beastclient.data.db.MessageEntity
-import com.wa.beastclient.domain.appearance.CAJUZ_SEARCH_TAB_ID
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -37,9 +36,18 @@ class CajuzSearchResultsTest {
     }
 
     @Test
-    fun searchBackReturnsToActualPreviousTabOrAvailableFallback() {
-        assertEquals(2, resolveSearchReturnTab(2, listOf(0, CAJUZ_SEARCH_TAB_ID, 2, 3)))
-        assertEquals(3, resolveSearchReturnTab(2, listOf(CAJUZ_SEARCH_TAB_ID, 3)))
-        assertEquals(0, resolveSearchReturnTab(CAJUZ_SEARCH_TAB_ID, listOf(CAJUZ_SEARCH_TAB_ID, 0)))
+    fun liveLockSnapshotSuppressesAlreadyLoadedStatusSearchRowsAcrossAliasChain() {
+        val a = ContactEntity("919:2@lid", "Recent lock")
+        val result = CajuzSearchResults(
+            chats = listOf(public),
+            contacts = listOf(a),
+            messages = listOf(hit("old", a.jid))
+        )
+        val lockedIds = cajuzSearchProtectedIdentities(setOf(locked.jid),
+            linkedMapOf("919@lid" to "918@lid", "918@lid" to locked.jid))
+        val visible = result.withoutProtected(lockedIds)
+        assertEquals(listOf(public), visible.chats)
+        assertEquals(emptyList<ContactEntity>(), visible.contacts)
+        assertEquals(emptyList<MessageEntity>(), visible.messages)
     }
 }

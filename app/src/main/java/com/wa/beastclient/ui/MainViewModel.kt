@@ -713,7 +713,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .toSet()
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Lazily, emptySet())
 
-    /** Search is a separate destination: it never changes the list filter or scroll state. */
+    /** Status search reads local results without changing the Conversations filter or scroll state. */
     internal fun observeCajuzSearch(query: String): Flow<com.wa.beastclient.ui.screens.CajuzSearchResults> {
         val cleaned = query.trim()
         if (cleaned.isEmpty()) return flowOf(com.wa.beastclient.ui.screens.CajuzSearchResults())

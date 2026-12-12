@@ -34,14 +34,22 @@ internal interface CajuzCalendarSource {
     suspend fun download(address: String, zone: ZoneId): CajuzCalendarFeed
 }
 
+internal enum class IcalProblem { ADDRESS, ACCESS, MISSING, FORMAT, REDIRECT, NETWORK, SERVER, SIZE, STORAGE }
+
+internal class IcalReadFailure(val problem: IcalProblem) : IOException(problem.name)
+
+internal fun icalProblem(error: Exception, fallback: IcalProblem = IcalProblem.STORAGE): IcalProblem =
+    (error as? IcalReadFailure)?.problem ?: fallback
+
 internal fun validCajuzCalendarUrl(input: String): HttpUrl? {
-    val value = input.trim()
+    val trimmed = input.trim()
+    val value = if (trimmed.startsWith("webcal://", ignoreCase = true)) "https://" + trimmed.substring(9) else trimmed
     if (value.length > 4096 || !value.startsWith("https://", ignoreCase = true) ||
         value.any { it.isWhitespace() || it.isISOControl() || it == '\\' }) return null
     val authority = value.substring(8).takeWhile { it !in "/?#" }
     if ('@' in authority) return null
     return value.toHttpUrlOrNull()?.takeIf {
-        it.isHttps && it.username.isEmpty() && it.password.isEmpty() && it.fragment == null
+        it.isHttps && it.username.isEmpty() && it.password.isEmpty() && it.fragment == null && it.toString().encodeToByteArray().size <= 4096
     }
 }
 
@@ -96,41 +104,73 @@ internal class DeviceCajuzCalendarSource(context: Context, account: String) : Ca
     }
 
     override suspend fun download(address: String, zone: ZoneId): CajuzCalendarFeed = suspendCancellableCoroutine { waiter ->
-        val url = requireNotNull(validCajuzCalendarUrl(address))
-        val call = client.newCall(Request.Builder().url(url).header("Accept", "text/calendar, application/ics").build())
-        waiter.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                // Don't propagate raw network exceptions: they can embed the secret URL.
-                waiter.resumeWithException(IOException("Calendar unavailable"))
-            }
+        val initial = validCajuzCalendarUrl(address) ?: throw IcalReadFailure(IcalProblem.ADDRESS)
+        val lock = Any()
+        var active: Call? = null
+        waiter.invokeOnCancellation { synchronized(lock) { active?.cancel() } }
 
-            override fun onResponse(call: Call, response: Response) {
-                try {
-                    val feed = response.use {
-                        check(it.isSuccessful)
-                        val body = it.body
-                        check(body.contentLength() <= CajuzCalendarParser.MAX_BYTES)
-                        val content = body.byteStream().use { stream ->
-                            // API 26 safe and bounded even for compressed/chunked responses.
-                            val bytes = java.io.ByteArrayOutputStream()
-                            val buffer = ByteArray(8192)
-                            while (true) {
-                                val n = stream.read(buffer)
-                                if (n < 0) break
-                                check(bytes.size() + n <= CajuzCalendarParser.MAX_BYTES)
-                                bytes.write(buffer, 0, n)
-                            }
-                            bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
-                        }
-                        CajuzCalendarParser.parse(content, zone)
-                    }
-                    waiter.resume(feed)
-                } catch (_: Exception) {
-                    waiter.resumeWithException(IOException("Calendar unavailable"))
+        fun enqueue(url: HttpUrl, hops: Int) {
+            val call = client.newCall(Request.Builder().url(url).header("Accept", "text/calendar, application/ics").build())
+            synchronized(lock) {
+                active = call
+                if (!waiter.isActive) {
+                    call.cancel()
+                    return
                 }
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        // Never expose raw exceptions: they can include the secret URL.
+                        waiter.resumeWithException(IcalReadFailure(IcalProblem.NETWORK))
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        try {
+                            response.use {
+                                if (it.code in redirects) {
+                                    if (hops >= 2) throw IcalReadFailure(IcalProblem.REDIRECT)
+                                    val next = icalSameOriginRedirect(url, it.header("Location"))
+                                    enqueue(next, hops + 1)
+                                    return
+                                }
+                                httpIcalProblem(it.code)?.let { problem -> throw IcalReadFailure(problem) }
+                                val body = it.body
+                                if (body.contentLength() > CajuzCalendarParser.MAX_BYTES) {
+                                    throw IcalReadFailure(IcalProblem.SIZE)
+                                }
+                                val content = body.byteStream().use { stream ->
+                                    val bytes = java.io.ByteArrayOutputStream()
+                                    val buffer = ByteArray(8192)
+                                    while (true) {
+                                        val n = stream.read(buffer)
+                                        if (n < 0) break
+                                        if (bytes.size() + n > CajuzCalendarParser.MAX_BYTES) {
+                                            throw IcalReadFailure(IcalProblem.SIZE)
+                                        }
+                                        bytes.write(buffer, 0, n)
+                                    }
+                                    try {
+                                        bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
+                                    } catch (_: java.nio.charset.CharacterCodingException) {
+                                        throw IcalReadFailure(IcalProblem.FORMAT)
+                                    }
+                                }
+                                waiter.resume(parseIcalResponse(content, zone))
+                            }
+                        } catch (e: IcalReadFailure) {
+                            waiter.resumeWithException(e)
+                        } catch (_: IOException) {
+                            waiter.resumeWithException(IcalReadFailure(IcalProblem.NETWORK))
+                        } catch (_: IllegalArgumentException) {
+                            waiter.resumeWithException(IcalReadFailure(IcalProblem.FORMAT))
+                        } catch (_: IllegalStateException) {
+                            waiter.resumeWithException(IcalReadFailure(IcalProblem.FORMAT))
+                        }
+                    }
+                })
             }
-        })
+        }
+
+        enqueue(initial, 0)
     }
 
     private fun keyStore(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -142,5 +182,49 @@ internal class DeviceCajuzCalendarSource(context: Context, account: String) : Ca
             .followSslRedirects(false)
             .callTimeout(18, TimeUnit.SECONDS)
             .build()
+    }
+}
+
+
+private val redirects = setOf(301, 302, 303, 307, 308)
+
+internal fun httpIcalProblem(status: Int): IcalProblem? = when (status) {
+    in 200..299 -> null
+    401, 403, 407 -> IcalProblem.ACCESS
+    404, 410 -> IcalProblem.MISSING
+    in 300..399 -> IcalProblem.REDIRECT
+    else -> IcalProblem.SERVER
+}
+
+internal fun icalSameOriginRedirect(current: HttpUrl, location: String?): HttpUrl {
+    val value = location?.takeIf { it.length <= 4096 && it.none { ch -> ch.isWhitespace() || ch.isISOControl() || ch == '\\' } }
+        ?: throw IcalReadFailure(IcalProblem.REDIRECT)
+    val next = current.resolve(value)
+        ?.takeIf { it.isHttps && it.host == current.host && it.port == current.port &&
+            it.username.isEmpty() && it.password.isEmpty() && it.fragment == null }
+        ?: throw IcalReadFailure(IcalProblem.REDIRECT)
+    val path = next.encodedPath.lowercase(java.util.Locale.ROOT)
+    if (path.endsWith("/wp-login.php") || path.contains(Regex("/(?:login|signin|sign-in)(?:/|$)"))) {
+        throw IcalReadFailure(IcalProblem.ACCESS)
+    }
+    // Skip self-redirects. Never append the previous URL's query or synthesize auth headers.
+    if (next == current) throw IcalReadFailure(IcalProblem.REDIRECT)
+    return next
+}
+
+internal fun parseIcalResponse(content: String, zone: ZoneId): CajuzCalendarFeed {
+    val probe = content.removePrefix("\uFEFF").trimStart().take(8192).lowercase(java.util.Locale.ROOT)
+    if (!probe.startsWith("begin:vcalendar")) {
+        val html = '<' in probe.take(32)
+        val login = html && ("wp-login" in probe || "type=\"password\"" in probe ||
+            "type='password'" in probe || "loginform" in probe)
+        throw IcalReadFailure(if (login) IcalProblem.ACCESS else IcalProblem.FORMAT)
+    }
+    return try {
+        CajuzCalendarParser.parse(content, zone)
+    } catch (_: IllegalArgumentException) {
+        throw IcalReadFailure(IcalProblem.FORMAT)
+    } catch (_: IllegalStateException) {
+        throw IcalReadFailure(IcalProblem.FORMAT)
     }
 }

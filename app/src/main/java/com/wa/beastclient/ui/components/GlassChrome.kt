@@ -121,7 +121,6 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Tune
-import com.wa.beastclient.domain.appearance.CAJUZ_SEARCH_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
@@ -860,7 +859,6 @@ fun WuppGlassNavBar(
     agendaLabel: String = appString(R.string.cajuz_nav_agenda),
     callsLabel: String = appString(R.string.nav_calls),
     youLabel: String = appString(R.string.cajuz_nav_profile),
-    searchLabel: String = appString(R.string.cajuz_nav_search),
     trailingActionIcon: ImageVector? = null,
     trailingActionDrawableRes: Int? = null,
     trailingActionDescription: String = "",
@@ -900,7 +898,6 @@ fun WuppGlassNavBar(
         channelsLabel,
         agendaLabel,
         callsLabel,
-        searchLabel,
         youLabel
     ) {
         val visible = sanitizeNavTabOrder(navTabOrder).mapNotNull { id ->
@@ -916,7 +913,6 @@ fun WuppGlassNavBar(
                 6 -> channelsLabel
                 2 -> agendaLabel
                 5 -> callsLabel
-                CAJUZ_SEARCH_TAB_ID -> searchLabel
                 CAJUZ_PROFILE_TAB_ID -> youLabel
                 else -> chatsLabel
             }
