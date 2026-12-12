@@ -897,7 +897,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         communitiesViewUnavailable,
         combine(chatLists, _selectedListId, followUps) { lists, id, states -> Triple(lists, selectedListJids(lists, id), states) }
     ) { state, chip, stealth, showCommunities, listSelection ->
-        val groupFilter = if (stealth.separateGroupsAndChats) false else null
+        val groupFilter = if (stealth.separateGroupsAndChats && chip != HomeFilterChip.GROUPS) false else null
         filterHomeThreads(
             state.chats, chip, state.query, state.hideLocked,
             groupFilter = groupFilter,

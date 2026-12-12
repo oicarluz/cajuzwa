@@ -59,7 +59,8 @@ internal fun CajuzConversationTabs(
     val fixed = listOf(
         ConversationDestination.Inbox to R.string.cajuz_inbox,
         ConversationDestination.All to R.string.home_filter_all,
-        ConversationDestination.Communities to R.string.nav_communities
+        ConversationDestination.Communities to R.string.nav_communities,
+        ConversationDestination.Groups to R.string.nav_groups
     )
     val activeIndex = when (active) {
         is ConversationDestination.Label -> labels.indexOfFirst { it.id == active.id }

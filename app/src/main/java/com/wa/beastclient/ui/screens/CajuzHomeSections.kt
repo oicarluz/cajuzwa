@@ -19,6 +19,7 @@ internal sealed interface ConversationDestination {
     data object Inbox : ConversationDestination
     data object All : ConversationDestination
     data object Communities : ConversationDestination
+    data object Groups : ConversationDestination
     data class Label(val id: String) : ConversationDestination
 }
 
@@ -26,10 +27,12 @@ internal fun conversationDestination(
     communitiesOpen: Boolean,
     selectedLabelId: String?,
     allSelected: Boolean,
-    inboxSelected: Boolean
+    inboxSelected: Boolean,
+    groupsSelected: Boolean = false
 ): ConversationDestination? = when {
     communitiesOpen -> ConversationDestination.Communities
     selectedLabelId != null -> ConversationDestination.Label(selectedLabelId)
+    groupsSelected -> ConversationDestination.Groups
     allSelected -> ConversationDestination.All
     inboxSelected -> ConversationDestination.Inbox
     else -> null // The overflow filters remain separate from swipe destinations.
@@ -44,7 +47,8 @@ internal fun conversationSwipeTarget(
     val destinations = listOf(
         ConversationDestination.Inbox,
         ConversationDestination.All,
-        ConversationDestination.Communities
+        ConversationDestination.Communities,
+        ConversationDestination.Groups
     ) + labelIds.distinct().map { ConversationDestination.Label(it) }
     val index = destinations.indexOf(current)
     // If a label disappears during sync, recover to a real view, never a phantom chip.

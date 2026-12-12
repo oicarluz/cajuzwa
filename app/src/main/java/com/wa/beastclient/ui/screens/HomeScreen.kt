@@ -583,7 +583,8 @@ fun HomeScreen(
         communitiesOpen,
         selectedListId,
         allSelected = selectedChip == HomeFilterChip.ALL,
-        inboxSelected = selectedChip == HomeFilterChip.INBOX
+        inboxSelected = selectedChip == HomeFilterChip.INBOX,
+        groupsSelected = selectedChip == HomeFilterChip.GROUPS
     )
     var lastVisibleLabelId by remember(followUpAccount) { mutableStateOf<String?>(null) }
     LaunchedEffect(selectedListId, chatLists) {
@@ -1416,10 +1417,13 @@ fun HomeScreen(
                                                 1, 6 -> channels
                                                 4 -> groupsChats
                                                 CAJUZ_AGENDA_TAB_ID -> emptyList()
-                                                0 -> if (communitiesOpen) {
-                                                    visibleCajuzCommunityChats(allChats, hiddenLockedJids)
-                                                        .filter { it.isGroup && !it.isCommunityParent }
-                                                } else chats
+                                                0 -> when (conversationTarget) {
+                                                    ConversationDestination.Communities ->
+                                                        visibleCajuzCommunityChats(allChats, hiddenLockedJids)
+                                                            .filterNot { it.isCommunityParent }
+                                                    ConversationDestination.Groups -> visibleCajuzStandaloneGroups(chats, hiddenLockedJids)
+                                                    else -> chats
+                                                }
                                                 else -> chats
                                             }
                                             chatSelectionState = when {
@@ -2158,7 +2162,7 @@ fun HomeScreen(
                                 val tabIndex = resolveTabIdForPagerIndex(tabOrder, pageIndex)
                                 val isGroupsTab = tabIndex == 4 && stealth.separateGroupsAndChats
                                 val tabGroupFilterMode: Boolean? = when {
-                                    isGroupsTab -> true
+                                    isGroupsTab || conversationTarget == ConversationDestination.Groups -> true
                                     stealth.separateGroupsAndChats -> false
                                     else -> null
                                 }
@@ -2180,6 +2184,10 @@ fun HomeScreen(
                                             communitiesOpen = true
                                             viewModel.updateHomeSearch("")
                                             viewModel.selectFilter(HomeFilterChip.ALL)
+                                        }
+                                        ConversationDestination.Groups -> {
+                                            communitiesOpen = false
+                                            viewModel.selectFilter(HomeFilterChip.GROUPS)
                                         }
                                         is ConversationDestination.Label -> {
                                             communitiesOpen = false
@@ -2251,14 +2259,19 @@ fun HomeScreen(
                                         } else {
                                         ChatsTabContent(
                                             conversationTabs = conversationTabs,
-                                            chats = if (isGroupsTab) groupsChats else chats,
+                                            chats = when {
+                                                isGroupsTab -> groupsChats
+                                                conversationTarget == ConversationDestination.Groups ->
+                                                    remember(chats, hiddenLockedJids) { visibleCajuzStandaloneGroups(chats, hiddenLockedJids) }
+                                                else -> chats
+                                            },
                                             allChats = allChats,
                                             selectedChip = if (isGroupsTab) selectedGroupsChip else selectedChip,
                                             unreadChipCount = if (isGroupsTab) unreadGroupsCount else unreadChatsCount,
-                                            ftsHits = ftsHits,
+                                            ftsHits = if (conversationTarget == ConversationDestination.Groups && !isGroupsTab) emptyList() else ftsHits,
                                             searchQuery = searchQuery,
                                             listState = if (isGroupsTab) groupsListState else chatsListState,
-                                            searchContactMatches = if (isGroupsTab || searchQuery.isBlank()) emptyList() else remember(allContacts, allChats, searchQuery) {
+                                            searchContactMatches = if (isGroupsTab || conversationTarget == ConversationDestination.Groups || searchQuery.isBlank()) emptyList() else remember(allContacts, allChats, searchQuery) {
                                                 com.wa.beastclient.ui.searchContactsWithoutChat(allContacts, allChats.mapTo(HashSet()) { it.jid }, searchQuery)
                                             },
                                             selectedChatJids = chatSelectionState.multiSelectedJids,
@@ -4186,11 +4199,11 @@ private fun ChatsTabContent(
                             val showProtectedFolder = true
                             val chipAccent = homeAppearance.accentStyle.resolve(colors.isDark)
                             val primaryChips = if (conversationTabs != null) emptyList() else listOf(HomeFilterChip.INBOX, HomeFilterChip.ALL)
-                            val extraChips = remember(groupFilterMode) {
+                            val extraChips = remember(groupFilterMode, conversationTabs != null) {
                                 buildList {
                                     add(HomeFilterChip.UNREAD)
                                     add(HomeFilterChip.FAVORITES)
-                                    if (groupFilterMode == null) add(HomeFilterChip.GROUPS)
+                                    if (groupFilterMode == null && conversationTabs == null) add(HomeFilterChip.GROUPS)
                                     if (showProtectedFolder) add(HomeFilterChip.LOCKED)
                                     add(HomeFilterChip.DELETED)
                                     add(HomeFilterChip.EDITED)
@@ -6490,14 +6503,21 @@ private fun ChannelListRow(
     }
 }
 
-/** Dedicated community rendering never receives protected rows or a synthetic protected parent. */
-internal fun visibleCajuzCommunityChats(chats: List<ChatEntity>, hiddenLockedJids: Set<String>): List<ChatEntity> {
+private fun publicCajuzGroupRows(chats: List<ChatEntity>, hiddenLockedJids: Set<String>): List<ChatEntity> {
     val locked = hiddenLockedJids + chats.asSequence().filter { it.isLocked }.map { it.jid }.toSet()
     val inaccessible = locked + locked.map { it.substringBefore("@") }
     fun protected(jid: String) = jid in inaccessible || jid.substringBefore("@") in inaccessible
-    return chats.filterNot { it.isLocked || protected(it.jid) ||
-        (it.parentGroupJid.isNotBlank() && protected(it.parentGroupJid)) }
+    return chats.filter { it.isGroup && !it.isLocked && !protected(it.jid) &&
+        (it.parentGroupJid.isBlank() || !protected(it.parentGroupJid)) }
 }
+
+/** Include actual community roots and their children, never standalone or protected groups. */
+internal fun visibleCajuzCommunityChats(chats: List<ChatEntity>, hiddenLockedJids: Set<String>): List<ChatEntity> =
+    publicCajuzGroupRows(chats, hiddenLockedJids).filter { it.isCommunityParent || it.parentGroupJid.isNotBlank() }
+
+/** Grupos is the destination for unlinked, non-archived groups only. */
+internal fun visibleCajuzStandaloneGroups(chats: List<ChatEntity>, hiddenLockedJids: Set<String>): List<ChatEntity> =
+    publicCajuzGroupRows(chats, hiddenLockedJids).filterNot { it.isArchived || it.isCommunityParent || it.parentGroupJid.isNotBlank() }
 
 @Composable
 private fun CommunitiesTab(
@@ -6538,14 +6558,6 @@ private fun CommunitiesTab(
             maxOf(parentTs, childTs)
         }
     }
-    val standaloneGroups = remember(groups) {
-        groups.filter { !it.isCommunityParent && it.parentGroupJid.isBlank() }
-            .sortedWith(
-                compareByDescending<ChatEntity> { it.lastMessageTimestamp }
-                    .thenBy { it.name.lowercase() }
-            )
-    }
-
     if (showNewCommunityDialog) {
         val whatsappLaunchIntent = remember(context) {
             context.packageManager.getLaunchIntentForPackage("com.whatsapp")
@@ -6809,27 +6821,7 @@ private fun CommunitiesTab(
             }
         }
 
-        if (standaloneGroups.isNotEmpty()) {
-            item(key = "standalone_groups_header") {
-                Text(
-                    text = stringResource(R.string.nav_groups),
-                    color = colors.textSecondary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = WuppTextSize.Body,
-                    modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 6.dp)
-                )
-            }
-            items(standaloneGroups, key = { "standalone_${it.jid}" }) { g ->
-                val isSelected = g.jid == singleSelectedChatJid || g.jid in selectedChatJids
-                CommunityGroupRow(
-                    chat = g,
-                    selected = isSelected,
-                    onClick = { onOpenGroup(g) },
-                    onLongClick = { onGroupLongClick(g) },
-                    onBoundsChanged = { rect -> onRowBoundsChanged(g.jid, rect) }
-                )
-            }
-        }
+
     }
 }
 

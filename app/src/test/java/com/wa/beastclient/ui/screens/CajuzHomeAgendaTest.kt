@@ -48,7 +48,7 @@ class CajuzHomeAgendaTest {
         val ids = listOf("a", "b", "b", "c")
         val expected = listOf(
             ConversationDestination.Inbox, ConversationDestination.All,
-            ConversationDestination.Communities, ConversationDestination.Label("a"),
+            ConversationDestination.Communities, ConversationDestination.Groups, ConversationDestination.Label("a"),
             ConversationDestination.Label("b"), ConversationDestination.Label("c")
         )
         assertNull(conversationSwipeTarget(expected.first(), ids, -1))
@@ -66,9 +66,14 @@ class CajuzHomeAgendaTest {
         val privateChild = ChatEntity(jid = "child@g.us", name = "Synthetic", isGroup = true, parentGroupJid = privateParent.jid)
         val aliasRow = ChatEntity(jid = "alias@g.us", name = "Synthetic", isGroup = true)
         val standalone = ChatEntity(jid = "public@g.us", name = "Synthetic", isGroup = true)
-        assertEquals(listOf(standalone), visibleCajuzCommunityChats(
-            listOf(privateParent, privateChild, aliasRow, standalone), setOf("alias")
-        ))
+        val publicParent = ChatEntity(jid = "comm@g.us", name = "Community", isGroup = true, isCommunityParent = true)
+        val publicChild = ChatEntity(jid = "linked@g.us", name = "Linked", isGroup = true, parentGroupJid = publicParent.jid)
+        val archived = ChatEntity(jid = "archived@g.us", name = "Archived", isGroup = true, isArchived = true)
+        val dm = ChatEntity(jid = "dm@s.whatsapp.net", name = "Contact")
+        val chats = listOf(privateParent, privateChild, aliasRow, standalone, publicParent, publicChild, archived, dm)
+        assertEquals(listOf(publicParent, publicChild), visibleCajuzCommunityChats(chats, setOf("alias")))
+        assertEquals(listOf(standalone), visibleCajuzStandaloneGroups(chats, setOf("alias")))
+        assertEquals(ConversationDestination.Groups, conversationDestination(false, null, false, false, groupsSelected = true))
     }
 
     @Test fun demoTodayUpcomingAndMineDoNotMix() {
@@ -97,16 +102,20 @@ class CajuzHomeAgendaTest {
         val entrada = ui.onNodeWithText("Entrada").getBoundsInRoot()
         val todas = ui.onNodeWithText("Todas").getBoundsInRoot()
         val comunidades = ui.onNodeWithText("Comunidades").getBoundsInRoot()
-        val firstLabel = ui.onNodeWithText("Etiqueta 1").getBoundsInRoot()
+        val grupos = ui.onNodeWithText("Grupos").getBoundsInRoot()
         assertEquals(entrada.top, todas.top)
         assertEquals(entrada.top, comunidades.top)
-        assertEquals(entrada.top, firstLabel.top)
+        assertEquals(entrada.top, grupos.top)
         assertTrue(strip.getBoundsInRoot().let { it.bottom - it.top } < 42.dp)
         assertTrue(entrada.right - entrada.left < 95.dp)
         ui.onNodeWithTag("chat-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
         ui.onNodeWithText("Todas").assertIsSelected()
         ui.onNodeWithTag("chat-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
         ui.onNodeWithText("Comunidades").assertIsSelected()
+        ui.onNodeWithTag("chat-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
+        ui.onNodeWithText("Grupos").assertIsSelected()
+        ui.onNodeWithText("Comunidades").performClick().assertIsSelected()
+        ui.onNodeWithText("Grupos").performClick().assertIsSelected()
         ui.onNodeWithTag("cajuz-label-strip").performScrollToNode(hasText("Etiqueta 18"))
         ui.onNodeWithText("Etiqueta 18").performClick().assertIsSelected()
         ui.onNodeWithTag("chat-body").performTouchInput { swipeRight(startX = width * 0.2f, endX = width * 0.8f) }
