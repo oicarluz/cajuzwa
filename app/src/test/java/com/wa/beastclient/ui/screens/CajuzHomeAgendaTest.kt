@@ -101,8 +101,8 @@ class CajuzHomeAgendaTest {
         assertEquals(entrada.top, todas.top)
         assertEquals(entrada.top, comunidades.top)
         assertEquals(entrada.top, firstLabel.top)
-        assertTrue(strip.getBoundsInRoot().height < 42.dp)
-        assertTrue(entrada.width < 95.dp)
+        assertTrue(strip.getBoundsInRoot().let { it.bottom - it.top } < 42.dp)
+        assertTrue(entrada.right - entrada.left < 95.dp)
         ui.onNodeWithTag("chat-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
         ui.onNodeWithText("Todas").assertIsSelected()
         ui.onNodeWithTag("chat-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
