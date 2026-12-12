@@ -129,6 +129,8 @@ import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -1111,7 +1113,9 @@ fun HomeScreen(
     // as its own screen instead of un-hiding the tab (#335).
     var settingsScreenOpen by rememberSaveable { mutableStateOf(false) }
     var openAgendaProfileNonce by rememberSaveable { mutableIntStateOf(0) }
-    val openAgendaProfile: () -> Unit = {
+    var agendaProfileTarget by rememberSaveable { mutableStateOf(SettingsCategory.AGENDA) }
+    val openIntegrationProfile: (SettingsCategory) -> Unit = { target ->
+        agendaProfileTarget = target
         openAgendaProfileNonce++
         if (3 in activeTabOrder) {
             settingsScreenOpen = false
@@ -1863,6 +1867,7 @@ fun HomeScreen(
                 editProfileRequestNonce = editProfileRequestNonce,
                 isTabActive = isActive,
                 openAgendaProfileNonce = openAgendaProfileNonce,
+                agendaProfileTarget = agendaProfileTarget,
                 highlightTelegramInSettings = highlightTelegramInSettings,
                 onTelegramHighlightConsumed = onTelegramSettingsHighlightConsumed,
                 onOpenStarredChats = {
@@ -2227,7 +2232,8 @@ fun HomeScreen(
                                 isActive = currentTab == CAJUZ_AGENDA_TAB_ID,
                                 accountScope = followUpAccount.orEmpty(),
                                 accountGeneration = pinAccountGeneration,
-                                onOpenProfile = openAgendaProfile,
+                                onOpenProfile = { openIntegrationProfile(SettingsCategory.AGENDA) },
+                                onOpenTaskProfile = { openIntegrationProfile(SettingsCategory.TASKS) },
                             )
 
                             5 -> CallsTab(
@@ -6957,7 +6963,9 @@ private enum class SettingsCategory(
     MEDIA(R.string.settings_category_media_label, R.string.settings_category_media_subtitle, WuppGlyphs.CatMedia, Color(0xFFF59E0B)),
     APPEARANCE(R.string.settings_category_appearance_label, R.string.settings_category_appearance_subtitle, WuppGlyphs.CatAppearance, Color(0xFFA855F7)),
     ALERTS(R.string.first_install_setup_notifications, R.string.settings_category_alerts_subtitle, WuppGlyphs.CatAlerts, Color(0xFFEC4899)),
-    UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4));
+    UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4)),
+    AGENDA(R.string.cajuz_nav_agenda, R.string.cajuz_profile_agenda_subtitle, Icons.Rounded.DateRange),
+    TASKS(R.string.cajuz_cfs_tasks, R.string.cajuz_profile_tasks_subtitle, Icons.Rounded.TaskAlt);
 
     val label: String get() = appString(labelRes)
 
@@ -6974,6 +6982,7 @@ private fun ToolsVaultTab(
     editProfileRequestNonce: Int = 0,
     isTabActive: Boolean = false,
     openAgendaProfileNonce: Int = 0,
+    agendaProfileTarget: SettingsCategory = SettingsCategory.AGENDA,
     highlightTelegramInSettings: Boolean = false,
     onTelegramHighlightConsumed: () -> Unit = {},
     onOpenStarredChats: () -> Unit = {},
@@ -7007,11 +7016,11 @@ private fun ToolsVaultTab(
     var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.ALL) }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
     var agendaProfileHandled by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(isTabActive, openAgendaProfileNonce) {
+    LaunchedEffect(isTabActive, openAgendaProfileNonce, agendaProfileTarget) {
         if (isTabActive && openAgendaProfileNonce != agendaProfileHandled) {
             agendaProfileHandled = openAgendaProfileNonce
             settingsSearchQuery = ""
-            selectedCategory = SettingsCategory.ALL
+            selectedCategory = agendaProfileTarget
             listState.requestScrollToItem(0)
         }
     }
@@ -7313,7 +7322,12 @@ private fun ToolsVaultTab(
         val showUpdatesSection = showCategory(SettingsCategory.UPDATES) && (
             matchesSearch("update", "pre-release", "bug", "feature", "feedback", "github", "telegram", "community", "group", "version", "about", "log", "logs", "crash", "diagnostic", "share", "save", "export", "import", "backup", "restore", "json", "settings")
             )
-        val hasAnyVisibleSection = showAccountSection || showPrivacySection || showCallingSection ||
+        val integrationLinksVisible = !isSwitchingAccount && (selectedCategory == SettingsCategory.ALL || isSearching)
+        val showAgendaLink = integrationLinksVisible &&
+            matchesSearch(SettingsCategory.AGENDA.label, SettingsCategory.AGENDA.subtitle)
+        val showTasksLink = integrationLinksVisible &&
+            matchesSearch(SettingsCategory.TASKS.label, SettingsCategory.TASKS.subtitle)
+        val hasAnyVisibleSection = showAgendaLink || showTasksLink || showAccountSection || showPrivacySection || showCallingSection ||
             showVaultsSection || showMediaSection || showAppearanceSection ||
             showLooksSection || showAlertsSection || showUpdatesSection
 
@@ -7348,12 +7362,23 @@ private fun ToolsVaultTab(
 
             }
 
-            if (!isSearching && selectedCategory == SettingsCategory.ALL && !isSwitchingAccount) {
-                item(key = "cajuz_profile_ical") {
-                    CajuzIcalProfileSettings(activeAccountId, agendaAccountGeneration, isTabActive)
-                }
-                if (isTabActive) item(key = "cajuz_profile_cfs_tasks") {
-                    CajuzCfsProfileSettings(activeAccountId, agendaAccountGeneration)
+            if (showAgendaLink || showTasksLink) item(key = "cajuz_profile_integrations") {
+                CajuzProfileIntegrationLinks(
+                    showAgenda = showAgendaLink,
+                    showTasks = showTasksLink,
+                    onAgenda = { settingsSearchQuery = ""; openCategory(SettingsCategory.AGENDA) },
+                    onTasks = { settingsSearchQuery = ""; openCategory(SettingsCategory.TASKS) },
+                )
+            }
+            if (!isSearching && isTabActive && !isSwitchingAccount) {
+                when (selectedCategory) {
+                    SettingsCategory.AGENDA -> item(key = "cajuz_profile_ical_details") {
+                        CajuzIcalProfileSettings(activeAccountId, agendaAccountGeneration, embedded = true)
+                    }
+                    SettingsCategory.TASKS -> item(key = "cajuz_profile_cfs_details") {
+                        CajuzCfsProfileSettings(activeAccountId, agendaAccountGeneration, embedded = true)
+                    }
+                    else -> Unit
                 }
             }
 
@@ -7391,7 +7416,9 @@ private fun ToolsVaultTab(
                 item(key = "settings_landing_categories") {
                     val cardBg = if (colors.isDark) Color(0xFF1A1B1E) else colors.elevatedBar
                     val dividerColor = if (colors.isDark) Color.White.copy(alpha = 0.08f) else colors.divider
-                    val landingCategories = SettingsCategory.entries.filter { it != SettingsCategory.ALL }
+                    val landingCategories = SettingsCategory.entries.filterNot {
+                        it == SettingsCategory.ALL || it == SettingsCategory.AGENDA || it == SettingsCategory.TASKS
+                    }
                     Surface(
                         shape = RoundedCornerShape(WuppRadius.XLarge),
                         color = cardBg,

@@ -21,6 +21,13 @@ import androidx.compose.ui.unit.dp
 import com.wa.beastclient.domain.agenda.CajuzCalendarFeed
 import com.wa.beastclient.domain.agenda.CajuzCalendarParser
 import com.wa.beastclient.domain.agenda.CajuzCalendarSource
+import com.wa.beastclient.domain.agenda.CajuzCalendarSubscription
+import com.wa.beastclient.domain.agenda.decodeCalendarStore
+import com.wa.beastclient.domain.agenda.encodeCalendarStore
+import com.wa.beastclient.domain.agenda.readCajuzCalendars
+import com.wa.beastclient.domain.agenda.upsertCalendar
+import com.wa.beastclient.domain.agenda.updateCalendarSubscription
+import kotlinx.coroutines.runBlocking
 import com.wa.beastclient.domain.agenda.IcalProblem
 import com.wa.beastclient.domain.agenda.IcalReadFailure
 import com.wa.beastclient.domain.agenda.httpIcalProblem
@@ -100,39 +107,80 @@ class CajuzIcalAgendaTest {
         assertEquals(0, source.calls)
     }
 
-    @Test fun savingRequiresAValidCalendarAndSupportsDisconnect() {
-        val source = TestSource(false)
+    @Test fun profileAddsNamedCalendarsAndDisconnectsOnlySelected() {
+        val source = TestSource(true)
         ui.setContent {
-            CajuzIcalProfileSettings(accountScope = "person", accountGeneration = 1, sourceOverride = source)
+            CajuzIcalProfileSettings(accountScope = "person", accountGeneration = 1, sourceOverride = source, embedded = true)
         }
         ui.onNodeWithTag("cajuz-ical-profile").performClick()
-        ui.onNodeWithTag("cajuz-ical-url").performSemanticsAction(SemanticsActions.SetText) {
-            it(AnnotatedString("https://example.invalid/a.ics"))
-        }
-        ui.onNodeWithTag("cajuz-ical-submit").performClick()
-        ui.onNodeWithText("Link da agenda").assertIsDisplayed()
+        enterCalendar("Escola", "https://example.invalid/other.ics")
+        ui.onNodeWithText("Escola").assertIsDisplayed()
+        ui.onNodeWithText("Agenda conectada").assertIsDisplayed()
         assertEquals(1, source.calls)
-        assertTrue(source.saved)
-        ui.onNodeWithText("Link da agenda").performClick()
-        ui.onNodeWithText("Desconectar").performClick()
-        ui.onNodeWithText("Conectar agenda").assertIsDisplayed()
-        assertFalse(source.saved)
+        assertEquals(2, source.calendars.size)
+        ui.onNodeWithText("Escola").performClick()
+        ui.onNodeWithTag("cajuz-ical-remove").performClick()
+        ui.onNodeWithTag("cajuz-ical-confirm-remove").performClick()
+        ui.onNodeWithText("Agenda conectada").assertIsDisplayed()
+        assertEquals(listOf("legacy"), source.calendars.map { it.id })
     }
 
     @Test fun failedReplacementInProfileKeepsPriorCalendarAddress() {
         val source = TestSource(true)
         source.problem = IcalProblem.ACCESS
         ui.setContent {
-            CajuzIcalProfileSettings(accountScope = "person", accountGeneration = 1, sourceOverride = source)
+            CajuzIcalProfileSettings(accountScope = "person", accountGeneration = 1, sourceOverride = source, embedded = true)
         }
-        ui.onNodeWithText("Link da agenda").performClick()
-        ui.onNodeWithTag("cajuz-ical-url").performSemanticsAction(SemanticsActions.SetText) {
-            it(AnnotatedString("https://example.invalid/not-a-calendar"))
-        }
-        ui.onNodeWithTag("cajuz-ical-submit").performClick()
+        ui.onNodeWithText("Agenda conectada").performClick()
+        enterCalendar("Agenda existente", "https://example.invalid/not-a-calendar")
         ui.onNodeWithText("O link pede login ou o acesso foi negado. Use o link direto de assinatura.").assertIsDisplayed()
-        assertTrue(source.saved)
+        assertEquals("https://example.invalid/a.ics?token=fixture", source.calendars.single().address)
         assertEquals(0, source.replacements)
+    }
+
+    private fun enterCalendar(name: String, url: String) {
+        ui.onNodeWithTag("cajuz-ical-name").performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(name)) }
+        ui.onNodeWithTag("cajuz-ical-url").performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(url)) }
+        ui.onNodeWithTag("cajuz-ical-submit").performClick()
+    }
+
+    @Test fun keepsLegacyOnReadAndSaveAndDoesNotRecreateItAfterDisconnect() = runBlocking {
+        val existing = decodeCalendarStore("https://example.invalid/a.ics?token=fixture")
+        assertEquals(listOf("legacy"), existing.map { it.id })
+        val source = TestSource(true)
+        updateCalendarSubscription(source, null, "Escola", "https://EXAMPLE.invalid:443/extra.ics", ZoneOffset.UTC)
+        val v2 = decodeCalendarStore(encodeCalendarStore(source.calendars).decodeToString())
+        assertEquals(existing.single().address, v2.first().address)
+        assertEquals("https://example.invalid/extra.ics", v2.last().address)
+        assertEquals(source.calendars.map { it.id }, v2.map { it.id })
+        val failure = runCatching {
+            updateCalendarSubscription(source, null, "Duplicate", "webcal://example.invalid/extra.ics", ZoneOffset.UTC)
+        }.exceptionOrNull() as? IcalReadFailure
+        assertEquals(IcalProblem.DUPLICATE, failure?.problem)
+        assertEquals(1, source.calls)
+        updateCalendarSubscription(source, "legacy", "Antiga", "", ZoneOffset.UTC)
+        assertEquals(1, source.calls)
+        assertEquals("Antiga", source.calendars.first().name)
+        source.calendars.toList().forEach { source.removeCalendar(it.id) }
+        assertTrue(decodeCalendarStore(encodeCalendarStore(source.calendars).decodeToString()).isEmpty())
+    }
+
+    @Test fun calendarsWithSameEventUidRemainDistinctAndPartialFailureDoesNotHideOthers() = runBlocking {
+        val source = TestSource(true)
+        updateCalendarSubscription(source, null, "Pessoal", "https://example.invalid/personal.ics", ZoneOffset.UTC)
+        val both = readCajuzCalendars(source, source.calendars, ZoneOffset.UTC)
+        assertEquals(4, both.flatMap { it.feed?.events.orEmpty() }.map { it.id }.distinct().size)
+        assertEquals("Pessoal", both[1].feed?.events?.first()?.calendarName)
+        source.failedAddress = source.calendars[0].address
+        val partial = readCajuzCalendars(source, source.calendars, ZoneOffset.UTC)
+        assertEquals(IcalProblem.ACCESS, partial[0].failure)
+        assertNull(partial[0].feed)
+        assertEquals(2, partial[1].feed?.events?.size)
+        val cached = readCajuzCalendars(source, source.calendars, ZoneOffset.UTC, both)
+        assertEquals(2, cached[0].feed?.events?.size)
+        val replacement = CajuzCalendarSubscription(source.calendars[0].id, "Nova", "https://other.invalid/new.ics")
+        source.failedAddress = replacement.address
+        assertNull(readCajuzCalendars(source, listOf(replacement), ZoneOffset.UTC, both)[0].feed)
     }
 
     @Test fun categorizesErrorsAndNeverForwardsTheSecretToADifferentOrigin() {
@@ -171,16 +219,21 @@ class CajuzIcalAgendaTest {
         assertEquals(0, next.calls)
     }
 
-    private inner class TestSource(val connected: Boolean) : CajuzCalendarSource {
+    private inner class TestSource(connected: Boolean) : CajuzCalendarSource {
         var calls = 0
         var replacements = 0
         var problem: IcalProblem? = null
-        var saved = connected
-        override suspend fun configuredAddress() = if (saved) "https://example.invalid/a.ics?token=fixture" else null
-        override suspend fun saveAddress(address: String) { check(calls > 0); replacements++; saved = true }
-        override suspend fun disconnect() { saved = false }
+        var failedAddress: String? = null
+        var calendars = if (connected) decodeCalendarStore("https://example.invalid/a.ics?token=fixture") else emptyList()
+        override suspend fun configuredCalendars() = calendars
+        override suspend fun saveCalendar(calendar: CajuzCalendarSubscription) {
+            replacements++
+            calendars = upsertCalendar(calendars, calendar)
+        }
+        override suspend fun removeCalendar(id: String) { calendars = calendars.filterNot { it.id == id } }
         override suspend fun download(address: String, zone: ZoneId): CajuzCalendarFeed {
             calls += 1
+            if (address == failedAddress) throw IcalReadFailure(IcalProblem.ACCESS)
             problem?.let { throw IcalReadFailure(it) }
             return CajuzCalendarParser.parse(fixture, zone)
         }

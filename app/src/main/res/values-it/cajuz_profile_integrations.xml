@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_profile_integrations">Integrazioni</string>
+    <string name="cajuz_profile_agenda_subtitle">Calendari iCal</string>
+    <string name="cajuz_profile_tasks_subtitle">Connessione a CAJUZ for Schools</string>
+    <string name="cajuz_cfs_setup_connection">Connetti CAJUZ for Schools</string>
+    <string name="cajuz_cfs_edit_connection">Modifica connessione</string>
+    <string name="cajuz_cfs_disconnected">Nessuna scuola è collegata a questo account sul dispositivo.</string>
+</resources>

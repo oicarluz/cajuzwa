@@ -29,4 +29,15 @@
     <string name="cajuz_ical_error_server">El servidor del calendario no completó la solicitud. Inténtalo más tarde.</string>
     <string name="cajuz_ical_error_size">El calendario supera el límite de tamaño.</string>
     <string name="cajuz_ical_error_storage">No se pudo abrir ni guardar el enlace en este dispositivo.</string>
+    <string name="cajuz_ical_legacy_name">Calendario conectado</string>
+    <string name="cajuz_ical_edit_source">Editar</string>
+    <string name="cajuz_ical_add_source">Añadir calendario</string>
+    <string name="cajuz_ical_source_name">Nombre del calendario</string>
+    <string name="cajuz_ical_keep_address">Déjalo vacío para conservar el enlace actual.</string>
+    <string name="cajuz_ical_remove_confirm">¿Desconectar %1$s de esta aplicación?</string>
+    <string name="cajuz_ical_duplicate">Este enlace ya está conectado.</string>
+    <string name="cajuz_ical_limit">Puedes conectar hasta 8 calendarios.</string>
+    <string name="cajuz_ical_invalid_name">Introduce un nombre para el calendario.</string>
+    <string name="cajuz_ical_source_stale">%1$s: se muestran los últimos eventos cargados. %2$s</string>
+    <string name="cajuz_ical_source_failed">%1$s: %2$s</string>
 </resources>

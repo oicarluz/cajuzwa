@@ -19,6 +19,8 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -28,13 +30,13 @@ import okhttp3.Request
 import okhttp3.Response
 
 internal interface CajuzCalendarSource {
-    suspend fun configuredAddress(): String?
-    suspend fun saveAddress(address: String)
-    suspend fun disconnect()
+    suspend fun configuredCalendars(): List<CajuzCalendarSubscription>
+    suspend fun saveCalendar(calendar: CajuzCalendarSubscription)
+    suspend fun removeCalendar(id: String)
     suspend fun download(address: String, zone: ZoneId): CajuzCalendarFeed
 }
 
-internal enum class IcalProblem { ADDRESS, ACCESS, MISSING, FORMAT, REDIRECT, NETWORK, SERVER, SIZE, STORAGE }
+internal enum class IcalProblem { ADDRESS, ACCESS, MISSING, FORMAT, REDIRECT, NETWORK, SERVER, SIZE, STORAGE, DUPLICATE, LIMIT, NAME }
 
 internal class IcalReadFailure(val problem: IcalProblem) : IOException(problem.name)
 
@@ -59,21 +61,37 @@ internal class DeviceCajuzCalendarSource(context: Context, account: String) : Ca
     private val keyAlias = "cajuz.agenda.ical.v1.$accountKey"
     private val secret = AtomicFile(File(context.applicationContext.noBackupFilesDir, "cajuz-agenda-ical.v1.$accountKey"))
 
-    override suspend fun configuredAddress(): String? = withContext(Dispatchers.IO) {
-        if (!secret.baseFile.exists()) return@withContext null
-        require(secret.baseFile.length() in 29L..8191L)
-        val sealed = secret.readFully()
-        require(sealed.size in 29..8191)
+    override suspend fun configuredCalendars(): List<CajuzCalendarSubscription> = withContext(Dispatchers.IO) {
+        diskLock.withLock { readCalendars() }
+    }
+
+    private fun readCalendars(): List<CajuzCalendarSubscription> {
+        if (!secret.baseFile.exists() && !File(secret.baseFile.path + ".bak").exists()) return emptyList()
+        val sealed = secret.openRead().use { stream ->
+            require(stream.channel.size() in 29L..MAX_STORE_BYTES.toLong())
+            stream.readBytes().also { require(it.size in 29..MAX_STORE_BYTES) }
+        }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         val key = keyStore().getKey(keyAlias, null) as? SecretKey ?: error("Calendar key unavailable")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, sealed, 0, 12))
-        val address = cipher.doFinal(sealed, 12, sealed.size - 12).decodeToString()
-        validCajuzCalendarUrl(address)?.toString() ?: error("Calendar URL unavailable")
+        return decodeCalendarStore(cipher.doFinal(sealed, 12, sealed.size - 12).decodeToString())
     }
 
-    override suspend fun saveAddress(address: String): Unit = withContext(Dispatchers.IO) {
-        val value = requireNotNull(validCajuzCalendarUrl(address)).toString()
-        require(value.encodeToByteArray().size <= 4096)
+    override suspend fun saveCalendar(calendar: CajuzCalendarSubscription): Unit = withContext(Dispatchers.IO) {
+        diskLock.withLock { writeCalendars(upsertCalendar(readCalendars(), calendar)) }
+    }
+
+    override suspend fun removeCalendar(id: String): Unit = withContext(Dispatchers.IO) {
+        diskLock.withLock {
+            val previous = readCalendars()
+            val next = previous.filterNot { it.id == id }
+            if (next.size != previous.size) writeCalendars(next)
+        }
+    }
+
+    private fun writeCalendars(calendars: List<CajuzCalendarSubscription>) {
+        val value = encodeCalendarStore(calendars)
+        require(value.size + 28 <= MAX_STORE_BYTES)
         val key = keyStore().getKey(keyAlias, null) as? SecretKey ?: KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore"
         ).run {
@@ -89,18 +107,12 @@ internal class DeviceCajuzCalendarSource(context: Context, account: String) : Ca
         require(cipher.iv.size == 12)
         val stream = secret.startWrite()
         try {
-            stream.write(cipher.iv + cipher.doFinal(value.encodeToByteArray()))
+            stream.write(cipher.iv + cipher.doFinal(value))
             secret.finishWrite(stream)
         } catch (e: Exception) {
             secret.failWrite(stream)
             throw e
         }
-    }
-
-    override suspend fun disconnect(): Unit = withContext(Dispatchers.IO) {
-        secret.delete()
-        check(!secret.baseFile.exists())
-        keyStore().deleteEntry(keyAlias)
     }
 
     override suspend fun download(address: String, zone: ZoneId): CajuzCalendarFeed = suspendCancellableCoroutine { waiter ->
@@ -176,6 +188,8 @@ internal class DeviceCajuzCalendarSource(context: Context, account: String) : Ca
     private fun keyStore(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     private companion object {
+        const val MAX_STORE_BYTES = 65536
+        val diskLock = Mutex()
         // Separate from messaging clients: no cookies, logging, redirects, credential forwarding, or cache.
         val client = OkHttpClient.Builder()
             .followRedirects(false)

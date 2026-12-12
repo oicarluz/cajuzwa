@@ -29,4 +29,15 @@
     <string name="cajuz_ical_error_server">O servidor da agenda não concluiu a consulta. Tente novamente mais tarde.</string>
     <string name="cajuz_ical_error_size">A agenda ultrapassa o limite de tamanho.</string>
     <string name="cajuz_ical_error_storage">Não foi possível abrir ou salvar o link neste aparelho.</string>
+    <string name="cajuz_ical_legacy_name">Agenda conectada</string>
+    <string name="cajuz_ical_edit_source">Editar</string>
+    <string name="cajuz_ical_add_source">Adicionar agenda</string>
+    <string name="cajuz_ical_source_name">Nome da agenda</string>
+    <string name="cajuz_ical_keep_address">Deixe em branco para manter o link atual.</string>
+    <string name="cajuz_ical_remove_confirm">Desconectar %1$s deste app?</string>
+    <string name="cajuz_ical_duplicate">Esse link já está cadastrado.</string>
+    <string name="cajuz_ical_limit">Você pode conectar até 8 agendas.</string>
+    <string name="cajuz_ical_invalid_name">Informe um nome para a agenda.</string>
+    <string name="cajuz_ical_source_stale">%1$s: mostrando os últimos eventos carregados. %2$s</string>
+    <string name="cajuz_ical_source_failed">%1$s: %2$s</string>
 </resources>

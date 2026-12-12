@@ -29,4 +29,15 @@
     <string name="cajuz_ical_error_server">Takvim sunucusu işlemi tamamlayamadı. Daha sonra tekrar deneyin.</string>
     <string name="cajuz_ical_error_size">Takvim boyut sınırını aşıyor.</string>
     <string name="cajuz_ical_error_storage">Bağlantı bu cihazda açılamadı veya kaydedilemedi.</string>
+    <string name="cajuz_ical_legacy_name">Bağlı takvim</string>
+    <string name="cajuz_ical_edit_source">Düzenle</string>
+    <string name="cajuz_ical_add_source">Takvim ekle</string>
+    <string name="cajuz_ical_source_name">Takvim adı</string>
+    <string name="cajuz_ical_keep_address">Mevcut bağlantıyı korumak için boş bırakın.</string>
+    <string name="cajuz_ical_remove_confirm">%1$s bu uygulamadan kaldırılsın mı?</string>
+    <string name="cajuz_ical_duplicate">Bu bağlantı zaten bağlı.</string>
+    <string name="cajuz_ical_limit">En fazla 8 takvim bağlayabilirsiniz.</string>
+    <string name="cajuz_ical_invalid_name">Takvim adını girin.</string>
+    <string name="cajuz_ical_source_stale">%1$s: son yüklenen etkinlikler gösteriliyor. %2$s</string>
+    <string name="cajuz_ical_source_failed">%1$s: %2$s</string>
 </resources>

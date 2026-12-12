@@ -29,4 +29,15 @@
     <string name="cajuz_ical_error_server">Le serveur du calendrier a échoué. Réessayez plus tard.</string>
     <string name="cajuz_ical_error_size">Le calendrier dépasse la taille maximale.</string>
     <string name="cajuz_ical_error_storage">Impossible de lire ou de sauvegarder le lien sur cet appareil.</string>
+    <string name="cajuz_ical_legacy_name">Calendrier connecté</string>
+    <string name="cajuz_ical_edit_source">Modifier</string>
+    <string name="cajuz_ical_add_source">Ajouter un calendrier</string>
+    <string name="cajuz_ical_source_name">Nom du calendrier</string>
+    <string name="cajuz_ical_keep_address">Laissez vide pour conserver le lien actuel.</string>
+    <string name="cajuz_ical_remove_confirm">Déconnecter %1$s de cette application ?</string>
+    <string name="cajuz_ical_duplicate">Ce lien est déjà connecté.</string>
+    <string name="cajuz_ical_limit">Vous pouvez connecter 8 calendriers au maximum.</string>
+    <string name="cajuz_ical_invalid_name">Saisissez un nom de calendrier.</string>
+    <string name="cajuz_ical_source_stale">%1$s : derniers événements chargés. %2$s</string>
+    <string name="cajuz_ical_source_failed">%1$s : %2$s</string>
 </resources>

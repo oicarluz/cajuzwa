@@ -16,6 +16,7 @@ internal data class CajuzCalendarEvent(
     val start: LocalDateTime,
     val end: LocalDateTime?,
     val allDay: Boolean,
+    val calendarName: String = "",
 ) {
     fun occursOn(day: LocalDate): Boolean =
         start.toLocalDate() <= day && (end?.let { it > day.atStartOfDay() } ?: (start.toLocalDate() == day))

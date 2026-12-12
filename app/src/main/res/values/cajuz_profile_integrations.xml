@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_profile_integrations">Integrations</string>
+    <string name="cajuz_profile_agenda_subtitle">iCal calendars</string>
+    <string name="cajuz_profile_tasks_subtitle">CAJUZ for Schools connection</string>
+</resources>

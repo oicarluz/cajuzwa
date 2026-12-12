@@ -29,4 +29,15 @@
     <string name="cajuz_ical_error_server">لم يكمل خادم التقويم الطلب. أعد المحاولة لاحقًا.</string>
     <string name="cajuz_ical_error_size">يتجاوز التقويم الحد المسموح للحجم.</string>
     <string name="cajuz_ical_error_storage">تعذّر فتح الرابط أو حفظه على هذا الجهاز.</string>
+    <string name="cajuz_ical_legacy_name">التقويم المتصل</string>
+    <string name="cajuz_ical_edit_source">تعديل</string>
+    <string name="cajuz_ical_add_source">إضافة تقويم</string>
+    <string name="cajuz_ical_source_name">اسم التقويم</string>
+    <string name="cajuz_ical_keep_address">اترك الحقل فارغًا للاحتفاظ بالرابط الحالي.</string>
+    <string name="cajuz_ical_remove_confirm">هل تفصل %1$s عن هذا التطبيق؟</string>
+    <string name="cajuz_ical_duplicate">هذا الرابط متصل بالفعل.</string>
+    <string name="cajuz_ical_limit">يمكنك ربط ما يصل إلى 8 تقاويم.</string>
+    <string name="cajuz_ical_invalid_name">أدخل اسم التقويم.</string>
+    <string name="cajuz_ical_source_stale">%1$s: تُعرض آخر الأحداث المحمّلة. %2$s</string>
+    <string name="cajuz_ical_source_failed">%1$s: %2$s</string>
 </resources>

@@ -51,11 +51,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.agenda.CajuzCalendarEvent
-import com.wa.beastclient.domain.agenda.CajuzCalendarFeed
+import com.wa.beastclient.domain.agenda.CajuzCalendarOutcome
 import com.wa.beastclient.domain.agenda.CajuzCalendarSource
 import com.wa.beastclient.domain.agenda.DeviceCajuzCalendarSource
 import com.wa.beastclient.domain.agenda.IcalProblem
 import com.wa.beastclient.domain.agenda.icalProblem
+import com.wa.beastclient.domain.agenda.readCajuzCalendars
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTextSize
 import java.time.LocalDate
@@ -79,6 +80,7 @@ internal fun CajuzAgendaScreen(
     sourceOverride: CajuzCalendarSource? = null,
     today: LocalDate = LocalDate.now(),
     onOpenProfile: () -> Unit = {},
+    onOpenTaskProfile: () -> Unit = onOpenProfile,
 ) {
     val context = LocalContext.current.applicationContext
     if (sourceOverride == null && accountScope.isBlank()) return
@@ -87,14 +89,14 @@ internal fun CajuzAgendaScreen(
         val source = remember(context, sourceOverride) {
             sourceOverride ?: DeviceCajuzCalendarSource(context, accountScope)
         }
-        CajuzAgendaContent(bottomPadding, isActive, source, today, accountScope, accountGeneration, onOpenProfile)
+        CajuzAgendaContent(bottomPadding, isActive, source, today, accountScope, accountGeneration, onOpenProfile, onOpenTaskProfile)
     }
 }
 
 @Composable
 private fun CajuzAgendaContent(
     bottomPadding: Dp, isActive: Boolean, source: CajuzCalendarSource, today: LocalDate,
-    accountScope: String, accountGeneration: Long, onOpenProfile: () -> Unit,
+    accountScope: String, accountGeneration: Long, onOpenProfile: () -> Unit, onOpenTaskProfile: () -> Unit,
 ) {
     val colors = LocalWaColors.current
     val zone = ZoneId.systemDefault()
@@ -105,7 +107,7 @@ private fun CajuzAgendaContent(
     val month = YearMonth.parse(monthValue)
     val selectedDay = LocalDate.parse(dayValue)
     var configured by remember(source) { mutableStateOf(false) }
-    var feed by remember(source) { mutableStateOf<CajuzCalendarFeed?>(null) }
+    var outcomes by remember(source) { mutableStateOf<List<CajuzCalendarOutcome>>(emptyList()) }
     var refreshing by remember(source) { mutableStateOf(false) }
     var refreshCount by remember { mutableStateOf(0) }
     var problem by remember(source) { mutableStateOf<IcalProblem?>(null) }
@@ -114,14 +116,15 @@ private fun CajuzAgendaContent(
     LaunchedEffect(isActive, source, refreshCount, zone, section == AgendaSection.TASKS) {
         if (!isActive || section == AgendaSection.TASKS) {
             detail = null
+            outcomes = emptyList()
             return@LaunchedEffect
         }
         refreshing = true
         problem = null
         try {
-            val address = source.configuredAddress()
-            configured = address != null
-            feed = if (address == null) null else source.download(address, zone)
+            val calendars = source.configuredCalendars()
+            configured = calendars.isNotEmpty()
+            outcomes = readCajuzCalendars(source, calendars, zone, outcomes)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
@@ -131,7 +134,9 @@ private fun CajuzAgendaContent(
         }
     }
 
-    val entries = feed?.events.orEmpty()
+    val entries = remember(outcomes) {
+        outcomes.flatMap { it.feed?.events.orEmpty() }.sortedWith(compareBy({ it.start }, { it.title }, { it.id }))
+    }
     val visible = remember(entries, section, selectedDay, today) {
         when (section) {
             AgendaSection.CALENDAR -> entries.filter { it.occursOn(selectedDay) }
@@ -155,6 +160,7 @@ private fun CajuzAgendaContent(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(eventDate(event), color = colors.textPrimary)
+                    if (event.calendarName.isNotBlank()) Text(event.calendarName, color = colors.textSecondary)
                     event.end?.let { end ->
                         val adjustedEnd = if (event.allDay) end.minusDays(1) else end
                         if (!event.allDay || adjustedEnd.toLocalDate() > event.start.toLocalDate()) {
@@ -191,7 +197,7 @@ private fun CajuzAgendaContent(
                 if (step < 0) section = AgendaSection.UPCOMING
             }) {
                 CajuzCfsTasksPane(accountScope = accountScope, accountGeneration = accountGeneration,
-                    isActive = isActive, bottomPadding = bottomPadding, onOpenProfile = onOpenProfile)
+                    isActive = isActive, bottomPadding = bottomPadding, onOpenProfile = onOpenTaskProfile)
             }
             return@Column
         }
@@ -215,13 +221,21 @@ private fun CajuzAgendaContent(
                 }
                 val status = when {
                     refreshing -> R.string.cajuz_ical_loading
-                    problem != null && feed != null -> R.string.cajuz_ical_stale
+                    problem != null && outcomes.any { it.feed != null } -> R.string.cajuz_ical_stale
                     problem != null -> problem?.asIcalMessage()
                     !configured -> R.string.cajuz_ical_empty_source
-                    feed?.incomplete == true -> R.string.cajuz_ical_partial
+                    outcomes.any { it.feed?.incomplete == true } -> R.string.cajuz_ical_partial
                     else -> null
                 }
                 if (status != null) Text(stringResource(status), color = colors.textSecondary)
+                if (!refreshing) outcomes.forEach { outcome ->
+                    outcome.failure?.let { failure ->
+                        val name = outcome.subscription.name.ifBlank { stringResource(R.string.cajuz_ical_legacy_name) }
+                        val message = stringResource(failure.asIcalMessage())
+                        val format = if (outcome.feed != null) R.string.cajuz_ical_source_stale else R.string.cajuz_ical_source_failed
+                        Text(stringResource(format, name, message), color = colors.textSecondary)
+                    }
+                }
             }
             if (section == AgendaSection.CALENDAR) item {
                 AgendaMonth(month, selectedDay, today, entries, locale, onMonth = {
@@ -231,7 +245,8 @@ private fun CajuzAgendaContent(
                 Text(dayFormat.format(selectedDay), Modifier.padding(top = 8.dp),
                     color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
             }
-            if (configured && !refreshing && visible.isEmpty()) item {
+            if (configured && !refreshing && visible.isEmpty() && outcomes.any { it.feed != null } &&
+                outcomes.none { it.failure != null }) item {
                 Text(stringResource(R.string.cajuz_agenda_empty), color = colors.textSecondary)
             }
             items(visible, key = { it.id }) { event ->
@@ -239,6 +254,8 @@ private fun CajuzAgendaContent(
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(event.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) }, fontWeight = FontWeight.SemiBold)
                         Text(eventDate(event), color = colors.textSecondary)
+                        if (outcomes.size > 1) Text(event.calendarName.ifBlank { stringResource(R.string.cajuz_ical_legacy_name) },
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.textSecondary)
                         if (event.location.isNotBlank()) Text(event.location, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = colors.textSecondary)
                     }

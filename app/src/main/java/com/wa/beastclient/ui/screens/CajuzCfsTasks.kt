@@ -11,6 +11,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -42,6 +47,10 @@ import com.wa.beastclient.domain.cfs.CfsResult
 import com.wa.beastclient.domain.cfs.CfsTask
 import com.wa.beastclient.domain.cfs.CfsTaskDraft
 import com.wa.beastclient.domain.cfs.CfsTasksClient
+import com.wa.beastclient.ui.components.ExpressiveSegmentedActionRow
+import com.wa.beastclient.ui.components.ExpressiveSegmentPosition
+import com.wa.beastclient.ui.theme.LocalWaColors
+import com.wa.beastclient.ui.theme.WuppTextSize
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -268,7 +277,11 @@ internal fun CajuzCfsTaskEditorContent(
 }
 
 @Composable
-internal fun CajuzCfsProfileSettings(accountScope: String, accountGeneration: Long) {
+internal fun CajuzCfsProfileSettings(
+    accountScope: String,
+    accountGeneration: Long,
+    embedded: Boolean = false,
+) {
     if (accountScope.isBlank()) return
     key(accountScope, accountGeneration) {
         val context = LocalContext.current.applicationContext
@@ -280,66 +293,121 @@ internal fun CajuzCfsProfileSettings(accountScope: String, accountGeneration: Lo
         var busy by remember { mutableStateOf(false) }
         var removing by remember { mutableStateOf(false) }
         var feedback by remember { mutableStateOf<Int?>(null) }
-        val boxTitle = stringResource(R.string.cajuz_cfs_connection_title)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                TextButton(onClick = { editing = !editing; feedback = null }, enabled = !busy) {
-                    Text(boxTitle)
+        val colors = LocalWaColors.current
+        val toggleEditing = { editing = !editing; feedback = null }
+        val content: @Composable () -> Unit = {
+            if (embedded) {
+                val canDisconnect = existing != null && !editing
+                ExpressiveSegmentedActionRow(
+                    icon = when {
+                        editing -> Icons.Rounded.Close
+                        existing != null -> Icons.Rounded.Edit
+                        else -> Icons.Rounded.Link
+                    },
+                    title = stringResource(when {
+                        editing -> R.string.common_cancel
+                        existing != null -> R.string.cajuz_cfs_edit_connection
+                        else -> R.string.cajuz_cfs_setup_connection
+                    }),
+                    subtitle = if (editing) "" else stringResource(
+                        if (existing != null) R.string.cajuz_cfs_connected
+                        else R.string.cajuz_cfs_disconnected,
+                    ),
+                    position = if (canDisconnect) ExpressiveSegmentPosition.TOP
+                    else ExpressiveSegmentPosition.SINGLE,
+                    enabled = !busy,
+                    onClick = toggleEditing,
+                )
+                if (canDisconnect) {
+                    ExpressiveSegmentedActionRow(
+                        icon = Icons.Rounded.LinkOff,
+                        title = stringResource(R.string.cajuz_cfs_disconnect),
+                        position = ExpressiveSegmentPosition.BOTTOM,
+                        enabled = !busy,
+                        onClick = { removing = true },
+                    )
                 }
-                if (editing) {
-                    var address by remember { mutableStateOf("") }
-                    var username by remember { mutableStateOf("") }
-                    var password by remember { mutableStateOf("") }
-                    Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.cajuz_cfs_connection_help))
-                        OutlinedTextField(
-                            value = address, onValueChange = { address = it.take(400) },
-                            label = { Text(stringResource(R.string.cajuz_cfs_site)) },
-                            singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = username, onValueChange = { username = it.take(120) },
-                            label = { Text(stringResource(R.string.cajuz_cfs_user)) },
-                            singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = password, onValueChange = { password = it.take(120) },
-                            label = { Text(stringResource(R.string.cajuz_cfs_app_password)) },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth(),
-                        )
-                        TextButton(
-                            enabled = !busy && address.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
-                            onClick = {
-                                if (busy) return@TextButton
-                                val candidate = CfsConnection(address.trim(), username.trim(), password.trim())
-                                busy = true
-                                feedback = null
-                                scope.launch {
-                                    val verified = CfsTasksClient(candidate).testConnection() is CfsResult.Ok
-                                    val saved = verified && withContext(Dispatchers.IO) { store.save(accountScope, candidate) }
-                                    busy = false
-                                    feedback = when {
-                                        saved -> R.string.cajuz_cfs_connected
-                                        verified -> R.string.cajuz_cfs_save_error
-                                        else -> R.string.cajuz_cfs_connection_error
-                                    }
-                                    if (saved) {
-                                        address = ""; username = ""; password = ""
-                                        refresh++
-                                        editing = false
-                                    }
+            } else {
+                TextButton(onClick = toggleEditing, enabled = !busy) {
+                    Text(stringResource(R.string.cajuz_cfs_connection_title))
+                }
+            }
+            if (editing) {
+                var address by remember { mutableStateOf("") }
+                var username by remember { mutableStateOf("") }
+                var password by remember { mutableStateOf("") }
+                Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.cajuz_cfs_connection_help),
+                        color = colors.textSecondary,
+                        fontSize = WuppTextSize.BodySmall,
+                    )
+                    OutlinedTextField(
+                        value = address, onValueChange = { address = it.take(400) },
+                        label = { Text(stringResource(R.string.cajuz_cfs_site)) },
+                        singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = username, onValueChange = { username = it.take(120) },
+                        label = { Text(stringResource(R.string.cajuz_cfs_user)) },
+                        singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = password, onValueChange = { password = it.take(120) },
+                        label = { Text(stringResource(R.string.cajuz_cfs_app_password)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(
+                        enabled = !busy && address.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
+                        onClick = {
+                            if (busy) return@TextButton
+                            val candidate = CfsConnection(address.trim(), username.trim(), password.trim())
+                            busy = true
+                            feedback = null
+                            scope.launch {
+                                val verified = CfsTasksClient(candidate).testConnection() is CfsResult.Ok
+                                val saved = verified && withContext(Dispatchers.IO) { store.save(accountScope, candidate) }
+                                busy = false
+                                feedback = when {
+                                    saved -> R.string.cajuz_cfs_connected
+                                    verified -> R.string.cajuz_cfs_save_error
+                                    else -> R.string.cajuz_cfs_connection_error
                                 }
-                            },
-                        ) { Text(stringResource(R.string.cajuz_cfs_connect)) }
-                        if (existing != null) {
-                            TextButton(enabled = !busy, onClick = { removing = true }) {
-                                Text(stringResource(R.string.cajuz_cfs_disconnect))
+                                if (saved) {
+                                    address = ""; username = ""; password = ""
+                                    refresh++
+                                    editing = false
+                                }
                             }
+                        },
+                    ) { Text(stringResource(R.string.cajuz_cfs_connect)) }
+                    if (existing != null && !embedded) {
+                        TextButton(enabled = !busy, onClick = { removing = true }) {
+                            Text(stringResource(R.string.cajuz_cfs_disconnect))
                         }
                     }
                 }
-                feedback?.let { Text(stringResource(it), Modifier.padding(8.dp)) }
+            }
+            feedback?.takeUnless { embedded && existing != null && it == R.string.cajuz_cfs_connected }?.let {
+                Text(
+                    stringResource(it),
+                    Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    color = colors.textSecondary,
+                    fontSize = WuppTextSize.BodySmall,
+                )
+            }
+        }
+        if (embedded) {
+            Column(
+                Modifier.fillMaxWidth().testTag("cajuz-cfs-profile-settings"),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) { content() }
+        } else {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    content()
+                }
             }
         }
         if (removing) {

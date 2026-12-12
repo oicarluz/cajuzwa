@@ -31,4 +31,7 @@
     <string name="cajuz_cfs_connection_error">Não foi possível conectar ao CFS. Confira o endereço, a senha de aplicativo e as permissões da Agenda.</string>
     <string name="cajuz_cfs_disconnect">Desconectar CFS</string>
     <string name="cajuz_cfs_disconnect_prompt">Isso remove a conexão só desta conta neste aparelho. Não apaga as tarefas na escola.</string>
+    <string name="cajuz_cfs_setup_connection">Conectar ao CAJUZ for Schools</string>
+    <string name="cajuz_cfs_edit_connection">Editar conexão</string>
+    <string name="cajuz_cfs_disconnected">Nenhuma escola conectada a esta conta neste aparelho.</string>
 </resources>

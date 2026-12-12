@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_profile_integrations">Entegrasyonlar</string>
+    <string name="cajuz_profile_agenda_subtitle">iCal takvimleri</string>
+    <string name="cajuz_profile_tasks_subtitle">CAJUZ for Schools bağlantısı</string>
+    <string name="cajuz_cfs_setup_connection">CAJUZ for Schools uygulamasını bağla</string>
+    <string name="cajuz_cfs_edit_connection">Bağlantıyı düzenle</string>
+    <string name="cajuz_cfs_disconnected">Bu cihazdaki bu hesaba bağlı okul yok.</string>
+</resources>
