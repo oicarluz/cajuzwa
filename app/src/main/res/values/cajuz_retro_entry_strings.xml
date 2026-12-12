@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cajuz_retro_open_snake">Play Snake</string>
-    <string name="cajuz_retro_open_blocks">Play Push Blocks</string>
+    <string name="cajuz_retro_open_blocks">Play Crate Stacker</string>
 </resources>

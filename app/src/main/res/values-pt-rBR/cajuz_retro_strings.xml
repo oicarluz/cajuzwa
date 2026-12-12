@@ -1,22 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cajuz_retro_snake">Cobrinha</string>
-    <string name="cajuz_retro_blocks">Sokoban</string>
+    <string name="cajuz_retro_blocks">Empilha Caixas</string>
     <string name="cajuz_retro_close">Fechar jogo</string>
     <string name="cajuz_retro_score">Pontos: %1$d</string>
-    <string name="cajuz_retro_level_moves">Fase %1$d · Movimentos: %2$d</string>
     <string name="cajuz_retro_snake_win">Você encheu o tabuleiro!</string>
     <string name="cajuz_retro_game_over">Fim de jogo</string>
-    <string name="cajuz_retro_level_complete">Fase concluída!</string>
-    <string name="cajuz_retro_blocks_win">Todas as fases concluídas!</string>
     <string name="cajuz_retro_controls">Deslize no tabuleiro ou use as setas.</string>
     <string name="cajuz_retro_restart">Reiniciar</string>
     <string name="cajuz_retro_pause">Pausar</string>
     <string name="cajuz_retro_start">Começar</string>
-    <string name="cajuz_retro_next">Próxima fase</string>
     <string name="cajuz_retro_board">Tabuleiro do jogo</string>
     <string name="cajuz_retro_up">Mover para cima</string>
     <string name="cajuz_retro_down">Mover para baixo</string>
     <string name="cajuz_retro_left">Mover para a esquerda</string>
     <string name="cajuz_retro_right">Mover para a direita</string>
+    <string name="cajuz_retro_stack_score">Pontos: %1$d · Linhas: %2$d</string>
+    <string name="cajuz_retro_crushed">Uma caixa caiu em você!</string>
+    <string name="cajuz_retro_stack_full">As caixas chegaram ao topo!</string>
+    <string name="cajuz_retro_stack_controls">Empurre caixas, pule e complete linhas.</string>
+    <string name="cajuz_retro_jump">Pular</string>
 </resources>

@@ -33,7 +33,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -63,12 +62,13 @@ import com.wa.beastclient.domain.retro.RetroBlocks
 import com.wa.beastclient.domain.retro.RetroCell
 import com.wa.beastclient.domain.retro.RetroDirection
 import com.wa.beastclient.domain.retro.RetroGame
+import com.wa.beastclient.domain.retro.RetroStackEnd
 import com.wa.beastclient.domain.retro.RetroSnake
 import com.wa.beastclient.domain.retro.newRetroBlocks
 import com.wa.beastclient.domain.retro.newRetroSnake
-import com.wa.beastclient.domain.retro.retroBlockLevels
 import com.wa.beastclient.domain.retro.stepRetroBlocks
 import com.wa.beastclient.domain.retro.stepRetroSnake
+import com.wa.beastclient.domain.retro.tickRetroBlocks
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -79,27 +79,29 @@ private val LcdInk = Color(0xFF243A27)
 private val LcdMid = Color(0xFF4C6740)
 private val LcdLight = Color(0xFFE8F0D4)
 private const val SnakeTickMillis = 200L
+private const val StackTickMillis = 265L
 
 @Composable
 internal fun CajuzRetroArcade(game: RetroGame, onClose: () -> Unit, modifier: Modifier = Modifier) {
     var snake by remember(game) { mutableStateOf(newRetroSnake()) }
     var queuedTurn by remember(game) { mutableStateOf<RetroDirection?>(null) }
     var running by remember(game) { mutableStateOf(false) }
-    var level by remember(game) { mutableIntStateOf(0) }
-    var blocks by remember(game) { mutableStateOf(newRetroBlocks(0)) }
+    var blocks by remember(game) { mutableStateOf(newRetroBlocks()) }
     val snakeMode = game == RetroGame.SNAKE
 
-    if (snakeMode) {
-        LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { running = false }
-        LaunchedEffect(running, game) {
-            while (running && !snake.ended && !snake.won) {
-                delay(SnakeTickMillis)
-                if (!running) break
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { running = false }
+    LaunchedEffect(running, game) {
+        while (running && if (snakeMode) !snake.ended && !snake.won else !blocks.ended) {
+            delay(if (snakeMode) SnakeTickMillis else StackTickMillis)
+            if (!running) break
+            if (snakeMode) {
                 snake = stepRetroSnake(snake, queuedTurn)
                 queuedTurn = null
+            } else {
+                blocks = tickRetroBlocks(blocks)
             }
-            running = false
         }
+        running = false
     }
 
     val move: (RetroDirection) -> Unit = { direction ->
@@ -111,28 +113,29 @@ internal fun CajuzRetroArcade(game: RetroGame, onClose: () -> Unit, modifier: Mo
                 }
                 running = true
             }
-        } else if (!blocks.won) {
+        } else if (!blocks.ended) {
             blocks = stepRetroBlocks(blocks, direction)
+            running = true
         }
     }
 
     val score = if (snakeMode) stringResource(R.string.cajuz_retro_score, snake.score)
-    else stringResource(R.string.cajuz_retro_level_moves, level + 1, blocks.moves)
+    else stringResource(R.string.cajuz_retro_stack_score, blocks.score, blocks.lines)
     val status = when {
         snakeMode && snake.won -> stringResource(R.string.cajuz_retro_snake_win)
         snakeMode && snake.ended -> stringResource(R.string.cajuz_retro_game_over)
-        !snakeMode && blocks.won -> stringResource(
-            if (level + 1 < retroBlockLevels) R.string.cajuz_retro_level_complete else R.string.cajuz_retro_blocks_win
-        )
+        !snakeMode && blocks.end == RetroStackEnd.CRUSHED -> stringResource(R.string.cajuz_retro_crushed)
+        !snakeMode && blocks.end == RetroStackEnd.FULL -> stringResource(R.string.cajuz_retro_stack_full)
         else -> null
     }
+    val playable = if (snakeMode) !snake.ended && !snake.won else !blocks.ended
     val restart: () -> Unit = {
+        running = false
         if (snakeMode) {
-            running = false
             queuedTurn = null
             snake = newRetroSnake()
         } else {
-            blocks = newRetroBlocks(level)
+            blocks = newRetroBlocks()
         }
     }
 
@@ -165,7 +168,7 @@ internal fun CajuzRetroArcade(game: RetroGame, onClose: () -> Unit, modifier: Mo
                 drawSnake(snake, cell)
             }
         } else {
-            RetroBoard(blocks.width, blocks.height, move, enabled = !blocks.won) { cell ->
+            RetroBoard(blocks.width, blocks.height, move, enabled = playable) { cell ->
                 drawBlocks(blocks, cell)
             }
         }
@@ -173,31 +176,23 @@ internal fun CajuzRetroArcade(game: RetroGame, onClose: () -> Unit, modifier: Mo
             Text(status, color = LcdInk, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         } else {
             Text(
-                stringResource(R.string.cajuz_retro_controls),
+                stringResource(if (snakeMode) R.string.cajuz_retro_controls else R.string.cajuz_retro_stack_controls),
                 color = LcdMid,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center
             )
         }
 
-        RetroPad(enabled = if (snakeMode) !snake.ended && !snake.won else !blocks.won, onMove = move)
+        RetroPad(enabled = playable, jump = !snakeMode, onMove = move)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = restart, colors = ButtonDefaults.textButtonColors(contentColor = LcdInk)) {
                 Text(stringResource(R.string.cajuz_retro_restart))
             }
-            if (snakeMode && !snake.ended && !snake.won) {
+            if (playable) {
                 Button(
                     onClick = { running = !running },
                     colors = ButtonDefaults.buttonColors(containerColor = LcdInk, contentColor = LcdLight)
                 ) { Text(stringResource(if (running) R.string.cajuz_retro_pause else R.string.cajuz_retro_start)) }
-            } else if (!snakeMode && blocks.won && level + 1 < retroBlockLevels) {
-                Button(
-                    onClick = {
-                        level += 1
-                        blocks = newRetroBlocks(level)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = LcdInk, contentColor = LcdLight)
-                ) { Text(stringResource(R.string.cajuz_retro_next)) }
             }
         }
     }
@@ -286,33 +281,43 @@ private fun DrawScope.drawSnake(snake: RetroSnake, cell: Float) {
 }
 
 private fun DrawScope.drawBlocks(blocks: RetroBlocks, cell: Float) {
-    blocks.walls.forEach { retroTile(it, cell, LcdInk, 0.02f) }
-    blocks.targets.forEach { target ->
-        drawCircle(
-            color = LcdMid, radius = cell * 0.23f,
-            center = Offset((target.x + 0.5f) * cell, (target.y + 0.5f) * cell),
-            style = Stroke(width = cell * 0.07f)
-        )
+    if (!blocks.ended) {
+        // The crane's next column is visible before release; it cannot be steered by the player.
+        val x = (blocks.dropColumn + 0.5f) * cell
+        val warning = LcdInk.copy(alpha = if (blocks.dropIn <= 2) 0.92f else 0.45f)
+        drawLine(warning, Offset(x - cell * 0.29f, cell * 0.08f),
+            Offset(x + cell * 0.29f, cell * 0.08f), strokeWidth = cell * 0.12f)
+        drawLine(warning, Offset(x - cell * 0.21f, cell * 0.16f),
+            Offset(x, cell * 0.40f), strokeWidth = cell * 0.10f)
+        drawLine(warning, Offset(x + cell * 0.21f, cell * 0.16f),
+            Offset(x, cell * 0.40f), strokeWidth = cell * 0.10f)
     }
     blocks.boxes.forEach { box ->
-        retroTile(box, cell, LcdInk, 0.10f)
-        retroTile(box, cell, if (box in blocks.targets) LcdSurface else LcdMid, 0.23f)
-        if (box in blocks.targets) retroTile(box, cell, LcdInk, 0.40f)
+        retroTile(box, cell, LcdInk, 0.055f)
+        retroTile(box, cell, LcdMid, 0.16f)
+        val x = box.x * cell
+        val y = box.y * cell
+        drawLine(LcdLight.copy(alpha = 0.70f), Offset(x + cell * 0.24f, y + cell * 0.76f),
+            Offset(x + cell * 0.76f, y + cell * 0.24f), strokeWidth = cell * 0.06f)
     }
-    drawCircle(
-        LcdInk, radius = cell * 0.33f,
-        center = Offset((blocks.player.x + 0.5f) * cell, (blocks.player.y + 0.5f) * cell)
-    )
-    drawCircle(
-        LcdLight, radius = cell * 0.10f,
-        center = Offset((blocks.player.x + 0.5f) * cell, (blocks.player.y + 0.5f) * cell)
-    )
+    val x = blocks.player.x * cell
+    val y = blocks.player.y * cell
+    val worker = LcdInk.copy(alpha = if (blocks.ended) 0.55f else 1f)
+    fun workerPixel(left: Float, top: Float, width: Float, height: Float) {
+        drawRect(worker, Offset(x + left * cell, y + top * cell), Size(width * cell, height * cell))
+    }
+    workerPixel(0.29f, 0.11f, 0.42f, 0.09f) // cap
+    workerPixel(0.36f, 0.20f, 0.28f, 0.24f) // head
+    workerPixel(0.36f, 0.46f, 0.28f, 0.29f) // body
+    workerPixel(0.18f, 0.49f, 0.64f, 0.11f) // arms
+    workerPixel(0.27f, 0.72f, 0.15f, 0.19f) // left boot
+    workerPixel(0.57f, 0.72f, 0.15f, 0.19f) // right boot
 }
 
 @Composable
-private fun RetroPad(enabled: Boolean, onMove: (RetroDirection) -> Unit) {
+private fun RetroPad(enabled: Boolean, jump: Boolean, onMove: (RetroDirection) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        RetroArrow(RetroDirection.UP, enabled, onMove)
+        RetroArrow(RetroDirection.UP, enabled, onMove, jump = jump)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             RetroArrow(RetroDirection.LEFT, enabled, onMove)
             RetroArrow(RetroDirection.DOWN, enabled, onMove)
@@ -322,9 +327,15 @@ private fun RetroPad(enabled: Boolean, onMove: (RetroDirection) -> Unit) {
 }
 
 @Composable
-private fun RetroArrow(direction: RetroDirection, enabled: Boolean, onMove: (RetroDirection) -> Unit) {
+private fun RetroArrow(
+    direction: RetroDirection,
+    enabled: Boolean,
+    onMove: (RetroDirection) -> Unit,
+    jump: Boolean = false,
+) {
     val (icon, label) = when (direction) {
-        RetroDirection.UP -> Icons.Rounded.ArrowUpward to R.string.cajuz_retro_up
+        RetroDirection.UP -> Icons.Rounded.ArrowUpward to
+            if (jump) R.string.cajuz_retro_jump else R.string.cajuz_retro_up
         RetroDirection.DOWN -> Icons.Rounded.ArrowDownward to R.string.cajuz_retro_down
         RetroDirection.LEFT -> Icons.Rounded.ArrowBack to R.string.cajuz_retro_left
         RetroDirection.RIGHT -> Icons.Rounded.ArrowForward to R.string.cajuz_retro_right

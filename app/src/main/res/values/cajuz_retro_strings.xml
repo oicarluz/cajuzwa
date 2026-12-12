@@ -1,22 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cajuz_retro_snake">Snake</string>
-    <string name="cajuz_retro_blocks">Sokoban</string>
+    <string name="cajuz_retro_blocks">Crate Stacker</string>
     <string name="cajuz_retro_close">Close game</string>
     <string name="cajuz_retro_score">Score: %1$d</string>
-    <string name="cajuz_retro_level_moves">Level %1$d · Moves: %2$d</string>
     <string name="cajuz_retro_snake_win">You filled the board!</string>
     <string name="cajuz_retro_game_over">Game over</string>
-    <string name="cajuz_retro_level_complete">Level complete!</string>
-    <string name="cajuz_retro_blocks_win">All levels complete!</string>
     <string name="cajuz_retro_controls">Swipe the board or use the arrows.</string>
     <string name="cajuz_retro_restart">Restart</string>
     <string name="cajuz_retro_pause">Pause</string>
     <string name="cajuz_retro_start">Start</string>
-    <string name="cajuz_retro_next">Next level</string>
     <string name="cajuz_retro_board">Game board</string>
     <string name="cajuz_retro_up">Move up</string>
     <string name="cajuz_retro_down">Move down</string>
     <string name="cajuz_retro_left">Move left</string>
     <string name="cajuz_retro_right">Move right</string>
+    <string name="cajuz_retro_stack_score">Score: %1$d · Rows: %2$d</string>
+    <string name="cajuz_retro_crushed">A crate landed on you!</string>
+    <string name="cajuz_retro_stack_full">Crates reached the top!</string>
+    <string name="cajuz_retro_stack_controls">Push crates, jump, and complete rows.</string>
+    <string name="cajuz_retro_jump">Jump</string>
 </resources>

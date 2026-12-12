@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_retro_open_blocks">Gioca a Impila Casse</string>
+    <string name="cajuz_retro_blocks">Impila Casse</string>
+    <string name="cajuz_retro_stack_score">Punti: %1$d · Righe: %2$d</string>
+    <string name="cajuz_retro_crushed">Una cassa ti è caduta addosso!</string>
+    <string name="cajuz_retro_stack_full">Le casse hanno raggiunto il soffitto!</string>
+    <string name="cajuz_retro_stack_controls">Spingi le casse, salta e completa le righe.</string>
+    <string name="cajuz_retro_jump">Salta</string>
+</resources>

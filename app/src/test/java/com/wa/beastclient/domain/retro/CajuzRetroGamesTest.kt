@@ -41,31 +41,82 @@ class CajuzRetroGamesTest {
         assertEquals(4, result.body.size)
     }
 
-    @Test fun blocksCannotBePulledOrPushedThroughOtherBlocks() {
-        val state = newRetroBlocks(0)
-        val left = stepRetroBlocks(state, RetroDirection.LEFT)
-        assertEquals(state.boxes, left.boxes)
-        assertTrue(stepRetroBlocks(state, RetroDirection.RIGHT).won)
-        val double = state.copy(boxes = setOf(RetroCell(3,2), RetroCell(4,2)))
+    @Test fun stackWorkerPushesOneCrateAndCannotPushTwoOrPushOutside() {
+        val crate = RetroCell(6, 10)
+        val start = newRetroBlocks(42).copy(boxes = setOf(crate))
+        val moved = stepRetroBlocks(start, RetroDirection.RIGHT)
+        assertEquals(crate, moved.player)
+        assertEquals(setOf(RetroCell(7, 10)), moved.boxes)
+        val double = start.copy(boxes = start.boxes + RetroCell(7, 10))
         assertEquals(double, stepRetroBlocks(double, RetroDirection.RIGHT))
-        assertEquals(left, stepRetroBlocks(left, RetroDirection.LEFT))
+        val edge = start.copy(player = RetroCell(8, 10), boxes = setOf(RetroCell(9, 10)))
+        assertEquals(edge, stepRetroBlocks(edge, RetroDirection.RIGHT))
     }
 
-    @Test fun allOriginalLevelsHaveWalkableSolutions() {
-        for (level in 0 until retroBlockLevels) {
-            val initial = newRetroBlocks(level)
-            val seen = mutableSetOf(initial.player to initial.boxes)
-            val open = ArrayDeque<RetroBlocks>().apply { add(initial) }
-            var found = false
-            while (open.isNotEmpty() && seen.size < 250_000) {
-                val state = open.removeFirst()
-                if (state.won) { found = true; break }
-                for (direction in RetroDirection.entries) {
-                    val next = stepRetroBlocks(state, direction)
-                    if (seen.add(next.player to next.boxes)) open.addLast(next)
-                }
-            }
-            assertTrue("unsolved level ${level + 1}", found)
-        }
+    @Test fun workerCanJumpOnTopOfACrateButCannotClimbDuringTheJump() {
+        val initial = newRetroBlocks(42).copy(boxes = setOf(RetroCell(6, 10)))
+        val jumping = stepRetroBlocks(initial, RetroDirection.UP)
+        assertEquals(RetroCell(5, 9), jumping.player)
+        assertEquals(jumping, stepRetroBlocks(jumping, RetroDirection.UP))
+        val onCrate = stepRetroBlocks(jumping, RetroDirection.RIGHT)
+        var state = onCrate
+        repeat(4) { state = tickRetroBlocks(state) }
+        assertEquals(RetroCell(6, 9), state.player)
+        assertFalse(state.ended)
+    }
+
+    @Test fun warnedCrateIsReleasedAndFallsWithoutPlayerInput() {
+        val start = newRetroBlocks(42)
+        val afterTwo = tickRetroBlocks(tickRetroBlocks(start))
+        assertEquals(1, afterTwo.dropIn)
+        assertTrue(afterTwo.boxes.isEmpty())
+        val released = tickRetroBlocks(afterTwo)
+        assertEquals(setOf(RetroCell(start.dropColumn, 0)), released.boxes)
+        assertEquals(setOf(RetroCell(start.dropColumn, 1)), tickRetroBlocks(released).boxes)
+    }
+
+    @Test fun crateCrushesUnmovedWorkerButSidesteppingSavesHim() {
+        val start = newRetroBlocks(42)
+        val danger = start.copy(boxes = setOf(start.player.shifted(RetroDirection.UP)))
+        val crushed = tickRetroBlocks(danger)
+        assertEquals(RetroStackEnd.CRUSHED, crushed.end)
+        assertTrue(crushed.player in crushed.boxes)
+        assertEquals(crushed, tickRetroBlocks(crushed))
+        assertEquals(crushed, stepRetroBlocks(crushed, RetroDirection.RIGHT))
+        val escaped = tickRetroBlocks(stepRetroBlocks(danger, RetroDirection.RIGHT))
+        assertFalse(escaped.ended)
+        assertEquals(RetroCell(6, 10), escaped.player)
+    }
+
+    @Test fun crossingCrateFinishesAFullRowAndEverythingAboveDrops() {
+        val start = newRetroBlocks(42)
+        val nearFull = (0 until start.width).filter { it != 1 }.map { RetroCell(it, 10) }.toSet()
+        val closesRow = start.copy(
+            boxes = nearFull + RetroCell(1, 9) + RetroCell(8, 7),
+            player = RetroCell(0, 9)
+        )
+        val result = tickRetroBlocks(closesRow)
+        assertEquals(1, result.lines)
+        assertEquals(100, result.score)
+        assertEquals(setOf(RetroCell(8, 9)), result.boxes)
+        assertEquals(RetroCell(0, 10), result.player)
+        assertFalse(result.ended)
+    }
+
+    @Test fun fullDropColumnEndsRunAndFreshGameResetsBoardAndScore() {
+        val start = newRetroBlocks(42)
+        val topped = start.copy(
+            boxes = (0 until start.height).map { RetroCell(start.dropColumn, it) }.toSet(),
+            lines = 3, score = 500, dropIn = 1
+        )
+        val result = tickRetroBlocks(topped)
+        assertEquals(RetroStackEnd.FULL, result.end)
+        assertEquals(newRetroBlocks(42), start)
+        val restarted = newRetroBlocks(17)
+        assertFalse(restarted.ended)
+        assertEquals(0, restarted.lines)
+        assertEquals(0, restarted.score)
+        assertTrue(restarted.boxes.isEmpty())
+        assertEquals(RetroCell(restarted.width / 2, restarted.height - 1), restarted.player)
     }
 }
