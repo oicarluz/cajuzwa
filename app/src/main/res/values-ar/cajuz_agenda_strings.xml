@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_nav_agenda">الجدول</string>
+    <string name="cajuz_agenda_demo_caption">عرض تجريبي · بيانات وهمية · لا توجد مدرسة متصلة</string>
+    <string name="cajuz_agenda_today">اليوم</string>
+    <string name="cajuz_agenda_upcoming">القادمة</string>
+    <string name="cajuz_agenda_mine">مواعيدي</string>
+    <string name="cajuz_agenda_empty">لا توجد مواعيد في هذا العرض.</string>
+    <string name="cajuz_agenda_demo_team">اجتماع الفريق</string>
+    <string name="cajuz_agenda_demo_team_details">مثال على اجتماع قصير للفريق. لم يُرسل أي دعوة.</string>
+    <string name="cajuz_agenda_demo_calendar">التقويم المدرسي</string>
+    <string name="cajuz_agenda_demo_calendar_details">مثال على موعد مشترك مع فريق المدرسة.</string>
+    <string name="cajuz_agenda_demo_planning">التخطيط الأسبوعي</string>
+    <string name="cajuz_agenda_demo_planning_details">مثال على موعد شخصي للتخطيط للأسبوع.</string>
+    <string name="cajuz_agenda_demo_review">مراجعة الأنشطة</string>
+    <string name="cajuz_agenda_demo_review_details">مثال على موعد مشترك لمراجعة أنشطة الأسبوع.</string>
+</resources>

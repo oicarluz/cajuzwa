@@ -291,9 +291,11 @@ internal fun moveSectionInOrder(
     return clean
 }
 
+internal const val CAJUZ_AGENDA_TAB_ID = 2
+
 internal val VALID_NAV_TAB_IDS = setOf(0, 4, 1, 6, 2, 5, 3)
 
-/** Bottom bar tab IDs in their default left-to-right order: Chats, Groups, Updates, Channels, Communities, Calls, You. */
+/** Bottom bar tab IDs in their default left-to-right order: Chats, Groups, Updates, Channels, Agenda, Calls, You. */
 val DEFAULT_NAV_TAB_ORDER: List<Int> = listOf(0, 4, 1, 6, 2, 5, 3)
 
 /** Keeps known tab IDs once each, in the saved order, and appends any missing ones in default order. */
@@ -441,6 +443,7 @@ internal fun deserializeHomeAppearance(raw: String?): HomeAppearanceConfig {
 object HomeAppearanceManager {
     private const val PREFS_NAME = "wupp_home_appearance"
     private const val KEY_CONFIG_JSON = "home_appearance_json"
+    private const val KEY_AGENDA_NAV_MIGRATED = "cajuz_agenda_nav_migrated"
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -454,7 +457,19 @@ object HomeAppearanceManager {
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         }
         val raw = prefs?.getString(KEY_CONFIG_JSON, null)
-        _config.value = deserializeHomeAppearance(raw)
+        val saved = deserializeHomeAppearance(raw)
+        val storage = prefs ?: return
+        if (!storage.getBoolean(KEY_AGENDA_NAV_MIGRATED, false)) {
+            // The previously hidden Communities slot must not silently hide the new Agenda.
+            val migrated = saved.copy(hiddenNavTabs = saved.hiddenNavTabs - CAJUZ_AGENDA_TAB_ID)
+            storage.edit()
+                .putString(KEY_CONFIG_JSON, serializeHomeAppearance(migrated))
+                .putBoolean(KEY_AGENDA_NAV_MIGRATED, true)
+                .apply()
+            _config.value = migrated
+        } else {
+            _config.value = saved
+        }
     }
 
     fun update(transform: (HomeAppearanceConfig) -> HomeAppearanceConfig) {

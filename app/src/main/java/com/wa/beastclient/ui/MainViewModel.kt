@@ -881,9 +881,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val hideLocked: Boolean
     )
 
-    /** True when the Communities tab is hidden, so communities join the chat/group lists. */
-    private val communitiesTabHidden = com.wa.beastclient.domain.appearance.HomeAppearanceManager.config
-        .map { COMMUNITIES_TAB_ID in it.hiddenNavTabs }
+    /** If Chats is hidden, its Communities view is unavailable and parents can join Groups. */
+    private val communitiesViewUnavailable = com.wa.beastclient.domain.appearance.HomeAppearanceManager.config
+        .map { 0 in it.hiddenNavTabs }
         .distinctUntilChanged()
 
     /** The chats of the selected list, or null when no list is selected (or it was deleted). */
@@ -894,7 +894,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         homeFilterCriteria,
         _selectedFilter,
         stealthConfig,
-        communitiesTabHidden,
+        communitiesViewUnavailable,
         combine(chatLists, _selectedListId, followUps) { lists, id, states -> Triple(lists, selectedListJids(lists, id), states) }
     ) { state, chip, stealth, showCommunities, listSelection ->
         val groupFilter = if (stealth.separateGroupsAndChats) false else null
@@ -912,7 +912,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val homeUnreadCounts: StateFlow<HomeUnreadCounts> = combine(
         homeFilterCriteria,
         stealthConfig,
-        communitiesTabHidden
+        communitiesViewUnavailable
     ) { state, stealth, showCommunities ->
         computeHomeUnreadCounts(
             chats = state.chats,
@@ -927,7 +927,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val filteredGroups: StateFlow<List<ChatEntity>> = combine(
         homeFilterCriteria,
         _selectedGroupsFilter,
-        communitiesTabHidden,
+        communitiesViewUnavailable,
         combine(chatLists, _selectedGroupsListId, followUps) { lists, id, states -> Triple(lists, selectedListJids(lists, id), states) }
     ) { state, chip, showCommunities, listSelection ->
         filterHomeThreads(
@@ -3963,9 +3963,6 @@ internal fun resolveFavoriteStickerEntities(
 
     return result
 }
-
-/** Bottom bar id of the Communities tab (see DEFAULT_NAV_TAB_ORDER). */
-internal const val COMMUNITIES_TAB_ID = 2
 
 /** Gap between messages when sending one text to several chats: 2 to 4.5 seconds (#396). */
 internal fun multiSendGapMs(random: kotlin.random.Random): Long = random.nextLong(2_000L, 4_500L)

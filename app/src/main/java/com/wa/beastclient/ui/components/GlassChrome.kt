@@ -11,7 +11,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,7 +73,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -839,7 +837,7 @@ internal fun computeLiquidNavBounds(tabWidth: Dp, left: Float, right: Float, max
 /**
  * Floating Liquid Glass bottom navigation pill inspired by Kyant0's LiquidBottomTabs:
  * - Outer refractive Capsule bar over live scrolled content
- * - Optical sliding active capsule with spring dynamics, velocity squeeze, and interactive scrub drag
+ * - Optical sliding active capsule with spring dynamics and velocity squeeze
  * - Automatic flat Classic mode when requested
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -857,7 +855,7 @@ fun WuppGlassNavBar(
     groupsLabel: String = appString(R.string.nav_groups),
     updatesLabel: String = appString(R.string.nav_updates),
     channelsLabel: String = appString(R.string.nav_channels),
-    communitiesLabel: String = appString(R.string.glass_chrome_community),
+    agendaLabel: String = appString(R.string.cajuz_nav_agenda),
     callsLabel: String = appString(R.string.nav_calls),
     youLabel: String = appString(R.string.nav_you),
     trailingActionIcon: ImageVector? = null,
@@ -897,7 +895,7 @@ fun WuppGlassNavBar(
         groupsLabel,
         updatesLabel,
         channelsLabel,
-        communitiesLabel,
+        agendaLabel,
         callsLabel,
         youLabel
     ) {
@@ -912,7 +910,7 @@ fun WuppGlassNavBar(
                 4 -> groupsLabel
                 1 -> updatesLabel
                 6 -> channelsLabel
-                2 -> communitiesLabel
+                2 -> agendaLabel
                 5 -> callsLabel
                 3 -> youLabel
                 else -> chatsLabel
@@ -1262,34 +1260,6 @@ fun WuppGlassNavBar(
                         drawRect(barSurfaceTint.copy(alpha = barSurfaceAlpha))
                     }
                 )
-                .pointerInput(tabs.size, isLtr) {
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            isScrubbing = true
-                            scrubFraction = leftEdge.value
-                        },
-                        onHorizontalDrag = { _, dragAmount ->
-                            val stepWidth = (size.width.toFloat() - 8.dp.toPx()) / tabs.size.toFloat()
-                            if (stepWidth > 0f) {
-                                val signedDelta = if (isLtr) dragAmount else -dragAmount
-                                scrubFraction = (scrubFraction + signedDelta / stepWidth)
-                                    .coerceIn(0f, (tabs.size - 1).toFloat())
-                                scope.launch {
-                                    leftEdge.snapTo(scrubFraction)
-                                    rightEdge.snapTo(scrubFraction + 1f)
-                                }
-                            }
-                        },
-                        onDragEnd = {
-                            val snapped = scrubFraction.roundToInt().coerceIn(0, tabs.lastIndex)
-                            isScrubbing = false
-                            tabs.getOrNull(snapped)?.let { onSelectTab(it.index) }
-                        },
-                        onDragCancel = {
-                            isScrubbing = false
-                        }
-                    )
-                }
                 .padding(4.dp)
         ) {
             val tabWidth = maxWidth / tabs.size
@@ -1463,7 +1433,7 @@ fun WuppGlassNavBar(
                 }
             }
 
-            // Floating refractive Liquid Glass active tab pill with lens + chromatic aberration on scrub
+            // Floating refractive Liquid Glass active tab pill with lens + chromatic aberration
             Box(
                 modifier = Modifier
                     .offset(x = indicatorOffset)

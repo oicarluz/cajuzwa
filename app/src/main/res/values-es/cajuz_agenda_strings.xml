@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_nav_agenda">Agenda</string>
+    <string name="cajuz_agenda_demo_caption">Demostración · datos ficticios · ninguna escuela conectada</string>
+    <string name="cajuz_agenda_today">Hoy</string>
+    <string name="cajuz_agenda_upcoming">Próximos</string>
+    <string name="cajuz_agenda_mine">Mis citas</string>
+    <string name="cajuz_agenda_empty">No hay citas en esta vista.</string>
+    <string name="cajuz_agenda_demo_team">Reunión de equipo</string>
+    <string name="cajuz_agenda_demo_team_details">Ejemplo de una reunión breve del equipo. No se ha enviado ninguna invitación.</string>
+    <string name="cajuz_agenda_demo_calendar">Calendario escolar</string>
+    <string name="cajuz_agenda_demo_calendar_details">Ejemplo de una cita compartida con el equipo escolar.</string>
+    <string name="cajuz_agenda_demo_planning">Planificación semanal</string>
+    <string name="cajuz_agenda_demo_planning_details">Ejemplo de una cita personal para planificar la semana.</string>
+    <string name="cajuz_agenda_demo_review">Revisión de actividades</string>
+    <string name="cajuz_agenda_demo_review_details">Ejemplo de una cita compartida para revisar las actividades de la semana.</string>
+</resources>

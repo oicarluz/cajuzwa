@@ -257,6 +257,7 @@ import com.wa.beastclient.domain.drafts.ChatDraftManager
 import com.wa.beastclient.domain.mentions.UnreadMentionManager
 import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
+import com.wa.beastclient.domain.appearance.CAJUZ_AGENDA_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
 import com.wa.beastclient.domain.appearance.moveNavTab
@@ -576,6 +577,26 @@ fun HomeScreen(
     var labelManagerTab by remember { mutableStateOf<Boolean?>(null) }
     val followUps by viewModel.followUps.collectAsStateWithLifecycle()
     val followUpAccount by viewModel.activeAccountId.collectAsStateWithLifecycle()
+    var communitiesOpen by remember(followUpAccount) { mutableStateOf(false) }
+    val conversationScope = rememberCoroutineScope()
+    val conversationTarget = conversationDestination(
+        communitiesOpen,
+        selectedListId,
+        allSelected = selectedChip == HomeFilterChip.ALL,
+        inboxSelected = selectedChip == HomeFilterChip.INBOX
+    )
+    var lastVisibleLabelId by remember(followUpAccount) { mutableStateOf<String?>(null) }
+    LaunchedEffect(selectedListId, chatLists) {
+        val selected = selectedListId
+        when {
+            selected == null -> lastVisibleLabelId = null
+            chatLists.any { it.id == selected } -> lastVisibleLabelId = selected
+            selected == lastVisibleLabelId -> {
+                lastVisibleLabelId = null
+                viewModel.selectFilter(HomeFilterChip.INBOX)
+            }
+        }
+    }
     var showFollowUps by remember(followUpAccount) { mutableStateOf(false) }
     var showSyncedLabels by remember(followUpAccount) { mutableStateOf(false) }
     val syncedLabelsAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
@@ -967,7 +988,10 @@ fun HomeScreen(
                                     closeLockedPin()
                                     viewModel.setLockedChatsRevealed(true)
                                     if (groups) viewModel.selectGroupsFilter(HomeFilterChip.LOCKED)
-                                    else viewModel.selectFilter(HomeFilterChip.LOCKED)
+                                    else {
+                                        communitiesOpen = false
+                                        viewModel.selectFilter(HomeFilterChip.LOCKED)
+                                    }
                                 }
                                 com.wa.beastclient.domain.security.LockedChatsPin.Result.WAIT ->
                                     lockedPinError = R.string.cajuz_locked_pin_wait
@@ -1016,6 +1040,11 @@ fun HomeScreen(
     // and an active search clears before the app closes. Handlers below take priority.
     BackHandler(enabled = currentTab != 0 && !archivedScreenOpen) {
         onSelectTab(0)
+    }
+    BackHandler(enabled = currentTab == 0 && (communitiesOpen || selectedListId != null) && !archivedScreenOpen) {
+        communitiesOpen = false
+        if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
+        viewModel.selectFilter(HomeFilterChip.INBOX)
     }
     BackHandler(enabled = searchQuery.isNotEmpty() && !archivedScreenOpen) {
         viewModel.updateHomeSearch("")
@@ -1386,7 +1415,11 @@ fun HomeScreen(
                                             val allVisible = when (chromeTab) {
                                                 1, 6 -> channels
                                                 4 -> groupsChats
-                                                2 -> allChats.filter { it.isGroup && !it.isCommunityParent }
+                                                CAJUZ_AGENDA_TAB_ID -> emptyList()
+                                                0 -> if (communitiesOpen) {
+                                                    visibleCajuzCommunityChats(allChats, hiddenLockedJids)
+                                                        .filter { it.isGroup && !it.isCommunityParent }
+                                                } else chats
                                                 else -> chats
                                             }
                                             chatSelectionState = when {
@@ -1523,6 +1556,7 @@ fun HomeScreen(
                                         leadingIcon = { Icon(Icons.Rounded.StarOutline, null) },
                                         onClick = {
                                             overflowExpanded = false
+                                            communitiesOpen = false
                                             viewModel.selectFilter(HomeFilterChip.FAVORITES)
                                             onSelectTab(0)
                                         }
@@ -1753,7 +1787,7 @@ fun HomeScreen(
                             4 -> stringResource(R.string.nav_groups)
                             1 -> stringResource(R.string.nav_updates)
                             6 -> stringResource(R.string.nav_channels)
-                            2 -> stringResource(R.string.nav_communities)
+                            CAJUZ_AGENDA_TAB_ID -> stringResource(R.string.cajuz_nav_agenda)
                             3 -> stringResource(R.string.nav_settings)
                             else -> stringResource(R.string.nav_calls)
                         }
@@ -1884,7 +1918,7 @@ fun HomeScreen(
             }
         },
         floatingActionButton = {
-            val showFab = (chromeTab == 0 || chromeTab == 4) &&
+            val showFab = ((chromeTab == 0 && !communitiesOpen) || chromeTab == 4) &&
                 !archivedScreenOpen &&
                 !settingsScreenOpen &&
                 !chatSelectionState.hasAnySelection &&
@@ -1970,7 +2004,7 @@ fun HomeScreen(
                 groupsLabel = stringResource(R.string.nav_groups),
                 updatesLabel = stringResource(R.string.nav_updates),
                 channelsLabel = stringResource(R.string.nav_channels),
-                communitiesLabel = stringResource(R.string.nav_communities),
+                agendaLabel = stringResource(R.string.cajuz_nav_agenda),
                 callsLabel = stringResource(R.string.nav_calls),
                 youLabel = stringResource(R.string.nav_you),
                 livePagerPosition = livePagerPosition,
@@ -2038,6 +2072,7 @@ fun HomeScreen(
                 onTelegramHighlightConsumed = onTelegramSettingsHighlightConsumed,
                 onOpenStarredChats = {
                     settingsScreenOpen = false
+                    communitiesOpen = false
                     viewModel.selectFilter(HomeFilterChip.FAVORITES)
                     onSelectTab(0)
                 },
@@ -2111,8 +2146,8 @@ fun HomeScreen(
                     HorizontalPager(
                         state = pagerState,
                         beyondViewportPageCount = 1,
-                        userScrollEnabled = !chatSelectionState.hasAnySelection && peekChat == null &&
-                            !archivedScreenOpen && !settingsScreenOpen,
+                        // Only taps move the bottom navigation. Subview gestures live in their page.
+                        userScrollEnabled = false,
                         key = { pageIndex -> resolveTabIdForPagerIndex(tabOrder, pageIndex) },
                         modifier = Modifier
                             .weight(1f)
@@ -2127,64 +2162,151 @@ fun HomeScreen(
                                     stealth.separateGroupsAndChats -> false
                                     else -> null
                                 }
-                                ChatsTabContent(
-                                    chats = if (isGroupsTab) groupsChats else chats,
-                                    allChats = allChats,
-                                    selectedChip = if (isGroupsTab) selectedGroupsChip else selectedChip,
-                                    unreadChipCount = if (isGroupsTab) unreadGroupsCount else unreadChatsCount,
-                                    ftsHits = ftsHits,
-                                    searchQuery = searchQuery,
-                                    listState = if (isGroupsTab) groupsListState else chatsListState,
-                                    searchContactMatches = if (isGroupsTab || searchQuery.isBlank()) emptyList() else remember(allContacts, allChats, searchQuery) {
-                                        com.wa.beastclient.ui.searchContactsWithoutChat(allContacts, allChats.mapTo(HashSet()) { it.jid }, searchQuery)
-                                    },
-                                    selectedChatJids = chatSelectionState.multiSelectedJids,
-                                    singleSelectedChatJid = liveSingleSelectedChat?.jid,
-                                    onRowBoundsChanged = recordRowBounds,
-                                    onDismissSelection = { chatSelectionState = ChatSelectionState() },
-                                    bottomPadding = contentBottomPad,
-                                    archivedCount = archivedThreadsFor(allArchivedThreads, tabGroupFilterMode).size,
-                                    archivedUnreadCount = archivedThreadsFor(allArchivedThreads, tabGroupFilterMode).count { it.unreadCount > 0 },
-                                    hiddenLockedCount = hiddenLockedCount,
-                                    hideLockedBehindLock = appLockConfig.hideLockedChatsBehindLock,
-                                    hasSecretCode = appLockConfig.hasSecretCode,
-                                    lockedChatsRevealed = lockedChatsRevealed,
-                                    compactRows = stealth.compactChatRows,
-                                    homeAppearance = homeAppearance,
-                                    reducedMotion = isReducedMotion,
-                                    showSeconds = showSeconds,
-                                    hideStealthBadges = stealth.hideStealthStatusBadges,
-                                    groupFilterMode = tabGroupFilterMode,
-                                    chatLists = chatLists,
-                                    remoteLabelsEnabled = remoteLabelsEnabled,
-                                    selectedListId = if (isGroupsTab) selectedGroupsListId else selectedListId,
-                                    onSelectList = { id -> viewModel.selectChatList(id, groupsTab = isGroupsTab) },
-                                    onEditList = { list ->
-                                        if (remoteLabelsEnabled || list?.id?.startsWith("wa:") == true) showSyncedLabels = true
-                                        else chatListEditor = list to isGroupsTab
-                                    },
-                                    onManageLists = { if (remoteLabelsEnabled) showSyncedLabels = true else labelManagerTab = isGroupsTab },
-                                    onFollowUps = { showFollowUps = true },
-                                    followUps = followUps,
-                                    onSearchChange = { viewModel.updateHomeSearch(it) },
-                                    heartbeat = heartbeat,
-                                    bridgeStatus = bridgeStatus,
-                                    onSelectChip = { chip ->
-                                        if (chip == HomeFilterChip.LOCKED) requestRevealLockedChats()
-                                        else {
-                                            if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
-                                            if (isGroupsTab) viewModel.selectGroupsFilter(chip) else viewModel.selectFilter(chip)
+                                val selectConversationDestination: (ConversationDestination) -> Unit = { target ->
+                                    if (target != conversationTarget && target != ConversationDestination.Communities) {
+                                        conversationScope.launch { chatsListState.scrollToItem(0) }
+                                    }
+                                    if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
+                                    when (target) {
+                                        ConversationDestination.Inbox -> {
+                                            communitiesOpen = false
+                                            viewModel.selectFilter(HomeFilterChip.INBOX)
                                         }
-                                    },
-                                    onOpenArchived = { viewModel.openArchivedScreen(groupFilter = tabGroupFilterMode) },
-                                    onRequestRevealLockedChats = { requestRevealLockedChats() },
-                                    onHideRevealedLockedChats = { viewModel.setLockedChatsRevealed(false) },
-                                    onResetHeartbeat = { viewModel.recordPrimaryHeartbeatNow() },
-                                    onSeedShowcase = { viewModel.seedShowcaseData() },
-                                    onAvatarClick = handleAvatarClick,
-                                    onChatClick = handleChatClick,
-                                    onChatLongClick = handleLongClick
-                                )
+                                        ConversationDestination.All -> {
+                                            communitiesOpen = false
+                                            viewModel.selectFilter(HomeFilterChip.ALL)
+                                        }
+                                        ConversationDestination.Communities -> {
+                                            communitiesOpen = true
+                                            viewModel.updateHomeSearch("")
+                                            viewModel.selectFilter(HomeFilterChip.ALL)
+                                        }
+                                        is ConversationDestination.Label -> {
+                                            communitiesOpen = false
+                                            viewModel.selectChatList(target.id, groupsTab = false)
+                                        }
+                                    }
+                                }
+                                val editConversationList: (com.wa.beastclient.domain.lists.ChatList?) -> Unit = { list ->
+                                    if (remoteLabelsEnabled || list?.id?.startsWith("wa:") == true) showSyncedLabels = true
+                                    else chatListEditor = list to isGroupsTab
+                                }
+                                // Communities renders names and previews from allChats. Filter protected
+                                // rows and aliases first, and do not reconstruct a hidden parent through its children.
+                                val safeCommunityChats = if (!isGroupsTab && communitiesOpen) {
+                                    remember(allChats, hiddenLockedJids) {
+                                        visibleCajuzCommunityChats(allChats, hiddenLockedJids)
+                                    }
+                                } else emptyList()
+                                Column(Modifier.fillMaxSize()) {
+                                    if (!isGroupsTab && !chatSelectionState.hasAnySelection) {
+                                        val unreadByLabel = remember(allChats, chatLists, hiddenLockedJids) {
+                                            val countable = allChats.filter {
+                                                !it.isArchived && !it.isLocked && !it.isCommunityParent &&
+                                                    !it.jid.endsWith("@broadcast") &&
+                                                    it.jid !in hiddenLockedJids &&
+                                                    it.jid.substringBefore("@") !in hiddenLockedJids
+                                            }
+                                            chatLists.associate { list ->
+                                                list.id to countLabelChats(list, countable, WaRealtimeService.persistedLidToPn).second
+                                            }
+                                        }
+                                        CajuzConversationTabs(
+                                            active = conversationTarget,
+                                            labels = chatLists,
+                                            unreadByLabel = unreadByLabel,
+                                            accent = homeAccent,
+                                            reducedMotion = isReducedMotion,
+                                            onSelect = selectConversationDestination,
+                                            onEditLabel = editConversationList,
+                                        )
+                                    }
+                                    val canSwipe = tabIndex == latestCurrentTab && !isGroupsTab &&
+                                        !chatSelectionState.hasAnySelection && peekChat == null &&
+                                        searchQuery.isBlank() && !archivedScreenOpen && !settingsScreenOpen &&
+                                        !lockedChatsRevealed
+                                    Box(
+                                        Modifier.fillMaxWidth().weight(1f).swipeHomeSections(canSwipe) { step ->
+                                            conversationSwipeTarget(conversationTarget, chatLists.map { it.id }, step)
+                                                ?.let(selectConversationDestination)
+                                        }
+                                    ) {
+                                        if (!isGroupsTab && communitiesOpen) {
+                                            CommunitiesTab(
+                                                allChats = safeCommunityChats,
+                                                listState = communitiesListState,
+                                                bottomPadding = contentBottomPad,
+                                                selectedChatJids = chatSelectionState.multiSelectedJids,
+                                                singleSelectedChatJid = liveSingleSelectedChat?.jid,
+                                                onRowBoundsChanged = recordRowBounds,
+                                                onGroupLongClick = handleLongClick,
+                                                onDismissSelection = { chatSelectionState = ChatSelectionState() },
+                                                onOpenGroup = handleChatClick
+                                            )
+                                        } else {
+                                        ChatsTabContent(
+                                            externalConversationTabs = !isGroupsTab,
+                                            chats = if (isGroupsTab) groupsChats else chats,
+                                            allChats = allChats,
+                                            selectedChip = if (isGroupsTab) selectedGroupsChip else selectedChip,
+                                            unreadChipCount = if (isGroupsTab) unreadGroupsCount else unreadChatsCount,
+                                            ftsHits = ftsHits,
+                                            searchQuery = searchQuery,
+                                            listState = if (isGroupsTab) groupsListState else chatsListState,
+                                            searchContactMatches = if (isGroupsTab || searchQuery.isBlank()) emptyList() else remember(allContacts, allChats, searchQuery) {
+                                                com.wa.beastclient.ui.searchContactsWithoutChat(allContacts, allChats.mapTo(HashSet()) { it.jid }, searchQuery)
+                                            },
+                                            selectedChatJids = chatSelectionState.multiSelectedJids,
+                                            singleSelectedChatJid = liveSingleSelectedChat?.jid,
+                                            onRowBoundsChanged = recordRowBounds,
+                                            onDismissSelection = { chatSelectionState = ChatSelectionState() },
+                                            bottomPadding = contentBottomPad,
+                                            archivedCount = archivedThreadsFor(allArchivedThreads, tabGroupFilterMode).size,
+                                            archivedUnreadCount = archivedThreadsFor(allArchivedThreads, tabGroupFilterMode).count { it.unreadCount > 0 },
+                                            hiddenLockedCount = hiddenLockedCount,
+                                            hideLockedBehindLock = appLockConfig.hideLockedChatsBehindLock,
+                                            hasSecretCode = appLockConfig.hasSecretCode,
+                                            lockedChatsRevealed = lockedChatsRevealed,
+                                            compactRows = stealth.compactChatRows,
+                                            homeAppearance = homeAppearance,
+                                            reducedMotion = isReducedMotion,
+                                            showSeconds = showSeconds,
+                                            hideStealthBadges = stealth.hideStealthStatusBadges,
+                                            groupFilterMode = tabGroupFilterMode,
+                                            chatLists = chatLists,
+                                            remoteLabelsEnabled = remoteLabelsEnabled,
+                                            selectedListId = if (isGroupsTab) selectedGroupsListId else selectedListId,
+                                            onSelectList = { id ->
+                                                if (isGroupsTab) viewModel.selectChatList(id, groupsTab = true)
+                                                else selectConversationDestination(ConversationDestination.Label(id))
+                                            },
+                                            onEditList = editConversationList,
+                                            onManageLists = { if (remoteLabelsEnabled) showSyncedLabels = true else labelManagerTab = isGroupsTab },
+                                            onFollowUps = { showFollowUps = true },
+                                            followUps = followUps,
+                                            onSearchChange = { viewModel.updateHomeSearch(it) },
+                                            heartbeat = heartbeat,
+                                            bridgeStatus = bridgeStatus,
+                                            onSelectChip = { chip ->
+                                                if (chip == HomeFilterChip.LOCKED) requestRevealLockedChats()
+                                                else {
+                                                    if (!isGroupsTab) communitiesOpen = false
+                                                    if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
+                                                    if (isGroupsTab) viewModel.selectGroupsFilter(chip) else viewModel.selectFilter(chip)
+                                                }
+                                            },
+                                            onOpenArchived = { viewModel.openArchivedScreen(groupFilter = tabGroupFilterMode) },
+                                            onRequestRevealLockedChats = { requestRevealLockedChats() },
+                                            onHideRevealedLockedChats = { viewModel.setLockedChatsRevealed(false) },
+                                            onResetHeartbeat = { viewModel.recordPrimaryHeartbeatNow() },
+                                            onSeedShowcase = { viewModel.seedShowcaseData() },
+                                            onAvatarClick = handleAvatarClick,
+                                            onChatClick = handleChatClick,
+                                            onChatLongClick = handleLongClick
+                                        )
+                                        }
+                                    }
+                                }
                             }
 
                             1 -> UpdatesStatusTab(
@@ -2233,16 +2355,9 @@ fun HomeScreen(
                                 onOpenChannel = handleChatClick
                             )
 
-                            2 -> CommunitiesTab(
-                                allChats = allChats,
-                                listState = communitiesListState,
+                            CAJUZ_AGENDA_TAB_ID -> CajuzAgendaScreen(
                                 bottomPadding = contentBottomPad,
-                                selectedChatJids = chatSelectionState.multiSelectedJids,
-                                singleSelectedChatJid = liveSingleSelectedChat?.jid,
-                                onRowBoundsChanged = recordRowBounds,
-                                onGroupLongClick = handleLongClick,
-                                onDismissSelection = { chatSelectionState = ChatSelectionState() },
-                                onOpenGroup = handleChatClick
+                                isActive = currentTab == CAJUZ_AGENDA_TAB_ID
                             )
 
                             5 -> CallsTab(
@@ -3901,6 +4016,7 @@ private val DEFAULT_AVATAR_FG_LIGHT = Color(0xFFFFFFFF)
 
 @Composable
 private fun ChatsTabContent(
+    externalConversationTabs: Boolean,
     chats: List<ChatEntity>,
     allChats: List<ChatEntity>,
     selectedChip: HomeFilterChip,
@@ -4060,11 +4176,11 @@ private fun ChatsTabContent(
                     }
                 }
                 HomeSectionKind.FILTER_CHIPS -> {
-                    if (homeAppearance.showFilterChips) {
+                    if (homeAppearance.showFilterChips || externalConversationTabs) {
                         item(key = "filter_chips") {
                             val showProtectedFolder = true
                             val chipAccent = homeAppearance.accentStyle.resolve(colors.isDark)
-                            val primaryChips = listOf(HomeFilterChip.INBOX, HomeFilterChip.ALL)
+                            val primaryChips = if (externalConversationTabs) emptyList() else listOf(HomeFilterChip.INBOX, HomeFilterChip.ALL)
                             val extraChips = remember(groupFilterMode) {
                                 buildList {
                                     add(HomeFilterChip.UNREAD)
@@ -4153,7 +4269,8 @@ private fun ChatsTabContent(
                                         )
                                     }
                                 }
-                                LazyRow(
+                                if (externalConversationTabs) Spacer(Modifier.weight(1f))
+                                else LazyRow(
                                     modifier = Modifier.weight(1f),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -6366,6 +6483,15 @@ private fun ChannelListRow(
             }
         }
     }
+}
+
+/** Dedicated community rendering never receives protected rows or a synthetic protected parent. */
+internal fun visibleCajuzCommunityChats(chats: List<ChatEntity>, hiddenLockedJids: Set<String>): List<ChatEntity> {
+    val locked = hiddenLockedJids + chats.asSequence().filter { it.isLocked }.map { it.jid }.toSet()
+    val inaccessible = locked + locked.map { it.substringBefore("@") }
+    fun protected(jid: String) = jid in inaccessible || jid.substringBefore("@") in inaccessible
+    return chats.filterNot { it.isLocked || protected(it.jid) ||
+        (it.parentGroupJid.isNotBlank() && protected(it.parentGroupJid)) }
 }
 
 @Composable

@@ -99,7 +99,7 @@ class NavBarLabelFitScreenshotTest(
                         groupsLabel = tabLabels[1],
                         updatesLabel = tabLabels[2],
                         channelsLabel = tabLabels[3],
-                        communitiesLabel = tabLabels[4],
+                        agendaLabel = tabLabels[4],
                         callsLabel = tabLabels[5],
                         youLabel = tabLabels[6],
                         trailingActionIcon = Icons.Rounded.Add,

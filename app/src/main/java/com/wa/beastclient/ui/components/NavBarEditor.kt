@@ -23,7 +23,7 @@ import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material3.AlertDialog
 import com.wa.beastclient.ui.icons.Icon
 import androidx.compose.material3.Switch
@@ -66,7 +66,7 @@ internal fun navTabIcon(tabId: Int): ImageVector = when (tabId) {
     4 -> Icons.Rounded.Groups
     1 -> Icons.Rounded.DataUsage
     6 -> Icons.Rounded.Campaign
-    2 -> Icons.Rounded.Hub
+    2 -> Icons.Rounded.CalendarToday
     5 -> Icons.Rounded.Call
     3 -> Icons.Rounded.AccountCircle
     else -> Icons.Rounded.ChatBubble
@@ -77,7 +77,7 @@ internal fun navTabLabel(tabId: Int): String = when (tabId) {
     4 -> stringResource(R.string.nav_groups)
     1 -> stringResource(R.string.nav_updates)
     6 -> stringResource(R.string.nav_channels)
-    2 -> stringResource(R.string.nav_communities)
+    2 -> stringResource(R.string.cajuz_nav_agenda)
     5 -> stringResource(R.string.nav_calls)
     3 -> stringResource(R.string.nav_you)
     else -> stringResource(R.string.nav_chats)

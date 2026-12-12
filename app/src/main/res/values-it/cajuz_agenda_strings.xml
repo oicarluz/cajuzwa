@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_nav_agenda">Agenda</string>
+    <string name="cajuz_agenda_demo_caption">Demo · dati fittizi · nessuna scuola collegata</string>
+    <string name="cajuz_agenda_today">Oggi</string>
+    <string name="cajuz_agenda_upcoming">Prossimi</string>
+    <string name="cajuz_agenda_mine">Miei</string>
+    <string name="cajuz_agenda_empty">Nessun impegno in questa vista.</string>
+    <string name="cajuz_agenda_demo_team">Riunione del team</string>
+    <string name="cajuz_agenda_demo_team_details">Esempio di una breve riunione. Non è stato inviato alcun invito.</string>
+    <string name="cajuz_agenda_demo_calendar">Calendario scolastico</string>
+    <string name="cajuz_agenda_demo_calendar_details">Esempio di un impegno condiviso con il team scolastico.</string>
+    <string name="cajuz_agenda_demo_planning">Pianificazione settimanale</string>
+    <string name="cajuz_agenda_demo_planning_details">Esempio di un impegno personale per pianificare la settimana.</string>
+    <string name="cajuz_agenda_demo_review">Revisione delle attività</string>
+    <string name="cajuz_agenda_demo_review_details">Esempio di un impegno condiviso per rivedere le attività settimanali.</string>
+</resources>

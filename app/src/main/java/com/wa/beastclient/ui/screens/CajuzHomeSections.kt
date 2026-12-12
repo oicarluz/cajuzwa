@@ -1,0 +1,81 @@
+package com.wa.beastclient.ui.screens
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+
+/** The fixed views come first, followed by existing labels in their saved order. */
+internal sealed interface ConversationDestination {
+    data object Inbox : ConversationDestination
+    data object All : ConversationDestination
+    data object Communities : ConversationDestination
+    data class Label(val id: String) : ConversationDestination
+}
+
+internal fun conversationDestination(
+    communitiesOpen: Boolean,
+    selectedLabelId: String?,
+    allSelected: Boolean,
+    inboxSelected: Boolean
+): ConversationDestination? = when {
+    communitiesOpen -> ConversationDestination.Communities
+    selectedLabelId != null -> ConversationDestination.Label(selectedLabelId)
+    allSelected -> ConversationDestination.All
+    inboxSelected -> ConversationDestination.Inbox
+    else -> null // The overflow filters remain separate from swipe destinations.
+}
+
+internal fun conversationSwipeTarget(
+    current: ConversationDestination?,
+    labelIds: List<String>,
+    step: Int
+): ConversationDestination? {
+    if (step != -1 && step != 1) return null
+    val destinations = listOf(
+        ConversationDestination.Inbox,
+        ConversationDestination.All,
+        ConversationDestination.Communities
+    ) + labelIds.distinct().map { ConversationDestination.Label(it) }
+    val index = destinations.indexOf(current)
+    // If a label disappears during sync, recover to a real view, never a phantom chip.
+    return if (index < 0) ConversationDestination.Inbox else destinations.getOrNull(index + step)
+}
+
+/** Scoped to the list body so a drag of the label strip only scrolls that strip. */
+@Composable
+internal fun Modifier.swipeHomeSections(enabled: Boolean, onStep: (Int) -> Unit): Modifier {
+    val latestOnStep by rememberUpdatedState(onStep)
+    val leftToRight = LocalLayoutDirection.current == LayoutDirection.Ltr
+    if (!enabled) return this
+    return pointerInput(leftToRight) {
+        val edge = 24.dp.toPx()
+        val threshold = 52.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            // Do not consume an edge gesture; Android Back gets the entire edge.
+            if (down.position.x !in edge..(size.width - edge)) return@awaitEachGesture
+            var distance = 0f
+            val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, overSlop ->
+                distance = overSlop
+                change.consume()
+            } ?: return@awaitEachGesture
+            val completed = horizontalDrag(drag.id) { change ->
+                distance += change.positionChange().x
+                change.consume()
+            }
+            if (completed && kotlin.math.abs(distance) >= threshold) {
+                latestOnStep(if ((distance < 0f) == leftToRight) 1 else -1)
+            }
+        }
+    }
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_agenda_date_time" translatable="false">%1$s · %2$s</string>
+    <string name="cajuz_nav_agenda">Agenda</string>
+    <string name="cajuz_agenda_demo_caption">Demo · sample data · no school connected</string>
+    <string name="cajuz_agenda_today">Today</string>
+    <string name="cajuz_agenda_upcoming">Upcoming</string>
+    <string name="cajuz_agenda_mine">Mine</string>
+    <string name="cajuz_agenda_empty">Nothing scheduled for this view.</string>
+    <string name="cajuz_agenda_demo_team">Team check-in</string>
+    <string name="cajuz_agenda_demo_team_details">Example of a short team meeting. No invitation was sent.</string>
+    <string name="cajuz_agenda_demo_calendar">School calendar</string>
+    <string name="cajuz_agenda_demo_calendar_details">Example of a shared calendar item for the school team.</string>
+    <string name="cajuz_agenda_demo_planning">Weekly planning</string>
+    <string name="cajuz_agenda_demo_planning_details">Example of a personal planning item for the school team.</string>
+    <string name="cajuz_agenda_demo_review">Activity review</string>
+    <string name="cajuz_agenda_demo_review_details">Example of a shared item to review the week’s activities.</string>
+</resources>
