@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_inbox_caught_up">أنت على اطلاع</string>
+    <string name="cajuz_inbox_see_all">عرض الكل</string>
+    <string name="cajuz_inbox_waiting_connection">في انتظار الاتصال</string>
+    <string name="cajuz_inbox_sync_failed">تعذّرت مزامنة صندوق الوارد.</string>
+</resources>

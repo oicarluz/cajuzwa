@@ -249,6 +249,7 @@ object AccountManager {
             val dir = File(context.applicationContext.filesDir, "accounts/$cleanId")
             if (dir.exists()) dir.deleteRecursively()
         }
+        com.wa.beastclient.domain.drafts.ChatDraftManager.forgetAccount(context, cleanId)
         ACCOUNT_PREF_BASES.forEach { base ->
             runCatching {
                 getScopedPreferences(context, base, cleanId).edit().clear().commit()

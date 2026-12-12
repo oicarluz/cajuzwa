@@ -40,4 +40,9 @@
     <string name="cajuz_ical_invalid_name">Introduce un nombre para el calendario.</string>
     <string name="cajuz_ical_source_stale">%1$s: se muestran los últimos eventos cargados. %2$s</string>
     <string name="cajuz_ical_source_failed">%1$s: %2$s</string>
+    <string name="cajuz_ical_retry">Reintentar</string>
+    <string name="cajuz_ical_last_sync">Última sincronización correcta: %1$s</string>
+    <string name="cajuz_ical_never_sync">Aún no se ha sincronizado.</string>
+    <string name="cajuz_ical_cached_events">Se muestran los últimos eventos cargados.</string>
+    <string name="cajuz_ical_next_today">Próximo hoy</string>
 </resources>

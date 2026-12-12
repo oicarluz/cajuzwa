@@ -40,4 +40,9 @@
     <string name="cajuz_ical_invalid_name">أدخل اسم التقويم.</string>
     <string name="cajuz_ical_source_stale">%1$s: تُعرض آخر الأحداث المحمّلة. %2$s</string>
     <string name="cajuz_ical_source_failed">%1$s: %2$s</string>
+    <string name="cajuz_ical_retry">إعادة المحاولة</string>
+    <string name="cajuz_ical_last_sync">آخر مزامنة ناجحة: %1$s</string>
+    <string name="cajuz_ical_never_sync">لم تنجح المزامنة بعد.</string>
+    <string name="cajuz_ical_cached_events">تُعرض آخر الأحداث المحمّلة.</string>
+    <string name="cajuz_ical_next_today">القادم اليوم</string>
 </resources>

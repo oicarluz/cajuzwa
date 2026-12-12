@@ -17,7 +17,15 @@ import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.LabelColor
 
 internal fun canonicalChatLabelJid(jid: String, aliases: Map<String, String>): String =
-    aliases[jid]?.takeIf(String::isNotBlank) ?: jid
+    jid.trim().let { clean ->
+        val localPart = clean.substringBefore('@')
+        val domain = clean.substringAfter('@', "")
+        // WhatsApp may return an AD-JID (name:device@domain) in membership events.
+        val bareJid = if (':' in localPart && (domain == "lid" || domain == "s.whatsapp.net")) {
+            "${localPart.substringBefore(':')}@$domain"
+        } else clean
+        aliases[bareJid]?.takeIf(String::isNotBlank) ?: bareJid
+    }
 
 /** Preserve saved order; inside a label, prioritize that label over the general first match. */
 internal fun chatPreviewLabels(
@@ -50,7 +58,7 @@ internal fun ChatPreviewLabel(list: ChatList, accent: Color, textColor: Color, f
         modifier = Modifier.testTag("cajuz-chat-preview-label")
             .padding(end = 5.dp)
             .widthIn(max = 92.dp)
-            .background(tint.copy(alpha = 0.16f), CircleShape)
+            .background(tint.copy(alpha = 0.23f), CircleShape)
             .padding(horizontal = 6.dp)
     )
 }

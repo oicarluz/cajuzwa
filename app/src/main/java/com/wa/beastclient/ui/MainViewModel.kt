@@ -268,9 +268,14 @@ internal fun filterHomeThreads(
     followUps: Map<String, FollowUpState> = emptyMap()
 ): List<ChatEntity> {
     val pnToLid = if (listJids != null && lidToPn.isNotEmpty()) lidToPn.entries.associate { (k, v) -> v to k } else emptyMap()
+    val protectedAliases = if (chip == HomeFilterChip.LOCKED) emptySet() else
+        com.wa.beastclient.ui.screens.cajuzSearchProtectedIdentities(
+            chats.asSequence().filter { it.isLocked }.map { it.jid }.toList(), lidToPn
+        )
     val chatThreads = chats.filter {
         // Communities live in their own tab; if that tab is hidden they show here instead (#395).
         (!it.isCommunityParent || (includeCommunityParents && it.isGroup)) &&
+            com.wa.beastclient.ui.screens.searchIdentity(it.jid) !in protectedAliases &&
             !it.jid.endsWith("@newsletter") &&
             it.jid != "status@broadcast" &&
             !it.jid.endsWith("@broadcast") &&
@@ -667,11 +672,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .map { StealthMatrixManager.computeHeartbeatStatus(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StealthMatrixManager.computeHeartbeatStatus())
 
-    private val allChatsIncludingArchived: StateFlow<List<ChatEntity>> = activeDaoFlow
-        .flatMapLatest { it.observeChats(true) }
-        .throttleLatest(DB_LIST_THROTTLE_MS)
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    private data class HomeThreadSnapshot(
+        val generation: Long,
+        val rows: List<ChatEntity> = emptyList(),
+        val loaded: Boolean = false,
+        val failed: Boolean = false
+    )
+
+    private val homeThreads: StateFlow<HomeThreadSnapshot> = accountGeneration
+        .flatMapLatest { generation ->
+            flow {
+                emit(HomeThreadSnapshot(generation))
+                emitAll(dao.observeChats(true).map { HomeThreadSnapshot(generation, it, loaded = true) })
+            }.catch { emit(HomeThreadSnapshot(generation, failed = true)) }
+        }.throttleLatest(DB_LIST_THROTTLE_MS).flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Lazily, HomeThreadSnapshot(-1))
+
+    private val allChatsIncludingArchived: StateFlow<List<ChatEntity>> = homeThreads
+        .map { it.rows }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     init {
         // Settings restored from a backup can name chats that were not synced yet. Apply those
@@ -729,6 +747,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }.catch { emit(com.wa.beastclient.ui.screens.CajuzSearchResults()) }.flowOn(Dispatchers.Default)
     }
+
+    private data class StatusSearchInput(val generation: Long, val query: String)
+    internal data class StatusSearchProjection(
+        val generation: Long,
+        val query: String,
+        val results: com.wa.beastclient.ui.screens.CajuzSearchResults
+    )
+
+    private val _statusSearchInput = MutableStateFlow(StatusSearchInput(-1, ""))
+    internal val statusSearchQuery = combine(_statusSearchInput, accountGeneration) { input, generation ->
+        input.query.takeIf { input.generation == generation }.orEmpty()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    internal fun updateStatusSearch(query: String) {
+        _statusSearchInput.value = StatusSearchInput(accountGeneration.value, query.take(180))
+    }
+    internal val statusSearchProjection: StateFlow<StatusSearchProjection?> =
+        combine(_statusSearchInput, accountGeneration) { input, generation ->
+            input.takeIf { it.generation == generation && it.query.isNotBlank() }
+        }.flatMapLatest { input ->
+            if (input == null) flowOf<StatusSearchProjection?>(null)
+            else flow<StatusSearchProjection?> {
+                // Cancel superseded work and don't replace the last good result on route disposal.
+                kotlinx.coroutines.delay(120)
+                emitAll(observeCajuzSearch(input.query).map { StatusSearchProjection(input.generation, input.query, it) })
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val allContacts: StateFlow<List<ContactEntity>> = activeDaoFlow
         .flatMapLatest { it.observeContacts() }
@@ -864,18 +908,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .distinctUntilChanged()
 
     private val homeFilterCriteria = combine(
-        allChatsIncludingArchived,
+        homeThreads,
         appLockConfig,
         lockedChatsRevealed,
         localPinnedChats
-    ) { chats, lockCfg, revealed, localPins ->
-        QuadFilterState(inheritCommunityAvatars(applyLocalPins(chats, localPins, WaRealtimeService.persistedLidToPn)), "", AppLockManager.shouldHideLockedChats(lockCfg, revealed))
+    ) { snapshot, lockCfg, revealed, localPins ->
+        QuadFilterState(
+            inheritCommunityAvatars(applyLocalPins(snapshot.rows, localPins, WaRealtimeService.persistedLidToPn)),
+            "",
+            AppLockManager.shouldHideLockedChats(lockCfg, revealed),
+            snapshot,
+            com.wa.beastclient.ui.screens.cajuzSearchProtectedIdentities(
+                snapshot.rows.filter { it.isLocked }.map { it.jid }, WaRealtimeService.persistedLidToPn
+            )
+        )
     }
 
     private data class QuadFilterState(
         val chats: List<ChatEntity>,
         val query: String,
-        val hideLocked: Boolean
+        val hideLocked: Boolean,
+        val snapshot: HomeThreadSnapshot,
+        val protectedIdentities: Set<String>
     )
 
     /** If Chats is hidden, its Communities view is unavailable and parents can join Groups. */
@@ -887,7 +941,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun selectedListJids(lists: List<ChatList>, id: String?): Set<String>? =
         id?.let { wanted -> lists.firstOrNull { it.id == wanted }?.chatJids?.toSet() ?: if (isRemoteChatListId(wanted)) emptySet() else null }
 
-    data class HomeChatProjection(val chip: HomeFilterChip, val labelId: String?, val rows: List<ChatEntity>)
+    data class HomeChatProjection(
+        val chip: HomeFilterChip,
+        val labelId: String?,
+        val rows: List<ChatEntity>,
+        val generation: Long = -1,
+        val loaded: Boolean = false,
+        val failed: Boolean = false,
+        val hasCachedThreads: Boolean = false
+    )
 
     val filteredChats: StateFlow<HomeChatProjection> = combine(
         homeFilterCriteria,
@@ -895,8 +957,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         communitiesViewUnavailable,
         combine(chatLists, _selectedListId, followUps) { lists, id, states -> Triple(lists, id, states) }
     ) { state, chip, showCommunities, listSelection ->
+        // Build the guard from archived records too: a visible alias can belong to a locked archive.
+        val safeRows = if (chip == HomeFilterChip.LOCKED) state.chats else state.chats.filterNot { thread ->
+            thread.isArchived || com.wa.beastclient.ui.screens.searchIdentity(thread.jid) in state.protectedIdentities
+        }
         val rows = filterHomeThreads(
-            state.chats.filter { chip == HomeFilterChip.LOCKED || !it.isArchived },
+            safeRows,
             chip, state.query, state.hideLocked,
             includeCommunityParents = chip == HomeFilterChip.LOCKED || showCommunities,
             listJids = selectedListJids(listSelection.first, listSelection.second),
@@ -904,7 +970,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             smartLists = listSelection.first,
             followUps = listSelection.third
         )
-        HomeChatProjection(chip, listSelection.second, rows)
+        HomeChatProjection(chip, listSelection.second, rows,
+            generation = state.snapshot.generation, loaded = state.snapshot.loaded,
+            failed = state.snapshot.failed, hasCachedThreads = state.snapshot.rows.isNotEmpty())
     }.stateIn(viewModelScope, SharingStarted.Lazily, HomeChatProjection(HomeFilterChip.INBOX, null, emptyList()))
 
     val homeUnreadCounts: StateFlow<HomeUnreadCounts> = combine(
@@ -912,7 +980,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         communitiesViewUnavailable
     ) { state, showCommunities ->
         computeHomeUnreadCounts(
-            chats = state.chats.filterNot { it.isArchived },
+            chats = state.chats.filterNot {
+                it.isArchived || com.wa.beastclient.ui.screens.searchIdentity(it.jid) in state.protectedIdentities
+            },
             hideLocked = state.hideLocked,
             separateGroupsAndChats = false,
             includeCommunityParents = showCommunities

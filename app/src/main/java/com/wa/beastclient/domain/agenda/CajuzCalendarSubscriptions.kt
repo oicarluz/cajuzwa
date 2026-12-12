@@ -1,6 +1,7 @@
 package com.wa.beastclient.domain.agenda
 
 import java.time.ZoneId
+import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -90,6 +91,7 @@ internal class CajuzCalendarOutcome(
     val subscription: CajuzCalendarSubscription,
     val feed: CajuzCalendarFeed?,
     val failure: IcalProblem? = null,
+    val lastSuccessfulSync: Instant? = null,
 )
 
 internal suspend fun readCajuzCalendars(
@@ -97,23 +99,44 @@ internal suspend fun readCajuzCalendars(
     calendars: List<CajuzCalendarSubscription>,
     zone: ZoneId,
     previous: List<CajuzCalendarOutcome> = emptyList(),
+    retryOnly: String? = null,
+    now: () -> Instant = Instant::now,
 ): List<CajuzCalendarOutcome> = coroutineScope {
     val slots = Semaphore(3)
     val old = previous.associateBy { it.subscription.id }
     calendars.map { calendar ->
         async {
+            val prior = old[calendar.id]?.takeIf { it.subscription.address == calendar.address }
+            if (retryOnly != null && retryOnly != calendar.id) {
+                return@async prior ?: CajuzCalendarOutcome(calendar, null)
+            }
             slots.withPermit {
-                try {
+                val result = try {
                     val imported = source.download(calendar.address, zone)
-                    CajuzCalendarOutcome(calendar, imported.copy(events = imported.events.map { event ->
-                        event.copy(id = "${calendar.id}:${event.id}", calendarName = calendar.name)
-                    }))
+                    CajuzCalendarSnapshot(imported.copy(events = imported.events.map { event ->
+                        event.copy(id = "${calendar.id}:${event.id}", calendarName = calendar.name, calendarId = calendar.id)
+                    }), now())
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: Exception) {
-                    val cached = old[calendar.id]?.takeIf { it.subscription.address == calendar.address }?.feed
-                    CajuzCalendarOutcome(calendar, cached, icalProblem(error, IcalProblem.NETWORK))
+                    val cached = if (prior?.feed == null) try {
+                        source.restoreCalendar(calendar, zone)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        null
+                    } else null
+                    return@withPermit CajuzCalendarOutcome(calendar, prior?.feed ?: cached?.feed,
+                        icalProblem(error, IcalProblem.NETWORK), prior?.lastSuccessfulSync ?: cached?.lastSuccessfulSync)
                 }
+                try {
+                    source.cacheCalendar(calendar, zone, result)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    // Disk caching can fail independently; this refresh still succeeded.
+                }
+                CajuzCalendarOutcome(calendar, result.feed, lastSuccessfulSync = result.lastSuccessfulSync)
             }
         }
     }.awaitAll()

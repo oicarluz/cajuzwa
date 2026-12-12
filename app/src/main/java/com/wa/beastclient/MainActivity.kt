@@ -106,6 +106,7 @@ data class IncomingShareData(
 )
 
 open class MainActivity : FragmentActivity() {
+    private val pendingChatReminderToken = MutableStateFlow<String?>(null)
     private val pendingOpenChatJid = MutableStateFlow<String?>(null)
     private val pendingOpenChatAccountId = MutableStateFlow<String?>(null)
     /** True when the pending chat was asked for from inside Wupp, so it opens on top (Back returns). */
@@ -174,6 +175,13 @@ open class MainActivity : FragmentActivity() {
 
     private fun handleShortcutAndChatIntent(targetIntent: Intent?) {
         if (targetIntent == null) return
+        if (targetIntent.action == com.wa.beastclient.domain.reminders.ChatReminderStore.ACTION_OPEN) {
+            pendingChatReminderToken.value = targetIntent.getStringExtra(
+                com.wa.beastclient.domain.reminders.ChatReminderStore.EXTRA_TOKEN
+            )
+            targetIntent.removeExtra(com.wa.beastclient.domain.reminders.ChatReminderStore.EXTRA_TOKEN)
+            return
+        }
         if (handleWhatsAppLinkIntent(targetIntent)) return
         val openJid = targetIntent.getStringExtra("open_chat_jid")?.takeIf { it.isNotBlank() }
         if (openJid != null) {
@@ -326,6 +334,7 @@ open class MainActivity : FragmentActivity() {
                 com.wa.beastclient.core.perf.FrameJankMonitor.screen = perfScreen
             }
             val currentChatJid = WuppBackStackOps.activeChatJid(backStack)
+            val reminderToken by pendingChatReminderToken.collectAsStateWithLifecycle()
             val requestedChatJid by pendingOpenChatJid.collectAsStateWithLifecycle()
             val requestedChatAccountId by pendingOpenChatAccountId.collectAsStateWithLifecycle()
             val requestedShortcutAction by pendingShortcutAction.collectAsStateWithLifecycle()
@@ -464,6 +473,37 @@ open class MainActivity : FragmentActivity() {
                 }
             }
 
+            LaunchedEffect(reminderToken, setupDone, bridgeStatus.isLoggedIn, activeAccountId,
+                isSwitchingAccount, isAppLocked, accountGeneration) {
+                val token = reminderToken ?: return@LaunchedEffect
+                if (!setupDone || !bridgeStatus.isLoggedIn || isAppLocked || isSwitchingAccount) return@LaunchedEffect
+                val reminder = withContext(Dispatchers.IO) {
+                    com.wa.beastclient.domain.reminders.ChatReminderStore.lookup(this@MainActivity, token)
+                }
+                val target = reminder?.takeIf { it.accountId == activeAccountId }?.chatJid
+                val chat = target?.let { vm.observeChat(it).first() }
+                if (vm.isAppLocked.value || vm.activeAccountId.value != activeAccountId ||
+                    vm.accountGeneration.value != accountGeneration || pendingChatReminderToken.value != token
+                ) return@LaunchedEffect
+                pendingChatReminderToken.value = null
+                val hidden = vm.hiddenLockedJids.value
+                if (target != null && chat?.isLocked == false &&
+                    !com.wa.beastclient.ui.screens.isCajuzSearchProtected(
+                        target, hidden, com.wa.beastclient.core.service.WaRealtimeService.chatLabelAliases.value
+                    )
+                ) {
+                    WuppBackStackOps.openChat(backStack, target)
+                    // Remove only after navigation; no metadata passes through the notification.
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        com.wa.beastclient.domain.reminders.ChatReminderStore.consume(this@MainActivity, token)
+                    }
+                } else {
+                    WuppBackStackOps.resetToHome(backStack)
+                    android.widget.Toast.makeText(this@MainActivity, appString(R.string.cajuz_reminder_chat_unavailable),
+                        android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+
             LaunchedEffect(intent?.getBooleanExtra("open_update_prompt", false)) {
                 if (intent?.getBooleanExtra("open_update_prompt", false) == true) {
                     intent?.removeExtra("open_update_prompt")
@@ -570,6 +610,8 @@ open class MainActivity : FragmentActivity() {
                         val groupsListState = rememberLazyListState()
                         val updatesListState = rememberLazyListState()
                         val communitiesListState = rememberLazyListState()
+                        // The mobile navigation entry can leave composition while a chat is open.
+                        val communitiesSelection = rememberSaveable { mutableStateOf(false) }
                         val callsListState = rememberLazyListState()
                         val toolsListState = rememberLazyListState()
 
@@ -596,6 +638,7 @@ open class MainActivity : FragmentActivity() {
                                 groupsListState = groupsListState,
                                 updatesListState = updatesListState,
                                 communitiesListState = communitiesListState,
+                                communitiesSelection = communitiesSelection,
                                 callsListState = callsListState,
                                 toolsListState = toolsListState,
                                 highlightTelegramInSettings = highlightTelegramInSettings,

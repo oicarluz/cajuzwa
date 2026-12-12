@@ -40,4 +40,9 @@
     <string name="cajuz_ical_invalid_name">Takvim adını girin.</string>
     <string name="cajuz_ical_source_stale">%1$s: son yüklenen etkinlikler gösteriliyor. %2$s</string>
     <string name="cajuz_ical_source_failed">%1$s: %2$s</string>
+    <string name="cajuz_ical_retry">Yeniden dene</string>
+    <string name="cajuz_ical_last_sync">Son başarılı eşitleme: %1$s</string>
+    <string name="cajuz_ical_never_sync">Henüz eşitlenmedi.</string>
+    <string name="cajuz_ical_cached_events">Son yüklenen etkinlikler gösteriliyor.</string>
+    <string name="cajuz_ical_next_today">Bugün sıradaki</string>
 </resources>

@@ -34,6 +34,8 @@ internal interface CajuzCalendarSource {
     suspend fun saveCalendar(calendar: CajuzCalendarSubscription)
     suspend fun removeCalendar(id: String)
     suspend fun download(address: String, zone: ZoneId): CajuzCalendarFeed
+    suspend fun cacheCalendar(calendar: CajuzCalendarSubscription, zone: ZoneId, snapshot: CajuzCalendarSnapshot) = Unit
+    suspend fun restoreCalendar(calendar: CajuzCalendarSubscription, zone: ZoneId): CajuzCalendarSnapshot? = null
 }
 
 internal enum class IcalProblem { ADDRESS, ACCESS, MISSING, FORMAT, REDIRECT, NETWORK, SERVER, SIZE, STORAGE, DUPLICATE, LIMIT, NAME }
@@ -59,39 +61,74 @@ internal class DeviceCajuzCalendarSource(context: Context, account: String) : Ca
     private val accountKey = MessageDigest.getInstance("SHA-256")
         .digest(account.encodeToByteArray()).joinToString("") { "%02x".format(it) }
     private val keyAlias = "cajuz.agenda.ical.v1.$accountKey"
-    private val secret = AtomicFile(File(context.applicationContext.noBackupFilesDir, "cajuz-agenda-ical.v1.$accountKey"))
+    private val storage = context.applicationContext.noBackupFilesDir
+    private val secret = AtomicFile(File(storage, "cajuz-agenda-ical.v1.$accountKey"))
+    private fun cacheFile(id: String): AtomicFile {
+        require(id == "legacy" || id.length == 36 && java.util.UUID.fromString(id).toString() == id)
+        return AtomicFile(File(storage, "cajuz-agenda-cache.v1.$accountKey.$id"))
+    }
 
     override suspend fun configuredCalendars(): List<CajuzCalendarSubscription> = withContext(Dispatchers.IO) {
         diskLock.withLock { readCalendars() }
     }
 
-    private fun readCalendars(): List<CajuzCalendarSubscription> {
-        if (!secret.baseFile.exists() && !File(secret.baseFile.path + ".bak").exists()) return emptyList()
-        val sealed = secret.openRead().use { stream ->
-            require(stream.channel.size() in 29L..MAX_STORE_BYTES.toLong())
-            stream.readBytes().also { require(it.size in 29..MAX_STORE_BYTES) }
+    private fun readCalendars(): List<CajuzCalendarSubscription> =
+        readEncrypted(secret, MAX_STORE_BYTES)?.decodeToString()?.let(::decodeCalendarStore).orEmpty()
+
+    private fun readEncrypted(file: AtomicFile, max: Int): ByteArray? {
+        if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) return null
+        val sealed = file.openRead().use { stream ->
+            require(stream.channel.size() in 29L..max.toLong())
+            stream.readBytes().also { require(it.size in 29..max) }
         }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         val key = keyStore().getKey(keyAlias, null) as? SecretKey ?: error("Calendar key unavailable")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, sealed, 0, 12))
-        return decodeCalendarStore(cipher.doFinal(sealed, 12, sealed.size - 12).decodeToString())
+        return cipher.doFinal(sealed, 12, sealed.size - 12)
     }
 
     override suspend fun saveCalendar(calendar: CajuzCalendarSubscription): Unit = withContext(Dispatchers.IO) {
-        diskLock.withLock { writeCalendars(upsertCalendar(readCalendars(), calendar)) }
+        diskLock.withLock {
+            val previous = readCalendars()
+            writeCalendars(upsertCalendar(previous, calendar))
+            if (previous.none { it.id == calendar.id && it.address == calendar.address }) cacheFile(calendar.id).delete()
+        }
     }
 
     override suspend fun removeCalendar(id: String): Unit = withContext(Dispatchers.IO) {
         diskLock.withLock {
             val previous = readCalendars()
             val next = previous.filterNot { it.id == id }
-            if (next.size != previous.size) writeCalendars(next)
+            if (next.size != previous.size) {
+                writeCalendars(next)
+                cacheFile(id).delete()
+            }
         }
     }
 
+    override suspend fun cacheCalendar(calendar: CajuzCalendarSubscription, zone: ZoneId, snapshot: CajuzCalendarSnapshot): Unit =
+        withContext(Dispatchers.IO) {
+            diskLock.withLock {
+                if (readCalendars().none { it.id == calendar.id && it.address == calendar.address }) return@withLock
+                val file = cacheFile(calendar.id)
+                writeEncrypted(file, encodeCalendarSnapshot(calendar, zone, snapshot), MAX_ICAL_CACHE_BYTES)
+            }
+        }
+
+    override suspend fun restoreCalendar(calendar: CajuzCalendarSubscription, zone: ZoneId): CajuzCalendarSnapshot? =
+        withContext(Dispatchers.IO) {
+            diskLock.withLock {
+                if (readCalendars().none { it.id == calendar.id && it.address == calendar.address }) return@withLock null
+                readEncrypted(cacheFile(calendar.id), MAX_ICAL_CACHE_BYTES)?.let { decodeCalendarSnapshot(it, calendar, zone) }
+            }
+        }
+
     private fun writeCalendars(calendars: List<CajuzCalendarSubscription>) {
-        val value = encodeCalendarStore(calendars)
-        require(value.size + 28 <= MAX_STORE_BYTES)
+        writeEncrypted(secret, encodeCalendarStore(calendars), MAX_STORE_BYTES)
+    }
+
+    private fun writeEncrypted(file: AtomicFile, value: ByteArray, max: Int) {
+        require(value.size + 28 <= max)
         val key = keyStore().getKey(keyAlias, null) as? SecretKey ?: KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore"
         ).run {
@@ -105,12 +142,12 @@ internal class DeviceCajuzCalendarSource(context: Context, account: String) : Ca
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
         require(cipher.iv.size == 12)
-        val stream = secret.startWrite()
+        val stream = file.startWrite()
         try {
             stream.write(cipher.iv + cipher.doFinal(value))
-            secret.finishWrite(stream)
+            file.finishWrite(stream)
         } catch (e: Exception) {
-            secret.failWrite(stream)
+            file.failWrite(stream)
             throw e
         }
     }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_reminder_action">ذكّرني بهذه المحادثة</string>
+    <string name="cajuz_reminder_later">لاحقًا (بعد ساعة)</string>
+    <string name="cajuz_reminder_tomorrow">غدًا الساعة ٩ صباحًا</string>
+    <string name="cajuz_reminder_choose">اختيار التاريخ والوقت</string>
+    <string name="cajuz_reminder_future">اختر وقتًا مستقبليًا خلال سنة واحدة.</string>
+    <string name="cajuz_reminder_notifications_off">فعّل إشعارات CAJUZ WA لتلقي هذا التذكير.</string>
+    <string name="cajuz_reminder_notification_settings">إعدادات الإشعارات</string>
+    <string name="cajuz_reminder_saved">تم ضبط التذكير</string>
+    <string name="cajuz_reminder_failed">تعذّر ضبط التذكير</string>
+    <string name="cajuz_reminder_channel">تذكيرات المحادثات</string>
+    <string name="cajuz_reminder_notification_title">تذكير بالمحادثة</string>
+    <string name="cajuz_reminder_notification_body">لديك تذكير شخصي في CAJUZ WA.</string>
+    <string name="cajuz_reminder_chat_unavailable">هذه المحادثة غير متاحة في الحساب النشط.</string>
+    <string name="cajuz_reminder_cancel">إلغاء</string>
+</resources>

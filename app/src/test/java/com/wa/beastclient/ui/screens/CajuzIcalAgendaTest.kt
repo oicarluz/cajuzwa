@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -21,6 +22,11 @@ import androidx.compose.ui.unit.dp
 import com.wa.beastclient.domain.agenda.CajuzCalendarFeed
 import com.wa.beastclient.domain.agenda.CajuzCalendarParser
 import com.wa.beastclient.domain.agenda.CajuzCalendarSource
+import com.wa.beastclient.domain.agenda.CajuzCalendarEvent
+import com.wa.beastclient.domain.agenda.CajuzCalendarSnapshot
+import com.wa.beastclient.domain.agenda.decodeCalendarSnapshot
+import com.wa.beastclient.domain.agenda.encodeCalendarSnapshot
+import com.wa.beastclient.domain.agenda.nextCalendarEventToday
 import com.wa.beastclient.domain.agenda.CajuzCalendarSubscription
 import com.wa.beastclient.domain.agenda.decodeCalendarStore
 import com.wa.beastclient.domain.agenda.encodeCalendarStore
@@ -35,6 +41,7 @@ import com.wa.beastclient.domain.agenda.icalSameOriginRedirect
 import com.wa.beastclient.domain.agenda.parseIcalResponse
 import com.wa.beastclient.domain.agenda.validCajuzCalendarUrl
 import java.time.LocalDate
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -219,8 +226,83 @@ class CajuzIcalAgendaTest {
         assertEquals(0, next.calls)
     }
 
+    @Test fun agendaRetriesOnlyTheFailedSourceAndKeepsCachedAndOtherEvents() {
+        val first = CajuzCalendarSubscription("work", "Escola", "https://example.invalid/work.ics")
+        val second = CajuzCalendarSubscription("home", "Casa", "https://example.invalid/home.ics")
+        val source = TestSource(false).apply {
+            calendars = listOf(first, second)
+            failedAddress = first.address
+            feedSnapshots[first.id] = CajuzCalendarSnapshot(
+                CajuzCalendarFeed(listOf(todayEvent("work:old", "Evento preservado", 9, first))),
+                Instant.parse("2026-12-12T06:30:00Z"),
+            )
+        }
+        ui.setContent {
+            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
+                today = LocalDate.of(2026, 12, 12), nowOverride = LocalDateTime.of(2026, 12, 12, 8, 0))
+        }
+        ui.onNodeWithText("Última sincronização:", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("Mostrando os últimos eventos carregados.").assertIsDisplayed()
+        assertEquals(1, source.downloads[first.address])
+        assertEquals(1, source.downloads[second.address])
+        ui.onNodeWithText("Próximos eventos").performClick()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Evento preservado"))
+        ui.onNodeWithText("Evento preservado").assertIsDisplayed()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Reunião com a equipe"))
+        ui.onNodeWithText("Reunião com a equipe").assertIsDisplayed()
+        ui.runOnIdle { source.failedAddress = null }
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasTestTag("cajuz-ical-retry-work"))
+        ui.onNodeWithTag("cajuz-ical-retry-work").performClick()
+        ui.onNodeWithTag("cajuz-ical-retry-work").assertDoesNotExist()
+        assertEquals(2, source.downloads[first.address])
+        assertEquals(1, source.downloads[second.address])
+    }
+
+    @Test fun nextTodayCardOpensDetailsWithSourceAndDisappearsWhenNotUpcoming() {
+        val calendar = CajuzCalendarSubscription("work", "Agenda da escola", "https://example.invalid/work.ics")
+        val source = TestSource(false).apply {
+            calendars = listOf(calendar)
+            overrideFeed = CajuzCalendarFeed(listOf(todayEvent("soon", "Próximo compromisso", 11, calendar)))
+        }
+        var now by mutableStateOf(LocalDateTime.of(2026, 12, 12, 8, 0))
+        ui.setContent {
+            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
+                today = LocalDate.of(2026, 12, 12), nowOverride = now)
+        }
+        ui.onNodeWithTag("cajuz-ical-next-today").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Agenda da escola").assertIsDisplayed()
+        ui.onNodeWithText("Fechar").performClick()
+        ui.runOnIdle { now = now.plusHours(5) }
+        ui.onNodeWithTag("cajuz-ical-next-today").assertDoesNotExist()
+    }
+
+    @Test fun boundedCachePayloadRoundTripRestoresOnlyMatchingFeedAndTimezone() {
+        val calendar = CajuzCalendarSubscription("work", "Escola", "https://example.invalid/private.ics?token=fixture")
+        val moment = Instant.parse("2026-12-12T06:30:00Z")
+        val snapshot = CajuzCalendarSnapshot(CajuzCalendarFeed(listOf(todayEvent("work:one", "Reunião", 9, calendar))), moment)
+        val contents = encodeCalendarSnapshot(calendar, ZoneOffset.UTC, snapshot)
+        assertFalse(contents.decodeToString().contains("token=fixture"))
+        val restored = requireNotNull(decodeCalendarSnapshot(contents, calendar, ZoneOffset.UTC))
+        assertEquals(moment, restored.lastSuccessfulSync)
+        assertEquals("work:one", restored.feed.events.single().id)
+        assertNull(decodeCalendarSnapshot(contents, calendar, ZoneId.of("America/Maceio")))
+        val changed = CajuzCalendarSubscription("work", "Escola", "https://example.invalid/changed.ics")
+        assertNull(decodeCalendarSnapshot(contents, changed, ZoneOffset.UTC))
+        assertEquals(2, calendarTintSlots(listOf("work", "home")).values.distinct().size)
+        assertEquals(calendarTintSlots(listOf("work", "home")), calendarTintSlots(listOf("home", "work")))
+        assertNull(nextCalendarEventToday(snapshot.feed.events, LocalDateTime.of(2026, 12, 12, 10, 0)))
+    }
+
+    private fun todayEvent(id: String, title: String, hour: Int, calendar: CajuzCalendarSubscription) =
+        CajuzCalendarEvent(id, title, "", "", LocalDateTime.of(2026, 12, 12, hour, 0),
+            null, false, calendar.name, calendar.id)
+
     private inner class TestSource(connected: Boolean) : CajuzCalendarSource {
         var calls = 0
+        var overrideFeed: CajuzCalendarFeed? = null
+        val downloads = mutableMapOf<String, Int>()
+        val feedSnapshots = mutableMapOf<String, CajuzCalendarSnapshot>()
+        override suspend fun restoreCalendar(calendar: CajuzCalendarSubscription, zone: ZoneId) = feedSnapshots[calendar.id]
         var replacements = 0
         var problem: IcalProblem? = null
         var failedAddress: String? = null
@@ -233,9 +315,10 @@ class CajuzIcalAgendaTest {
         override suspend fun removeCalendar(id: String) { calendars = calendars.filterNot { it.id == id } }
         override suspend fun download(address: String, zone: ZoneId): CajuzCalendarFeed {
             calls += 1
+            downloads[address] = (downloads[address] ?: 0) + 1
             if (address == failedAddress) throw IcalReadFailure(IcalProblem.ACCESS)
             problem?.let { throw IcalReadFailure(it) }
-            return CajuzCalendarParser.parse(fixture, zone)
+            return overrideFeed ?: CajuzCalendarParser.parse(fixture, zone)
         }
     }
 

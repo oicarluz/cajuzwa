@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_reminder_action">Ricordami questa chat</string>
+    <string name="cajuz_reminder_later">Più tardi (tra 1 ora)</string>
+    <string name="cajuz_reminder_tomorrow">Domani alle 9:00</string>
+    <string name="cajuz_reminder_choose">Scegli data e ora</string>
+    <string name="cajuz_reminder_future">Scegli una data futura, entro un anno.</string>
+    <string name="cajuz_reminder_notifications_off">Attiva le notifiche di CAJUZ WA per ricevere il promemoria.</string>
+    <string name="cajuz_reminder_notification_settings">Impostazioni delle notifiche</string>
+    <string name="cajuz_reminder_saved">Promemoria impostato</string>
+    <string name="cajuz_reminder_failed">Impossibile impostare il promemoria</string>
+    <string name="cajuz_reminder_channel">Promemoria delle chat</string>
+    <string name="cajuz_reminder_notification_title">Promemoria di chat</string>
+    <string name="cajuz_reminder_notification_body">Hai un promemoria personale in CAJUZ WA.</string>
+    <string name="cajuz_reminder_chat_unavailable">Questa chat non è disponibile nell’account attivo.</string>
+    <string name="cajuz_reminder_cancel">Annulla</string>
+</resources>

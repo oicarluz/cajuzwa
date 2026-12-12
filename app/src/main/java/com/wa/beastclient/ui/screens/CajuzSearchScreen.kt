@@ -8,11 +8,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -23,12 +18,10 @@ import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.data.db.ContactEntity
 import com.wa.beastclient.data.db.MessageEntity
 import com.wa.beastclient.ui.HomeFilterChip
-import com.wa.beastclient.ui.MainViewModel
 import com.wa.beastclient.ui.filterHomeThreads
 import com.wa.beastclient.ui.searchContactsWithoutChat
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTextSize
-import kotlinx.coroutines.delay
 
 internal data class CajuzSearchResults(
     val chats: List<ChatEntity> = emptyList(),
@@ -88,25 +81,6 @@ internal fun buildCajuzSearchResults(
         // The DAO already joins current lock state; enforce alias exclusion again here.
         messages = hits.asSequence().filter { it.chatJid in publicJids && searchIdentity(it.chatJid) !in locked }.take(12).toList()
     )
-}
-
-@Composable
-internal fun rememberCajuzSearchResults(
-    viewModel: MainViewModel,
-    accountGeneration: Long,
-    query: String,
-    active: Boolean
-): CajuzSearchResults? {
-    var results by remember(accountGeneration, query, active) { mutableStateOf<CajuzSearchResults?>(null) }
-    LaunchedEffect(accountGeneration, query, active) {
-        if (active && query.isNotBlank()) {
-            delay(120)
-            viewModel.observeCajuzSearch(query).collect {
-                if (viewModel.accountGeneration.value == accountGeneration) results = it
-            }
-        }
-    }
-    return results
 }
 
 internal fun LazyListScope.cajuzSearchRows(visible: CajuzSearchResults, onOpen: (String) -> Unit) {

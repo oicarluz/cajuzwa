@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_reminder_action">Me lembrar desta conversa</string>
+    <string name="cajuz_reminder_later">Mais tarde (em 1 hora)</string>
+    <string name="cajuz_reminder_tomorrow">Amanhã às 9h</string>
+    <string name="cajuz_reminder_choose">Escolher data e hora</string>
+    <string name="cajuz_reminder_future">Escolha um horário futuro, em até um ano.</string>
+    <string name="cajuz_reminder_notifications_off">Ative as notificações do CAJUZ WA para receber o lembrete.</string>
+    <string name="cajuz_reminder_notification_settings">Configurações de notificação</string>
+    <string name="cajuz_reminder_saved">Lembrete marcado</string>
+    <string name="cajuz_reminder_failed">Não foi possível marcar o lembrete</string>
+    <string name="cajuz_reminder_channel">Lembretes de conversas</string>
+    <string name="cajuz_reminder_notification_title">Lembrete de conversa</string>
+    <string name="cajuz_reminder_notification_body">Você tem um lembrete pessoal no CAJUZ WA.</string>
+    <string name="cajuz_reminder_chat_unavailable">Esta conversa não está disponível na conta ativa.</string>
+    <string name="cajuz_reminder_cancel">Cancelar</string>
+</resources>

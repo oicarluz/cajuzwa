@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_cfs_create_from_message">Crea attività</string>
+    <string name="cajuz_cfs_send_destination">Scuola: %1$s</string>
+    <string name="cajuz_cfs_review_before_send">Controlla i dati prima di inviarli alla scuola.</string>
+</resources>

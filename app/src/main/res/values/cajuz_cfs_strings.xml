@@ -12,9 +12,9 @@
     <string name="cajuz_cfs_due">Due date (YYYY-MM-DD)</string>
     <string name="cajuz_cfs_responsible">Assign to (optional)</string>
     <string name="cajuz_cfs_unassigned">Unassigned</string>
-    <string name="cajuz_cfs_create_from_message">Create task in CFS</string>
+    <string name="cajuz_cfs_create_from_message">Create task</string>
     <string name="cajuz_cfs_created">Task created in CAJUZ for Schools</string>
-    <string name="cajuz_cfs_review_before_send">Only the text shown below will be sent to the connected school. Review it before sending.</string>
+    <string name="cajuz_cfs_review_before_send">Review the details before sending them to the school.</string>
     <string name="cajuz_cfs_title">Title</string>
     <string name="cajuz_cfs_description">Description</string>
     <string name="cajuz_cfs_write_unconfirmed">Creation not confirmed. Try again with this same draft to avoid a duplicate.</string>
@@ -34,4 +34,5 @@
     <string name="cajuz_cfs_setup_connection">Connect CAJUZ for Schools</string>
     <string name="cajuz_cfs_edit_connection">Edit connection</string>
     <string name="cajuz_cfs_disconnected">No school is connected to this account on this device.</string>
+    <string name="cajuz_cfs_send_destination">School: %1$s</string>
 </resources>

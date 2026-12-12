@@ -30,6 +30,14 @@ class CfsTasksClientTest {
         assertFalse(connection.toString().contains("example.invalid"))
     }
 
+    @Test fun confirmationDestinationDoesNotShowCredentialsOrInstallationPath() {
+        assertEquals("wp.example.invalid", CfsTasksClient(connection).destinationHost)
+        val alternate = CfsConnection("https://wp.example.invalid:8443/tenant-private/", "fixture-role", "demo")
+        assertEquals("wp.example.invalid:8443", CfsTasksClient(alternate).destinationHost)
+        val untrusted = CfsConnection("https://account:secret@wp.example.invalid/", "fixture-role", "demo")
+        assertNull(CfsTasksClient(untrusted).destinationHost)
+    }
+
     @Test fun connectionTestUsesPermissionAndOpensNoPrivateRecords() = runBlocking {
         val origin = FakeWordPress(basic)
         val client = CfsTasksClient(connection, origin)

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_reminder_action">Remind me about this chat</string>
+    <string name="cajuz_reminder_later">Later (in 1 hour)</string>
+    <string name="cajuz_reminder_tomorrow">Tomorrow at 9:00</string>
+    <string name="cajuz_reminder_choose">Choose date and time</string>
+    <string name="cajuz_reminder_future">Choose a time in the future, within one year.</string>
+    <string name="cajuz_reminder_notifications_off">Enable CAJUZ WA notifications to receive this reminder.</string>
+    <string name="cajuz_reminder_notification_settings">Notification settings</string>
+    <string name="cajuz_reminder_saved">Reminder set</string>
+    <string name="cajuz_reminder_failed">Could not set the reminder</string>
+    <string name="cajuz_reminder_channel">Chat reminders</string>
+    <string name="cajuz_reminder_notification_title">Chat reminder</string>
+    <string name="cajuz_reminder_notification_body">You have a personal reminder in CAJUZ WA.</string>
+    <string name="cajuz_reminder_chat_unavailable">This chat is not available in the active account.</string>
+    <string name="cajuz_reminder_cancel">Cancel</string>
+</resources>

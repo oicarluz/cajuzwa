@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_reminder_action">Me rappeler cette discussion</string>
+    <string name="cajuz_reminder_later">Plus tard (dans 1 heure)</string>
+    <string name="cajuz_reminder_tomorrow">Demain à 9 h</string>
+    <string name="cajuz_reminder_choose">Choisir la date et l’heure</string>
+    <string name="cajuz_reminder_future">Choisissez une date future, dans un délai d’un an.</string>
+    <string name="cajuz_reminder_notifications_off">Activez les notifications de CAJUZ WA pour recevoir ce rappel.</string>
+    <string name="cajuz_reminder_notification_settings">Paramètres des notifications</string>
+    <string name="cajuz_reminder_saved">Rappel programmé</string>
+    <string name="cajuz_reminder_failed">Impossible de programmer le rappel</string>
+    <string name="cajuz_reminder_channel">Rappels de discussions</string>
+    <string name="cajuz_reminder_notification_title">Rappel de discussion</string>
+    <string name="cajuz_reminder_notification_body">Vous avez un rappel personnel dans CAJUZ WA.</string>
+    <string name="cajuz_reminder_chat_unavailable">Cette discussion n’est pas disponible sur le compte actif.</string>
+    <string name="cajuz_reminder_cancel">Annuler</string>
+</resources>

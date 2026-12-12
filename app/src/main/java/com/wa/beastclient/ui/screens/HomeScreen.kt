@@ -395,7 +395,7 @@ import com.wa.beastclient.ui.components.applyChatTapInSelection
 import com.wa.beastclient.ui.components.MessageHistorySheet
 import com.wa.beastclient.ui.components.ChatListEditorSheet
 import com.wa.beastclient.ui.components.LabelManagerDialog
-import com.wa.beastclient.ui.components.SyncedLabelsPreviewDialog
+import com.wa.beastclient.ui.components.CajuzSyncedLabelsProfileSettings
 import com.wa.beastclient.ui.components.FollowUpDialog
 import com.wa.beastclient.domain.lists.FollowUpState
 import com.wa.beastclient.domain.lists.followUpFor
@@ -564,6 +564,7 @@ fun HomeScreen(
     updatesListState: LazyListState = rememberLazyListState(),
     channelsListState: LazyListState = rememberLazyListState(),
     communitiesListState: LazyListState = rememberLazyListState(),
+    communitiesSelection: androidx.compose.runtime.MutableState<Boolean> = remember { mutableStateOf(false) },
     callsListState: LazyListState = rememberLazyListState(),
     toolsListState: LazyListState = rememberLazyListState(),
     highlightTelegramInSettings: Boolean = false,
@@ -595,7 +596,8 @@ fun HomeScreen(
     var labelManagerTab by remember { mutableStateOf<Boolean?>(null) }
     val followUps by viewModel.followUps.collectAsStateWithLifecycle()
     val followUpAccount by viewModel.activeAccountId.collectAsStateWithLifecycle()
-    var communitiesOpen by remember(followUpAccount) { mutableStateOf(false) }
+    var communitiesOpen by communitiesSelection
+    var expandedCommunityJids by rememberSaveable(followUpAccount) { mutableStateOf(arrayListOf<String>()) }
     val conversationScope = rememberCoroutineScope()
     val conversationTarget = conversationDestination(
         communitiesOpen,
@@ -617,7 +619,6 @@ fun HomeScreen(
         }
     }
     var showFollowUps by remember(followUpAccount) { mutableStateOf(false) }
-    var showSyncedLabels by remember(followUpAccount) { mutableStateOf(false) }
     val syncedLabelsAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
     // Open "Find by username" dialog (#98), holding what to search for; null = closed.
     var usernameLookupQuery by remember { mutableStateOf<String?>(null) }
@@ -837,7 +838,11 @@ fun HomeScreen(
 
     val hostActivity = remember(context) { context.findFragmentActivity() }
     val pinAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
-    var statusSearchQuery by remember(pinAccountGeneration) { mutableStateOf("") }
+    val statusSearchQuery by viewModel.statusSearchQuery.collectAsStateWithLifecycle()
+    val statusSearchProjection by viewModel.statusSearchProjection.collectAsStateWithLifecycle()
+    val statusSearchResults = statusSearchProjection?.takeIf {
+        it.generation == pinAccountGeneration && it.query == statusSearchQuery
+    }?.results
     var lockedPinPrompt by remember(pinAccountGeneration) { mutableStateOf(false) }
     var lockedPinEnrolling by remember(pinAccountGeneration) { mutableStateOf(false) }
     var lockedPinError by remember(pinAccountGeneration) { mutableStateOf<Int?>(null) }
@@ -1074,7 +1079,7 @@ fun HomeScreen(
         viewModel.updateHomeSearch("")
     }
     BackHandler(enabled = currentTab == 1 && statusSearchQuery.isNotEmpty() && !archivedScreenOpen) {
-        statusSearchQuery = ""
+        viewModel.updateStatusSearch("")
     }
 
     BackHandler(enabled = archivedScreenOpen) {
@@ -2008,7 +2013,7 @@ fun HomeScreen(
                                     }
                                 }
                                 val editConversationList: (com.wa.beastclient.domain.lists.ChatList?) -> Unit = { list ->
-                                    if (remoteLabelsEnabled || list?.id?.startsWith("wa:") == true) showSyncedLabels = true
+                                    if (remoteLabelsEnabled || list?.id?.startsWith("wa:") == true) openIntegrationProfile(SettingsCategory.WHATSAPP_LABELS)
                                     else chatListEditor = list to isGroupsTab
                                 }
                                 // Communities renders names and previews from allChats. Filter protected
@@ -2082,6 +2087,13 @@ fun HomeScreen(
                                                 chatLists = chatLists,
                                                 bodyMotion = bodyMotion,
                                                 listState = communitiesListState,
+                                                expandedCommunityJids = expandedCommunityJids,
+                                                onToggleCommunity = { jid ->
+                                                    expandedCommunityJids = ArrayList(
+                                                        if (jid in expandedCommunityJids) expandedCommunityJids - jid
+                                                        else expandedCommunityJids + jid
+                                                    )
+                                                },
                                                 bottomPadding = contentBottomPad,
                                                 selectedChatJids = chatSelectionState.multiSelectedJids,
                                                 singleSelectedChatJid = liveSingleSelectedChat?.jid,
@@ -2102,6 +2114,7 @@ fun HomeScreen(
                                                         chats.filter { it.isLocked }
                                                     } else emptyList()
                                                 !isGroupsTab && chatProjection.chip == HomeFilterChip.LOCKED -> emptyList()
+                                                chatProjection.generation != pinAccountGeneration -> emptyList()
                                                 isGroupsTab -> groupsChats
                                                 conversationTarget == ConversationDestination.Groups ->
                                                     remember(chats, hiddenLockedJids) { visibleCajuzStandaloneGroups(chats, hiddenLockedJids) }
@@ -2110,6 +2123,16 @@ fun HomeScreen(
                                                 }
                                                 else -> chats
                                             },
+                                            inboxEmptyState = if (!isGroupsTab && selectedChip == HomeFilterChip.INBOX &&
+                                                selectedListId == null
+                                            ) resolveCajuzInboxEmpty(
+                                                status = bridgeStatus,
+                                                loaded = chatProjection.loaded && chatProjection.generation == pinAccountGeneration &&
+                                                    chatProjection.chip == HomeFilterChip.INBOX && chatProjection.labelId == null,
+                                                failed = chatProjection.failed && chatProjection.generation == pinAccountGeneration,
+                                                hasCachedThreads = chatProjection.hasCachedThreads
+                                            ) else null,
+                                            onInboxShowAll = { selectConversationDestination(ConversationDestination.All) },
                                             allChats = allChats,
                                             selectedChip = if (isGroupsTab) selectedGroupsChip else selectedChip,
                                             unreadChipCount = if (isGroupsTab) unreadGroupsCount else unreadChatsCount,
@@ -2142,7 +2165,7 @@ fun HomeScreen(
                                                 else selectConversationDestination(ConversationDestination.Label(id))
                                             },
                                             onEditList = editConversationList,
-                                            onManageLists = { if (remoteLabelsEnabled) showSyncedLabels = true else labelManagerTab = isGroupsTab },
+                                            onManageLists = { if (remoteLabelsEnabled) openIntegrationProfile(SettingsCategory.WHATSAPP_LABELS) else labelManagerTab = isGroupsTab },
                                             onFollowUps = { showFollowUps = true },
                                             followUps = followUps,
                                             onSearchChange = { viewModel.updateHomeSearch(it) },
@@ -2179,8 +2202,7 @@ fun HomeScreen(
                                 preferPhonebookNames = stealth.preferPhonebookContactNames,
                                 ownJid = bridgeStatus.ownJid,
                                 searchQuery = statusSearchQuery,
-                                searchResults = rememberCajuzSearchResults(viewModel, pinAccountGeneration,
-                                    statusSearchQuery, active = currentTab == 1),
+                                searchResults = statusSearchResults,
                                 searchLockedIds = WaRealtimeService.persistedLidToPn,
                                 arcadeEnabled = currentTab == 1 && !syncedLabelsAppLocked &&
                                     !settingsScreenOpen && !archivedScreenOpen,
@@ -2200,7 +2222,7 @@ fun HomeScreen(
                                 onRowBoundsChanged = recordRowBounds,
                                 onChannelLongClick = handleLongClick,
                                 onDismissSelection = { chatSelectionState = ChatSelectionState() },
-                                onSearchChange = { statusSearchQuery = it.take(180) },
+                                onSearchChange = viewModel::updateStatusSearch,
                                 onOpenStatus = { activeStatusViewer = it },
                                 onAddStatus = { mode -> statusComposerInitialMode = mode },
                                 onOpenChannel = handleChatClick,
@@ -2621,25 +2643,8 @@ fun HomeScreen(
             onColor = { id, color -> viewModel.setChatListColor(id, color) },
             onEdit = { list -> labelManagerTab = null; chatListEditor = list to groupsTab },
             onDismiss = { labelManagerTab = null },
-            onReadSynced = { labelManagerTab = null; showSyncedLabels = true }
+            onReadSynced = { labelManagerTab = null; openIntegrationProfile(SettingsCategory.WHATSAPP_LABELS) }
         )
-    }
-
-    LaunchedEffect(syncedLabelsAppLocked) {
-        if (syncedLabelsAppLocked) showSyncedLabels = false
-    }
-    if (showSyncedLabels && !syncedLabelsAppLocked) {
-        val allowed = allChats.filter {
-            !it.isArchived && !it.isCommunityParent && !it.isPhantomEmptyDm() &&
-                !it.jid.endsWith("@newsletter") && !it.jid.endsWith("@broadcast") &&
-                it.jid !in hiddenLockedJids && it.jid.substringBefore("@") !in hiddenLockedJids &&
-                !it.isLocked
-        }
-        SyncedLabelsPreviewDialog(visibleChats = allowed, aliases = WaRealtimeService.persistedLidToPn,
-            active = remoteLabelsEnabled, onApply = viewModel::applyRemoteLabels,
-            onUnavailable = viewModel::invalidateRemoteLabels,
-            onDisable = { viewModel.disableRemoteLabels(); showSyncedLabels = false },
-            onDismiss = { showSyncedLabels = false })
     }
 
     chatListEditor?.let { (editing, fromGroupsTab) ->
@@ -3895,6 +3900,8 @@ private fun ChatsTabContent(
     showConversationBody: Boolean,
     swipeChanging: Boolean,
     chats: List<ChatEntity>,
+    inboxEmptyState: CajuzInboxEmpty? = null,
+    onInboxShowAll: () -> Unit = {},
     allChats: List<ChatEntity>,
     selectedChip: HomeFilterChip,
     /** Same number as this tab's badge in the bottom bar. */
@@ -3958,7 +3965,7 @@ private fun ChatsTabContent(
     }
     val hideLockedCurrently = !lockedChatsRevealed
     val visibleChatsForCounts = remember(nonCommunityChats) { nonCommunityChats.filterNot { it.isLocked } }
-    val labelAliases = WaRealtimeService.persistedLidToPn
+    val labelAliases by WaRealtimeService.chatLabelAliases.collectAsStateWithLifecycle()
     val labelsByMember = remember(chatLists, labelAliases, selectedListId) {
         chatPreviewLabels(chatLists, labelAliases, selectedListId)
     }
@@ -4305,7 +4312,15 @@ private fun ChatsTabContent(
         if (showConversationBody) {
         // Empty state (not while searching: contact and message matches below may still show)
         if (chats.isEmpty() && searchQuery.isBlank()) {
-            item(key = "empty_state") {
+            if (inboxEmptyState != null) {
+                item(key = "inbox_empty_state") {
+                    CajuzInboxEmptyContent(
+                        state = inboxEmptyState,
+                        onShowAll = onInboxShowAll,
+                        modifier = bodyMotion
+                    )
+                }
+            } else item(key = "empty_state") {
                 val syncingNow = bridgeStatus.connectionState == "SYNCING" || bridgeStatus.connectionState == "CONNECTING"
                 Surface(
                     shape = RoundedCornerShape(WuppRadius.Sheet),
@@ -4720,7 +4735,7 @@ private fun ArchivedChatsContent(
     onChatLongClick: (ChatEntity) -> Unit
 ) {
     val colors = LocalWaColors.current
-    val labelAliases = WaRealtimeService.persistedLidToPn
+    val labelAliases by WaRealtimeService.chatLabelAliases.collectAsStateWithLifecycle()
     val labelsByMember = remember(chatLists, labelAliases) { chatPreviewLabels(chatLists, labelAliases) }
     Box(
         modifier = Modifier
@@ -4800,7 +4815,7 @@ internal fun ChatListRow(
     previewLabel: com.wa.beastclient.domain.lists.ChatList? = null
 ) {
     val chatDrafts by ChatDraftManager.drafts.collectAsStateWithLifecycle()
-    val draftText = chatDrafts[chat.jid].orEmpty()
+    val draftText = if (chat.isLocked) "" else chatDrafts[chat.jid].orEmpty()
     val unreadMentionsByChat by UnreadMentionManager.unreadMentionsByChat.collectAsStateWithLifecycle()
     val hasUnreadMention = chat.isGroup && !unreadMentionsByChat[chat.jid].isNullOrEmpty()
     val colors = LocalWaColors.current
@@ -5016,7 +5031,7 @@ internal fun ChatListRow(
                 val isViewOncePreview = chat.lastMessageType.startsWith("VIEW_ONCE") ||
                     chat.lastMessagePreview.startsWith("View once")
 
-                val showDraft = draftText.isNotBlank() && chat.chatPresence.isBlank()
+                val showDraft = !chat.isLocked && draftText.isNotBlank() && chat.chatPresence.isBlank()
                 val unsavedGroupSenders = LocalUnsavedGroupSenders.current
                 val rowPreview = resolveChatRowPreview(chat, unsavedSender = chat.jid in unsavedGroupSenders)
                 if (chat.chatPresence.isBlank() && !showDraft) {
@@ -6445,11 +6460,13 @@ internal fun visibleCajuzStandaloneGroups(chats: List<ChatEntity>, hiddenLockedJ
     publicCajuzGroupRows(chats, hiddenLockedJids).filterNot { it.isArchived || it.isCommunityParent || it.parentGroupJid.isNotBlank() }
 
 @Composable
-private fun CommunitiesTab(
+internal fun CommunitiesTab(
     allChats: List<ChatEntity>,
     chatLists: List<com.wa.beastclient.domain.lists.ChatList>,
     bodyMotion: Modifier = Modifier,
     listState: LazyListState,
+    expandedCommunityJids: List<String>,
+    onToggleCommunity: (String) -> Unit,
     bottomPadding: Dp = 96.dp,
     selectedChatJids: Set<String> = emptySet(),
     singleSelectedChatJid: String? = null,
@@ -6460,10 +6477,9 @@ private fun CommunitiesTab(
 ) {
     val colors = LocalWaColors.current
     val context = LocalContext.current
-    var expandedCommunities by remember { mutableStateOf(setOf<String>()) }
     var showNewCommunityDialog by remember { mutableStateOf(false) }
 
-    val labelAliases = WaRealtimeService.persistedLidToPn
+    val labelAliases by WaRealtimeService.chatLabelAliases.collectAsStateWithLifecycle()
     val labelsByMember = remember(chatLists, labelAliases) { chatPreviewLabels(chatLists, labelAliases) }
     val groups = remember(allChats) { allChats.filter { it.isGroup } }
     val parentByJid = remember(groups) {
@@ -6638,8 +6654,8 @@ private fun CommunitiesTab(
         communityJids.forEach { parentJid ->
             val parentChat = parentByJid[parentJid]
             val children = childrenByParent[parentJid].orEmpty()
-            val isExpanded = parentJid in expandedCommunities
-            val visibleChildren = if (isExpanded || children.size <= 3) children else children.take(3)
+            val isExpanded = parentJid in expandedCommunityJids
+            val visibleChildren = if (isExpanded) children else emptyList()
             val communityTitle = parentChat?.name?.takeIf {
                 it.isNotBlank() && it != parentJid && it != parentJid.substringBefore("@")
             } ?: appString(R.string.glass_chrome_community)
@@ -6648,13 +6664,13 @@ private fun CommunitiesTab(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            val announcement = children.firstOrNull { it.isDefaultSubgroup } ?: children.firstOrNull()
-                            if (announcement != null) {
-                                onOpenGroup(announcement)
-                            } else if (parentChat != null) {
-                                onOpenGroup(parentChat)
-                            }
+                        .clickable(
+                            onClickLabel = if (children.isEmpty()) null else if (isExpanded) {
+                                stringResource(R.string.home_show_less)
+                            } else stringResource(R.string.home_view_all, children.size)
+                        ) {
+                            if (children.isNotEmpty()) onToggleCommunity(parentJid)
+                            else parentChat?.let(onOpenGroup)
                         }
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -6686,6 +6702,14 @@ private fun CommunitiesTab(
                             )
                         }
                     }
+                    if (children.isNotEmpty()) {
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.padding(start = 8.dp).size(20.dp)
+                        )
+                    }
                 }
                 HorizontalDivider(
                     modifier = Modifier.padding(start = 76.dp, end = 16.dp),
@@ -6704,42 +6728,6 @@ private fun CommunitiesTab(
                     onLongClick = { onGroupLongClick(sub) },
                     onBoundsChanged = { rect -> onRowBoundsChanged(sub.jid, rect) }
                 )
-            }
-
-            if (children.size > 3) {
-                item(key = "comm_more_$parentJid") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                expandedCommunities = if (isExpanded) {
-                                    expandedCommunities - parentJid
-                                } else {
-                                    expandedCommunities + parentJid
-                                }
-                            }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier.size(44.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                contentDescription = null,
-                                tint = colors.textSecondary
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Text(
-                            text = if (isExpanded) appString(R.string.home_show_less) else appString(R.string.home_view_all, children.size),
-                            color = colors.textSecondary,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = WuppTextSize.BodyLarge
-                        )
-                    }
-                }
             }
 
             item(key = "comm_sep_$parentJid") {
@@ -6854,7 +6842,7 @@ private fun CommunityGroupRow(
                     )
                 }
             }
-            if (subtitle.isNotBlank() || chat.unreadCount > 0 || hasUnreadMention) {
+            if (subtitle.isNotBlank() || chat.unreadCount > 0 || hasUnreadMention || (previewLabel != null && !chat.isLocked)) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -6965,7 +6953,8 @@ private enum class SettingsCategory(
     ALERTS(R.string.first_install_setup_notifications, R.string.settings_category_alerts_subtitle, WuppGlyphs.CatAlerts, Color(0xFFEC4899)),
     UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4)),
     AGENDA(R.string.cajuz_nav_agenda, R.string.cajuz_profile_agenda_subtitle, Icons.Rounded.DateRange),
-    TASKS(R.string.cajuz_cfs_tasks, R.string.cajuz_profile_tasks_subtitle, Icons.Rounded.TaskAlt);
+    TASKS(R.string.cajuz_cfs_tasks, R.string.cajuz_profile_tasks_subtitle, Icons.Rounded.TaskAlt),
+    WHATSAPP_LABELS(R.string.cajuz_labels_remote_title, R.string.cajuz_labels_manage, Icons.Rounded.ViewAgenda);
 
     val label: String get() = appString(labelRes)
 
@@ -7006,6 +6995,9 @@ private fun ToolsVaultTab(
     val appLockConfig by viewModel.appLockConfig.collectAsStateWithLifecycle()
     val bridgeStatus by viewModel.bridgeStatus.collectAsStateWithLifecycle()
     val allChats by viewModel.allChats.collectAsStateWithLifecycle()
+    val remoteLabelsEnabled by viewModel.remoteLabelsEnabled.collectAsStateWithLifecycle()
+    val labelsAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
+    val hiddenLockedLabelJids by viewModel.hiddenLockedJids.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
     val agendaAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
@@ -7020,7 +7012,7 @@ private fun ToolsVaultTab(
         if (isTabActive && openAgendaProfileNonce != agendaProfileHandled) {
             agendaProfileHandled = openAgendaProfileNonce
             settingsSearchQuery = ""
-            selectedCategory = agendaProfileTarget
+            selectedCategory = if (labelsAppLocked && agendaProfileTarget == SettingsCategory.WHATSAPP_LABELS) SettingsCategory.ALL else agendaProfileTarget
             listState.requestScrollToItem(0)
         }
     }
@@ -7033,6 +7025,12 @@ private fun ToolsVaultTab(
     fun openCategory(category: SettingsCategory) {
         listState.requestScrollToItem(0)
         selectedCategory = category
+    }
+
+    LaunchedEffect(labelsAppLocked) {
+        if (labelsAppLocked && selectedCategory == SettingsCategory.WHATSAPP_LABELS) {
+            openCategory(SettingsCategory.ALL)
+        }
     }
 
     // Leaving the You tab and coming back keeps the open settings page and its scroll spot, so you
@@ -7327,7 +7325,9 @@ private fun ToolsVaultTab(
             matchesSearch(SettingsCategory.AGENDA.label, SettingsCategory.AGENDA.subtitle)
         val showTasksLink = integrationLinksVisible &&
             matchesSearch(SettingsCategory.TASKS.label, SettingsCategory.TASKS.subtitle)
-        val hasAnyVisibleSection = showAgendaLink || showTasksLink || showAccountSection || showPrivacySection || showCallingSection ||
+        val showLabelsLink = integrationLinksVisible && !labelsAppLocked &&
+            matchesSearch(SettingsCategory.WHATSAPP_LABELS.label, SettingsCategory.WHATSAPP_LABELS.subtitle)
+        val hasAnyVisibleSection = showAgendaLink || showTasksLink || showLabelsLink || showAccountSection || showPrivacySection || showCallingSection ||
             showVaultsSection || showMediaSection || showAppearanceSection ||
             showLooksSection || showAlertsSection || showUpdatesSection
 
@@ -7362,12 +7362,14 @@ private fun ToolsVaultTab(
 
             }
 
-            if (showAgendaLink || showTasksLink) item(key = "cajuz_profile_integrations") {
+            if (showAgendaLink || showTasksLink || showLabelsLink) item(key = "cajuz_profile_integrations") {
                 CajuzProfileIntegrationLinks(
                     showAgenda = showAgendaLink,
                     showTasks = showTasksLink,
                     onAgenda = { settingsSearchQuery = ""; openCategory(SettingsCategory.AGENDA) },
                     onTasks = { settingsSearchQuery = ""; openCategory(SettingsCategory.TASKS) },
+                    showLabels = showLabelsLink,
+                    onLabels = { settingsSearchQuery = ""; openCategory(SettingsCategory.WHATSAPP_LABELS) },
                 )
             }
             if (!isSearching && isTabActive && !isSwitchingAccount) {
@@ -7377,6 +7379,28 @@ private fun ToolsVaultTab(
                     }
                     SettingsCategory.TASKS -> item(key = "cajuz_profile_cfs_details") {
                         CajuzCfsProfileSettings(activeAccountId, agendaAccountGeneration, embedded = true)
+                    }
+                    SettingsCategory.WHATSAPP_LABELS -> if (!labelsAppLocked) item(key = "cajuz_profile_whatsapp_labels") {
+                        val aliases by WaRealtimeService.chatLabelAliases.collectAsStateWithLifecycle()
+                        val allowed = remember(allChats, hiddenLockedLabelJids, aliases) {
+                            val protected = cajuzSearchProtectedIdentities(
+                                hiddenLockedLabelJids + allChats.asSequence().filter { it.isLocked }.map { it.jid }.toSet(),
+                                aliases,
+                            )
+                            allChats.filter {
+                                !it.isArchived && !it.isCommunityParent && !it.isPhantomEmptyDm() &&
+                                    !it.jid.endsWith("@newsletter") && !it.jid.endsWith("@broadcast") &&
+                                    searchIdentity(it.jid) !in protected && !it.isLocked
+                            }
+                        }
+                        CajuzSyncedLabelsProfileSettings(
+                            visibleChats = allowed,
+                            aliases = aliases,
+                            active = remoteLabelsEnabled,
+                            onApply = viewModel::applyRemoteLabels,
+                            onUnavailable = viewModel::invalidateRemoteLabels,
+                            onDisable = { viewModel.disableRemoteLabels() },
+                        )
                     }
                     else -> Unit
                 }
@@ -7417,7 +7441,8 @@ private fun ToolsVaultTab(
                     val cardBg = if (colors.isDark) Color(0xFF1A1B1E) else colors.elevatedBar
                     val dividerColor = if (colors.isDark) Color.White.copy(alpha = 0.08f) else colors.divider
                     val landingCategories = SettingsCategory.entries.filterNot {
-                        it == SettingsCategory.ALL || it == SettingsCategory.AGENDA || it == SettingsCategory.TASKS
+                        it == SettingsCategory.ALL || it == SettingsCategory.AGENDA || it == SettingsCategory.TASKS ||
+                            it == SettingsCategory.WHATSAPP_LABELS
                     }
                     Surface(
                         shape = RoundedCornerShape(WuppRadius.XLarge),

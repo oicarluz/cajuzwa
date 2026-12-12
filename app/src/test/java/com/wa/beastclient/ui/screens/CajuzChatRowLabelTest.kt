@@ -3,6 +3,7 @@ package com.wa.beastclient.ui.screens
 import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,6 +15,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.test.core.app.ApplicationProvider
+import com.wa.beastclient.core.service.WaRealtimeService
 import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.domain.lists.ChatList
 import org.junit.Assert.assertEquals
@@ -39,6 +43,7 @@ class CajuzChatRowLabelTest {
         assertEquals(first, chatPreviewLabels(listOf(first, second), aliases)[canonical])
         assertEquals(second, chatPreviewLabels(listOf(first, second), aliases, "b")[canonical])
         assertFalse(chatPreviewLabels(listOf(first, second), aliases).containsKey("other"))
+        assertEquals("Ciclo", chatPreviewLabels(listOf(first.copy(chatJids = listOf("42:7@lid"))), aliases)[canonical]?.name)
     }
 
     @Test fun badgePrecedesPreviewWithoutAddingARowAndIsNotShownForLockedChat() {
@@ -59,6 +64,23 @@ class CajuzChatRowLabelTest {
         assertTrue(chip.right <= message.left)
         assertTrue(name.bottom <= chip.bottom && chip.top <= message.bottom && message.top <= chip.bottom)
         assertTrue((chip.bottom - chip.top) <= (message.bottom - message.top) + 2.dp)
+    }
+
+    @Test fun visibleRowGetsItsRemoteLabelAfterTheLidMappingArrives() {
+        val label = ChatList("wa-label", "CICLO", listOf("8300341@lid"))
+        val chat = ChatEntity(jid = "8410689@s.whatsapp.net", name = "Contato", lastMessagePreview = "Mensagem")
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        ui.setContent {
+            val aliases by WaRealtimeService.chatLabelAliases.collectAsStateWithLifecycle()
+            val badge = chatPreviewLabels(listOf(label), aliases)[canonicalChatLabelJid(chat.jid, aliases)]
+            ChatListRow(
+                chat, reducedMotion = true, previewLabel = badge,
+                onAvatarClick = {}, onRowClick = {},
+            )
+        }
+        ui.onNodeWithTag("cajuz-chat-preview-label", useUnmergedTree = true).assertDoesNotExist()
+        ui.runOnIdle { WaRealtimeService.rememberAndPersistAlias(context, "8300341@lid", chat.jid) }
+        ui.onNodeWithText("CICLO", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test fun protectedChipRequestsPinWithoutChangingPublicTab() {

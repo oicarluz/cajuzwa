@@ -17,10 +17,16 @@ internal data class CajuzCalendarEvent(
     val end: LocalDateTime?,
     val allDay: Boolean,
     val calendarName: String = "",
+    val calendarId: String = "",
 ) {
     fun occursOn(day: LocalDate): Boolean =
         start.toLocalDate() <= day && (end?.let { it > day.atStartOfDay() } ?: (start.toLocalDate() == day))
 }
+
+internal fun nextCalendarEventToday(events: List<CajuzCalendarEvent>, now: LocalDateTime): CajuzCalendarEvent? =
+    events.asSequence()
+        .filter { !it.allDay && it.start.toLocalDate() == now.toLocalDate() && it.start >= now }
+        .minWithOrNull(compareBy({ it.start }, { it.title }, { it.id }))
 
 internal data class CajuzCalendarFeed(
     val events: List<CajuzCalendarEvent>,

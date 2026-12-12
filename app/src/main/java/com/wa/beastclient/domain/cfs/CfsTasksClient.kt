@@ -110,6 +110,12 @@ internal class CfsTasksClient(
 ) {
     private val connection = normalizedCfsConnection(connection)
 
+    // Show the destination of a reviewed submission without revealing its install path or credentials.
+    val destinationHost: String? = this.connection?.baseUrl?.let(::validCfsBaseUrl)?.let { url ->
+        val host = if (':' in url.host) "[${url.host}]" else url.host
+        if (url.port == 443) host else "$host:${url.port}"
+    }
+
     suspend fun testConnection(): CfsResult<Unit> =
         read("records", "page,pages").mapCfs { response ->
             require((response["page"] as? JsonPrimitive)?.intOrNull == 1)

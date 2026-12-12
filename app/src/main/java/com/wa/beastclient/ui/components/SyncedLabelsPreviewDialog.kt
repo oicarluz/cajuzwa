@@ -1,102 +1,184 @@
 package com.wa.beastclient.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.R
 import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.domain.accounts.AccountManager
-import com.wa.beastclient.domain.lists.*
+import com.wa.beastclient.domain.lists.ChatList
+import com.wa.beastclient.domain.lists.InboxVisibility
+import com.wa.beastclient.domain.lists.RemoteLabelPolicyStore
+import com.wa.beastclient.domain.lists.RemoteLabelReader
+import com.wa.beastclient.domain.lists.RemoteLabelSnapshot
+import com.wa.beastclient.domain.lists.RemoteLabelState
+import com.wa.beastclient.domain.lists.countLabelChats
+import com.wa.beastclient.ui.theme.LocalWaColors
+import com.wa.beastclient.ui.theme.WuppTextSize
 
 @Composable
-internal fun SyncedLabelsPreviewDialog(
-    visibleChats: List<ChatEntity>, aliases: Map<String, String>, active: Boolean,
+internal fun CajuzSyncedLabelsProfileSettings(
+    visibleChats: List<ChatEntity>,
+    aliases: Map<String, String>,
+    active: Boolean,
     onApply: (String, Long, String, RemoteLabelSnapshot, Map<String, InboxVisibility>) -> Boolean,
     onUnavailable: (String, Long) -> Unit,
     onDisable: () -> Unit,
-    onDismiss: () -> Unit
 ) {
     val context = LocalContext.current.applicationContext
-    val account by AccountManager.activeAccountId.collectAsStateWithLifecycle()
-    val generation by AccountManager.accountGeneration.collectAsStateWithLifecycle()
+    val account = AccountManager.activeAccountId.collectAsStateWithLifecycle().value
+    val generation = AccountManager.accountGeneration.collectAsStateWithLifecycle().value
     val accounts by AccountManager.accounts.collectAsStateWithLifecycle()
     val identity = accounts.firstOrNull { it.id == account }?.ownJid.orEmpty()
-    val policies by remember(account, generation, identity) { mutableStateOf(RemoteLabelPolicyStore.read(context, account, identity)) }
+    val policies = remember(account, generation, identity) { RemoteLabelPolicyStore.read(context, account, identity) }
     var failed by remember(account, generation, identity) { mutableStateOf(false) }
+    var applied by remember(account, generation, identity) { mutableStateOf(false) }
     var refresh by remember(account, generation, identity) { mutableIntStateOf(0) }
     var snapshot by remember(account, generation, identity) { mutableStateOf(RemoteLabelSnapshot(RemoteLabelState.LOADING)) }
     LaunchedEffect(account, generation, identity, refresh) {
+        snapshot = RemoteLabelSnapshot(RemoteLabelState.LOADING)
+        failed = false
+        applied = false
         val expectedAccount = account
         val expectedGeneration = generation
-        snapshot = RemoteLabelSnapshot(RemoteLabelState.LOADING)
         val expectedIdentity = identity
         val result = RemoteLabelReader.read(context, expectedAccount, expectedGeneration, rebuild = true)
         if (AccountManager.activeAccountId.value == expectedAccount &&
             AccountManager.accountGeneration.value == expectedGeneration &&
-            AccountManager.getActiveAccount().ownJid == expectedIdentity) {
+            AccountManager.getActiveAccount().ownJid == expectedIdentity
+        ) {
             snapshot = result
             if (result.state != RemoteLabelState.SYNCED) onUnavailable(expectedAccount, expectedGeneration)
         }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.cajuz_labels_remote_title)) },
-        text = {
-            Column {
-                Text(stringResource(R.string.cajuz_labels_remote_policy_help))
-                if (failed) Text(stringResource(R.string.cajuz_productivity_save_failed))
-                val status = when (snapshot.state) {
-                    RemoteLabelState.LOADING -> R.string.cajuz_labels_remote_loading
-                    RemoteLabelState.PARTIAL, RemoteLabelState.UNINITIALIZED -> R.string.cajuz_labels_remote_incomplete
-                    RemoteLabelState.ERROR -> R.string.cajuz_labels_remote_failed
-                    RemoteLabelState.SYNCED -> if (snapshot.labels.isEmpty()) R.string.cajuz_labels_remote_empty else R.string.cajuz_labels_remote_verified
-                }
-                Text(stringResource(status), Modifier.padding(vertical = 12.dp))
-                if (snapshot.state == RemoteLabelState.SYNCED) {
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(snapshot.labels, key = { it.id }) { label ->
-                            val (total, unread) = countLabelChats(ChatList(label.id, label.name, label.chatJids), visibleChats, aliases)
-                            Column(Modifier.padding(vertical = 8.dp)) {
-                                Text(label.name)
-                                Text(stringResource(R.string.cajuz_label_counts, total, unread))
+    val labelRows = remember(snapshot, visibleChats, aliases) {
+        snapshot.labels.map { label ->
+            val (total, unread) = countLabelChats(ChatList(label.id, label.name, label.chatJids), visibleChats, aliases)
+            SyncedLabelsProfileRow(label.name, total, unread)
+        }
+    }
+    SyncedLabelsProfileContent(
+        state = snapshot.state,
+        labels = labelRows,
+        active = active,
+        canApply = !applied && identity.isNotBlank() && snapshot.state == RemoteLabelState.SYNCED,
+        failed = failed,
+        onApply = {
+            applied = onApply(account, generation, identity, snapshot, policies)
+            failed = !applied
+        },
+        onRefresh = { refresh++ },
+        onDisable = {
+            if (AccountManager.activeAccountId.value == account &&
+                AccountManager.accountGeneration.value == generation &&
+                AccountManager.getActiveAccount().ownJid == identity
+            ) {
+                onDisable()
+                applied = false
+                failed = false
+            }
+        },
+    )
+}
 
-                            }
+internal data class SyncedLabelsProfileRow(val name: String, val total: Int, val unread: Int)
+
+@Composable
+internal fun SyncedLabelsProfileContent(
+    state: RemoteLabelState,
+    labels: List<SyncedLabelsProfileRow>,
+    active: Boolean,
+    canApply: Boolean,
+    failed: Boolean,
+    onApply: () -> Unit,
+    onRefresh: () -> Unit,
+    onDisable: () -> Unit,
+) {
+    val colors = LocalWaColors.current
+    val status = when (state) {
+        RemoteLabelState.LOADING -> R.string.cajuz_labels_remote_loading
+        RemoteLabelState.PARTIAL, RemoteLabelState.UNINITIALIZED -> R.string.cajuz_labels_remote_incomplete
+        RemoteLabelState.ERROR -> R.string.cajuz_labels_remote_failed
+        RemoteLabelState.SYNCED -> if (labels.isEmpty()) R.string.cajuz_labels_remote_empty else R.string.cajuz_labels_remote_verified
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = stringResource(if (failed) R.string.cajuz_productivity_save_failed else status),
+            modifier = Modifier.padding(horizontal = 12.dp),
+            color = colors.textSecondary,
+            fontSize = WuppTextSize.Body,
+        )
+        Column(Modifier.fillMaxWidth()) {
+            ExpressiveSegmentedActionRow(
+                icon = Icons.Rounded.CheckCircle,
+                title = stringResource(R.string.cajuz_labels_remote_apply),
+                position = ExpressiveSegmentPosition.TOP,
+                enabled = canApply && state == RemoteLabelState.SYNCED,
+                onClick = onApply,
+            )
+            ExpressiveSegmentedActionRow(
+                icon = Icons.Rounded.Refresh,
+                title = stringResource(R.string.cajuz_labels_remote_refresh),
+                position = if (active) ExpressiveSegmentPosition.MIDDLE else ExpressiveSegmentPosition.BOTTOM,
+                enabled = state != RemoteLabelState.LOADING,
+                onClick = onRefresh,
+            )
+            if (active) ExpressiveSegmentedActionRow(
+                icon = Icons.Rounded.ViewAgenda,
+                title = stringResource(R.string.cajuz_labels_remote_disable),
+                position = ExpressiveSegmentPosition.BOTTOM,
+                onClick = onDisable,
+            )
+        }
+        if (state == RemoteLabelState.SYNCED && labels.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                labels.forEachIndexed { index, label ->
+                    ExpressiveSegmentedContainer(
+                        position = when {
+                            labels.size == 1 -> ExpressiveSegmentPosition.SINGLE
+                            index == 0 -> ExpressiveSegmentPosition.TOP
+                            index == labels.lastIndex -> ExpressiveSegmentPosition.BOTTOM
+                            else -> ExpressiveSegmentPosition.MIDDLE
+                        },
+                        highlighted = false
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)) {
+                            Text(label.name, color = colors.textPrimary, fontSize = WuppTextSize.BodyLarge, fontWeight = FontWeight.Medium)
+                            Text(
+                                stringResource(R.string.cajuz_label_counts, label.total, label.unread),
+                                color = colors.textSecondary,
+                                fontSize = WuppTextSize.BodySmall,
+                            )
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            Column {
-                TextButton(onClick = {
-                    if (onApply(account, generation, identity, snapshot, policies)) onDismiss() else failed = true
-                }, enabled = snapshot.state == RemoteLabelState.SYNCED && identity.isNotBlank()) {
-                    Text(stringResource(R.string.cajuz_labels_remote_apply))
-                }
-                TextButton(onClick = { refresh++ }, enabled = snapshot.state != RemoteLabelState.LOADING) {
-                    Text(stringResource(R.string.cajuz_labels_remote_refresh))
-                }
-            }
-        },
-        dismissButton = {
-            Column {
-                if (active) TextButton(onClick = onDisable) { Text(stringResource(R.string.cajuz_labels_remote_disable)) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
-            }
         }
-    )
+        Text(
+            text = stringResource(R.string.cajuz_labels_remote_policy_help),
+            modifier = Modifier.padding(horizontal = 12.dp),
+            color = colors.textSecondary,
+            fontSize = WuppTextSize.BodySmall,
+        )
+    }
 }
-

@@ -167,7 +167,10 @@ internal fun CajuzCfsTaskEditor(
     initialBody: String = "",
     onDismiss: () -> Unit,
     onCreated: (CfsTask) -> Unit,
-) = CajuzCfsTaskEditorContent(client::listPeople, client::createConfirmedTask, initialBody, onDismiss, onCreated)
+) = CajuzCfsTaskEditorContent(
+    client::listPeople, client::createConfirmedTask, initialBody, onDismiss, onCreated,
+    destinationHost = client.destinationHost,
+)
 
 @Composable
 internal fun CajuzCfsTaskEditorContent(
@@ -177,6 +180,7 @@ internal fun CajuzCfsTaskEditorContent(
     onDismiss: () -> Unit,
     onCreated: (CfsTask) -> Unit,
     displayInDialog: Boolean = true,
+    destinationHost: String? = null,
 ) {
     // The selected text stays in memory; no automatic submission, clipboard or Android saved-state.
     var title by remember { mutableStateOf(cfsDraftTitle(initialBody)) }
@@ -199,6 +203,12 @@ internal fun CajuzCfsTaskEditorContent(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                destinationHost?.let {
+                    Text(
+                        stringResource(R.string.cajuz_cfs_send_destination, it),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
                 Text(stringResource(R.string.cajuz_cfs_review_before_send))
                 OutlinedTextField(
                     value = title, onValueChange = { title = it.take(CFS_TASK_TITLE_LIMIT) },

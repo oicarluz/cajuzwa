@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_cfs_create_from_message">Crear tarea</string>
+    <string name="cajuz_cfs_send_destination">Escuela: %1$s</string>
+    <string name="cajuz_cfs_review_before_send">Revisa los datos antes de enviarlos a la escuela.</string>
+</resources>
