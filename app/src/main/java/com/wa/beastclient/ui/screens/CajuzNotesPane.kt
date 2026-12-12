@@ -1,0 +1,197 @@
+package com.wa.beastclient.ui.screens
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.wa.beastclient.R
+import com.wa.beastclient.domain.cfs.CajuzNote
+import com.wa.beastclient.domain.cfs.CajuzNotesStore
+import com.wa.beastclient.domain.cfs.CfsTasksClient
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun CajuzNotesPane(account: String, generation: Long, bottomPadding: Dp) {
+    if (account.isBlank()) {
+        Text(stringResource(R.string.cajuz_notes_no_account), Modifier.padding(16.dp))
+        return
+    }
+    key(account, generation) {
+        val context = LocalContext.current.applicationContext
+        val store = remember(context) { CajuzNotesStore(context) }
+        val scope = rememberCoroutineScope()
+        val connection = rememberCfsConnection(account, generation)
+        val client = remember(connection) { connection?.let { CfsTasksClient(it) } }
+        var notes by remember { mutableStateOf<List<CajuzNote>>(emptyList()) }
+        var loaded by remember { mutableStateOf(false) }
+        var busy by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }
+        var attempt by remember { mutableIntStateOf(0) }
+        var editor by remember { mutableStateOf<CajuzNote?>(null) }
+        var conversion by remember { mutableStateOf<CajuzNote?>(null) }
+        var delete by remember { mutableStateOf<CajuzNote?>(null) }
+
+        LaunchedEffect(attempt) {
+            busy = true
+            val result = withContext(Dispatchers.IO) { store.load(account) }
+            result.onSuccess { notes = it; loaded = true }.onFailure { failed = true }
+            busy = false
+        }
+
+        val commit: ((List<CajuzNote>) -> List<CajuzNote>) -> Unit = { edit ->
+            if (!busy) {
+                busy = true
+                failed = false
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { store.update(account, edit) }
+                    result.onSuccess { notes = it; editor = null }.onFailure { failed = true }
+                    busy = false
+                }
+            }
+        }
+        editor?.let { note ->
+            key(note.id) {
+                var title by remember { mutableStateOf(note.title) }
+                var body by remember { mutableStateOf(note.body) }
+                val existing = notes.any { it.id == note.id }
+                AlertDialog(
+                    onDismissRequest = { if (!busy) editor = null },
+                    title = { Text(stringResource(R.string.cajuz_notes_title)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(title, { title = it.take(120) }, enabled = !busy,
+                                label = { Text(stringResource(R.string.cajuz_notes_title)) }, singleLine = true)
+                            OutlinedTextField(body, { body = it.take(3800) }, enabled = !busy,
+                                label = { Text(stringResource(R.string.cajuz_notes_body)) }, minLines = 3, maxLines = 7)
+                            if (failed) Text(stringResource(R.string.cajuz_notes_problem), color = MaterialTheme.colorScheme.error)
+                            if (existing) {
+                                TextButton(enabled = !busy, onClick = {
+                                    commit { list -> list.map { if (it.id == note.id) it.copy(pinned = !it.pinned) else it } }
+                                }) { Text(stringResource(if (note.pinned) R.string.cajuz_notes_unpin else R.string.cajuz_notes_pin)) }
+                                TextButton(enabled = !busy, onClick = { delete = note; editor = null }) {
+                                    Text(stringResource(R.string.cajuz_notes_delete))
+                                }
+                                if (client != null) TextButton(enabled = !busy, onClick = {
+                                    editor = null
+                                    conversion = note
+                                }) { Text(stringResource(R.string.cajuz_notes_convert)) }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(enabled = !busy && (title.isNotBlank() || body.isNotBlank()), onClick = {
+                            commit { list -> listOf(note.copy(title = title.trim(), body = body.trim(),
+                                updated = System.currentTimeMillis())) + list.filterNot { it.id == note.id } }
+                        }) { Text(stringResource(R.string.common_save)) }
+                    },
+                    dismissButton = { TextButton(enabled = !busy, onClick = { editor = null }) { Text(stringResource(R.string.common_cancel)) } },
+                )
+            }
+        }
+        delete?.let { note ->
+            AlertDialog(
+                onDismissRequest = { delete = null },
+                title = { Text(stringResource(R.string.cajuz_notes_delete_confirm)) },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        delete = null
+                        commit { list -> list.filterNot { it.id == note.id } }
+                    }) { Text(stringResource(R.string.cajuz_notes_delete)) }
+                },
+                dismissButton = { TextButton(onClick = { delete = null }) { Text(stringResource(R.string.common_cancel)) } },
+            )
+        }
+        if (client != null) conversion?.let { note ->
+            CajuzCfsTaskEditor(client, listOf(note.title, note.body).filter { it.isNotBlank() }.joinToString("\n"),
+                onDismiss = { conversion = null }, onCreated = { conversion = null })
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Button(enabled = loaded && !busy, onClick = {
+                    failed = false
+                    editor = CajuzNote(UUID.randomUUID().toString(), "", "", false, 0L)
+                }) {
+                    Icon(Icons.Rounded.Add, contentDescription = null)
+                    Text(stringResource(R.string.cajuz_notes_new), Modifier.padding(start = 4.dp))
+                }
+            }
+            if (busy && !loaded) item(span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (failed && editor == null) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    Text(stringResource(R.string.cajuz_notes_problem))
+                    TextButton(onClick = { failed = false; attempt++ }, enabled = !busy) { Text(stringResource(R.string.cajuz_cfs_retry)) }
+                }
+            }
+            if (loaded && notes.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(stringResource(R.string.cajuz_notes_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(notes.sortedWith(compareByDescending<CajuzNote> { it.pinned }.thenByDescending { it.updated }), key = { it.id }) { note ->
+                OutlinedCard(onClick = { failed = false; editor = note }, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (note.pinned) Text(stringResource(R.string.cajuz_notes_pinned),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        if (note.title.isNotBlank()) Text(note.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (note.body.isNotBlank()) Text(note.body, style = MaterialTheme.typography.bodySmall, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CajuzNoteFromMessageDialog(account: String, message: String, onClose: () -> Unit) {
+    key(account, message) {
+        val context = LocalContext.current.applicationContext
+        val store = remember(context) { CajuzNotesStore(context) }
+        val scope = rememberCoroutineScope()
+        var body by remember { mutableStateOf(message.take(3800)) }
+        var saving by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }
+        val id = remember { UUID.randomUUID().toString() }
+        AlertDialog(
+            onDismissRequest = { if (!saving) onClose() },
+            title = { Text(stringResource(R.string.cajuz_notes_from_message)) },
+            text = {
+                Column {
+                    OutlinedTextField(body, { body = it.take(3800) }, enabled = !saving,
+                        label = { Text(stringResource(R.string.cajuz_notes_body)) }, minLines = 3, maxLines = 8)
+                    if (failed) Text(stringResource(R.string.cajuz_notes_problem), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !saving && body.isNotBlank(), onClick = {
+                    val value = body.trim()
+                    saving = true
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            store.update(account) { old ->
+                                listOf(CajuzNote(id, "", value, false, System.currentTimeMillis())) + old.filterNot { it.id == id }
+                            }
+                        }
+                        saving = false
+                        result.onSuccess { onClose() }.onFailure { failed = true }
+                    }
+                }) { Text(stringResource(R.string.common_save)) }
+            },
+            dismissButton = { TextButton(enabled = !saving, onClick = onClose) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+}

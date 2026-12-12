@@ -75,7 +75,7 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
-private enum class AgendaSection { CALENDAR, UPCOMING, TASKS }
+private enum class AgendaSection { CALENDAR, UPCOMING, TASKS, NOTES }
 private data class AgendaRefresh(val nonce: Int = 0, val onlyCalendar: String? = null)
 private val calendarTints = listOf(0xFF567BB3, 0xFF388271, 0xFFAC6841, 0xFF8863AA, 0xFFB65B79, 0xFF668041, 0xFFAA862F, 0xFF597F8C)
 private val darkCalendarTints = listOf(0xFF8BAEE2, 0xFF74BBA7, 0xFFD39B72, 0xFFBB9BD7, 0xFFDF96B2, 0xFFA5BD77, 0xFFD3B36A, 0xFF8DB4C1)
@@ -138,8 +138,8 @@ private fun CajuzAgendaContent(
     var problem by remember(source) { mutableStateOf<IcalProblem?>(null) }
     var detail by remember { mutableStateOf<CajuzCalendarEvent?>(null) }
 
-    LaunchedEffect(isActive, source, refresh, zone, section == AgendaSection.TASKS) {
-        if (!isActive || section == AgendaSection.TASKS) {
+    LaunchedEffect(isActive, source, refresh, zone, section >= AgendaSection.TASKS) {
+        if (!isActive || section >= AgendaSection.TASKS) {
             detail = null
             if (!isActive) outcomes = emptyList()
             return@LaunchedEffect
@@ -185,7 +185,7 @@ private fun CajuzAgendaContent(
         when (section) {
             AgendaSection.CALENDAR -> entries.filter { it.occursOn(selectedDay) }
             AgendaSection.UPCOMING -> entries.filter { it.start.toLocalDate() >= today || it.occursOn(today) }
-            AgendaSection.TASKS -> emptyList()
+            AgendaSection.TASKS, AgendaSection.NOTES -> emptyList()
         }
     }
     val dayFormat = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
@@ -239,16 +239,23 @@ private fun CajuzAgendaContent(
             AgendaChip(stringResource(R.string.cajuz_ical_upcoming), section == AgendaSection.UPCOMING) {
                 section = AgendaSection.UPCOMING
             }
-            AgendaChip(stringResource(R.string.cajuz_cfs_tasks), section == AgendaSection.TASKS) {
+            AgendaChip(stringResource(R.string.cajuz_kanban), section == AgendaSection.TASKS) {
                 section = AgendaSection.TASKS
+            }
+            AgendaChip(stringResource(R.string.cajuz_notes), section == AgendaSection.NOTES) {
+                section = AgendaSection.NOTES
             }
         }
         if (section == AgendaSection.TASKS) {
-            Box(Modifier.fillMaxWidth().weight(1f).swipeHomeSections(isActive) { step ->
-                if (step < 0) section = AgendaSection.UPCOMING
-            }) {
+            Box(Modifier.fillMaxWidth().weight(1f)) {
                 CajuzCfsTasksPane(accountScope = accountScope, accountGeneration = accountGeneration,
                     isActive = isActive, bottomPadding = bottomPadding, onOpenProfile = onOpenTaskProfile)
+            }
+            return@Column
+        }
+        if (section == AgendaSection.NOTES) {
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                if (isActive) CajuzNotesPane(accountScope, accountGeneration, bottomPadding)
             }
             return@Column
         }

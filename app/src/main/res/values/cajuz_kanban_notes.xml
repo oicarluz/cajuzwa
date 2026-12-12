@@ -1,0 +1,20 @@
+<resources>
+    <string name="cajuz_kanban">Kanban</string>
+    <string name="cajuz_kanban_move">Move to…</string>
+    <string name="cajuz_kanban_conflict">The board changed or the move could not be confirmed. Refresh before trying again.</string>
+    <string name="cajuz_kanban_empty">No tasks in this column.</string>
+    <string name="cajuz_notes">Notes</string>
+    <string name="cajuz_notes_new">New note</string>
+    <string name="cajuz_notes_empty">Keep ideas here. Notes stay on this device, separate from the school board.</string>
+    <string name="cajuz_notes_title">Title</string>
+    <string name="cajuz_notes_body">Note</string>
+    <string name="cajuz_notes_pin">Pin note</string>
+    <string name="cajuz_notes_unpin">Unpin note</string>
+    <string name="cajuz_notes_convert">Create a task from this note</string>
+    <string name="cajuz_notes_problem">Could not open or save your notes. Try again.</string>
+    <string name="cajuz_notes_no_account">Open a CAJUZ WA account to use private notes.</string>
+    <string name="cajuz_notes_pinned">Pinned</string>
+    <string name="cajuz_notes_from_message">Save as note</string>
+    <string name="cajuz_notes_delete">Delete note</string>
+    <string name="cajuz_notes_delete_confirm">Delete this note from this device?</string>
+</resources>

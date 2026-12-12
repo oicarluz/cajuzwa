@@ -47,6 +47,12 @@ internal data class CfsTask(
     override fun toString(): String = "CfsTask(redacted)"
 }
 
+internal data class CfsBoardColumn(val id: String, val name: String)
+
+internal data class CfsBoard(val columns: List<CfsBoardColumn>, val order: List<Long>, val revision: String) {
+    override fun toString(): String = "CfsBoard(redacted)"
+}
+
 internal data class CfsPerson(val id: Long, val name: String) {
     override fun toString(): String = "CfsPerson(redacted)"
 }
@@ -190,13 +196,66 @@ internal class CfsTasksClient(
         }
     }
 
+    suspend fun readBoard(): CfsResult<CfsBoard> =
+        request("board", "columns,order,revision", null, queryRoute = true).mapCfs { data ->
+            val columns = data["columns"] as? JsonArray ?: error("columns")
+            require(columns.size in 1..40)
+            val parsed = columns.map { row ->
+                val item = row as? JsonObject ?: error("column")
+                val id = item.text("id")?.takeIf { COLUMN_ID.matches(it) } ?: error("column id")
+                val name = item.text("name")?.trim()?.takeIf { it.length in 1..70 } ?: error("column name")
+                CfsBoardColumn(id, name)
+            }
+            require(parsed.distinctBy { it.id }.size == parsed.size)
+            val order = (data["order"] as? JsonArray)?.mapNotNull {
+                (it as? JsonPrimitive)?.longOrNull?.takeIf { n -> n > 0 }
+            } ?: error("order")
+            val revision = data.text("revision")?.takeIf(REVISION::matches) ?: error("revision")
+            CfsBoard(parsed, order, revision)
+        }
+
+    /** One explicit write. Refuse if the task has changed since the user saw it. */
+    suspend fun moveTask(task: CfsTask, board: CfsBoard, column: CfsBoardColumn): CfsResult<CfsTask> {
+        if (task.id <= 0L || column !in board.columns || column.id == task.status ||
+            !COLUMN_ID.matches(column.id) || !REVISION.matches(board.revision)) {
+            return CfsResult.Error(CfsError.INVALID_DRAFT)
+        }
+        val loaded = request("records/${task.id}", "item.id,item.kind,item.status,item.revision,item.archived",
+            null, queryRoute = true)
+        if (loaded is CfsResult.Error) return loaded
+        val item = (loaded as CfsResult.Ok).value["item"] as? JsonObject
+            ?: return CfsResult.Error(CfsError.INVALID_RESPONSE)
+        if (item.id("id") != task.id || item.text("kind") != "task" || item.text("status") != task.status ||
+            (item["archived"] as? JsonPrimitive)?.booleanOrNull != false) return CfsResult.Error(CfsError.CONFLICT)
+        val revision = item.text("revision")?.takeIf(REVISION::matches)
+            ?: return CfsResult.Error(CfsError.INVALID_RESPONSE)
+        val payload = buildJsonObject {
+            put("action", "move")
+            put("id", task.id)
+            put("column", column.id)
+            put("revision", revision)
+            put("board_revision", board.revision)
+        }.toString()
+        return request("board", "item.id,item.kind,item.title,item.status,item.deadline,item.responsible", payload,
+            queryRoute = true).mapCfs { response ->
+            val saved = response["item"] as? JsonObject ?: error("item")
+            require(saved.id("id") == task.id && saved.text("kind") == "task" && saved.text("status") == column.id)
+            parseTask(saved)
+        }
+    }
+
     private suspend fun read(endpoint: String, fields: String, page: Int = 1): CfsResult<JsonObject> =
         request(endpoint, fields, null, page)
 
-    private suspend fun request(endpoint: String, fields: String, body: String?, page: Int = 1): CfsResult<JsonObject> {
+    private suspend fun request(endpoint: String, fields: String, body: String?, page: Int = 1, queryRoute: Boolean = false): CfsResult<JsonObject> {
         val cfg = connection ?: return CfsResult.Error(CfsError.INVALID_CONNECTION)
         val base = validCfsBaseUrl(cfg.baseUrl) ?: return CfsResult.Error(CfsError.INVALID_CONNECTION)
-        val url = base.newBuilder().addPathSegments("wp-json/cfs/v1/agenda/$endpoint")
+        val url = base.newBuilder().apply {
+            if (queryRoute) {
+                encodedPath(base.encodedPath.trimEnd('/') + "/")
+                addQueryParameter("rest_route", "/cfs/v1/agenda/$endpoint")
+            } else addPathSegments("wp-json/cfs/v1/agenda/$endpoint")
+        }
             .addQueryParameter("_fields", fields)
             .apply { if (endpoint == "records" && body == null) addQueryParameter("page", page.toString()) }
             .build()
@@ -275,6 +334,8 @@ private const val MAX_PAGES = 5
 private const val MAX_PEOPLE = 250
 private const val MAX_MENTIONABLES = 1_000
 private val KEY_PATTERN = Regex("[A-Za-z0-9_-]{12,90}")
+private val COLUMN_ID = Regex("[a-z0-9_]{1,40}")
+private val REVISION = Regex("[a-f0-9]{64}")
 private val ISO_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 internal object CfsOkHttpTransport : CfsTransport {

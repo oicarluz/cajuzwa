@@ -124,6 +124,38 @@ class CfsTasksClientTest {
         assertEquals(CfsResult.Error(CfsError.INVALID_RESPONSE, 200), malformed.listTasks())
     }
 
+    @Test fun movesOnceUsingCurrentBoardAndTaskRevisionsAndRejectsStaleTask() = runBlocking {
+        val rev = "a".repeat(64)
+        val writes = mutableListOf<String>()
+        var status = "planned"
+        val client = CfsTasksClient(connection, CfsTransport { url, auth, body ->
+            assertEquals("/school/", url.encodedPath)
+            assertEquals(basic, auth)
+            val routed = url.queryParameter("rest_route")
+            val response = when {
+                routed == "/cfs/v1/agenda/records/7" ->
+                    """{"item":{"id":7,"kind":"task","status":"$status","archived":false,"revision":"$rev"}}"""
+                routed == "/cfs/v1/agenda/board" && body == null ->
+                    """{"columns":[{"id":"planned","name":"A fazer"},{"id":"doing","name":"Em andamento"}],"order":[7],"revision":"$rev"}"""
+                routed == "/cfs/v1/agenda/board" && body != null -> {
+                    writes += body
+                    status = "doing"
+                    """{"item":{"id":7,"kind":"task","title":"Teste","status":"doing"}}"""
+                }
+                else -> error("Unexpected route")
+            }
+            CfsResult.Ok(CfsHttpResponse(200, response))
+        })
+        val board = (client.readBoard() as CfsResult.Ok).value
+        val task = CfsTask(7, "Teste", "planned", null, null)
+        assertEquals(CfsResult.Ok(task.copy(status = "doing")), client.moveTask(task, board, board.columns[1]))
+        val sent = Json.parseToJsonElement(writes.single()).jsonObject
+        assertEquals(rev, sent.getValue("revision").jsonPrimitive.content)
+        assertEquals(rev, sent.getValue("board_revision").jsonPrimitive.content)
+        assertEquals(CfsResult.Error(CfsError.CONFLICT), client.moveTask(task, board, board.columns[1]))
+        assertEquals(1, writes.size)
+    }
+
     /** Deterministic local server double: no sockets, WordPress instances, or personal data. */
     private class FakeWordPress(private val expectedAuth: String) : CfsTransport {
         val calls = mutableListOf<String>()
