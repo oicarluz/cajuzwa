@@ -1,5 +1,8 @@
 package com.wa.beastclient.ui.screens
 
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.wa.beastclient.domain.retro.RetroGame
+import com.wa.beastclient.domain.retro.retroGameForSearch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.core.i18n.appString
 
@@ -2174,6 +2177,9 @@ fun HomeScreen(
                                 searchResults = rememberCajuzSearchResults(viewModel, pinAccountGeneration,
                                     statusSearchQuery, active = currentTab == 1),
                                 searchLockedIds = WaRealtimeService.persistedLidToPn,
+                                arcadeEnabled = currentTab == 1 && !syncedLabelsAppLocked &&
+                                    !settingsScreenOpen && !archivedScreenOpen,
+                                arcadeAccountGeneration = pinAccountGeneration,
                                 onOpenSearchChat = { jid ->
                                     if (viewModel.accountGeneration.value == pinAccountGeneration &&
                                         !isCajuzSearchProtected(jid, viewModel.hiddenLockedJids.value, WaRealtimeService.persistedLidToPn)
@@ -5330,6 +5336,8 @@ internal fun UpdatesStatusTab(
     searchQuery: String,
     searchResults: CajuzSearchResults? = null,
     searchLockedIds: Map<String, String> = emptyMap(),
+    arcadeEnabled: Boolean = false,
+    arcadeAccountGeneration: Long = 0,
     onOpenSearchChat: (String) -> Unit = {},
     listState: LazyListState,
     bottomPadding: Dp = 96.dp,
@@ -5351,6 +5359,22 @@ internal fun UpdatesStatusTab(
     val colors = LocalWaColors.current
     val keyboard = LocalSoftwareKeyboardController.current
     val searching = searchQuery.isNotBlank()
+    val easterEgg = if (arcadeEnabled) retroGameForSearch(searchQuery) else null
+    var openedGame by remember(arcadeEnabled, arcadeAccountGeneration) { mutableStateOf<RetroGame?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, arcadeEnabled, arcadeAccountGeneration) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) openedGame = null
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    if (arcadeEnabled && openedGame != null) {
+        BackHandler { openedGame = null }
+        CajuzRetroArcade(game = requireNotNull(openedGame), onClose = { openedGame = null },
+            modifier = Modifier.fillMaxSize().padding(bottom = bottomPadding))
+        return
+    }
     val lockedIds = remember(allChats, hiddenLockedJids, searchLockedIds) {
         cajuzSearchProtectedIdentities(hiddenLockedJids + allChats.filter { it.isLocked }.map { it.jid }, searchLockedIds)
     }
@@ -5421,6 +5445,17 @@ internal fun UpdatesStatusTab(
                 placeholder = stringResource(R.string.cajuz_search_hint)
             )
         }
+        easterEgg?.let { game ->
+            item(key = "cajuz_retrogame_entry") {
+                TextButton(
+                    onClick = { keyboard?.hide(); openedGame = game },
+                    modifier = Modifier.padding(horizontal = 16.dp).testTag("cajuz-retrogame-entry"),
+                ) {
+                    Text(stringResource(if (game == RetroGame.SNAKE)
+                        R.string.cajuz_retro_open_snake else R.string.cajuz_retro_open_blocks))
+                }
+            }
+        }
         if (searching && visibleSearch != null) {
             cajuzSearchRows(visibleSearch) { jid ->
                 if (searchIdentity(jid) !in lockedIds) {
@@ -5428,7 +5463,7 @@ internal fun UpdatesStatusTab(
                     onOpenSearchChat(jid)
                 }
             }
-            if (!visibleSearch.hasRows && !matchingStatusOrChannel) {
+            if (!visibleSearch.hasRows && !matchingStatusOrChannel && easterEgg == null) {
                 item(key = "status_search_empty") {
                     Text(stringResource(R.string.ui_chat_no_matches_found),
                         modifier = Modifier.padding(16.dp), color = colors.textSecondary)

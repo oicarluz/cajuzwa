@@ -16,9 +16,11 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.data.db.ChatEntity
@@ -74,6 +76,35 @@ class CajuzStatusSearchUiTest {
         ui.onNodeWithTag("cajuz-inline-search-clear").performClick()
         ui.onNodeWithText(chat.name).assertDoesNotExist()
         ui.onNodeWithText(myStatus).assertExists()
+    }
+
+    @Test fun exactStatusQueriesRevealBothArcadeEntriesWithoutChangingOtherSearches() {
+        ui.setContent {
+            var query by remember { mutableStateOf("") }
+            UpdatesStatusTab(
+                statuses = emptyList(), channels = emptyList(), allChats = emptyList(),
+                searchQuery = query, searchResults = CajuzSearchResults(),
+                arcadeEnabled = true, listState = rememberLazyListState(), verticalStatusLayout = true,
+                onSearchChange = { query = it }, onOpenStatus = {}, onAddStatus = {}, onOpenChannel = {},
+            )
+        }
+        val field = ui.onNode(hasSetTextAction())
+        field.performTextReplacement("snack bar")
+        ui.onNodeWithTag("cajuz-retrogame-entry").assertDoesNotExist()
+        field.performTextReplacement("snack")
+        ui.onNodeWithText("Jogar Cobrinha").assertExists()
+        field.performTextReplacement("BLOCK")
+        ui.onNodeWithText("Jogar Empurra-blocos").assertExists()
+        ui.onNodeWithTag("cajuz-retrogame-entry").performClick()
+        ui.onNodeWithTag("cajuz-retrogame-entry").assertDoesNotExist()
+        ui.onNode(hasSetTextAction()).assertDoesNotExist()
+        ui.onNodeWithTag("cajuz-retro-arcade").assertExists()
+        ui.onNodeWithTag("cajuz-retro-arrow-right").performClick()
+        ui.onNodeWithText("Fase concluída!").assertExists()
+        ui.onNodeWithText("Próxima fase").performClick()
+        ui.onNodeWithText("Fase 2", substring = true).assertExists()
+        ui.onNodeWithContentDescription("Fechar jogo").performClick()
+        ui.onNodeWithText("Jogar Empurra-blocos").assertExists()
     }
 
     @Test fun sharedHeaderPlacesTitleAndActionOnOneLineWith48dpTarget() {

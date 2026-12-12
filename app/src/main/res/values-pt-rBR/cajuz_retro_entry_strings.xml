@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_retro_open_snake">Jogar Cobrinha</string>
+    <string name="cajuz_retro_open_blocks">Jogar Empurra-blocos</string>
+</resources>
