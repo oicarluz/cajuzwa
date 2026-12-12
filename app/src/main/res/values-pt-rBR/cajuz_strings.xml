@@ -54,4 +54,15 @@
     <string name="cajuz_labels_remote_apply">Aplicar etiquetas do WhatsApp</string>
     <string name="cajuz_labels_remote_disable">Voltar às listas locais</string>
     <string name="cajuz_filter_tools">Filtros e ferramentas de etiquetas</string>
+
+    <string name="cajuz_locked_pin_create">Criar PIN para Trancadas</string>
+    <string name="cajuz_locked_pin_label">PIN de 4 dígitos</string>
+    <string name="cajuz_locked_pin_repeat">Repita o PIN</string>
+    <string name="cajuz_locked_pin_legacy">Código secreto anterior</string>
+    <string name="cajuz_locked_pin_wait">Muitas tentativas. Tente de novo mais tarde.</string>
+    <string name="cajuz_locked_pin_wrong">PIN ou código secreto incorreto.</string>
+    <string name="cajuz_locked_pin_unavailable">Não foi possível verificar o PIN. As conversas continuam trancadas.</string>
+    <string name="cajuz_locked_pin_continue">Continuar</string>
+    <string name="cajuz_locked_pin_enrollment_required">Confirme o bloqueio de tela do Android para criar o PIN. No Android 10 ou anterior, use um código secreto já configurado no Cajuz.</string>
+    <string name="cajuz_locked_pin_enrollment_hint">Confirme uma vez com o PIN, padrão ou senha do Android.</string>
 </resources>

@@ -308,6 +308,7 @@ open class MainActivity : FragmentActivity() {
             }
             val appLockConfig by vm.appLockConfig.collectAsStateWithLifecycle()
             val isAppLocked by vm.isAppLocked.collectAsStateWithLifecycle()
+            val protectedChatsRevealed by vm.lockedChatsRevealed.collectAsStateWithLifecycle()
             val bridgeStatus by vm.bridgeStatus.collectAsStateWithLifecycle()
             val allChats by vm.allChats.collectAsStateWithLifecycle()
             val accounts by vm.accounts.collectAsStateWithLifecycle()
@@ -377,8 +378,11 @@ open class MainActivity : FragmentActivity() {
                 WuppBackStackOps.resetToHome(backStack)
             }
 
-            LaunchedEffect(appLockConfig) {
-                AppLockManager.applyWindowSecureFlag(this@MainActivity, appLockConfig)
+            LaunchedEffect(appLockConfig, protectedChatsRevealed) {
+                val privacyConfig = if (protectedChatsRevealed) appLockConfig.copy(
+                    allowScreenshots = false, hideInRecents = true
+                ) else appLockConfig
+                AppLockManager.applyWindowSecureFlag(this@MainActivity, privacyConfig)
             }
 
             val appLockActive = appLockConfig.mode != com.wa.beastclient.domain.security.AppLockMode.OFF
@@ -388,7 +392,7 @@ open class MainActivity : FragmentActivity() {
                     AppShortcutManager.syncDynamicShortcuts(
                         context = this@MainActivity,
                         accountId = activeAccountId,
-                        chats = allChats,
+                        chats = allChats.filterNot { it.isLocked },
                         isLoggedIn = bridgeStatus.isLoggedIn,
                         appLockEnabled = appLockActive
                     )
@@ -442,7 +446,7 @@ open class MainActivity : FragmentActivity() {
                         cfg = vm.appLockConfig.value,
                         revealed = vm.lockedChatsRevealed.value
                     )
-                    if (hidden) {
+                    if (chat == null || hidden) {
                         WuppBackStackOps.resetToHome(backStack)
                         android.widget.Toast.makeText(
                             this@MainActivity,
@@ -555,6 +559,13 @@ open class MainActivity : FragmentActivity() {
                     FullScreenCallsPrompt(callingEnabled = stealth.callBackendMode != CallBackendMode.OFF)
                     key(activeAccountId, accountGeneration) {
                         var homeTab by rememberSaveable { mutableIntStateOf(0) }
+                        var protectedChatJid by remember { mutableStateOf<String?>(null) }
+                        LaunchedEffect(protectedChatsRevealed) {
+                            if (!protectedChatsRevealed && protectedChatJid != null) {
+                                protectedChatJid = null
+                                WuppBackStackOps.resetToHome(backStack)
+                            }
+                        }
                         val chatsListState = rememberLazyListState()
                         val groupsListState = rememberLazyListState()
                         val updatesListState = rememberLazyListState()
@@ -568,7 +579,16 @@ open class MainActivity : FragmentActivity() {
                         ) {
                             HomeScreen(
                                 viewModel = vm,
-                                onOpenChat = { jid -> WuppBackStackOps.openChat(backStack, jid) },
+                                onOpenChat = { jid ->
+                                    protectedChatJid = null
+                                    WuppBackStackOps.openChat(backStack, jid)
+                                },
+                                onOpenProtectedChat = { jid ->
+                                    if (vm.lockedChatsRevealed.value) {
+                                        protectedChatJid = jid
+                                        WuppBackStackOps.openChat(backStack, jid)
+                                    }
+                                },
                                 onOpenContactInfo = { jid -> WuppBackStackOps.openContactInfo(backStack, jid) },
                                 currentTab = homeTab,
                                 onSelectTab = { homeTab = it },
@@ -635,6 +655,13 @@ open class MainActivity : FragmentActivity() {
                                     } else homeContent()
                                 }
                                 entry<WuppRoute.Chat> { route ->
+                                    val record by remember(route.chatJid, accountGeneration) {
+                                        vm.observeChat(route.chatJid)
+                                    }.collectAsStateWithLifecycle(initialValue = null)
+                                    val current = record
+                                    if (current == null || (current.isLocked &&
+                                        !(protectedChatsRevealed && protectedChatJid == route.chatJid))
+                                    ) return@entry
                                     // Photo decoding and read-ahead wait until the chat has slid in.
                                     val chatNavTransition = androidx.navigation3.ui.LocalNavAnimatedContentScope.current.transition
                                     val chatSettled: () -> Boolean = remember(chatNavTransition) {
@@ -661,6 +688,13 @@ open class MainActivity : FragmentActivity() {
                                     }
                                 }
                                 entry<WuppRoute.ContactInfo> { route ->
+                                    val record by remember(route.chatJid, accountGeneration) {
+                                        vm.observeChat(route.chatJid)
+                                    }.collectAsStateWithLifecycle(initialValue = null)
+                                    val current = record
+                                    if (current == null || (current.isLocked &&
+                                        !(protectedChatsRevealed && protectedChatJid == route.chatJid))
+                                    ) return@entry
                                     ContactInfoScreen(
                                         chatJid = route.chatJid,
                                         viewModel = vm,

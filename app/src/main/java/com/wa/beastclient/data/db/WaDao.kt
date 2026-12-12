@@ -1199,6 +1199,28 @@ interface WaDao {
     )
     suspend fun searchMessagesFts(ftsQuery: String): List<MessageEntity>
 
+    // Home never searches the protected folder. Join current lock state in the same
+    // database read, so an uninitialized UI cache cannot disclose previews.
+    @Query(
+        """
+        SELECT messages.* FROM messages
+        JOIN messages_fts ON messages.rowid = messages_fts.rowid
+        JOIN chats ON chats.jid = messages.chat_jid AND chats.is_locked = 0
+        WHERE messages_fts MATCH :ftsQuery
+          AND NOT EXISTS (
+              SELECT 1 FROM chats AS protected_chat
+              WHERE protected_chat.is_locked = 1
+                AND instr(protected_chat.jid, '@') > 1
+                AND instr(messages.chat_jid, '@') > 1
+                AND substr(protected_chat.jid, 1, instr(replace(protected_chat.jid, ':', '@'), '@') - 1)
+                  = substr(messages.chat_jid, 1, instr(replace(messages.chat_jid, ':', '@'), '@') - 1)
+          )
+        ORDER BY messages.timestamp DESC
+        LIMIT 80
+        """
+    )
+    fun observeHomeMessageSearch(ftsQuery: String): Flow<List<MessageEntity>>
+
     @Query(
         """
         SELECT * FROM messages

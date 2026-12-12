@@ -55,4 +55,15 @@
     <string name="cajuz_labels_remote_apply">Apply WhatsApp labels</string>
     <string name="cajuz_labels_remote_disable">Return to local lists</string>
     <string name="cajuz_filter_tools">Filters and label tools</string>
+
+    <string name="cajuz_locked_pin_create">Create a PIN for Locked chats</string>
+    <string name="cajuz_locked_pin_label">4-digit PIN</string>
+    <string name="cajuz_locked_pin_repeat">Repeat the PIN</string>
+    <string name="cajuz_locked_pin_legacy">Previous secret code</string>
+    <string name="cajuz_locked_pin_wait">Too many attempts. Try again later.</string>
+    <string name="cajuz_locked_pin_wrong">PIN or secret code not accepted.</string>
+    <string name="cajuz_locked_pin_unavailable">Could not verify the PIN. Chats are still locked.</string>
+    <string name="cajuz_locked_pin_continue">Continue</string>
+    <string name="cajuz_locked_pin_enrollment_required">Confirm your Android screen lock to create a chat PIN. On Android 10 or earlier, use an existing Cajuz secret code.</string>
+    <string name="cajuz_locked_pin_enrollment_hint">Confirm with your Android PIN, pattern or password once.</string>
 </resources>

@@ -1829,6 +1829,8 @@ class WaRealtimeService : Service() {
     }
 
     private suspend fun handleHistorySyncBatch(json: JSONObject) {
+        val historyAccountForLockedChats = AccountManager.activeAccountId.value
+        val historyGenerationForLockedChats = AccountManager.accountGeneration.value
         val progress = json.optInt("progress", 0)
         val isFinal = json.optBoolean("isFinal", false)
         val chatsArrPre = json.optJSONArray("chats")
@@ -2032,6 +2034,23 @@ class WaRealtimeService : Service() {
             }
 
             dao.insertHistorySyncBatch(chatsList, msgList)
+            // The snapshot can confirm a lock without a message or user action.
+            // Remove previews already shown as soon as we learn the account's lock state.
+            val receivedLockedJids = chatsList.asSequence()
+                .filter { it.isLocked }.map { it.jid }.distinct().toList()
+            if (receivedLockedJids.isNotEmpty() &&
+                AccountManager.activeAccountId.value == historyAccountForLockedChats &&
+                AccountManager.accountGeneration.value == historyGenerationForLockedChats
+            ) {
+                for (jid in receivedLockedJids) cancelChatNotification(applicationContext, jid)
+                runCatching {
+                    AppShortcutManager.disableChatShortcuts(
+                        context = applicationContext,
+                        accountId = historyAccountForLockedChats,
+                        chatJids = receivedLockedJids
+                    )
+                }
+            }
             if (hdParentIds.isNotEmpty()) dao.markHasHdCopy(hdParentIds.distinct())
             reconcileHistoryPins(chatsList)
             val statusSnap = _bridgeStatus.value

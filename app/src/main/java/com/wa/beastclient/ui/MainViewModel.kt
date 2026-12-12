@@ -92,6 +92,9 @@ import com.wa.beastclient.ui.theme.WuppThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOn
 import com.wa.beastclient.core.flow.throttleLatest
 import java.util.concurrent.ConcurrentHashMap
@@ -287,13 +290,13 @@ internal fun filterHomeThreads(
         HomeFilterChip.INBOX -> chatThreads.filter { chat ->
             !chat.isLocked && (!restrictInbox || chat.unreadCount > 0)
         }
-        HomeFilterChip.ALL -> chatThreads.filter { !hideLocked || !it.isLocked }
-        HomeFilterChip.UNREAD -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.unreadCount > 0 }
-        HomeFilterChip.FAVORITES -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.isFavorite }
-        HomeFilterChip.GROUPS -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.isGroup }
+        HomeFilterChip.ALL -> chatThreads.filter { !it.isLocked }
+        HomeFilterChip.UNREAD -> chatThreads.filter { !it.isLocked && it.unreadCount > 0 }
+        HomeFilterChip.FAVORITES -> chatThreads.filter { !it.isLocked && it.isFavorite }
+        HomeFilterChip.GROUPS -> chatThreads.filter { !it.isLocked && it.isGroup }
         HomeFilterChip.LOCKED -> if (hideLocked) emptyList() else chatThreads.filter { it.isLocked }
-        HomeFilterChip.DELETED -> chatThreads.filter { (!hideLocked || !it.isLocked) && (it.hasDeletedMessages || it.lastMessageIsDeleted) }
-        HomeFilterChip.EDITED -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.hasEditedMessages }
+        HomeFilterChip.DELETED -> chatThreads.filter { !it.isLocked && (it.hasDeletedMessages || it.lastMessageIsDeleted) }
+        HomeFilterChip.EDITED -> chatThreads.filter { !it.isLocked && it.hasEditedMessages }
     }.let { rows ->
         // One of your own lists (#279). A chat saved under its phone number still matches after
         // it moves to its @lid id, and the other way round.
@@ -547,7 +550,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _homeSearchQuery = MutableStateFlow("")
     val homeSearchQuery: StateFlow<String> = _homeSearchQuery.asStateFlow()
 
-    private val _rawFtsSearchResults = MutableStateFlow<List<MessageEntity>>(emptyList())
 
     private val _bulkVerifyOutput = MutableStateFlow<String?>(null)
     val bulkVerifyOutput: StateFlow<String?> = _bulkVerifyOutput.asStateFlow()
@@ -638,7 +640,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 synchronized(pagerFlowCache) {
                     pagerFlowCache.clear()
                 }
-                _rawFtsSearchResults.value = emptyList()
                 _homeSearchQuery.value = ""
                 _bulkVerifyOutput.value = null
                 AppLockManager.setLockedChatsRevealed(false)
@@ -702,13 +703,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    val hiddenLockedJids: StateFlow<Set<String>> = combine(
-        allChatsIncludingArchived,
-        appLockConfig,
-        lockedChatsRevealed
-    ) { chats, lockCfg, revealed ->
-        if (!AppLockManager.shouldHideLockedChats(lockCfg, revealed)) emptySet()
-        else chats.asSequence()
+    val hiddenLockedJids: StateFlow<Set<String>> = allChatsIncludingArchived.map { chats ->
+        chats.asSequence()
             .filter { it.isLocked }
             .flatMap { chat ->
                 val bare = chat.jid.substringBefore("@").substringBefore(":")
@@ -717,13 +713,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .toSet()
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Lazily, emptySet())
 
-    val ftsSearchResults: StateFlow<List<MessageEntity>> = combine(
-        _rawFtsSearchResults,
-        hiddenLockedJids
-    ) { hits, hiddenJids ->
-        if (hiddenJids.isEmpty()) hits
-        else hits.filter { it.chatJid !in hiddenJids && it.chatJid.substringBefore("@").substringBefore(":") !in hiddenJids }
-    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    val ftsSearchResults: StateFlow<List<MessageEntity>> = AccountManager.accountGeneration
+        .flatMapLatest {
+            val searchDao = dao
+            _homeSearchQuery.flatMapLatest { query ->
+                val cleaned = query.trim().replace("\"", "")
+                if (cleaned.length < 2) flowOf(emptyList<MessageEntity>())
+                else kotlinx.coroutines.flow.flow<List<MessageEntity>> {
+                    emit(emptyList())
+                    emitAll(searchDao.observeHomeMessageSearch("$cleaned*"))
+                }.catch { emit(emptyList()) }
+            }
+        }.flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0, 0), emptyList())
 
     val allContacts: StateFlow<List<ContactEntity>> = activeDaoFlow
         .flatMapLatest { it.observeContacts() }
@@ -1079,28 +1081,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateHomeSearch(query: String) {
-        if (AppLockManager.config.value.hasSecretCode &&
-            !AppLockManager.lockedChatsRevealed.value &&
-            AppLockManager.verifySecretCode(query)
-        ) {
-            _homeSearchQuery.value = ""
-            _rawFtsSearchResults.value = emptyList()
-            _selectedFilter.value = HomeFilterChip.LOCKED
-            _selectedGroupsFilter.value = HomeFilterChip.LOCKED
-            return
-        }
         _homeSearchQuery.value = query
-        viewModelScope.launch(Dispatchers.IO) {
-            val cleaned = query.trim().replace("\"", "")
-            if (cleaned.length < 2) {
-                _rawFtsSearchResults.value = emptyList()
-            } else {
-                val results = runCatching {
-                    dao.searchMessagesFts("$cleaned*")
-                }.getOrDefault(emptyList())
-                _rawFtsSearchResults.value = results
-            }
-        }
     }
 
     val activeUnreadDivider: StateFlow<com.wa.beastclient.core.service.UnreadDividerState?> =
@@ -1719,13 +1700,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setChatLock(chatJid: String, locked: Boolean) {
+        val generation = accountGeneration.value
+        val account = activeAccountId.value
+        val targetDao = dao
         viewModelScope.launch(Dispatchers.IO) {
-            dao.updateChatLock(chatJid, locked)
+            if (generation != accountGeneration.value || account != activeAccountId.value ||
+                (!locked && !lockedChatsRevealed.value)
+            ) return@launch
+            targetDao.updateChatLock(chatJid, locked)
             if (locked) {
                 WaRealtimeService.cancelChatNotification(appContext, chatJid)
                 com.wa.beastclient.core.shortcuts.AppShortcutManager.disableChatShortcuts(
                     context = appContext,
-                    accountId = activeAccountId.value,
+                    accountId = account,
                     chatJids = listOf(chatJid)
                 )
             }

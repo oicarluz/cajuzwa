@@ -218,6 +218,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -270,7 +271,6 @@ import com.wa.beastclient.domain.appearance.HomeSurfaceTone
 import com.wa.beastclient.ui.components.HomeAppearanceSheet
 import com.wa.beastclient.ui.components.WuppBrandMark
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.Dp
@@ -399,7 +399,6 @@ import com.wa.beastclient.ui.components.expressivePressScale
 import com.wa.beastclient.ui.components.findFragmentActivity
 import com.wa.beastclient.ui.components.formatDeletedLabel
 import com.wa.beastclient.ui.components.formatMessageClock
-import com.wa.beastclient.ui.components.launchDeviceAuthPrompt
 import com.wa.beastclient.ui.components.rememberWuppBackdropState
 import com.wa.beastclient.ui.components.wuppBackdropSource
 import com.wa.beastclient.ui.theme.LocalWaColors
@@ -539,6 +538,7 @@ fun HomeScreen(
     viewModel: MainViewModel,
     onOpenChat: (String) -> Unit,
     onOpenContactInfo: (String) -> Unit = {},
+    onOpenProtectedChat: (String) -> Unit = {},
     currentTab: Int = 0,
     onSelectTab: (Int) -> Unit = {},
     chatsListState: LazyListState = rememberLazyListState(),
@@ -663,7 +663,6 @@ fun HomeScreen(
     var showStickerStudioDialog by remember { mutableStateOf(false) }
     var quickControlsChatTarget by remember { mutableStateOf<ChatEntity?>(null) }
     var quickControlsWallpaperChat by remember { mutableStateOf<ChatEntity?>(null) }
-    var showLockedChatsPinPrompt by remember { mutableStateOf(false) }
     var chatSelectionState by remember { mutableStateOf(ChatSelectionState()) }
     // Menus read the chat with its Wupp-only pin applied, so a chat pinned past WhatsApp's
     // 3-pin limit shows "Unpin" instead of "Pin".
@@ -800,60 +799,193 @@ fun HomeScreen(
     }
 
     val hostActivity = remember(context) { context.findFragmentActivity() }
-    val lockedDeviceAuthLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            viewModel.setLockedChatsRevealed(true)
+    val pinAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
+    var lockedPinPrompt by remember(pinAccountGeneration) { mutableStateOf(false) }
+    var lockedPinEnrolling by remember(pinAccountGeneration) { mutableStateOf(false) }
+    var lockedPinError by remember(pinAccountGeneration) { mutableStateOf<Int?>(null) }
+    var lockedPin by remember(pinAccountGeneration) { mutableStateOf("") }
+    var lockedPinConfirm by remember(pinAccountGeneration) { mutableStateOf("") }
+    var lockedPinLegacy by remember(pinAccountGeneration) { mutableStateOf("") }
+    var lockedPinRequest by remember { mutableLongStateOf(0L) }
+    var lockedPinBusy by remember(pinAccountGeneration) { mutableStateOf(false) }
+    var lockedPinEnrollmentBusy by remember(pinAccountGeneration) { mutableStateOf(false) }
+    var lockedPinEnrollmentAt by remember(pinAccountGeneration) { mutableLongStateOf(0L) }
+    var lockedPinEnrollmentSession by remember { mutableLongStateOf(0L) }
+
+    fun closeLockedPin() {
+        lockedPinRequest++
+        lockedPinPrompt = false
+        lockedPinBusy = false
+        lockedPin = ""
+        lockedPinConfirm = ""
+        lockedPinLegacy = ""
+        lockedPinEnrollmentAt = 0L
+        lockedPinError = null
+    }
+
+    DisposableEffect(hostActivity, pinAccountGeneration) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                closeLockedPin()
+                viewModel.setLockedChatsRevealed(false)
+            }
+        }
+        hostActivity?.lifecycle?.addObserver(observer)
+        onDispose {
+            hostActivity?.lifecycle?.removeObserver(observer)
+            lockedPinRequest++
+            lockedPinEnrollmentSession++
         }
     }
-    val unlockPromptTitle = stringResource(R.string.applock_prompt_title)
-    val unlockPromptSubtitle = stringResource(R.string.applock_prompt_subtitle)
-    val unlockNoDeviceLock = stringResource(R.string.applock_no_device_lock)
+
     fun requestRevealLockedChats() {
-        if (!appLockConfig.hideLockedChatsBehindLock || lockedChatsRevealed) {
-            viewModel.setLockedChatsRevealed(true)
+        val host = hostActivity ?: return
+        if (lockedPinPrompt || lockedPinBusy || lockedPinEnrollmentBusy) return
+        val account = viewModel.activeAccountId.value
+        if (account.isBlank()) return
+        lockedPinEnrolling = !runCatching {
+            com.wa.beastclient.domain.security.LockedChatsPin.isConfigured(context, account)
+        }.getOrDefault(true)
+        if (!lockedPinEnrolling || appLockConfig.hasSecretCode) {
+            lockedPinPrompt = true
             return
         }
-        when (appLockConfig.mode) {
-            AppLockMode.DEVICE -> {
-                val host = hostActivity
-                if (host != null) {
-                    launchDeviceAuthPrompt(
-                        activity = host,
-                        title = unlockPromptTitle,
-                        subtitle = unlockPromptSubtitle,
-                        cancelText = unlockNoDeviceLock,
-                        keyguardFallbackLauncher = { intent -> lockedDeviceAuthLauncher.launch(intent) },
-                        onAuthenticated = { viewModel.setLockedChatsRevealed(true) },
-                        onErrorMessage = { msg ->
-                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    )
-                } else {
-                    viewModel.setLockedChatsRevealed(true)
+        val credential = androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ||
+            androidx.biometric.BiometricManager.from(host).canAuthenticate(credential) !=
+            androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
+        ) {
+            Toast.makeText(context, appString(R.string.cajuz_locked_pin_enrollment_required), Toast.LENGTH_LONG).show()
+            return
+        }
+        val generation = viewModel.accountGeneration.value
+        val enrollmentSession = ++lockedPinEnrollmentSession
+        lockedPinEnrollmentBusy = true
+        val auth = androidx.biometric.BiometricPrompt(
+            host, androidx.core.content.ContextCompat.getMainExecutor(host),
+            object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
+                    if (enrollmentSession != lockedPinEnrollmentSession) return
+                    lockedPinEnrollmentBusy = false
+                    if (result.authenticationType != androidx.biometric.BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL ||
+                        viewModel.activeAccountId.value != account || viewModel.accountGeneration.value != generation
+                    ) return
+                    lockedPinEnrollmentAt = android.os.SystemClock.elapsedRealtime()
+                    lockedPinPrompt = true
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    if (enrollmentSession == lockedPinEnrollmentSession) lockedPinEnrollmentBusy = false
                 }
             }
-            AppLockMode.CUSTOM_PIN -> {
-                showLockedChatsPinPrompt = true
-            }
-            AppLockMode.OFF -> {
-                viewModel.setLockedChatsRevealed(true)
-            }
+        )
+        runCatching {
+            auth.authenticate(androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+                .setTitle(appString(R.string.cajuz_locked_pin_create))
+                .setSubtitle(appString(R.string.cajuz_locked_pin_enrollment_hint))
+                .setAllowedAuthenticators(credential)
+                .build())
+        }.onFailure {
+            lockedPinEnrollmentBusy = false
+            Toast.makeText(context, appString(R.string.cajuz_locked_pin_unavailable), Toast.LENGTH_LONG).show()
         }
     }
-    // #468: long-press on New chat jumps to Locked chats (after the usual unlock). Not when a
-    // secret code hides them, since a long-press would give away that they exist.
+
+    if (lockedPinPrompt) {
+        val pinStore = com.wa.beastclient.domain.security.LockedChatsPin
+        val needsLegacy = lockedPinEnrolling && appLockConfig.hasSecretCode
+        AlertDialog(
+            onDismissRequest = { closeLockedPin() },
+            properties = androidx.compose.ui.window.DialogProperties(
+                securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn
+            ),
+            title = { Text(stringResource(if (lockedPinEnrolling) R.string.cajuz_locked_pin_create else R.string.home_filter_locked)) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = lockedPin,
+                        onValueChange = { lockedPin = it.filter { c -> c in '0'..'9' }.take(4); lockedPinError = null },
+                        label = { Text(stringResource(R.string.cajuz_locked_pin_label)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        singleLine = true, enabled = !lockedPinBusy
+                    )
+                    if (lockedPinEnrolling) {
+                        OutlinedTextField(
+                            value = lockedPinConfirm,
+                            onValueChange = { lockedPinConfirm = it.filter { c -> c in '0'..'9' }.take(4) },
+                            label = { Text(stringResource(R.string.cajuz_locked_pin_repeat)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            singleLine = true, enabled = !lockedPinBusy
+                        )
+                    }
+                    if (needsLegacy) {
+                        OutlinedTextField(
+                            value = lockedPinLegacy,
+                            onValueChange = { lockedPinLegacy = it.take(32) },
+                            label = { Text(stringResource(R.string.cajuz_locked_pin_legacy)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            singleLine = true, enabled = !lockedPinBusy
+                        )
+                    }
+                    lockedPinError?.let { error -> Text(stringResource(error)) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !lockedPinBusy && lockedPin.length == 4 &&
+                        (!lockedPinEnrolling || lockedPin == lockedPinConfirm) &&
+                        (!needsLegacy || lockedPinLegacy.isNotBlank()),
+                    onClick = {
+                        val host = hostActivity ?: return@TextButton
+                        val account = viewModel.activeAccountId.value
+                        val generation = viewModel.accountGeneration.value
+                        val request = ++lockedPinRequest
+                        val pin = lockedPin
+                        val confirm = if (lockedPinEnrolling) lockedPinConfirm else null
+                        val legacy = lockedPinLegacy.let { if (it.startsWith("#")) it else "#$it" }
+                        val groups = currentTab == 4 && stealth.separateGroupsAndChats
+                        val enrollAt = lockedPinEnrollmentAt
+                        val deviceEnrollmentConfirmed = enrollAt > 0L &&
+                            android.os.SystemClock.elapsedRealtime() - enrollAt in 0L..120_000L
+                        lockedPinBusy = true
+                        homeScope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                if (viewModel.activeAccountId.value == account && viewModel.accountGeneration.value == generation)
+                                    pinStore.submit(context, account, pin, confirm, legacy, deviceEnrollmentConfirmed)
+                                else com.wa.beastclient.domain.security.LockedChatsPin.Result.UNAVAILABLE
+                            }
+                            if (request != lockedPinRequest || !lockedPinPrompt ||
+                                viewModel.activeAccountId.value != account || viewModel.accountGeneration.value != generation ||
+                                !host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                            ) return@launch
+                            lockedPinBusy = false
+                            when (result) {
+                                com.wa.beastclient.domain.security.LockedChatsPin.Result.ACCEPTED -> {
+                                    closeLockedPin()
+                                    viewModel.setLockedChatsRevealed(true)
+                                    if (groups) viewModel.selectGroupsFilter(HomeFilterChip.LOCKED)
+                                    else viewModel.selectFilter(HomeFilterChip.LOCKED)
+                                }
+                                com.wa.beastclient.domain.security.LockedChatsPin.Result.WAIT ->
+                                    lockedPinError = R.string.cajuz_locked_pin_wait
+                                com.wa.beastclient.domain.security.LockedChatsPin.Result.REJECTED ->
+                                    lockedPinError = R.string.cajuz_locked_pin_wrong
+                                com.wa.beastclient.domain.security.LockedChatsPin.Result.UNAVAILABLE ->
+                                    lockedPinError = R.string.cajuz_locked_pin_unavailable
+                            }
+                        }
+                    }
+                ) { Text(stringResource(R.string.cajuz_locked_pin_continue)) }
+            },
+            dismissButton = { TextButton(onClick = { closeLockedPin() }) { Text(stringResource(R.string.common_cancel)) } }
+        )
+    }
     val openLockedChatsFromNewChat: () -> Unit = {
-        if (!appLockConfig.hasSecretCode) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            requestRevealLockedChats()
-            if (currentTab == 4 && stealth.separateGroupsAndChats) {
-                viewModel.selectGroupsFilter(HomeFilterChip.LOCKED)
-            } else {
-                viewModel.selectFilter(HomeFilterChip.LOCKED)
-            }
-        }
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        requestRevealLockedChats()
     }
 
     val selectedChats = remember(chatSelectionState, allChats, chats, groupsChats, allArchivedThreads, localPins) {
@@ -1873,23 +2005,23 @@ fun HomeScreen(
             selectionOverflowExpanded = false
         }
         val handleAvatarClick: (ChatEntity) -> Unit = { chat ->
-            if (chatSelectionState.hasAnySelection) toggleSelection(chat) else quickContactTarget = chat
+            if (!chat.isLocked) {
+                if (chatSelectionState.hasAnySelection) toggleSelection(chat) else quickContactTarget = chat
+            }
         }
         val handleChatClick: (ChatEntity) -> Unit = { chat ->
             if (chatSelectionState.hasAnySelection) {
                 toggleSelection(chat)
             } else {
                 // Names start loading while the chat slides in, not after it has opened.
-                viewModel.prewarmChatNames(chat.jid)
-                onOpenChat(chat.jid)
-            }
-        }
-        val revealIfLockedFilter: (HomeFilterChip) -> Unit = { chip ->
-            if (chip == HomeFilterChip.LOCKED &&
-                appLockConfig.hideLockedChatsBehindLock &&
-                !lockedChatsRevealed
-            ) {
-                requestRevealLockedChats()
+                if (chat.isLocked) {
+                    if (lockedChatsRevealed && (selectedChip == HomeFilterChip.LOCKED ||
+                        selectedGroupsChip == HomeFilterChip.LOCKED)
+                    ) onOpenProtectedChat(chat.jid)
+                } else {
+                    viewModel.prewarmChatNames(chat.jid)
+                    onOpenChat(chat.jid)
+                }
             }
         }
         // Same Settings page for the You tab and for the stand-alone screen used while that tab is hidden.
@@ -2038,8 +2170,11 @@ fun HomeScreen(
                                     heartbeat = heartbeat,
                                     bridgeStatus = bridgeStatus,
                                     onSelectChip = { chip ->
-                                        revealIfLockedFilter(chip)
-                                        if (isGroupsTab) viewModel.selectGroupsFilter(chip) else viewModel.selectFilter(chip)
+                                        if (chip == HomeFilterChip.LOCKED) requestRevealLockedChats()
+                                        else {
+                                            if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
+                                            if (isGroupsTab) viewModel.selectGroupsFilter(chip) else viewModel.selectFilter(chip)
+                                        }
                                     },
                                     onOpenArchived = { viewModel.openArchivedScreen(groupFilter = tabGroupFilterMode) },
                                     onRequestRevealLockedChats = { requestRevealLockedChats() },
@@ -2284,69 +2419,6 @@ fun HomeScreen(
         HomeAppearanceSheet(onDismiss = { showHomeAppearanceSheet = false })
     }
 
-    if (showLockedChatsPinPrompt) {
-        var pinAttempt by remember { mutableStateOf("") }
-        var pinErr by remember { mutableStateOf<String?>(null) }
-        val wrongMsg = stringResource(R.string.applock_wrong_pin)
-        val colors = LocalWaColors.current
-        AlertDialog(
-            onDismissRequest = { showLockedChatsPinPrompt = false },
-            containerColor = colors.elevatedBar,
-            title = {
-                Text(
-                    text = stringResource(R.string.applock_prompt_title),
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = pinAttempt,
-                        onValueChange = { raw ->
-                            pinErr = null
-                            val clean = raw.filter { it.isDigit() }.take(8)
-                            pinAttempt = clean
-                            if (clean.length >= 4 && AppLockManager.verifyCustomPin(clean)) {
-                                viewModel.setLockedChatsRevealed(true)
-                                showLockedChatsPinPrompt = false
-                            }
-                        },
-                        label = { Text(stringResource(R.string.applock_pin_enter_label)) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (!pinErr.isNullOrBlank()) {
-                        Text(pinErr.orEmpty(), color = colors.antiDeleteRed, fontSize = WuppTextSize.Label)
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLockedChatsPinPrompt = false }) {
-                    Text(stringResource(R.string.common_cancel), color = colors.textSecondary)
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (AppLockManager.verifyCustomPin(pinAttempt)) {
-                            viewModel.setLockedChatsRevealed(true)
-                            showLockedChatsPinPrompt = false
-                        } else {
-                            pinErr = wrongMsg
-                            pinAttempt = ""
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentGreen)
-                ) {
-                    Text(stringResource(R.string.applock_unlock_button), color = colors.accentGreen.contrastingContentColor())
-                }
-            }
-        )
-    }
-
     if (showMultiSendComposer) {
         val lockedAnnounce by com.wa.beastclient.core.service.WaRealtimeService.announceLockedGroups.collectAsStateWithLifecycle()
         val hiddenLocked by viewModel.hiddenLockedJids.collectAsStateWithLifecycle()
@@ -2568,7 +2640,7 @@ fun HomeScreen(
             !it.isArchived && !it.isCommunityParent && !it.isPhantomEmptyDm() &&
                 !it.jid.endsWith("@newsletter") && !it.jid.endsWith("@broadcast") &&
                 it.jid !in hiddenLockedJids && it.jid.substringBefore("@") !in hiddenLockedJids &&
-                (!(appLockConfig.hideLockedChatsBehindLock || appLockConfig.hasSecretCode) || lockedChatsRevealed || !it.isLocked)
+                !it.isLocked
         }
         FollowUpDialog(
             chats = allowed,
@@ -2585,7 +2657,7 @@ fun HomeScreen(
             !it.isArchived && !it.isCommunityParent && !it.isPhantomEmptyDm() &&
                 !it.jid.endsWith("@newsletter") && !it.jid.endsWith("@broadcast") &&
                 it.jid !in hiddenLockedJids && it.jid.substringBefore("@") !in hiddenLockedJids &&
-                (!(appLockConfig.hideLockedChatsBehindLock || appLockConfig.hasSecretCode) || lockedChatsRevealed || !it.isLocked)
+                !it.isLocked
         }
         LabelManagerDialog(
             lists = localChatLists,
@@ -2607,7 +2679,7 @@ fun HomeScreen(
             !it.isArchived && !it.isCommunityParent && !it.isPhantomEmptyDm() &&
                 !it.jid.endsWith("@newsletter") && !it.jid.endsWith("@broadcast") &&
                 it.jid !in hiddenLockedJids && it.jid.substringBefore("@") !in hiddenLockedJids &&
-                (!(appLockConfig.hideLockedChatsBehindLock || appLockConfig.hasSecretCode) || lockedChatsRevealed || !it.isLocked)
+                !it.isLocked
         }
         SyncedLabelsPreviewDialog(visibleChats = allowed, aliases = WaRealtimeService.persistedLidToPn,
             active = remoteLabelsEnabled, onApply = viewModel::applyRemoteLabels,
@@ -3891,11 +3963,8 @@ private fun ChatsTabContent(
                 (groupFilterMode == null || it.isGroup == groupFilterMode)
         }
     }
-    val hideLockedCurrently = (hideLockedBehindLock || hasSecretCode) && !lockedChatsRevealed
-    val visibleChatsForCounts = remember(nonCommunityChats, hideLockedCurrently) {
-        if (!hideLockedCurrently) nonCommunityChats
-        else nonCommunityChats.filter { !it.isLocked }
-    }
+    val hideLockedCurrently = !lockedChatsRevealed
+    val visibleChatsForCounts = remember(nonCommunityChats) { nonCommunityChats.filterNot { it.isLocked } }
     val tabHiddenLockedCount = remember(nonCommunityChats, hideLockedCurrently, hiddenLockedCount) {
         if (!hideLockedCurrently) 0
         else nonCommunityChats.count { it.isLocked }
@@ -3993,17 +4062,15 @@ private fun ChatsTabContent(
                 HomeSectionKind.FILTER_CHIPS -> {
                     if (homeAppearance.showFilterChips) {
                         item(key = "filter_chips") {
-                            val hasLockedChats = remember(nonCommunityChats, hideLockedCurrently) {
-                                !hideLockedCurrently && nonCommunityChats.any { it.isLocked }
-                            }
+                            val showProtectedFolder = true
                             val chipAccent = homeAppearance.accentStyle.resolve(colors.isDark)
                             val primaryChips = listOf(HomeFilterChip.INBOX, HomeFilterChip.ALL)
-                            val extraChips = remember(hasLockedChats, groupFilterMode) {
+                            val extraChips = remember(groupFilterMode) {
                                 buildList {
                                     add(HomeFilterChip.UNREAD)
                                     add(HomeFilterChip.FAVORITES)
                                     if (groupFilterMode == null) add(HomeFilterChip.GROUPS)
-                                    if (hasLockedChats) add(HomeFilterChip.LOCKED)
+                                    if (showProtectedFolder) add(HomeFilterChip.LOCKED)
                                     add(HomeFilterChip.DELETED)
                                     add(HomeFilterChip.EDITED)
                                 }
@@ -4217,46 +4284,7 @@ private fun ChatsTabContent(
             }
         }
 
-        if (tabHiddenLockedCount > 0 && !hasSecretCode) {
-            item(key = "locked_chats_hidden_banner") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onRequestRevealLockedChats)
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(colors.accentGreen.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
-                            tint = colors.accentGreen,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.home_locked_chats_banner, tabHiddenLockedCount),
-                            color = colors.textPrimary,
-                            fontSize = WuppTextSize.BodyLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = stringResource(R.string.home_locked_chats_unlock_action),
-                            color = colors.accentGreen,
-                            fontSize = WuppTextSize.Label
-                        )
-                    }
-                }
-            }
-        } else if ((hideLockedBehindLock || hasSecretCode) && lockedChatsRevealed && nonCommunityChats.any { it.isLocked }) {
+        if (lockedChatsRevealed && selectedChip == HomeFilterChip.LOCKED) {
             item(key = "locked_chats_revealed_banner") {
                 Row(
                     modifier = Modifier
