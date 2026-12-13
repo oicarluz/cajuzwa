@@ -17,6 +17,14 @@ import org.junit.Test
 class HomeNavCustomizationTest {
 
     @Test
+    fun statusMovesIntoCallsWithoutAddingASearchTab() {
+        assertEquals(listOf(0, 5, 2, 3), resolveHomeTabOrder(false, mergeStatus = true))
+        assertEquals(listOf(3, 5, 0, 2), resolveHomeTabOrder(false,
+            navTabOrder = listOf(3, 1, 5, 0, 2), mergeStatus = true))
+        assertEquals(listOf(0, 5, 6, 2, 3), resolveHomeTabOrder(false, true, mergeStatus = true))
+    }
+
+    @Test
     fun hidingTabsRemovesThemFromTabOrder() {
         val order = resolveHomeTabOrder(
             separateGroupsAndChats = true,

@@ -2,6 +2,13 @@ package com.wa.beastclient.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -83,17 +90,21 @@ internal fun buildCajuzSearchResults(
     )
 }
 
-internal fun LazyListScope.cajuzSearchRows(visible: CajuzSearchResults, onOpen: (String) -> Unit) {
+internal fun LazyListScope.cajuzSearchRows(visible: CajuzSearchResults,
+    onCall: ((String, String, String?) -> Unit)? = null, onOpen: (String) -> Unit,
+) {
     if (visible.chats.isNotEmpty()) {
         item(key = "status_search_chats") { SearchGroupHeading(stringResource(R.string.nav_chats)) }
         items(visible.chats, key = { "status_search_chat_${it.jid}" }) {
-            SearchResultRow(it.name.ifBlank { searchIdentity(it.jid) }, it.lastMessagePreview) { onOpen(it.jid) }
+            val name = it.name.ifBlank { searchIdentity(it.jid) }
+            val dial = onCall?.takeIf { _ -> it.jid.endsWith("@s.whatsapp.net") || it.jid.endsWith("@lid") }
+            SearchResultRow(name, it.lastMessagePreview, onCall = dial?.let { call -> { call(it.jid, name, it.avatarPath) } }) { onOpen(it.jid) }
         }
     }
     if (visible.contacts.isNotEmpty()) {
         item(key = "status_search_contacts") { SearchGroupHeading(stringResource(R.string.home_search_contacts_header)) }
         items(visible.contacts, key = { "status_search_contact_${it.jid}" }) {
-            SearchResultRow(it.name, "") { onOpen(it.jid) }
+            SearchResultRow(it.name, "", onCall = onCall?.let { call -> { call(it.jid, it.name, null) } }) { onOpen(it.jid) }
         }
     }
     if (visible.messages.isNotEmpty()) {
@@ -109,18 +120,23 @@ internal fun LazyListScope.cajuzSearchRows(visible: CajuzSearchResults, onOpen: 
 }
 
 @Composable
-private fun SearchGroupHeading(text: String) {
+internal fun SearchGroupHeading(text: String) {
     Text(text, color = LocalWaColors.current.accentGreen, fontWeight = FontWeight.SemiBold,
         fontSize = WuppTextSize.Label, modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp))
 }
 
 @Composable
-private fun SearchResultRow(title: String, subtitle: String, onClick: () -> Unit) {
+internal fun SearchResultRow(title: String, subtitle: String, onCall: (() -> Unit)? = null, onClick: () -> Unit) {
     val colors = LocalWaColors.current
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(title, color = colors.textPrimary, fontWeight = FontWeight.SemiBold,
-            fontSize = WuppTextSize.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (subtitle.isNotBlank()) Text(subtitle, color = colors.textSecondary,
-            fontSize = WuppTextSize.BodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(title, color = colors.textPrimary, fontWeight = FontWeight.SemiBold,
+                fontSize = WuppTextSize.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotBlank()) Text(subtitle, color = colors.textSecondary,
+                fontSize = WuppTextSize.BodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (onCall != null) IconButton(onClick = onCall, modifier = Modifier.width(56.dp)) {
+            Icon(Icons.Rounded.Call, contentDescription = stringResource(R.string.call_log_new_call), tint = colors.accentGreen)
+        }
     }
 }

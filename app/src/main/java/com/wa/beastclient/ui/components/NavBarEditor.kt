@@ -108,13 +108,16 @@ fun NavBarEditorDialog(
     separateGroupsAndChats: Boolean,
     channelsAvailable: Boolean,
     onSetSeparateGroups: (Boolean) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    mergeStatus: Boolean = false,
 ) {
     val colors = LocalWaColors.current
     val haptics = LocalHapticFeedback.current
     val appearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
 
-    val savedRows = sanitizeNavTabOrder(appearance.navTabOrder).filter { it != 4 && (it != 6 || channelsAvailable) }
+    val storedOrder = sanitizeNavTabOrder(appearance.navTabOrder)
+    val ordered = if (mergeStatus && storedOrder == sanitizeNavTabOrder(emptyList())) listOf(0, 5, 6, 2, 3) else storedOrder
+    val savedRows = ordered.filter { it != 4 && (!mergeStatus || it != 1) && (it != 6 || channelsAvailable) }
     var rows by remember { mutableStateOf(savedRows) }
     var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(savedRows) {

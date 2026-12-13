@@ -41,6 +41,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -453,10 +454,13 @@ internal fun resolveHomeTabOrder(
     separateGroupsAndChats: Boolean,
     separateChannelsTab: Boolean = false,
     hiddenNavTabs: Set<Int> = emptySet(),
-    navTabOrder: List<Int> = DEFAULT_NAV_TAB_ORDER
+    navTabOrder: List<Int> = DEFAULT_NAV_TAB_ORDER,
+    mergeStatus: Boolean = false,
 ): List<Int> {
-    val full = sanitizeNavTabOrder(navTabOrder).filter { id ->
+    val sorted = sanitizeNavTabOrder(navTabOrder)
+    val full = (if (mergeStatus && sorted == DEFAULT_NAV_TAB_ORDER) listOf(0, 4, 5, 6, 2, 3) else sorted).filter { id ->
         when (id) {
+            1 -> !mergeStatus
             4 -> separateGroupsAndChats
             6 -> separateChannelsTab
             else -> true
@@ -839,6 +843,11 @@ fun HomeScreen(
     val hostActivity = remember(context) { context.findFragmentActivity() }
     val pinAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
     val statusSearchQuery by viewModel.statusSearchQuery.collectAsStateWithLifecycle()
+    var callsSearchOpen by remember(pinAccountGeneration) { mutableStateOf(false) }
+    LaunchedEffect(currentTab, pinAccountGeneration) {
+        if (currentTab != 5) { callsSearchOpen = false; viewModel.updateStatusSearch("") }
+    }
+    LaunchedEffect(callsSearchOpen) { if (callsSearchOpen) updatesListState.scrollToItem(0) }
     val statusSearchProjection by viewModel.statusSearchProjection.collectAsStateWithLifecycle()
     val statusSearchResults = statusSearchProjection?.takeIf {
         it.generation == pinAccountGeneration && it.query == statusSearchQuery
@@ -1078,7 +1087,8 @@ fun HomeScreen(
     BackHandler(enabled = (currentTab == 5 || currentTab == 6) && searchQuery.isNotEmpty() && !archivedScreenOpen) {
         viewModel.updateHomeSearch("")
     }
-    BackHandler(enabled = currentTab == 1 && statusSearchQuery.isNotEmpty() && !archivedScreenOpen) {
+    BackHandler(enabled = currentTab == 5 && callsSearchOpen && !archivedScreenOpen) {
+        callsSearchOpen = false
         viewModel.updateStatusSearch("")
     }
 
@@ -1106,7 +1116,8 @@ fun HomeScreen(
             separateGroupsAndChats = false, // Groups now lives in its fixed Conversations chip.
             separateChannelsTab = showChannelsTab,
             hiddenNavTabs = homeAppearance.hiddenNavTabs,
-            navTabOrder = homeAppearance.navTabOrder
+            navTabOrder = homeAppearance.navTabOrder,
+            mergeStatus = true,
         )
     }
     LaunchedEffect(activeTabOrder, currentTab) {
@@ -1183,7 +1194,8 @@ fun HomeScreen(
             onSetSeparateGroups = { split ->
                 viewModel.updateGlobalStealth { c -> c.copy(separateGroupsAndChats = split) }
             },
-            onDismiss = { showNavBarEditor = false }
+            onDismiss = { showNavBarEditor = false },
+            mergeStatus = true,
         )
     }
     val isReducedMotion = remember(homeAppearance.reducedMotion, context) {
@@ -1699,9 +1711,6 @@ fun HomeScreen(
                                             }
                                         }
                                     }
-                                    5 -> CajuzHomeHeaderAction(iosCircleBg, onClick = { showQuickContactPicker = true }) {
-                                        Icon(Icons.Rounded.Add, appString(R.string.home_new_call), Modifier.size(21.dp), tint = colors.textPrimary)
-                                    }
                                     3 -> {
                                         CajuzHomeHeaderAction(iosCircleBg, onClick = { showAccountSwitcherSheet = true }) {
                                             Icon(Icons.Rounded.Add, appString(R.string.ui_home_switch_account), Modifier.size(20.dp), tint = colors.textPrimary)
@@ -1728,7 +1737,16 @@ fun HomeScreen(
                 (homeAppearance.newChatButtonStyle == HomeNewChatStyle.FLOATING_CIRCLE ||
                     homeAppearance.newChatButtonStyle == HomeNewChatStyle.EXTENDED_PILL ||
                     homeAppearance.newChatButtonStyle == HomeNewChatStyle.BOTH)
-            if (showFab) {
+            if (chromeTab == 5 && !callsSearchOpen && !archivedScreenOpen && !settingsScreenOpen && !chatSelectionState.hasAnySelection) {
+                FloatingActionButton(
+                    onClick = { callsSearchOpen = true },
+                    containerColor = homeAccent, contentColor = homeAccent.contrastingContentColor(),
+                    shape = RoundedCornerShape(WuppRadius.XLarge),
+                    modifier = Modifier.testTag("cajuz-calls-search-fab"),
+                ) {
+                    Icon(Icons.Rounded.Search, contentDescription = appString(R.string.ui_home_appearance_search))
+                }
+            } else if (showFab) {
                 val newChatFabInteraction = remember { MutableInteractionSource() }
                 val onNewChatFabClick = rememberFabClickWithLongPress(
                     interactionSource = newChatFabInteraction,
@@ -2193,7 +2211,7 @@ fun HomeScreen(
                                 }
                             }
 
-                            1 -> UpdatesStatusTab(
+                            5 -> if (callsSearchOpen) UpdatesStatusTab(
                                 statuses = statuses,
                                 channels = channels,
                                 allChats = allChats,
@@ -2204,7 +2222,7 @@ fun HomeScreen(
                                 searchQuery = statusSearchQuery,
                                 searchResults = statusSearchResults,
                                 searchLockedIds = WaRealtimeService.persistedLidToPn,
-                                arcadeEnabled = currentTab == 1 && !syncedLabelsAppLocked &&
+                                arcadeEnabled = currentTab == 5 && !syncedLabelsAppLocked &&
                                     !settingsScreenOpen && !archivedScreenOpen,
                                 arcadeAccountGeneration = pinAccountGeneration,
                                 onOpenSearchChat = { jid ->
@@ -2226,15 +2244,37 @@ fun HomeScreen(
                                 onOpenStatus = { activeStatusViewer = it },
                                 onAddStatus = { mode -> statusComposerInitialMode = mode },
                                 onOpenChannel = handleChatClick,
-                                cardVideosAllowed = pagerState.currentPage == pageIndex &&
-                                    !pagerState.isScrollInProgress &&
-                                    activeStatusViewer == null &&
-                                    statusComposerInitialMode == null &&
-                                    peekChat == null &&
-                                    !archivedScreenOpen &&
-                                    !settingsScreenOpen &&
-                                    !isReducedMotion
+                                searchOnly = true,
+                                onCloseSearch = { callsSearchOpen = false; viewModel.updateStatusSearch("") },
+                                recentCalls = callLogs,
+                                onSearchCall = { jid, name, avatar ->
+                                    if (viewModel.accountGeneration.value == pinAccountGeneration &&
+                                        !isCajuzSearchProtected(jid, viewModel.hiddenLockedJids.value, WaRealtimeService.persistedLidToPn)
+                                    ) launchHomeCall(jid, name, avatar, false)
+                                },
+                            ) else CallsTab(
+                                ownJid = bridgeStatus.ownJid,
+                                stealth = stealth,
+                                callLogs = callLogs,
+                                allChats = allChats,
+                                allContacts = allContacts,
+                                hiddenLockedJids = hiddenLockedJids,
+                                listState = callsListState,
+                                bottomPadding = contentBottomPad,
+                                showSeconds = showSeconds,
+                                onOpenChat = onOpenChat,
+                                onStartCall = launchHomeCall,
+                                statusStrip = {
+                                    CajuzCallsStatusStrip(statuses, allChats, allContacts, hiddenLockedJids,
+                                        HashMap(WaRealtimeService.persistedLidToPn), bridgeStatus.ownJid,
+                                        stealth.preferPhonebookContactNames, { activeStatusViewer = it },
+                                        { statusComposerInitialMode = it })
+                                },
+                                onOpenCallingSettings = { showHomeCallingSetupDialog = true }
                             )
+
+
+
 
                             6 -> ChannelsTabContent(
                                 channels = channels,
@@ -2256,24 +2296,6 @@ fun HomeScreen(
                                 accountGeneration = pinAccountGeneration,
                                 onOpenProfile = { openIntegrationProfile(SettingsCategory.AGENDA) },
                                 onOpenTaskProfile = { openIntegrationProfile(SettingsCategory.TASKS) },
-                            )
-
-                            5 -> CallsTab(
-                                ownJid = bridgeStatus.ownJid,
-                                stealth = stealth,
-                                callLogs = callLogs,
-                                allChats = allChats,
-                                allContacts = allContacts,
-                                hiddenLockedJids = hiddenLockedJids,
-                                searchQuery = searchQuery,
-                                onSearchChange = { viewModel.updateHomeSearch(it) },
-                                listState = callsListState,
-                                bottomPadding = contentBottomPad,
-                                showSeconds = showSeconds,
-                                onOpenChat = onOpenChat,
-                                onStartCall = launchHomeCall,
-                                onNewCallClick = { showQuickContactPicker = true },
-                                onOpenCallingSettings = { showHomeCallingSetupDialog = true }
                             )
 
                             else -> settingsPage(pagerState.settledPage == pageIndex)
@@ -3210,7 +3232,8 @@ private fun IosInlineSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String = appString(R.string.ui_home_appearance_search),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier
 ) {
     val colors = LocalWaColors.current
     val solidFill = if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFEBEBF0)
@@ -3249,7 +3272,7 @@ private fun IosInlineSearchBar(
                 }
                 innerTextField()
             },
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f).then(fieldModifier)
         )
         if (query.isNotEmpty()) {
             Box(
@@ -3280,15 +3303,13 @@ private fun CallsTab(
     allChats: List<ChatEntity>,
     allContacts: List<ContactEntity>,
     hiddenLockedJids: Set<String> = emptySet(),
-    searchQuery: String,
-    onSearchChange: (String) -> Unit = {},
     listState: LazyListState,
     bottomPadding: Dp,
     showSeconds: Boolean,
     onOpenChat: (String) -> Unit,
     onStartCall: (peerJid: String, peerName: String, avatarPath: String?, isVideo: Boolean) -> Unit,
-    onNewCallClick: () -> Unit = {},
-    onOpenCallingSettings: () -> Unit
+    onOpenCallingSettings: () -> Unit,
+    statusStrip: @Composable () -> Unit = {},
 ) {
     val colors = LocalWaColors.current
     val use24Hour = LocalWuppUse24Hour.current
@@ -3317,6 +3338,7 @@ private fun CallsTab(
                     ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                statusStrip()
                 CallingSetupCard(
                     ownJid = ownJid,
                     stealth = stealth,
@@ -3350,48 +3372,24 @@ private fun CallsTab(
             map
         }
 
-        val normalizedQuery = searchQuery.trim().lowercase()
-        val queryDigits = remember(searchQuery) { searchQuery.filter { it.isDigit() } }
-
-        val visibleLogs = remember(callLogs, hiddenLockedJids) {
-            if (hiddenLockedJids.isEmpty()) callLogs
-            else callLogs.filter { log ->
-                val bare = log.chatJid.substringBefore("@").substringBefore(":")
-                log.chatJid !in hiddenLockedJids && bare !in hiddenLockedJids
-            }
+        val protected = remember(allChats, hiddenLockedJids) {
+            cajuzSearchProtectedIdentities(hiddenLockedJids + allChats.filter { it.isLocked }.map { it.jid },
+                WaRealtimeService.persistedLidToPn)
         }
-
-        val filteredLogs = remember(visibleLogs, chatLookup, contactLookup, normalizedQuery, queryDigits) {
-            if (normalizedQuery.isEmpty()) visibleLogs
-            else visibleLogs.filter { log ->
-                val bare = log.chatJid.substringBefore("@").substringBefore(":")
-                val peerName = chatLookup[log.chatJid]?.name?.ifBlank { null }
-                    ?: chatLookup[bare]?.name?.ifBlank { null }
-                    ?: contactLookup[log.chatJid]?.name?.ifBlank { null }
-                    ?: contactLookup[bare]?.name?.ifBlank { null }
-                    ?: log.senderName.ifBlank { bare }
-                peerName.lowercase().contains(normalizedQuery) ||
-                    log.chatJid.lowercase().contains(normalizedQuery) ||
-                    (queryDigits.length >= 3 && bare.contains(queryDigits))
-            }
-        }
+        val filteredLogs = remember(callLogs, protected) { callLogs.filterNot { searchIdentity(it.chatJid) in protected } }
 
         // One entry per person (hidden-number and phone records joined). With no search, only
         // people the user knows are offered; strangers from groups show up only when searched.
-        val callDirectory = remember(allChats, allContacts, hiddenLockedJids, ownJid) {
+        val callDirectory = remember(allChats, allContacts, protected, ownJid) {
             ContactDirectory.build(
                 contacts = allContacts,
                 chats = allChats,
                 ownJid = ownJid,
                 lidToPn = HashMap(WaRealtimeService.persistedLidToPn),
-                skipJid = { jid -> jid in hiddenLockedJids || jid.substringBefore("@") in hiddenLockedJids }
+                skipJid = { jid -> searchIdentity(jid) in protected }
             ).sortedWith(contactPickerOrder)
         }
-        val callableContacts = remember(callDirectory, normalizedQuery, queryDigits) {
-            val narrowed = if (normalizedQuery.isEmpty()) callDirectory.filter { it.isKnown }
-            else callDirectory.filter { it.matchesPickerQuery(normalizedQuery, queryDigits) }
-            narrowed.take(80).map { it.toPickerChat() }
-        }
+        val callableContacts = remember(callDirectory) { callDirectory.filter { it.isKnown }.take(80).map { it.toPickerChat() } }
 
         val displayedLogs = remember(filteredLogs, callFilter, chatLookup) {
             when (callFilter) {
@@ -3409,15 +3407,9 @@ private fun CallsTab(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 2.dp, bottom = bottomPadding + 18.dp)
+            contentPadding = PaddingValues(top = 2.dp, bottom = bottomPadding + 64.dp)
         ) {
-            item(key = "calls_ios_search") {
-                IosInlineSearchBar(
-                    query = searchQuery,
-                    onQueryChange = onSearchChange,
-                    placeholder = appString(R.string.ui_home_appearance_search)
-                )
-            }
+            item(key = "calls_status_strip") { statusStrip() }
 
             item(key = "calls_filters") {
                 Row(
@@ -3437,13 +3429,6 @@ private fun CallsTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CallLogFilterPill(
-                            label = appString(R.string.call_log_new_call),
-                            selected = false,
-                            emphasized = true,
-                            leading = Icons.Rounded.Call,
-                            onClick = onNewCallClick
-                        )
                         listOf(
                             R.string.call_log_filter_all,
                             R.string.call_log_filter_missed,
@@ -3523,8 +3508,8 @@ private fun CallsTab(
                 item(key = "calls_recent_empty") {
                     Text(
                         text = when {
-                            callFilter == 1 && normalizedQuery.isEmpty() -> appString(R.string.call_log_no_missed)
-                            normalizedQuery.isNotEmpty() || callFilter != 0 -> appString(R.string.home_no_matching_call_history)
+                            callFilter == 1 -> appString(R.string.call_log_no_missed)
+                            callFilter != 0 -> appString(R.string.home_no_matching_call_history)
                             else -> appString(R.string.home_no_recent_calls_yet_tap_any)
                         },
                         color = colors.textSecondary,
@@ -5346,6 +5331,81 @@ private fun ChannelsTabContent(
 }
 
 @Composable
+private fun CajuzCallsStatusStrip(
+    statuses: List<StatusEntity>, chats: List<ChatEntity>, contacts: List<ContactEntity>,
+    hidden: Set<String>, aliases: Map<String, String>, ownJid: String, preferPhonebookNames: Boolean,
+    onOpen: (StatusEntity) -> Unit, onAdd: (StatusComposerMode) -> Unit,
+) {
+    val colors = LocalWaColors.current
+    val protected = remember(chats, hidden, aliases) {
+        cajuzSearchProtectedIdentities(hidden + chats.filter { it.isLocked }.map { it.jid }, aliases)
+    }
+    val (byJid, byUser) = remember(chats, protected) {
+        buildStatusChatLookup(chats.filterNot { it.isLocked || searchIdentity(it.jid) in protected })
+    }
+    val directory = remember(contacts, protected) {
+        contacts.filterNot { searchIdentity(it.jid) in protected }.associateBy { searchIdentity(it.jid) }
+    }
+    val (own, other) = remember(statuses, ownJid) {
+        partitionOwnAndContactStatuses(statuses, ownJid, filterExpired = true)
+    }
+    val groups = remember(other, protected) {
+        buildContactStatusSummaries(other.filterNot { searchIdentity(it.senderJid) in protected })
+    }
+    val latest = own.maxByOrNull { it.timestamp }
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().testTag("cajuz-calls-status-strip"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        item(key = "my_status_bubble") {
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                CajuzCallStatusBubble(stringResource(R.string.status_my_status), ownJid,
+                    resolveStatusSenderChat(ownJid, byJid, byUser)?.avatarPath,
+                    if (latest == null) colors.textSecondary.copy(alpha = 0.46f) else colors.brightGreen,
+                    onClick = { menu = true })
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (latest != null) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.status_my_status)) },
+                        onClick = { menu = false; onOpen(latest) },
+                    )
+                    DropdownMenuItem(text = { Text(stringResource(R.string.home_camera_status)) },
+                        onClick = { menu = false; onAdd(StatusComposerMode.MEDIA) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.home_text_status)) },
+                        onClick = { menu = false; onAdd(StatusComposerMode.TEXT) })
+                }
+            }
+        }
+        items(groups, key = { "call_status_${it.senderKey}" }) { group ->
+            val s = group.representativeStatus
+            val chat = resolveStatusSenderChat(s.senderJid, byJid, byUser)
+            val contact = directory[searchIdentity(s.senderJid)]
+            val name = resolveStatusDisplayName(s.senderJid, s.senderName, chat, contact, preferPhonebookNames)
+            val ring = when {
+                group.hasRevoked -> colors.antiDeleteRed
+                group.hasUnviewed -> colors.brightGreen
+                else -> colors.textSecondary.copy(alpha = 0.46f)
+            }
+            CajuzCallStatusBubble(name, chat?.jid ?: s.senderJid, chat?.avatarPath, ring, onClick = { onOpen(s) })
+        }
+    }
+}
+
+@Composable
+private fun CajuzCallStatusBubble(label: String, jid: String, avatar: String?, ring: Color, onClick: () -> Unit) {
+    Column(Modifier.width(67.dp).clip(RoundedCornerShape(WuppRadius.Medium))
+        .clickable(onClick = onClick).padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(51.dp).border(2.dp, ring, CircleShape).padding(3.dp),
+            contentAlignment = Alignment.Center) {
+            ContactAvatar(jid = jid, avatarPath = avatar, isGroup = false, size = 45.dp)
+        }
+        Text(label, modifier = Modifier.padding(top = 4.dp), color = LocalWaColors.current.textPrimary,
+            fontSize = WuppTextSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 internal fun UpdatesStatusTab(
     statuses: List<StatusEntity>,
     channels: List<ChatEntity>,
@@ -5375,7 +5435,11 @@ internal fun UpdatesStatusTab(
     onAddStatus: (StatusComposerMode) -> Unit,
     onOpenChannel: (ChatEntity) -> Unit,
     /** True while this tab is the one on screen with nothing covering it. */
-    cardVideosAllowed: Boolean = false
+    cardVideosAllowed: Boolean = false,
+    searchOnly: Boolean = false,
+    onCloseSearch: () -> Unit = {},
+    recentCalls: List<MessageEntity> = emptyList(),
+    onSearchCall: ((String, String, String?) -> Unit)? = null,
 ) {
     val colors = LocalWaColors.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -5441,6 +5505,19 @@ internal fun UpdatesStatusTab(
         filterChannelsByQuery(channels.filterNot { it.isLocked || searchIdentity(it.jid) in lockedIds }, searchQuery)
     }
     val matchingStatusOrChannel = groupedStatuses.isNotEmpty() || (!hideChannels && filteredChannels.isNotEmpty())
+    val callMatches = remember(recentCalls, searchQuery, lockedIds, chatsByJid, chatsByUser, contactsByUser) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) emptyList() else recentCalls.asSequence()
+            .filterNot { searchIdentity(it.chatJid) in lockedIds }
+            .map { call ->
+                val jid = call.chatJid
+                val chat = resolveStatusSenderChat(jid, chatsByJid, chatsByUser)
+                val contact = contactsByUser[searchIdentity(jid)]
+                val name = resolveStatusDisplayName(jid, call.senderName, chat, contact, preferPhonebookNames)
+                Triple(call, name, chat?.avatarPath)
+            }.filter { (call, name, _) -> name.lowercase().contains(q) || call.chatJid.lowercase().contains(q) }
+            .take(30).toList()
+    }
     val iosCircleBg = if (colors.isDark) Color(0xFF1F2024) else Color(0xFFEBEBF0)
 
     LazyColumn(
@@ -5460,7 +5537,15 @@ internal fun UpdatesStatusTab(
         contentPadding = PaddingValues(bottom = bottomPadding + 16.dp)
     ) {
         item(key = "updates_ios_search") {
-            IosInlineSearchBar(
+            if (searchOnly) Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { keyboard?.hide(); onCloseSearch() }) {
+                    Icon(Icons.Rounded.Close, appString(R.string.common_close))
+                }
+                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                LaunchedEffect(focus) { focus.requestFocus() }
+                IosInlineSearchBar(searchQuery, onSearchChange, stringResource(R.string.cajuz_search_hint),
+                    modifier = Modifier.weight(1f), fieldModifier = Modifier.focusRequester(focus))
+            } else IosInlineSearchBar(
                 query = searchQuery,
                 onQueryChange = onSearchChange,
                 placeholder = stringResource(R.string.cajuz_search_hint)
@@ -5478,13 +5563,13 @@ internal fun UpdatesStatusTab(
             }
         }
         if (searching && visibleSearch != null) {
-            cajuzSearchRows(visibleSearch) { jid ->
+            cajuzSearchRows(visibleSearch, onCall = onSearchCall) { jid ->
                 if (searchIdentity(jid) !in lockedIds) {
                     keyboard?.hide()
                     onOpenSearchChat(jid)
                 }
             }
-            if (!visibleSearch.hasRows && !matchingStatusOrChannel && easterEgg == null) {
+            if (!visibleSearch.hasRows && !matchingStatusOrChannel && callMatches.isEmpty() && easterEgg == null) {
                 item(key = "status_search_empty") {
                     Text(stringResource(R.string.ui_chat_no_matches_found),
                         modifier = Modifier.padding(16.dp), color = colors.textSecondary)
@@ -5492,7 +5577,20 @@ internal fun UpdatesStatusTab(
             }
         }
 
-        if (!searching || groupedStatuses.isNotEmpty()) item(key = "updates_status_header") {
+        if (callMatches.isNotEmpty()) {
+            item(key = "cajuz_search_calls") { SearchGroupHeading(stringResource(R.string.nav_calls)) }
+            items(callMatches, key = { "cajuz_search_call_${it.first.id}" }) { (call, name, avatar) ->
+                SearchResultRow(name, formatMessageClock(call.timestamp, includeSeconds = showSeconds,
+                    use24Hour = LocalWuppUse24Hour.current),
+                    onCall = onSearchCall?.let { dial -> { dial(call.chatJid, name, avatar) } }) {
+                    if (searchIdentity(call.chatJid) !in lockedIds) {
+                        keyboard?.hide()
+                        onOpenSearchChat(call.chatJid)
+                    }
+                }
+            }
+        }
+        if ((!searchOnly || searching) && (!searching || groupedStatuses.isNotEmpty())) item(key = "updates_status_header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -5541,7 +5639,8 @@ internal fun UpdatesStatusTab(
             }
         }
 
-        if (verticalStatusLayout) {
+        if (!searchOnly || searching) {
+        if (verticalStatusLayout || searchOnly) {
             if (!searching) item(key = "updates_my_status_vertical") {
                 Row(
                     modifier = Modifier
@@ -5801,6 +5900,8 @@ internal fun UpdatesStatusTab(
                     }
                 }
             }
+        }
+
         }
 
         if (!hideChannels && (!searching || filteredChannels.isNotEmpty())) {

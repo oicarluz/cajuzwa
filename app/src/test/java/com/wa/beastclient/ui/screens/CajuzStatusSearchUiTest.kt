@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.data.db.ContactEntity
+import com.wa.beastclient.data.db.MessageEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -38,6 +39,39 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR-w360dp-h640dp")
 class CajuzStatusSearchUiTest {
     @get:Rule val ui = createComposeRule()
+
+    @Test fun unifiedSearchFindsRecentCallsAndMasksLockedAliases() {
+        val context = RuntimeEnvironment.getApplication()
+        val peer = "101@s.whatsapp.net"
+        var dialed: String? = null
+        var closed = false
+        ui.setContent {
+            var query by remember { mutableStateOf("") }
+            UpdatesStatusTab(
+                statuses = emptyList(), channels = emptyList(), allChats = emptyList(),
+                hiddenLockedJids = setOf("202@s.whatsapp.net"),
+                searchLockedIds = mapOf("702@lid" to "202@s.whatsapp.net"),
+                searchQuery = query, searchResults = CajuzSearchResults(),
+                recentCalls = listOf(
+                    MessageEntity(id = "public-call", chatJid = peer, senderName = "Pessoa teste",
+                        timestamp = 1000L, body = "", senderJid = peer, isFromMe = false, msgType = "call"),
+                    MessageEntity(id = "locked-call", chatJid = "702@lid", senderName = "Privado teste",
+                        timestamp = 1001L, body = "", senderJid = "702@lid", isFromMe = false, msgType = "call"),
+                ),
+                searchOnly = true, onCloseSearch = { closed = true }, onSearchCall = { jid, _, _ -> dialed = jid },
+                listState = rememberLazyListState(), onSearchChange = { query = it },
+                onOpenStatus = {}, onAddStatus = {}, onOpenChannel = {},
+            )
+        }
+        ui.onNodeWithText(context.getString(R.string.status_my_status)).assertDoesNotExist()
+        ui.onNode(hasSetTextAction()).performTextReplacement("teste")
+        ui.onNodeWithText("Pessoa teste").assertExists()
+        ui.onNodeWithText("Privado teste").assertDoesNotExist()
+        ui.onNodeWithContentDescription(context.getString(R.string.call_log_new_call)).performClick()
+        ui.runOnIdle { assertEquals(peer, dialed) }
+        ui.onNodeWithContentDescription(context.getString(R.string.common_close)).performClick()
+        ui.runOnIdle { assertTrue(closed) }
+    }
 
     @Test fun searchInStatusDisplaysSafeChatAndContactThenClearRestoresStatusCards() {
         val context = RuntimeEnvironment.getApplication()

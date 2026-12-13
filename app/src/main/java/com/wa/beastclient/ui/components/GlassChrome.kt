@@ -897,10 +897,11 @@ fun WuppGlassNavBar(
         updatesLabel,
         channelsLabel,
         agendaLabel,
+        pagerTabOrder,
         callsLabel,
         youLabel
     ) {
-        val visible = sanitizeNavTabOrder(navTabOrder).mapNotNull { id ->
+        val visible = pagerTabOrder.ifEmpty { sanitizeNavTabOrder(navTabOrder) }.mapNotNull { id ->
             val available = when (id) {
                 4 -> separateGroupsAndChats
                 6 -> separateChannelsTab
