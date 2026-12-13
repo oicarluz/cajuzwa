@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
@@ -26,7 +25,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DropdownMenu
@@ -169,18 +167,14 @@ internal fun CajuzCfsTasksPane(
                     TextButton(onClick = onOpenProfile) { Text(stringResource(R.string.cajuz_cfs_open_profile)) }
                 }
         } else {
-        Box(Modifier.fillMaxSize().testTag("cajuz-cfs-tasks")) {
+        CajuzPullRefreshBox(
+            refreshing = busy,
+            canRefresh = !busy && !moving && !editor && move == null,
+            onRefresh = { moveError = false; refresh++ },
+            modifier = Modifier.fillMaxSize().testTag("cajuz-cfs-tasks"),
+        ) {
           Column(Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { moveError = false; refresh++ }, enabled = !busy && !moving) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.cajuz_cfs_refresh))
-                }
-            }
-            if (busy || moving) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (moving) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (moveError || error) {
                 Text(stringResource(when {
                     moveError -> R.string.cajuz_kanban_conflict

@@ -7,7 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -90,20 +89,19 @@ internal fun CajuzSyncedNotesPane(account: String, connection: CfsConnection, bo
             writeFailure = null
             draft = SchoolNoteDraft(UUID.randomUUID().toString(), null, "", "", true)
         }
-        Box(Modifier.fillMaxSize()) {
+        CajuzPullRefreshBox(
+            refreshing = loading,
+            canRefresh = !loading && !pending && draft == null,
+            onRefresh = { requestedPage = 1; refresh++ },
+            modifier = Modifier.fillMaxSize(),
+        ) {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(enabled = !pending, onClick = { local = true }) {
-                        Text(stringResource(R.string.cajuz_school_notes_local))
-                    }
-                    IconButton(enabled = !loading && !pending, onClick = {
-                        requestedPage = 1
-                        refresh++
-                    }) { Icon(Icons.Rounded.Refresh, stringResource(R.string.cajuz_cfs_refresh)) }
-                }
-                if (pending || loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                TextButton(
+                    enabled = !pending,
+                    onClick = { local = true },
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                ) { Text(stringResource(R.string.cajuz_school_notes_local)) }
+                if (pending) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (failure) Text(stringResource(R.string.cajuz_school_notes_failed),
                     modifier = Modifier.padding(horizontal = 16.dp),
                     color = MaterialTheme.colorScheme.error)
