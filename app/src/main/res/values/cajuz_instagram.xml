@@ -12,4 +12,6 @@
     <string name="cajuz_instagram_nontext">Non-text message</string>
     <string name="cajuz_instagram_login_title">Instagram login</string>
     <string name="cajuz_instagram_login_timeout">The Instagram login form did not open (IG-L01).</string>
+    <string name="cajuz_instagram_sync_error">Could not sync Direct (%1$s).</string>
+    <string name="cajuz_instagram_local_copy">Showing content loaded during this session.</string>
 </resources>

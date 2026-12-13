@@ -241,6 +241,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -599,7 +600,8 @@ fun HomeScreen(
     var communitiesOpen by communitiesSelection
     var expandedCommunityJids by rememberSaveable(followUpAccount) { mutableStateOf(arrayListOf<String>()) }
     val conversationScope = rememberCoroutineScope()
-    var instagramSelected by remember(followUpAccount) { mutableStateOf(false) }
+    var instagramSelected by rememberSaveable(followUpAccount) { mutableStateOf(false) }
+    var instagramActivated by remember(followUpAccount) { mutableStateOf(instagramSelected) }
     val conversationTarget = if (instagramSelected) ConversationDestination.Instagram else conversationDestination(
         communitiesOpen,
         selectedListId,
@@ -621,7 +623,6 @@ fun HomeScreen(
     }
     var showFollowUps by remember(followUpAccount) { mutableStateOf(false) }
     val syncedLabelsAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
-    LaunchedEffect(syncedLabelsAppLocked) { if (syncedLabelsAppLocked) instagramSelected = false }
     // Open "Find by username" dialog (#98), holding what to search for; null = closed.
     var usernameLookupQuery by remember { mutableStateOf<String?>(null) }
     val searchQuery by viewModel.homeSearchQuery.collectAsStateWithLifecycle()
@@ -1950,7 +1951,29 @@ fun HomeScreen(
         // The background and wallpaper fill the whole screen, under the top bar as well;
         // only the content below starts under the bar (#461).
         val contentTopPad = innerPadding.calculateTopPadding()
+        val instagramCanShow = instagramSelected && currentTab == 0 && 0 in activeTabOrder &&
+            !syncedLabelsAppLocked && !archivedScreenOpen && !settingsScreenOpen &&
+            !switchingProfileAccount && followUpAccount.isNotBlank()
+        val instagramContent = remember(followUpAccount, pinAccountGeneration) {
+            movableContentOf { contentModifier: Modifier, visible: Boolean ->
+                CajuzInstagramDirectPane(
+                    accountScope = followUpAccount,
+                    modifier = contentModifier,
+                    paneVisible = visible,
+                    onClose = {
+                        instagramSelected = false
+                        communitiesOpen = false
+                        viewModel.selectFilter(HomeFilterChip.INBOX)
+                    }
+                )
+            }
+        }
         Box(modifier = Modifier.fillMaxSize()) {
+            // Keep the isolated WebView alive when the app lock covers the pager.
+            // Nothing from Instagram is drawn while locked or on a different tab.
+            if (instagramActivated && !instagramCanShow && !switchingProfileAccount && followUpAccount.isNotBlank()) {
+                instagramContent(Modifier.size(1.dp), false)
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2036,6 +2059,7 @@ fun HomeScreen(
                                     instagramSelected = target == ConversationDestination.Instagram
                                     when (target) {
                                         ConversationDestination.Instagram -> {
+                                            instagramActivated = true
                                             communitiesOpen = false
                                             viewModel.updateHomeSearch("")
                                         }
@@ -2104,9 +2128,7 @@ fun HomeScreen(
                                         )
                                     }
                                 Column(Modifier.fillMaxSize()) {
-                                    val showInstagram = instagramSelected && tabIndex == 0 && latestCurrentTab == 0 &&
-                                        !syncedLabelsAppLocked && !archivedScreenOpen && !settingsScreenOpen &&
-                                        !switchingProfileAccount && followUpAccount.isNotBlank()
+                                    val showInstagram = instagramCanShow && tabIndex == 0
                                     if (communitiesOpen || showInstagram) {
                                         conversationTabs?.invoke(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
                                     }
@@ -2139,10 +2161,9 @@ fun HomeScreen(
                                         }
                                     ) {
                                         if (showInstagram) {
-                                            CajuzInstagramDirectPane(
-                                                accountScope = followUpAccount,
-                                                modifier = Modifier.fillMaxSize().then(bodyMotion).padding(bottom = contentBottomPad),
-                                                onClose = { selectConversationDestination(ConversationDestination.Inbox) }
+                                            instagramContent(
+                                                Modifier.fillMaxSize().then(bodyMotion).padding(bottom = contentBottomPad),
+                                                true
                                             )
                                         } else if (!isGroupsTab && communitiesOpen) {
                                             CommunitiesTab(

@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.wa.beastclient.R
@@ -129,6 +132,13 @@ internal fun parseCajuzIgThread(root: JsonObject, expectedId: String): List<Caju
     }.distinctBy { it.id }.sortedBy { it.date }
 }
 
+internal fun cajuzIgDiagnostic(status: Int): String = when (status) {
+    401 -> "IG-D01"
+    403, 429 -> "IG-D02"
+    200, 413, 422 -> "IG-D03"
+    else -> "IG-D04"
+}
+
 private fun getInstagramReadUrl(threadId: String?): String? = when {
     threadId == null -> "/api/v1/direct_v2/inbox/?thread_message_limit=1&limit=20"
     idPattern.matches(threadId) -> "/api/v1/direct_v2/threads/$threadId/?limit=30"
@@ -137,9 +147,15 @@ private fun getInstagramReadUrl(threadId: String?): String? = when {
 
 @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
 @Composable
-internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier = Modifier, onClose: () -> Unit) {
+internal fun CajuzInstagramDirectPane(
+    accountScope: String,
+    modifier: Modifier = Modifier,
+    paneVisible: Boolean = true,
+    onClose: () -> Unit
+) {
     val colors = LocalWaColors.current
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val available = remember {
         runCatching {
             WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
@@ -154,13 +170,16 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
         var selected by remember { mutableStateOf<CajuzIgThread?>(null) }
         var browser by remember { mutableStateOf<WebView?>(null) }
         var inbox by remember { mutableStateOf<CajuzIgInbox?>(null) }
-        var messages by remember { mutableStateOf<List<CajuzIgMessage>>(emptyList()) }
+        var history by remember { mutableStateOf<Map<String, List<CajuzIgMessage>>>(emptyMap()) }
+        var syncError by remember { mutableStateOf<String?>(null) }
+        var directStarted by remember { mutableStateOf(false) }
+        var failedNavigation by remember { mutableStateOf(false) }
+        var directRestricted by remember { mutableStateOf(false) }
         var request by remember { mutableStateOf<CajuzIgRequest?>(null) }
         var attempt by remember { mutableStateOf(0) }
         var loginTimedOut by remember { mutableStateOf(false) }
         var triedDirect by remember { mutableStateOf(false) }
         var pageVisible by remember { mutableStateOf(false) }
-        var loginFormVisible by remember { mutableStateOf(false) }
 
         fun retryLogin() {
             request = null
@@ -168,12 +187,15 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
             visibleLogin = true
             selected = null
             inbox = null
-            messages = emptyList()
+            history = emptyMap()
+            syncError = null
+            directStarted = false
+            failedNavigation = false
+            directRestricted = false
             failure = false
             loginTimedOut = false
             triedDirect = false
             pageVisible = false
-            loginFormVisible = false
             started = true
             attempt += 1
         }
@@ -181,10 +203,10 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
         fun load(threadId: String? = null) {
             val web = browser ?: return
             val path = getInstagramReadUrl(threadId) ?: return
-            if (!isDirectPage(web.url.orEmpty()) || request != null) return
+            if (!isDirectPage(web.url.orEmpty()) || request != null || failedNavigation || directRestricted) return
             val rid = UUID.randomUUID().toString()
             request = CajuzIgRequest(rid, threadId)
-            failure = false
+            syncError = null
             val js = """
                 (() => {
                   if (window.location.origin !== '$ORIGIN' || !window.location.pathname.startsWith('/direct/')) return;
@@ -198,59 +220,38 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
                     if (!r.ok) { finish(r.status, null); return; }
                     const t = await r.text();
                     if (t.length > $MAX_RESPONSE) { finish(413, null); return; }
-                    finish(r.status, JSON.parse(t));
+                    try { finish(r.status, JSON.parse(t)); }
+                    catch (_) { finish(422, null); }
                   }).catch(() => finish(0, null));
                 })();
             """.trimIndent()
             web.evaluateJavascript(js, null)
         }
 
-        LaunchedEffect(started, visibleLogin, failure, attempt) {
-            if (!started || !visibleLogin || failure) return@LaunchedEffect
-            val expectedAttempt = attempt
-            delay(18_000)
-            val view = browser
-            if (view == null) {
-                loginTimedOut = true
-                failure = true
-                return@LaunchedEffect
-            }
-            val currentUrl = view.url.orEmpty()
-            val path = runCatching { URI(currentUrl).path.orEmpty() }.getOrDefault("")
-            if (isCajuzInstagramPage(currentUrl) &&
-                (path.contains("challenge") || path.contains("checkpoint") || path.contains("two_factor"))) return@LaunchedEffect
-            // Detect whether an actual login control is rendered; never read field values or page text.
-            view.evaluateJavascript("""
-                (() => {
-                    if (location.origin !== '$ORIGIN' && location.origin !== 'https://instagram.com') return false;
-                    return Array.from(document.querySelectorAll('input[type=password], input[autocomplete=username], input[name=username], input[name=email], input[autocomplete=one-time-code], a[href*="/accounts/login/"]'))
-                        .some(el => {
-                            const r = el.getBoundingClientRect();
-                            return r.width > 0 && r.height > 0 &&
-                                getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
-                        });
-                })()
-            """.trimIndent()) { visible ->
-                if (attempt == expectedAttempt && visibleLogin && visible == "true") loginFormVisible = true
-            }
-            // The renderer may never invoke the JS callback. The deadline belongs to Compose.
-            delay(2500)
-            if (attempt == expectedAttempt && visibleLogin && !failure && !loginFormVisible) {
+        // A timeout must never expire while the user is in an authenticator or
+        // after the login page has rendered, including an MFA challenge.
+        LaunchedEffect(started, visibleLogin, failure, attempt, pageVisible, paneVisible, lifecycle) {
+            if (!started || !visibleLogin || failure || pageVisible || !paneVisible) return@LaunchedEffect
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                delay(22_000)
                 loginTimedOut = true
                 failure = true
             }
         }
-        LaunchedEffect(request) {
+        LaunchedEffect(request, lifecycle) {
             val active = request ?: return@LaunchedEffect
-            delay(15_000)
-            if (request == active) {
-                request = null
-                failure = true
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                delay(20_000)
+                if (request == active) {
+                    request = null
+                    syncError = "IG-D04"
+                    if (directStarted) visibleLogin = false
+                }
             }
         }
-        BackHandler {
+        BackHandler(enabled = paneVisible) {
             when {
-                selected != null -> { selected = null; request = null; failure = false }
+                selected != null -> { selected = null; request = null; if (!directRestricted) syncError = null }
                 started && visibleLogin && browser?.canGoBack() == true -> browser?.goBack()
                 else -> onClose()
             }
@@ -272,19 +273,27 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
                             val reply = CajuzIgReply(root.string("id").orEmpty(), root.number("status").toInt(), root.obj("body"))
                             if (reply.requestId != active.id) return@addWebMessageListener
                             request = null
+                            if (active.thread == null) visibleLogin = false
                             if (reply.status != 200 || reply.body == null) {
-                                failure = true
+                                syncError = cajuzIgDiagnostic(reply.status)
+                                if (reply.status in setOf(401, 403, 429)) directRestricted = true
                                 return@addWebMessageListener
                             }
                             if (active.thread == null) {
                                 val result = parseCajuzIgInbox(reply.body)
-                                if (result == null) failure = true else {
+                                if (result == null) syncError = "IG-D03" else {
+                                    if (inbox?.viewer != null && inbox?.viewer != result.viewer) {
+                                        history = emptyMap()
+                                        selected = null
+                                    }
                                     inbox = result
-                                    visibleLogin = false
                                 }
                             } else if (selected?.id == active.thread) {
                                 val result = parseCajuzIgThread(reply.body, active.thread)
-                                if (result == null) failure = true else messages = result
+                                if (result == null) syncError = "IG-D03" else {
+                                    history = (history.entries.toList().takeLast(7)
+                                        .associate { it.key to it.value } - active.thread) + (active.thread to result)
+                                }
                             }
                         }
                     }.isSuccess
@@ -320,6 +329,21 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
                             }
                         }
 
+                        private fun syncRenderedDirect(v: WebView, url: String) {
+                            if (!isDirectPage(url) || !isDirectPage(v.url.orEmpty()) ||
+                                directStarted || failedNavigation || failure) return
+                            directStarted = true
+                            nativeReady = true
+                            load()
+                        }
+
+                        override fun doUpdateVisitedHistory(v: WebView, url: String, isReload: Boolean) {
+                            // Instagram can move into Direct without a new full-page navigation.
+                            if (pageVisible && !isReload && isDirectPage(url)) {
+                                v.postDelayed({ if (browser === v) syncRenderedDirect(v, url) }, 500)
+                            }
+                        }
+
                         override fun onPageFinished(v: WebView, url: String) {
                             val same = runCatching { URI(url) }.getOrNull()
                             if (!triedDirect && same?.host == "www.instagram.com" && same.path == "/" && isCajuzInstagramPage(url)) {
@@ -327,18 +351,29 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
                                 v.loadUrl(DIRECT_URL)
                                 return
                             }
-                            if (isDirectPage(url) && isDirectPage(v.url.orEmpty())) {
-                                nativeReady = true
-                                load()
-                            }
+                            syncRenderedDirect(v, url)
                         }
 
                         override fun onReceivedError(v: WebView, req: WebResourceRequest, err: WebResourceError) {
-                            if (req.isForMainFrame) { request = null; failure = true }
+                            if (req.isForMainFrame) {
+                                request = null
+                                failedNavigation = true
+                                if (isDirectPage(req.url.toString())) {
+                                    visibleLogin = false
+                                    syncError = "IG-D04"
+                                } else failure = true
+                            }
                         }
 
                         override fun onReceivedHttpError(v: WebView, req: WebResourceRequest, err: WebResourceResponse) {
-                            if (req.isForMainFrame) { request = null; failure = true }
+                            if (req.isForMainFrame) {
+                                request = null
+                                failedNavigation = true
+                                if (isDirectPage(req.url.toString())) {
+                                    visibleLogin = false
+                                    syncError = cajuzIgDiagnostic(err.statusCode)
+                                } else failure = true
+                            }
                         }
 
                         override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -364,7 +399,7 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
         }
 
         // Authentication must not live inside the swipe/animation container of Conversas.
-        if (started && visibleLogin && !failure) {
+        if (paneVisible && started && visibleLogin && !failure) {
             val cancelLogin: () -> Unit = {
                 request = null
                 started = false
@@ -385,21 +420,28 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
         }
         Box(modifier, contentAlignment = Alignment.Center) {
             // Retain the isolated renderer in-app after the official login and first inbox response.
-            if (started && !visibleLogin && !failure) {
+            if (started && !failure && (!visibleLogin || !paneVisible)) {
                 browser?.let { CajuzIgWebHost(it, Modifier.size(1.dp).alpha(0f), hidden = true) }
             }
-            if (!started || !visibleLogin || failure) {
+            if (paneVisible && (!started || !visibleLogin || failure)) {
                 Column(Modifier.fillMaxSize().background(colors.elevatedBar).padding(horizontal = 12.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (selected != null) TextButton(onClick = {
-                            selected = null; request = null; failure = false
+                            selected = null; request = null; syncError = null
                         }) { Text(stringResource(R.string.cajuz_instagram_back)) }
                         Text(selected?.name?.ifBlank { stringResource(R.string.cajuz_instagram_conversation) }
                             ?: stringResource(R.string.cajuz_instagram_direct),
                             Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = colors.textPrimary,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (nativeReady && !failure) TextButton(enabled = request == null, onClick = { load(selected?.id) }) {
+                        if (nativeReady && !failure && !directRestricted && !failedNavigation) TextButton(enabled = request == null, onClick = { load(selected?.id) }) {
                             Text(stringResource(R.string.cajuz_instagram_retry))
+                        }
+                    }
+                    syncError?.let { code ->
+                        Text(stringResource(R.string.cajuz_instagram_sync_error, code), color = colors.textSecondary)
+                        if (inbox != null) Text(stringResource(R.string.cajuz_instagram_local_copy), color = colors.textSecondary)
+                        if (code == "IG-D01") TextButton(onClick = ::retryLogin) {
+                            Text(stringResource(R.string.cajuz_instagram_open))
                         }
                     }
                     when {
@@ -415,7 +457,7 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
                         selected != null -> {
                             if (request != null) CircularProgressIndicator(Modifier.size(24.dp))
                             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(messages, key = { it.id }) { msg ->
+                                items(history[selected?.id].orEmpty(), key = { it.id }) { msg ->
                                     val own = msg.senderId.isNotBlank() && msg.senderId == inbox?.viewer
                                     Box(Modifier.fillMaxWidth(), contentAlignment = if (own) Alignment.CenterEnd else Alignment.CenterStart) {
                                         Text(msg.text.ifBlank { stringResource(R.string.cajuz_instagram_nontext) },
@@ -427,12 +469,13 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
                                 }
                             }
                         }
-                        inbox == null -> CircularProgressIndicator(Modifier.size(24.dp))
+                        inbox == null -> if (syncError == null) CircularProgressIndicator(Modifier.size(24.dp)) else Unit
                         inbox?.threads?.isEmpty() == true -> Text(stringResource(R.string.cajuz_instagram_empty), color = colors.textSecondary)
                         else -> LazyColumn(Modifier.fillMaxSize()) {
                             items(inbox?.threads.orEmpty(), key = { it.id }) { row ->
                                 Column(Modifier.fillMaxWidth().clickable(enabled = request == null, role = Role.Button) {
-                                    selected = row; messages = emptyList(); load(row.id)
+                                    selected = row
+                                    if (syncError !in setOf("IG-D01", "IG-D02")) load(row.id)
                                 }.padding(vertical = 12.dp)) {
                                     Text(row.name.ifBlank { stringResource(R.string.cajuz_instagram_conversation) },
                                         color = colors.textPrimary, fontWeight = if (row.unread) FontWeight.Bold else FontWeight.Medium,
