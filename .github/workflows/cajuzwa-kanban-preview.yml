@@ -1,4 +1,5 @@
 # Recheck the fixed unified search header and close action.
+# The unified search header stays visible while results scroll.
 name: Build Cajuz WA Agenda preview
 on:
   workflow_dispatch:

@@ -5944,7 +5944,6 @@ internal fun UpdatesStatusTab(
         }
     }
 }
-}
 
 @Composable
 private fun AddStatusStoryCard(
