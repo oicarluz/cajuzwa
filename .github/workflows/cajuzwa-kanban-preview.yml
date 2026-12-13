@@ -1,4 +1,4 @@
-name: Build Cajuz WA Kanban preview
+name: Build Cajuz WA Agenda preview
 on:
   workflow_dispatch:
   push:

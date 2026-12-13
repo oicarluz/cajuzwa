@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cajuz_school_notes_return">Anotações do site</string>
-    <string name="cajuz_school_notes_local">Anotações no aparelho</string>
+    <string name="cajuz_school_notes_drafts">Rascunhos</string>
     <string name="cajuz_school_notes_failed">Não foi possível carregar as anotações do site. Atualize para tentar novamente.</string>
     <string name="cajuz_school_notes_empty">Nenhuma anotação nesta conta do site.</string>
     <string name="cajuz_school_notes_untitled">Sem título</string>

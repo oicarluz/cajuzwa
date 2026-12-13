@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cajuz_school_notes_return">Website notes</string>
-    <string name="cajuz_school_notes_local">Notes on this device</string>
+    <string name="cajuz_school_notes_drafts">Drafts</string>
     <string name="cajuz_school_notes_failed">Could not load website notes. Refresh to try again.</string>
     <string name="cajuz_school_notes_empty">No notes in this website account.</string>
     <string name="cajuz_school_notes_untitled">Untitled</string>

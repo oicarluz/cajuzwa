@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -21,6 +22,8 @@ import com.wa.beastclient.domain.cfs.*
 import java.util.UUID
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private data class SchoolNoteDraft(
     val id: String,
@@ -41,6 +44,16 @@ internal fun CajuzSyncedNotesPane(account: String, connection: CfsConnection, bo
         val client = remember(connection) { CfsNotesClient(connection) }
         val scope = rememberCoroutineScope()
         var local by remember { mutableStateOf(false) }
+        val app = LocalContext.current.applicationContext
+        val localStore = remember(app) { CajuzNotesStore(app) }
+        var showDrafts by remember(account) { mutableStateOf(false) }
+        LaunchedEffect(account, local, refresh) {
+            if (!local) {
+                val saved = withContext(Dispatchers.IO) { localStore.load(account) }
+                // Even if reading fails, keep a way to enter the drafts screen and retry.
+                showDrafts = saved.getOrNull()?.isNotEmpty() ?: true
+            }
+        }
         var notes by remember { mutableStateOf(emptyList<CfsNoteSummary>()) }
         var page by remember { mutableIntStateOf(0) }
         var more by remember { mutableStateOf(false) }
@@ -96,11 +109,6 @@ internal fun CajuzSyncedNotesPane(account: String, connection: CfsConnection, bo
             modifier = Modifier.fillMaxSize(),
         ) {
             Column(Modifier.fillMaxSize()) {
-                TextButton(
-                    enabled = !pending,
-                    onClick = { local = true },
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                ) { Text(stringResource(R.string.cajuz_school_notes_local)) }
                 if (pending) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (failure) Text(stringResource(R.string.cajuz_school_notes_failed),
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -135,6 +143,11 @@ internal fun CajuzSyncedNotesPane(account: String, connection: CfsConnection, bo
                                 Modifier.padding(14.dp).heightIn(min = 42.dp),
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (showDrafts) item(span = { GridItemSpan(maxLineSpan) }) {
+                        TextButton(enabled = !pending, onClick = { local = true }) {
+                            Text(stringResource(R.string.cajuz_school_notes_drafts))
                         }
                     }
                     if (more && page < 200) item(span = { GridItemSpan(maxLineSpan) }) {
