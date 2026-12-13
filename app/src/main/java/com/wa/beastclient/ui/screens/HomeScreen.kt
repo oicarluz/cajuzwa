@@ -338,7 +338,6 @@ import com.wa.beastclient.ui.components.AutoDownloadNetworkDialog
 import com.wa.beastclient.ui.components.BlockedContactsDialog
 import com.wa.beastclient.ui.components.ChatFontSizeDialog
 import com.wa.beastclient.ui.components.CompanionScopeInfoDialog
-import com.wa.beastclient.ui.components.ContactQrCodeSheet
 import com.wa.beastclient.ui.components.CallLogDayHeader
 import com.wa.beastclient.ui.components.CallLogFilterPill
 import com.wa.beastclient.ui.components.CallLogRow
@@ -357,7 +356,6 @@ import com.wa.beastclient.ui.components.ExpressiveSegmentedContainer
 import com.wa.beastclient.ui.components.ExpressiveSegmentedGroup
 import com.wa.beastclient.ui.components.ExpressiveSegmentedSliderRow
 import com.wa.beastclient.ui.components.ExpressiveSegmentedSwitchRow
-import com.wa.beastclient.ui.components.FullScreenMediaViewer
 import com.wa.beastclient.ui.components.FullScreenStatusViewer
 import com.wa.beastclient.ui.components.GalleryVisibilityContactsDialog
 import com.wa.beastclient.ui.components.ProfileEditorDialog
@@ -389,7 +387,6 @@ import com.wa.beastclient.ui.components.resolveChatLongPressBehavior
 import com.wa.beastclient.ui.components.ChatSelectionState
 import com.wa.beastclient.ui.components.DeliveryTickIcon
 import com.wa.beastclient.ui.components.FloatingChatSelectionMenuOverlay
-import com.wa.beastclient.ui.components.MediaVaultSheet
 import com.wa.beastclient.ui.components.applyChatLongPress
 import com.wa.beastclient.ui.components.applyChatTapInSelection
 import com.wa.beastclient.ui.components.MessageHistorySheet
@@ -660,7 +657,6 @@ fun HomeScreen(
             viewModel.prewarmTopChats(topJids)
         }
     }
-    val voVault by viewModel.viewOnceVault.collectAsStateWithLifecycle()
     val deletedHistory by viewModel.deletedMessagesHistory.collectAsStateWithLifecycle()
     val editedHistory by viewModel.editedMessagesHistory.collectAsStateWithLifecycle()
     val allEditsHistory by viewModel.allMessageEdits.collectAsStateWithLifecycle()
@@ -681,9 +677,6 @@ fun HomeScreen(
     var editProfileRequestNonce by remember { mutableIntStateOf(0) }
     var showPairingDialog by remember { mutableStateOf(false) }
     var showQuickContactPicker by remember { mutableStateOf(false) }
-    var showMultiSendComposer by remember { mutableStateOf(false) }
-    var showContactQrSheet by remember { mutableStateOf(false) }
-    var contactQrInitialTab by remember { mutableIntStateOf(0) }
     var showHomeCrashDialog by remember { mutableStateOf(AppLogManager.hasPendingCrashNotice(context)) }
     var showHomeLogsViewer by remember { mutableStateOf(false) }
     var quickContactTarget by remember { mutableStateOf<ChatEntity?>(null) }
@@ -692,10 +685,8 @@ fun HomeScreen(
     }
     var activeStatusViewer by remember { mutableStateOf<StatusEntity?>(null) }
     var statusComposerInitialMode by remember { mutableStateOf<StatusComposerMode?>(null) }
-    var activeVaultViewer by remember { mutableStateOf<MessageEntity?>(null) }
     var activeFeedbackType by remember { mutableStateOf<GitHubFeedbackType?>(null) }
     var showAccountSwitcherSheet by remember { mutableStateOf(false) }
-    var showMediaVaultSheet by remember { mutableStateOf(false) }
     var showScheduledSheet by remember { mutableStateOf(false) }
     var showScheduleDialog by remember { mutableStateOf(false) }
     var editingScheduledMessage by remember { mutableStateOf<com.wa.beastclient.domain.scheduling.ScheduledMessage?>(null) }
@@ -1697,6 +1688,32 @@ fun HomeScreen(
                             ) {
                                 when (titleTab) {
                                     0, 4 -> {
+                                        if (titleTab == 0 && !syncedLabelsAppLocked && !instagramSelected) {
+                                            var conversationMenu by remember { mutableStateOf(false) }
+                                            Box {
+                                                CajuzHomeHeaderAction(iosCircleBg, onClick = { conversationMenu = true }) {
+                                                    Icon(Icons.Rounded.MoreVert,
+                                                        contentDescription = stringResource(R.string.cajuz_conversations_menu),
+                                                        tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+                                                }
+                                                DropdownMenu(expanded = conversationMenu, onDismissRequest = { conversationMenu = false }) {
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(R.string.home_archived_chats)) },
+                                                        onClick = {
+                                                            conversationMenu = false
+                                                            viewModel.openArchivedScreen(groupFilter = null)
+                                                        })
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(R.string.ui_home_starred_messages)) },
+                                                        onClick = {
+                                                            conversationMenu = false
+                                                            communitiesOpen = false
+                                                            if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
+                                                            viewModel.selectFilter(HomeFilterChip.FAVORITES)
+                                                        })
+                                                }
+                                            }
+                                        }
                                         if (!stealth.hideHomeCameraShortcut) {
                                             CajuzHomeHeaderAction(iosCircleBg, onClick = { showPairingDialog = true }) {
                                                 Icon(
@@ -1917,28 +1934,14 @@ fun HomeScreen(
                 agendaProfileTarget = agendaProfileTarget,
                 highlightTelegramInSettings = highlightTelegramInSettings,
                 onTelegramHighlightConsumed = onTelegramSettingsHighlightConsumed,
-                onOpenStarredChats = {
-                    settingsScreenOpen = false
-                    communitiesOpen = false
-                    viewModel.selectFilter(HomeFilterChip.FAVORITES)
-                    onSelectTab(0)
-                },
-                onOpenArchived = { viewModel.openArchivedScreen(groupFilter = null) },
-                onOpenNewChat = { showQuickContactPicker = true },
                 onOpenLinkedDevices = { showPairingDialog = true },
                 onOpenHomeAppearance = { showHomeAppearanceSheet = true },
-                onOpenMultiSend = { showMultiSendComposer = true },
                 onOpenScheduled = { showScheduledSheet = true },
                 onOpenMessageHistory = {
                     messageHistoryChatFilter = null
                     showMessageHistorySheet = true
                 },
-                onOpenMediaVault = { showMediaVaultSheet = true },
                 onOpenStickerStudio = { showStickerStudioDialog = true },
-                onOpenContactQr = {
-                    contactQrInitialTab = 0
-                    showContactQrSheet = true
-                },
                 onOpenNavBarEditor = { showNavBarEditor = true },
                 onOpenFeedback = { activeFeedbackType = it }
             )
@@ -2205,8 +2208,6 @@ fun HomeScreen(
                                             onRowBoundsChanged = recordRowBounds,
                                             onDismissSelection = { chatSelectionState = ChatSelectionState() },
                                             bottomPadding = contentBottomPad,
-                                            archivedCount = archivedThreadsFor(allArchivedThreads, tabGroupFilterMode).size,
-                                            archivedUnreadCount = archivedThreadsFor(allArchivedThreads, tabGroupFilterMode).count { it.unreadCount > 0 },
                                             hiddenLockedCount = hiddenLockedCount,
                                             hideLockedBehindLock = appLockConfig.hideLockedChatsBehindLock,
                                             hasSecretCode = appLockConfig.hasSecretCode,
@@ -2239,7 +2240,6 @@ fun HomeScreen(
                                                     if (isGroupsTab) viewModel.selectGroupsFilter(chip) else viewModel.selectFilter(chip)
                                                 }
                                             },
-                                            onOpenArchived = { viewModel.openArchivedScreen(groupFilter = tabGroupFilterMode) },
                                             onRequestRevealLockedChats = { requestRevealLockedChats() },
                                             onHideRevealedLockedChats = { viewModel.setLockedChatsRevealed(false) },
                                             onResetHeartbeat = { viewModel.recordPrimaryHeartbeatNow() },
@@ -2497,18 +2497,6 @@ fun HomeScreen(
         HomeAppearanceSheet(onDismiss = { showHomeAppearanceSheet = false })
     }
 
-    if (showMultiSendComposer) {
-        val lockedAnnounce by com.wa.beastclient.core.service.WaRealtimeService.announceLockedGroups.collectAsStateWithLifecycle()
-        val hiddenLocked by viewModel.hiddenLockedJids.collectAsStateWithLifecycle()
-        com.wa.beastclient.ui.components.MultiSendComposerDialog(
-            allChats = remember(allChats, hiddenLocked) { allChats.filter { it.jid !in hiddenLocked } },
-            announceLockedGroups = lockedAnnounce,
-            colors = colors,
-            onDismiss = { showMultiSendComposer = false },
-            onSend = { targets, text -> viewModel.sendTextToMany(targets, text) }
-        )
-    }
-
     if (showPairingDialog) {
         LinkCompanionDialog(
             bridgeStatus = bridgeStatus,
@@ -2531,11 +2519,6 @@ fun HomeScreen(
             onOpenLinkedDevices = {
                 showQuickContactPicker = false
                 showPairingDialog = true
-            },
-            onOpenQrScanner = {
-                showQuickContactPicker = false
-                contactQrInitialTab = 1
-                showContactQrSheet = true
             },
             onFindUsername = { initial ->
                 showQuickContactPicker = false
@@ -2610,36 +2593,6 @@ fun HomeScreen(
                 ) {
                     Text(stringResource(R.string.ui_home_dismiss))
                 }
-            }
-        )
-    }
-
-    if (showContactQrSheet) {
-        val ownAvatarPath = remember(bridgeStatus.ownJid, allChats) {
-            val ownUser = bridgeStatus.ownJid.substringBefore("@").substringBefore(":")
-            allChats.firstOrNull { ch ->
-                !ch.avatarPath.isNullOrBlank() &&
-                    ownUser.isNotBlank() &&
-                    ch.jid.substringBefore("@").substringBefore(":") == ownUser
-            }?.avatarPath
-        }
-        val ownDisplayChat = remember(bridgeStatus.ownJid, allChats) {
-            val ownUser = bridgeStatus.ownJid.substringBefore("@").substringBefore(":")
-            allChats.firstOrNull { ch ->
-                ownUser.isNotBlank() && ch.jid.substringBefore("@").substringBefore(":") == ownUser
-            }
-        }
-        ContactQrCodeSheet(
-            ownJid = bridgeStatus.ownJid,
-            ownName = ownDisplayChat?.name.orEmpty(),
-            ownPhone = "",
-            ownAvatarPath = ownAvatarPath,
-            colors = colors,
-            initialTab = contactQrInitialTab,
-            onDismiss = { showContactQrSheet = false },
-            onStartChat = { jid ->
-                showContactQrSheet = false
-                onOpenChat(jid)
             }
         )
     }
@@ -2752,20 +2705,6 @@ fun HomeScreen(
                 chatListEditor = null
             },
             onDismiss = { chatListEditor = null }
-        )
-    }
-
-    if (showMediaVaultSheet) {
-        MediaVaultSheet(
-            viewOnceMessages = voVault,
-            statuses = statuses,
-            vaultLockEnabled = stealth.vaultLockEnabled,
-            appLockConfig = appLockConfig,
-            onToggleVaultLock = { viewModel.setVaultLockEnabled(it) },
-            onExportFileToGallery = { file, name, mime ->
-                viewModel.exportMediaToGallery(file.absolutePath, name, mime)
-            },
-            onDismiss = { showMediaVaultSheet = false }
         )
     }
 
@@ -3045,29 +2984,6 @@ fun HomeScreen(
         )
     }
 
-    activeVaultViewer?.let { msg ->
-        val chatName = remember(allChats, msg.chatJid, msg.senderName) {
-            allChats.firstOrNull { it.jid == msg.chatJid }?.name ?: msg.senderName
-        }
-        FullScreenMediaViewer(
-            msg = msg,
-            senderDisplayName = chatName,
-            onDismiss = { activeVaultViewer = null },
-            onSaveToGallery = { item ->
-                val ext = if (item.mimeType.contains("mp4", ignoreCase = true)) "mp4" else "png"
-                viewModel.exportMediaToGallery(
-                    item.localMediaPath,
-                    "WA_ViewOnce_${item.id}.$ext",
-                    item.mimeType.ifBlank { "image/png" }
-                )
-            },
-            onReply = { item ->
-                if (item.chatJid.isNotBlank()) {
-                    onOpenChat(item.chatJid)
-                }
-            }
-        )
-    }
 
     activeFeedbackType?.let { fbType ->
         GitHubFeedbackDialog(
@@ -3942,8 +3858,6 @@ private fun ChatsTabContent(
     onRowBoundsChanged: (String, Rect) -> Unit = { _, _ -> },
     onDismissSelection: () -> Unit = {},
     bottomPadding: Dp = 96.dp,
-    archivedCount: Int = 0,
-    archivedUnreadCount: Int = 0,
     hiddenLockedCount: Int = 0,
     hideLockedBehindLock: Boolean = false,
     hasSecretCode: Boolean = false,
@@ -3966,7 +3880,6 @@ private fun ChatsTabContent(
     heartbeat: com.wa.beastclient.domain.stealth.PrimaryHeartbeatStatus,
     bridgeStatus: com.wa.beastclient.core.service.BridgeStatus,
     onSelectChip: (HomeFilterChip) -> Unit,
-    onOpenArchived: () -> Unit = {},
     onRequestRevealLockedChats: () -> Unit = {},
     onHideRevealedLockedChats: () -> Unit = {},
     onResetHeartbeat: () -> Unit,
@@ -4089,7 +4002,6 @@ private fun ChatsTabContent(
                             val extraChips = remember(groupFilterMode, conversationTabs != null) {
                                 buildList {
                                     add(HomeFilterChip.UNREAD)
-                                    add(HomeFilterChip.FAVORITES)
                                     if (groupFilterMode == null && conversationTabs == null) add(HomeFilterChip.GROUPS)
                                     if (showProtectedFolder) add(HomeFilterChip.LOCKED)
                                     add(HomeFilterChip.DELETED)
@@ -4250,59 +4162,7 @@ private fun ChatsTabContent(
                         }
                     }
                 }
-                HomeSectionKind.ARCHIVED_BANNER -> {
-                    if (archivedCount > 0) {
-                        item(key = "archived_banner_row") {
-                            val archAccent = homeAppearance.accentStyle.resolve(colors.isDark)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenArchived() }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (LocalHomeWallpaperOn.current) {
-                                                colors.elevatedBar.copy(alpha = HOME_WALLPAPER_SURFACE_ALPHA)
-                                            } else {
-                                                colors.elevatedBar
-                                            }
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Archive,
-                                        contentDescription = null,
-                                        tint = archAccent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Text(
-                                    text = stringResource(R.string.home_archived_chats),
-                                    color = colors.textPrimary,
-                                    fontSize = WuppTextSize.BodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                // Only unread archived chats get a number; the total isn't news (#392).
-                                if (archivedUnreadCount > 0) {
-                                    Text(
-                                        text = archivedUnreadCount.toString(),
-                                        color = archAccent,
-                                        fontSize = WuppTextSize.BodySmall,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = mono
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                HomeSectionKind.ARCHIVED_BANNER -> Unit
             }
         }
 
@@ -7182,17 +7042,11 @@ private fun ToolsVaultTab(
     agendaProfileTarget: SettingsCategory = SettingsCategory.AGENDA,
     highlightTelegramInSettings: Boolean = false,
     onTelegramHighlightConsumed: () -> Unit = {},
-    onOpenStarredChats: () -> Unit = {},
-    onOpenArchived: () -> Unit = {},
-    onOpenNewChat: () -> Unit = {},
     onOpenLinkedDevices: () -> Unit = {},
     onOpenHomeAppearance: () -> Unit = {},
-    onOpenMultiSend: () -> Unit = {},
     onOpenScheduled: () -> Unit = {},
     onOpenMessageHistory: () -> Unit = {},
-    onOpenMediaVault: () -> Unit = {},
     onOpenStickerStudio: () -> Unit = {},
-    onOpenContactQr: () -> Unit = {},
     onOpenNavBarEditor: () -> Unit = {},
     onOpenFeedback: (GitHubFeedbackType) -> Unit
 ) {
@@ -7469,7 +7323,7 @@ private fun ToolsVaultTab(
             matchesSearch("calling", "lock screen", "full screen", "voip", "voice", "video", "always ready", "smart warm", "official", "ring", "silence", "unknown", "unsaved", "callers", "anti-call", "record", "pip", "swap", "flip", "preview", "layout")
             )
         val showVaultsSection = showCategory(SettingsCategory.MEDIA) && (
-            matchesSearch("deleted", "edited", "history", "vault", "call recordings", "view once", "sticker studio")
+            matchesSearch("deleted", "edited", "history", "histórico", "sticker studio", "figurinhas")
             )
         val showMediaSection = showCategory(SettingsCategory.MEDIA) && (
             matchesSearch(stringResource(R.string.settings_manage_storage_title), stringResource(R.string.settings_in_app_camera_title), "storage", "cache", "auto-download", "mobile data", "wifi", "roaming", "media visibility", "gallery", "hide contact media", "camera", "photo", "video")
@@ -7579,15 +7433,9 @@ private fun ToolsVaultTab(
             if (!isSearching && selectedCategory == SettingsCategory.TOOLS) {
                 item(key = "cajuz_profile_tools") {
                     val quickRows = listOf(
-                        Triple(Icons.Rounded.ChatBubbleOutline, appString(R.string.ui_home_appearance_new_chat), onOpenNewChat),
-                        Triple(Icons.Rounded.Archive, appString(R.string.home_archived_chats), onOpenArchived),
-                        Triple(WuppGlyphs.QuickStarred, appString(R.string.ui_home_starred_messages), onOpenStarredChats),
                         Triple(WuppGlyphs.QuickHistory, if (savedHistoryCount > 0) appString(R.string.home_message_history, savedHistoryCount) else appString(R.string.ui_home_message_history), onOpenMessageHistory),
-                        Triple(Icons.Rounded.Campaign, appString(R.string.multi_send_title), onOpenMultiSend),
                         Triple(Icons.Rounded.Schedule, appString(R.string.ui_chat_scheduled_messages), onOpenScheduled),
-                        Triple(WuppGlyphs.QuickVault, appString(R.string.ui_home_media_vault), onOpenMediaVault),
                         Triple(WuppGlyphs.QuickStickers, if (customStickerCount > 0) appString(R.string.home_sticker_studio, customStickerCount) else appString(R.string.ui_home_sticker_studio), onOpenStickerStudio),
-                        Triple(WuppGlyphs.QuickQr, appString(R.string.home_my_qr_code_amp_scan), onOpenContactQr)
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         quickRows.forEachIndexed { index, (icon, label, action) ->
@@ -8149,14 +7997,6 @@ private fun ToolsVaultTab(
                             badgeText = if (savedHistoryCount > 0) "$savedHistoryCount" else null,
                             position = ExpressiveSegmentPosition.TOP,
                             onClick = onOpenMessageHistory
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Vault,
-                            title = appString(R.string.home_media_vault_amp_call_recordings),
-                            subtitle = appString(R.string.home_private_folders_for_view_once_statuses),
-                            badgeText = if (stealth.vaultLockEnabled) "LOCKED" else "OPEN",
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = onOpenMediaVault
                         )
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.Sticker,
@@ -9544,7 +9384,6 @@ private fun NewChatPickerDialog(
     onDismiss: () -> Unit,
     onSelectChat: (String) -> Unit,
     onOpenLinkedDevices: () -> Unit,
-    onOpenQrScanner: () -> Unit = {},
     onFindUsername: (String) -> Unit = {}
 ) {
     val colors = LocalWaColors.current
@@ -9649,20 +9488,6 @@ private fun NewChatPickerDialog(
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f)
                             )
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .clickable(role = Role.Button) { onOpenQrScanner() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.QrCode2,
-                                    contentDescription = appString(R.string.home_scan_or_show_qr_code),
-                                    tint = colors.textPrimary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
                         }
                     }
                     // Find someone by their WhatsApp @username (#98).
