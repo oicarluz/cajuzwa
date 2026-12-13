@@ -57,8 +57,8 @@ class CfsTasksClientTest {
         val client = CfsTasksClient(connection, origin)
         assertEquals(CfsResult.Ok(listOf(CfsTask(1, "Demo task", "planned", "2026-12-14", 7))), client.listTasks())
         assertEquals(CfsResult.Ok(listOf(CfsPerson(7, "Example user"))), client.listPeople())
-        assertEquals(listOf("GET /school/wp-json/cfs/v1/agenda/records", "GET /school/wp-json/cfs/v1/agenda/mentionables"), origin.calls)
-        assertTrue(origin.fields.first().contains("items.kind"))
+        assertEquals(listOf("GET /school/", "GET /school/wp-json/cfs/v1/agenda/mentionables"), origin.calls)
+        assertTrue(origin.fields.first().contains("items.0.kind"))
         assertFalse(origin.fields.any { "description" in it || "attachments" in it || "todos" in it })
         assertEquals(emptyMap<String, Int>(), origin.tasks)
     }
@@ -70,11 +70,29 @@ class CfsTasksClientTest {
             assertNull(body)
             val page = requireNotNull(url.queryParameter("page")).toInt()
             pages += page
-            val items = if (page == 2) """[{"id":9,"title":"Older task","kind":"task","status":"planned","archived":false}]""" else "[]"
-            CfsResult.Ok(CfsHttpResponse(200, """{"page":$page,"pages":20,"items":$items}"""))
+            assertEquals("/cfs/v1/agenda/records", url.queryParameter("rest_route"))
+            val fields = requireNotNull(url.queryParameter("_fields")).split(",")
+            val indexes = fields.mapNotNull { field ->
+                field.split('.').takeIf { it.first() == "items" }?.get(1)?.toInt()
+            }.distinct()
+            assertEquals(25, indexes.size)
+            val records = indexes.associateWith { idx ->
+                if (page == 2 && idx == 34) """{"id":9,"title":"Older task","kind":"task","status":"planned","archived":false}"""
+                else """{"kind":"event","archived":false}"""
+            }
+            val items = if (indexes.first() == 0) records.values.joinToString(",", "[", "]")
+                else records.entries.joinToString(",", "{", "}") { (idx, value) -> "\"$idx\":$value" }
+            CfsResult.Ok(CfsHttpResponse(200, """{"page":$page,"pages":20,"total":2000,"items":$items}"""))
         })
         assertEquals(CfsResult.Ok(listOf(CfsTask(9, "Older task", "planned", null, null))), client.listTasks())
-        assertEquals((1..5).toList(), pages)
+        assertEquals((1..5).flatMap { page -> List(4) { page } }, pages)
+    }
+
+    @Test fun aFilteredOutPageIsNotReportedAsAnEmptyBoard() = runBlocking {
+        val client = CfsTasksClient(connection, CfsTransport { _, _, _ ->
+            CfsResult.Ok(CfsHttpResponse(200, """{"page":1,"pages":1,"total":3,"items":[]}"""))
+        })
+        assertEquals(CfsResult.Error(CfsError.INVALID_RESPONSE), client.listTasks())
     }
 
     @Test fun confirmsOnlyOneWritePerCallEscapesHtmlAndReusesClientKeyOnRetry() = runBlocking {
@@ -185,7 +203,7 @@ class CfsTasksClientTest {
                 }
                 url.encodedPath.endsWith("/mentionables") -> response(200, """{"items":[{"type":"user","id":7,"label":"Example user"},{"type":"team","id":1,"label":"Do not list teams"}]}""")
                 fields.last() == "page,pages" -> response(200, """{"page":1,"pages":1}""")
-                else -> response(200, """{"page":1,"pages":1,"items":[
+                else -> response(200, """{"page":1,"pages":1,"total":3,"items":[
                     {"id":1,"kind":"task","title":"Demo task","status":"planned","deadline":"2026-12-14","responsible":7,"archived":false},
                     {"id":2,"kind":"event","title":"Excluded","status":"planned","archived":false},
                     {"id":3,"kind":"task","title":"Archived","status":"done","archived":true}

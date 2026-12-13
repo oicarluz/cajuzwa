@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -23,7 +24,26 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun CajuzNotesPane(account: String, generation: Long, bottomPadding: Dp) {
+internal fun CajuzNotesPane(account: String, generation: Long, bottomPadding: Dp, onOpenProfile: () -> Unit) {
+    if (account.isBlank()) {
+        Text(stringResource(R.string.cajuz_notes_no_account), Modifier.padding(16.dp))
+        return
+    }
+    key(account, generation) {
+        val connection = rememberCfsConnection(account, generation)
+        if (connection == null) {
+            Column(Modifier.fillMaxSize()) {
+                TextButton(onClick = onOpenProfile) { Text(stringResource(R.string.cajuz_school_notes_connect)) }
+                Box(Modifier.weight(1f)) { CajuzLocalNotesPane(account, generation, bottomPadding) }
+            }
+        } else {
+            CajuzSyncedNotesPane(account, connection, bottomPadding)
+        }
+    }
+}
+
+@Composable
+internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPadding: Dp) {
     if (account.isBlank()) {
         Text(stringResource(R.string.cajuz_notes_no_account), Modifier.padding(16.dp))
         return
@@ -117,21 +137,13 @@ internal fun CajuzNotesPane(account: String, generation: Long, bottomPadding: Dp
             CajuzCfsTaskEditor(client, listOf(note.title, note.body).filter { it.isNotBlank() }.joinToString("\n"),
                 onDismiss = { conversion = null }, onCreated = { conversion = null })
         }
+        Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 80.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Button(enabled = loaded && !busy, onClick = {
-                    failed = false
-                    editor = CajuzNote(UUID.randomUUID().toString(), "", "", false, 0L)
-                }) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                    Text(stringResource(R.string.cajuz_notes_new), Modifier.padding(start = 4.dp))
-                }
-            }
             if (busy && !loaded) item(span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (failed && editor == null) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
@@ -152,6 +164,14 @@ internal fun CajuzNotesPane(account: String, generation: Long, bottomPadding: Dp
                     }
                 }
             }
+        }
+        if (loaded && !busy) FloatingActionButton(
+            onClick = {
+                failed = false
+                editor = CajuzNote(UUID.randomUUID().toString(), "", "", false, 0L)
+            },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomPadding + 12.dp),
+        ) { Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.cajuz_notes_new)) }
         }
     }
 }
@@ -189,7 +209,7 @@ internal fun CajuzNoteFromMessageDialog(account: String, message: String, onClos
                         saving = false
                         result.onSuccess { onClose() }.onFailure { failed = true }
                     }
-                }) { Text(stringResource(R.string.common_save)) }
+                }) { Text(stringResource(R.string.cajuz_school_notes_save_local)) }
             },
             dismissButton = { TextButton(enabled = !saving, onClick = onClose) { Text(stringResource(R.string.common_cancel)) } },
         )

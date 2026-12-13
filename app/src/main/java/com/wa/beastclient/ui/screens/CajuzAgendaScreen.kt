@@ -255,7 +255,7 @@ private fun CajuzAgendaContent(
         }
         if (section == AgendaSection.NOTES) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
-                if (isActive) CajuzNotesPane(accountScope, accountGeneration, bottomPadding)
+                if (isActive) CajuzNotesPane(accountScope, accountGeneration, bottomPadding, onOpenTaskProfile)
             }
             return@Column
         }

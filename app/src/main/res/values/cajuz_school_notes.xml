@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_school_notes_return">Website notes</string>
+    <string name="cajuz_school_notes_local">Notes on this device</string>
+    <string name="cajuz_school_notes_failed">Could not load website notes. Refresh to try again.</string>
+    <string name="cajuz_school_notes_empty">No notes in this website account.</string>
+    <string name="cajuz_school_notes_untitled">Untitled</string>
+    <string name="cajuz_school_notes_more">See more</string>
+    <string name="cajuz_school_notes_rich">Edit on the website to preserve images and formatting.</string>
+    <string name="cajuz_school_notes_conflict">The note changed on the website. Copy your text before closing, then reopen the current version.</string>
+    <string name="cajuz_school_notes_write_failed">Could not confirm the save on the website. Your text is still here.</string>
+    <string name="cajuz_school_notes_connect">Connect website notes</string>
+    <string name="cajuz_school_notes_save_local">Save on this device</string>
+</resources>

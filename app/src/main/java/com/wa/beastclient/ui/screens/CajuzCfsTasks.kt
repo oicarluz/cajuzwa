@@ -4,11 +4,11 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,7 +25,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.Button
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -68,6 +68,7 @@ import com.wa.beastclient.ui.theme.WuppTextSize
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -146,6 +147,12 @@ internal fun CajuzCfsTasksPane(
             }
             busy = false
         }
+        LaunchedEffect(client, busy, moving, editor, move, error, refresh) {
+            if (client != null && !busy && !moving && !editor && move == null && !error) {
+                delay(90_000L)
+                refresh++
+            }
+        }
         if (editor && client != null) {
             CajuzCfsTaskEditor(
                 client = client,
@@ -188,23 +195,20 @@ internal fun CajuzCfsTasksPane(
             )
         }
 
-        Column(Modifier.fillMaxSize().testTag("cajuz-cfs-tasks")) {
-            if (client == null) {
+        if (client == null) {
                 Column(Modifier.padding(16.dp)) {
                     Text(stringResource(R.string.cajuz_cfs_no_connection))
                     TextButton(onClick = onOpenProfile) { Text(stringResource(R.string.cajuz_cfs_open_profile)) }
                 }
-                return@Column
-            }
+            return@key
+        }
+        Box(Modifier.fillMaxSize().testTag("cajuz-cfs-tasks")) {
+          Column(Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Button(onClick = { editor = true }, enabled = !busy && !moving) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.cajuz_cfs_new_task), Modifier.padding(start = 6.dp))
-                }
                 IconButton(onClick = { moveError = false; refresh++ }, enabled = !busy && !moving) {
                     Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.cajuz_cfs_refresh))
                 }
@@ -221,7 +225,7 @@ internal fun CajuzCfsTasksPane(
             val ungrouped = items.filter { item -> currentBoard?.columns?.none { it.id == item.status } == true }
             if (currentBoard == null) {
                 // Graceful list fallback: a failed board request must not hide saved tasks.
-                CfsKanbanItems(items, bottomPadding, showEmpty = !busy && !error, canMove = false, onMove = {})
+                CfsKanbanItems(items, bottomPadding + 64.dp, showEmpty = !busy && !error, canMove = false, onMove = {})
             } else {
                 val columns = currentBoard.columns
                 val pager = rememberPagerState { columns.size + if (ungrouped.isEmpty()) 0 else 1 }
@@ -237,9 +241,18 @@ internal fun CajuzCfsTasksPane(
                     val column = columns.getOrNull(index)
                     val shown = (if (column == null) ungrouped else items.filter { it.status == column.id })
                         .sortedBy { rank[it.id] ?: Int.MAX_VALUE }
-                    CfsKanbanItems(shown, bottomPadding, !busy && !error, column != null && !busy && !moving) { move = it }
+                    CfsKanbanItems(shown, bottomPadding + 64.dp, !busy && !error, column != null && !busy && !moving) { move = it }
                 }
             }
+          }
+          if (!busy && !moving) {
+            FloatingActionButton(
+                onClick = { editor = true },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomPadding + 12.dp),
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.cajuz_cfs_new_task))
+            }
+          }
         }
     }
 }

@@ -141,21 +141,52 @@ internal class CfsTasksClient(
         CfsResult.Ok(collected.values.toList())
     } ?: CfsResult.Error(CfsError.NETWORK)
 
-    private suspend fun pagedTasks(requestedPage: Int): CfsResult<Pair<Int, List<CfsTask>>> =
-        read("records", "page,pages,items.id,items.title,items.kind,items.status,items.deadline,items.responsible,items.archived", requestedPage)
-            .mapCfs { response ->
-                val items = response["items"] as? JsonArray ?: error("items")
+    /**
+     * WordPress filters nested fields by array keys, not by applying fields to
+     * every row. Select numeric row indices in bounded batches so no private
+     * descriptions, checklists, or attachments need to be downloaded.
+     */
+    private suspend fun pagedTasks(requestedPage: Int): CfsResult<Pair<Int, List<CfsTask>>> {
+        var total: Int? = null
+        var pageCount = 0
+        val tasks = mutableListOf<CfsTask>()
+        for (first in 0 until RECORDS_PER_PAGE step RECORDS_FIELD_BATCH) {
+            val end = minOf(first + RECORDS_FIELD_BATCH, RECORDS_PER_PAGE)
+            val fields = (listOf("page", "pages", "total") + (first until end).flatMap { index ->
+                TASK_LIST_FIELDS.map { field -> "items.$index.$field" }
+            }).joinToString(",")
+            val batch = request("records", fields, null, requestedPage, queryRoute = true).mapCfs { response ->
+                val page = (response["page"] as? JsonPrimitive)?.intOrNull ?: error("page")
                 val pages = (response["pages"] as? JsonPrimitive)?.intOrNull ?: error("pages")
-                val page = (response["page"] as? JsonPrimitive)?.intOrNull
-                require(page == requestedPage && pages >= 0 && items.size <= MAX_RECORDS)
-                val tasks = items.mapNotNull { element ->
-                    val item = element as? JsonObject ?: error("item")
-                    if (item.text("kind") == "task" && (item["archived"] as? JsonPrimitive)?.booleanOrNull == false) {
-                        parseTask(item)
-                    } else null
+                val count = (response["total"] as? JsonPrimitive)?.intOrNull ?: error("total")
+                require(page == requestedPage && count >= 0 && pages >= 0 &&
+                    pages.toLong() == (count.toLong() + RECORDS_PER_PAGE - 1) / RECORDS_PER_PAGE)
+                if (total != null) require(total == count && pageCount == pages)
+                total = count
+                pageCount = pages
+                val pageSize = (count.toLong() - (requestedPage - 1L) * RECORDS_PER_PAGE)
+                    .coerceIn(0L, RECORDS_PER_PAGE.toLong()).toInt()
+                val expected = (minOf(first, pageSize) until minOf(end, pageSize)).toList()
+                val rows = when (val raw = response["items"]) {
+                    is JsonArray -> raw.mapIndexed { index, row -> index to row }
+                    is JsonObject -> raw.entries.map { (index, row) -> (index.toIntOrNull() ?: error("index")) to row }
+                    else -> error("items")
                 }
-                pages to tasks
+                require(rows.map { it.first }.sorted() == expected)
+                rows.sortedBy { it.first }.mapNotNull { (_, value) ->
+                    val item = value as? JsonObject ?: error("item")
+                    if (item.text("kind") == "task" && (item["archived"] as? JsonPrimitive)?.booleanOrNull == false)
+                        parseTask(item)
+                    else null
+                } to (end >= pageSize)
             }
+            if (batch is CfsResult.Error) return batch
+            val (read, done) = (batch as CfsResult.Ok).value
+            tasks.addAll(read)
+            if (done) break
+        }
+        return CfsResult.Ok(pageCount to tasks)
+    }
 
     suspend fun listPeople(): CfsResult<List<CfsPerson>> =
         read("mentionables", "items.type,items.id,items.label").mapCfs { response ->
@@ -330,6 +361,9 @@ private fun httpError(status: Int): CfsError = when (status) {
 private const val MAX_RESPONSE_BYTES = 384 * 1024
 private const val MAX_INPUT_LENGTH = 8_000
 private const val MAX_RECORDS = 100
+private const val RECORDS_PER_PAGE = 100
+private const val RECORDS_FIELD_BATCH = 25
+private val TASK_LIST_FIELDS = listOf("id", "title", "kind", "status", "deadline", "responsible", "archived")
 private const val MAX_PAGES = 5
 private const val MAX_PEOPLE = 250
 private const val MAX_MENTIONABLES = 1_000
