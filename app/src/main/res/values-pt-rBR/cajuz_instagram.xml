@@ -2,5 +2,7 @@
 <resources>
     <string name="cajuz_instagram_label">Instagram</string>
     <string name="cajuz_instagram_open">Abrir Direct do Instagram</string>
-    <string name="cajuz_instagram_browser">Abrir no navegador</string>
+    <string name="cajuz_instagram_browser">Abrir fora do CajuzWA</string>
+    <string name="cajuz_instagram_load_error">O Instagram não carregou.</string>
+    <string name="cajuz_instagram_retry">Recarregar</string>
 </resources>

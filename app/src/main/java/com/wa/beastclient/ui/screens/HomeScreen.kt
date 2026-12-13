@@ -1742,7 +1742,7 @@ fun HomeScreen(
             }
         },
         floatingActionButton = {
-            val showFab = ((chromeTab == 0 && !communitiesOpen) || chromeTab == 4) &&
+            val showFab = ((chromeTab == 0 && !communitiesOpen && !instagramSelected) || chromeTab == 4) &&
                 !archivedScreenOpen &&
                 !settingsScreenOpen &&
                 !chatSelectionState.hasAnySelection &&
