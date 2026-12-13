@@ -1,5 +1,5 @@
 # Recheck the fixed unified search header and close action.
-# The unified search header stays visible while results scroll.
+# Regression fixtures include incoming calls and locked aliases.
 name: Build Cajuz WA Agenda preview
 on:
   workflow_dispatch:
