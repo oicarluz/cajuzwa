@@ -10,4 +10,6 @@
     <string name="cajuz_instagram_native_error">Não consegui carregar o Direct. Tente conectar de novo.</string>
     <string name="cajuz_instagram_empty">Nenhuma conversa retornada.</string>
     <string name="cajuz_instagram_nontext">Mensagem sem texto</string>
+    <string name="cajuz_instagram_login_title">Login do Instagram</string>
+    <string name="cajuz_instagram_login_timeout">O formulário de login do Instagram não abriu (IG-L01).</string>
 </resources>

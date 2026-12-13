@@ -10,4 +10,6 @@
     <string name="cajuz_instagram_native_error">Direct did not load. Try connecting again.</string>
     <string name="cajuz_instagram_empty">No conversations returned.</string>
     <string name="cajuz_instagram_nontext">Non-text message</string>
+    <string name="cajuz_instagram_login_title">Instagram login</string>
+    <string name="cajuz_instagram_login_timeout">The Instagram login form did not open (IG-L01).</string>
 </resources>

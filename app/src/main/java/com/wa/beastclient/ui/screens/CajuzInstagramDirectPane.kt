@@ -65,7 +65,7 @@ import kotlinx.serialization.json.contentOrNull
 
 private const val ORIGIN = "https://www.instagram.com"
 private const val DIRECT_URL = "$ORIGIN/direct/inbox/"
-private const val LOGIN_URL = "$ORIGIN/accounts/login/?next=%2Fdirect%2Finbox%2F"
+private const val LOGIN_URL = "$ORIGIN/accounts/login/"
 private const val MAX_RESPONSE = 1_750_000
 private val idPattern = Regex("[0-9]{1,120}")
 
@@ -149,6 +149,22 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
         var messages by remember { mutableStateOf<List<CajuzIgMessage>>(emptyList()) }
         var request by remember { mutableStateOf<CajuzIgRequest?>(null) }
         var attempt by remember { mutableStateOf(0) }
+        var loginTimedOut by remember { mutableStateOf(false) }
+        var triedDirect by remember { mutableStateOf(false) }
+
+        fun retryLogin() {
+            request = null
+            nativeReady = false
+            visibleLogin = true
+            selected = null
+            inbox = null
+            messages = emptyList()
+            failure = false
+            loginTimedOut = false
+            triedDirect = false
+            started = true
+            attempt += 1
+        }
 
         fun load(threadId: String? = null) {
             val web = browser ?: return
@@ -177,6 +193,38 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
             web.evaluateJavascript(js, null)
         }
 
+        LaunchedEffect(started, visibleLogin, failure, attempt) {
+            if (!started || !visibleLogin || failure) return@LaunchedEffect
+            val expectedAttempt = attempt
+            delay(18_000)
+            val view = browser
+            if (view == null) {
+                loginTimedOut = true
+                failure = true
+                return@LaunchedEffect
+            }
+            val currentUrl = view.url.orEmpty()
+            val path = runCatching { URI(currentUrl).path.orEmpty() }.getOrDefault("")
+            if (isCajuzInstagramPage(currentUrl) &&
+                (path.contains("challenge") || path.contains("checkpoint") || path.contains("two_factor"))) return@LaunchedEffect
+            // Detect whether an actual login control is rendered; never read field values or page text.
+            view.evaluateJavascript("""
+                (() => {
+                    if (location.origin !== '$ORIGIN' && location.origin !== 'https://instagram.com') return false;
+                    return Array.from(document.querySelectorAll('input:not([type=hidden]), a[href*="login"], button'))
+                        .some(el => {
+                            const r = el.getBoundingClientRect();
+                            return r.width > 0 && r.height > 0 &&
+                                getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
+                        });
+                })()
+            """.trimIndent()) { visible ->
+                if (attempt == expectedAttempt && visibleLogin && !failure && visible != "true") {
+                    loginTimedOut = true
+                    failure = true
+                }
+            }
+        }
         LaunchedEffect(request) {
             val active = request ?: return@LaunchedEffect
             delay(15_000)
@@ -192,7 +240,16 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
                 else -> onClose()
             }
         }
-        Box(modifier, contentAlignment = Alignment.Center) {
+        Column(modifier) {
+        if (available && started && visibleLogin && !failure) {
+            Row(Modifier.fillMaxWidth().background(colors.elevatedBar).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.cajuz_instagram_login_title), Modifier.weight(1f),
+                    color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = ::retryLogin) { Text(stringResource(R.string.cajuz_instagram_retry)) }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             if (available && started) {
                 key(attempt) {
                     AndroidView(
@@ -254,7 +311,8 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
 
                                     override fun onPageFinished(v: WebView, url: String) {
                                         val same = runCatching { URI(url) }.getOrNull()
-                                        if (same?.host == "www.instagram.com" && same.path == "/" && isCajuzInstagramPage(url)) {
+                                        if (!triedDirect && same?.host == "www.instagram.com" && same.path == "/" && isCajuzInstagramPage(url)) {
+                                            triedDirect = true
                                             v.loadUrl(DIRECT_URL)
                                             return
                                         }
@@ -312,12 +370,9 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
                     when {
                         !available -> Text(stringResource(R.string.cajuz_instagram_unsupported), color = colors.textSecondary)
                         failure -> {
-                            Text(stringResource(R.string.cajuz_instagram_native_error), color = colors.textSecondary)
-                            TextButton(onClick = {
-                                request = null; nativeReady = false; visibleLogin = true
-                                selected = null; inbox = null; messages = emptyList(); failure = false
-                                started = true; attempt += 1
-                            }) { Text(stringResource(R.string.cajuz_instagram_retry)) }
+                            Text(stringResource(if (loginTimedOut) R.string.cajuz_instagram_login_timeout
+                                else R.string.cajuz_instagram_native_error), color = colors.textSecondary)
+                            TextButton(onClick = ::retryLogin) { Text(stringResource(R.string.cajuz_instagram_retry)) }
                         }
                         !started -> TextButton(onClick = { started = true }) {
                             Text(stringResource(R.string.cajuz_instagram_open))
@@ -356,6 +411,7 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
                     }
                 }
             }
+        }
         }
     }
 }
