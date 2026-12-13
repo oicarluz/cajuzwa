@@ -47,6 +47,7 @@ internal fun CajuzSyncedNotesPane(account: String, connection: CfsConnection, bo
         val app = LocalContext.current.applicationContext
         val localStore = remember(app) { CajuzNotesStore(app) }
         var showDrafts by remember(account) { mutableStateOf(false) }
+        var refresh by remember { mutableIntStateOf(0) }
         LaunchedEffect(account, local, refresh) {
             if (!local) {
                 val saved = withContext(Dispatchers.IO) { localStore.load(account) }
@@ -58,7 +59,6 @@ internal fun CajuzSyncedNotesPane(account: String, connection: CfsConnection, bo
         var page by remember { mutableIntStateOf(0) }
         var more by remember { mutableStateOf(false) }
         var requestedPage by remember { mutableIntStateOf(1) }
-        var refresh by remember { mutableIntStateOf(0) }
         var loading by remember { mutableStateOf(true) }
         var pending by remember { mutableStateOf(false) }
         var failure by remember { mutableStateOf(false) }
