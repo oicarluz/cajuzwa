@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_instagram_label">Instagram</string>
+    <string name="cajuz_instagram_open">Open Instagram Direct</string>
+    <string name="cajuz_instagram_browser">Open in browser</string>
+</resources>

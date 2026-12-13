@@ -193,6 +193,7 @@ dependencies {
     implementation("androidx.compose.animation:animation")
 
     implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.core:core-telecom:1.1.0")
     implementation("androidx.graphics:graphics-shapes:1.1.0")
     implementation("androidx.emoji2:emoji2-emojipicker:1.7.0")

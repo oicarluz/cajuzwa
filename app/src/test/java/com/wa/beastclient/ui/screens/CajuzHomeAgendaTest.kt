@@ -39,6 +39,18 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR-w360dp-h640dp")
 class CajuzHomeAgendaTest {
+    @Test fun instagramIsSeparateFromWhatsappLabelsAndUsesOnlyHttpsInstagramOrigins() {
+        val ig = ConversationDestination.Instagram
+        val ids = listOf("123")
+        assertEquals(ig, conversationSwipeTarget(ConversationDestination.Groups, ids, 1, includeInstagram = true))
+        assertEquals(ConversationDestination.Label("123"), conversationSwipeTarget(ig, ids, 1, includeInstagram = true))
+        assertEquals(ConversationDestination.Label("123"), conversationSwipeTarget(ConversationDestination.Groups, ids, 1))
+        org.junit.Assert.assertTrue(isCajuzInstagramPage("https://www.instagram.com/direct/inbox/"))
+        for (bad in listOf("http://www.instagram.com", "https://www.instagram.com.evil.example", "https://www.instagram.com@evil.example", "javascript:void(0)", "https://www.instagram.com:444")) {
+            org.junit.Assert.assertFalse(bad, isCajuzInstagramPage(bad))
+        }
+    }
+
     @get:Rule val ui = createComposeRule()
 
     @Test fun conversationSwipeSlideUsesReadingDirection() {

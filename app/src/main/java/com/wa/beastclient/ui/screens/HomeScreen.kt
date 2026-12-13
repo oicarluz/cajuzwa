@@ -602,7 +602,8 @@ fun HomeScreen(
     var communitiesOpen by communitiesSelection
     var expandedCommunityJids by rememberSaveable(followUpAccount) { mutableStateOf(arrayListOf<String>()) }
     val conversationScope = rememberCoroutineScope()
-    val conversationTarget = conversationDestination(
+    var instagramSelected by remember(followUpAccount) { mutableStateOf(false) }
+    val conversationTarget = if (instagramSelected) ConversationDestination.Instagram else conversationDestination(
         communitiesOpen,
         selectedListId,
         allSelected = selectedChip == HomeFilterChip.ALL,
@@ -623,6 +624,7 @@ fun HomeScreen(
     }
     var showFollowUps by remember(followUpAccount) { mutableStateOf(false) }
     val syncedLabelsAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
+    LaunchedEffect(syncedLabelsAppLocked) { if (syncedLabelsAppLocked) instagramSelected = false }
     // Open "Find by username" dialog (#98), holding what to search for; null = closed.
     var usernameLookupQuery by remember { mutableStateOf<String?>(null) }
     val searchQuery by viewModel.homeSearchQuery.collectAsStateWithLifecycle()
@@ -1482,6 +1484,7 @@ fun HomeScreen(
                                                         visibleCajuzCommunityChats(allChats, hiddenLockedJids)
                                                             .filterNot { it.isCommunityParent }
                                                     ConversationDestination.Groups -> visibleCajuzStandaloneGroups(chats, hiddenLockedJids)
+                                                    ConversationDestination.Instagram -> emptyList()
                                                     else -> chats
                                                 }
                                                 else -> chats
@@ -2027,7 +2030,12 @@ fun HomeScreen(
                                         conversationScope.launch { chatsListState.scrollToItem(0) }
                                     }
                                     if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
+                                    instagramSelected = target == ConversationDestination.Instagram
                                     when (target) {
+                                        ConversationDestination.Instagram -> {
+                                            communitiesOpen = false
+                                            viewModel.updateHomeSearch("")
+                                        }
                                         ConversationDestination.Inbox -> {
                                             communitiesOpen = false
                                             viewModel.selectFilter(HomeFilterChip.INBOX)
@@ -2084,6 +2092,7 @@ fun HomeScreen(
                                             onSelect = { target -> pendingSwipe = null; selectConversationDestination(target) },
                                             onEditLabel = editConversationList,
                                             modifier = modifier,
+                                            includeInstagram = followUpAccount.isNotBlank() && !syncedLabelsAppLocked,
                                             lockedSelected = selectedChip == HomeFilterChip.LOCKED && lockedChatsRevealed,
                                             onOpenLocked = {
                                                 pendingSwipe = null
@@ -2092,7 +2101,10 @@ fun HomeScreen(
                                         )
                                     }
                                 Column(Modifier.fillMaxSize()) {
-                                    if (communitiesOpen) {
+                                    val showInstagram = instagramSelected && tabIndex == 0 && latestCurrentTab == 0 &&
+                                        !syncedLabelsAppLocked && !archivedScreenOpen && !settingsScreenOpen &&
+                                        !switchingProfileAccount && followUpAccount.isNotBlank()
+                                    if (communitiesOpen || showInstagram) {
                                         conversationTabs?.invoke(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
                                     }
                                     val canSwipe = tabIndex == latestCurrentTab && !isGroupsTab &&
@@ -2101,7 +2113,7 @@ fun HomeScreen(
                                         !lockedChatsRevealed
                                     val swipe = pendingSwipe?.takeIf { canSwipe && !isReducedMotion }
                                     val bodyReady = swipe == null || (swipe.destination == conversationTarget &&
-                                        (communitiesOpen || swipe.destination == projectedDestination))
+                                        (communitiesOpen || showInstagram || swipe.destination == projectedDestination))
                                     LaunchedEffect(pendingSwipe, canSwipe, isReducedMotion) {
                                         val request = pendingSwipe ?: return@LaunchedEffect
                                         // A disappearing label or interruption must never leave a blank list.
@@ -2113,14 +2125,23 @@ fun HomeScreen(
                                     }
                                     Box(
                                         Modifier.fillMaxWidth().weight(1f).clipToBounds().swipeHomeSections(canSwipe) { step ->
-                                            conversationSwipeTarget(conversationTarget, chatLists.map { it.id }, step)?.let { target ->
+                                            conversationSwipeTarget(
+                                                conversationTarget, chatLists.map { it.id }, step,
+                                                includeInstagram = followUpAccount.isNotBlank() && !syncedLabelsAppLocked
+                                            )?.let { target ->
                                                 pendingSwipe = if (isReducedMotion) null else
                                                     ConversationSwipe(target, conversationSlideSign(step, leftToRight))
                                                 selectConversationDestination(target)
                                             }
                                         }
                                     ) {
-                                        if (!isGroupsTab && communitiesOpen) {
+                                        if (showInstagram) {
+                                            CajuzInstagramDirectPane(
+                                                accountScope = followUpAccount,
+                                                modifier = Modifier.fillMaxSize().then(bodyMotion).padding(bottom = contentBottomPad),
+                                                onClose = { selectConversationDestination(ConversationDestination.Inbox) }
+                                            )
+                                        } else if (!isGroupsTab && communitiesOpen) {
                                             CommunitiesTab(
                                                 allChats = safeCommunityChats,
                                                 chatLists = chatLists,

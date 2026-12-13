@@ -54,6 +54,7 @@ internal fun CajuzConversationTabs(
     modifier: Modifier = Modifier,
     lockedSelected: Boolean = false,
     onOpenLocked: (() -> Unit)? = null,
+    includeInstagram: Boolean = false,
 ) {
     val colors = LocalWaColors.current
     val classic = LocalWuppClassicUi.current
@@ -63,7 +64,7 @@ internal fun CajuzConversationTabs(
         ConversationDestination.All to R.string.home_filter_all,
         ConversationDestination.Communities to R.string.nav_communities,
         ConversationDestination.Groups to R.string.nav_groups
-    )
+    ) + (if (includeInstagram) listOf(ConversationDestination.Instagram to R.string.cajuz_instagram_label) else emptyList())
     val activeIndex = when {
         lockedSelected && onOpenLocked != null -> fixed.size
         active is ConversationDestination.Label -> labels.indexOfFirst { it.id == active.id }

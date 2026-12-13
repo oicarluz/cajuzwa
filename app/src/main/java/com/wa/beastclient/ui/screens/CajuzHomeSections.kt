@@ -25,6 +25,7 @@ internal sealed interface ConversationDestination {
     data object All : ConversationDestination
     data object Communities : ConversationDestination
     data object Groups : ConversationDestination
+    data object Instagram : ConversationDestination
     data class Label(val id: String) : ConversationDestination
 }
 
@@ -46,7 +47,8 @@ internal fun conversationDestination(
 internal fun conversationSwipeTarget(
     current: ConversationDestination?,
     labelIds: List<String>,
-    step: Int
+    step: Int,
+    includeInstagram: Boolean = false
 ): ConversationDestination? {
     if (step != -1 && step != 1) return null
     val destinations = listOf(
@@ -54,7 +56,8 @@ internal fun conversationSwipeTarget(
         ConversationDestination.All,
         ConversationDestination.Communities,
         ConversationDestination.Groups
-    ) + labelIds.distinct().map { ConversationDestination.Label(it) }
+    ) + (if (includeInstagram) listOf(ConversationDestination.Instagram) else emptyList()) +
+        labelIds.distinct().map { ConversationDestination.Label(it) }
     val index = destinations.indexOf(current)
     // If a label disappears during sync, recover to a real view, never a phantom chip.
     return if (index < 0) ConversationDestination.Inbox else destinations.getOrNull(index + step)
