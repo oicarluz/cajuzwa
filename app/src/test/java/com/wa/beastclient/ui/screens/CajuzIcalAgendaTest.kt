@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.domain.agenda.CajuzCalendarFeed
 import com.wa.beastclient.domain.agenda.CajuzCalendarParser
@@ -33,6 +34,7 @@ import com.wa.beastclient.domain.agenda.encodeCalendarStore
 import com.wa.beastclient.domain.agenda.readCajuzCalendars
 import com.wa.beastclient.domain.agenda.upsertCalendar
 import com.wa.beastclient.domain.agenda.updateCalendarSubscription
+import com.wa.beastclient.domain.cfs.CfsResult
 import kotlinx.coroutines.runBlocking
 import com.wa.beastclient.domain.agenda.IcalProblem
 import com.wa.beastclient.domain.agenda.IcalReadFailure
@@ -112,6 +114,39 @@ class CajuzIcalAgendaTest {
         ui.onNodeWithTag("cajuz-ical-url").assertDoesNotExist()
         ui.onNodeWithText("Demonstração · dados fictícios · nenhuma escola conectada").assertDoesNotExist()
         assertEquals(0, source.calls)
+    }
+
+    @Test fun readsExistingSchoolsAgendaAndRefreshesItAlongsideIcalByGesture() {
+        val source = TestSource(true)
+        var siteReads = 0
+        var linksReads = 0
+        val links: suspend (ZoneId) -> CfsResult<CajuzCalendarFeed> = {
+            linksReads++
+            CfsResult.Ok(CajuzCalendarFeed(listOf(CajuzCalendarEvent("one", "Reunião pedagógica", "", "",
+                LocalDateTime.of(2026, 12, 12, 14, 0), null, false, "Agenda pedagógica", "ical-cfs-12"))))
+        }
+        val schools: suspend (ZoneId) -> CfsResult<CajuzCalendarFeed> = {
+            siteReads++
+            CfsResult.Ok(CajuzCalendarFeed(listOf(CajuzCalendarEvent("one", "Encontro do Schools", "Auditório", "",
+                LocalDateTime.of(2026, 12, 12, 12, 0), null, false))))
+        }
+        ui.setContent {
+            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
+                today = LocalDate.of(2026, 12, 12),
+                nowOverride = LocalDateTime.of(2026, 12, 12, 18, 0), schoolsOverride = schools, schoolsLinksOverride = links)
+        }
+        ui.onNodeWithText("Atualizar", substring = false).assertDoesNotExist()
+        ui.onNodeWithTag("cajuz-agenda-body").performTouchInput { swipeDown() }
+        ui.runOnIdle { assertEquals(2, siteReads); assertEquals(2, linksReads); assertEquals(2, source.calls) }
+        ui.onNodeWithText("Próximos eventos").performClick()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Encontro do Schools"))
+        ui.onNodeWithText("Encontro do Schools").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Auditório").assertIsDisplayed()
+        ui.onNodeWithText("Fechar").performClick()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Reunião pedagógica"))
+        ui.onNodeWithText("Agenda pedagógica").assertIsDisplayed()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Feira, leitura"))
+        ui.onNodeWithText("Feira, leitura").assertIsDisplayed()
     }
 
     @Test fun profileAddsNamedCalendarsAndDisconnectsOnlySelected() {

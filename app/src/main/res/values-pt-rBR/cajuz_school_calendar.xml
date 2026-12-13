@@ -1,0 +1,5 @@
+<resources>
+    <string name="cajuz_agenda_schools_source">CAJUZ for Schools</string>
+    <string name="cajuz_agenda_schools_failed">Não foi possível atualizar todas as agendas do site.</string>
+    <string name="cajuz_agenda_schools_partial">Alguns eventos do site não foram exibidos.</string>
+</resources>
