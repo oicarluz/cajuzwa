@@ -84,8 +84,7 @@ internal fun CajuzSyncedNotesPane(account: String, connection: CfsConnection, bo
                 }
                 Box(Modifier.weight(1f)) { CajuzLocalNotesPane(account, 0L, bottomPadding) }
             }
-            return@key
-        }
+        } else {
 
         val start = {
             writeFailure = null
@@ -211,6 +210,7 @@ internal fun CajuzSyncedNotesPane(account: String, connection: CfsConnection, bo
                     } },
                 )
             }
+        }
         }
     }
 }

@@ -48,8 +48,15 @@ jobs:
           gradle-version: '9.6.1'
       - name: Validate full pt-BR resource coverage
         run: python3 tools/check_ptbr.py
-      - name: Test calendars, Profile, Status search and falling block arcade
-        run: gradle :app:testDebugUnitTest --tests '*CajuzHomeAgendaTest' --tests '*CajuzCfsTaskUiPolicyTest' --tests '*CajuzCfsProfileSettingsTest' --tests '*CajuzCfsTaskEditorTest' --tests '*CfsTasksClientTest' --tests '*CfsNotesClientTest' --tests '*CajuzChatRowLabelTest' --tests '*CajuzIcalAgendaTest' --tests '*CajuzProfileIntegrationLinksTest' --tests '*CajuzSearchResultsTest' --tests '*CajuzStatusSearchUiTest' --tests '*CajuzRetroGamesTest' --tests '*HomeNavCustomizationTest' --tests '*HomeTabFilterTest' --tests '*SmartInboxTest' --tests '*AppLockSecretCodePolicyTest' --tests '*ChatReminderTest' --tests '*ChatDraftManagerTest' --tests '*CajuzInboxReturnTest' -PWUPP_VERSION_NAME=0.1.22 -PWUPP_VERSION_CODE=12200
+      - name: Test Agenda, Kanban, Anotações and app regression suites
+        run: gradle -I .github/cajuzwa-test-diagnostics.gradle :app:testDebugUnitTest --tests '*CajuzHomeAgendaTest' --tests '*CajuzCfsTaskUiPolicyTest' --tests '*CajuzCfsProfileSettingsTest' --tests '*CajuzCfsTaskEditorTest' --tests '*CfsTasksClientTest' --tests '*CfsNotesClientTest' --tests '*CajuzChatRowLabelTest' --tests '*CajuzIcalAgendaTest' --tests '*CajuzProfileIntegrationLinksTest' --tests '*CajuzSearchResultsTest' --tests '*CajuzStatusSearchUiTest' --tests '*CajuzRetroGamesTest' --tests '*HomeNavCustomizationTest' --tests '*HomeTabFilterTest' --tests '*SmartInboxTest' --tests '*AppLockSecretCodePolicyTest' --tests '*ChatReminderTest' --tests '*ChatDraftManagerTest' --tests '*CajuzInboxReturnTest' -PWUPP_VERSION_NAME=0.1.22 -PWUPP_VERSION_CODE=12200
+      - name: Preserve test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CAJUZ-WA-0.1.22-test-reports
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
       - name: Assemble release
         run: gradle assembleRelease -PWUPP_GITHUB_REPO=oicarluz/cajuzwa -PWUPP_VERSION_NAME=0.1.22 -PWUPP_VERSION_CODE=12200
       - name: Sign and verify ARM64 APK
