@@ -54,9 +54,9 @@ class CajuzStatusSearchUiTest {
                 searchQuery = query, searchResults = CajuzSearchResults(),
                 recentCalls = listOf(
                     MessageEntity(id = "public-call", chatJid = peer, senderName = "Pessoa teste",
-                        timestamp = 1000L, body = "", senderJid = peer, isFromMe = false, msgType = "call"),
+                        timestamp = 1000L, body = "", senderJid = peer, fromMe = false, msgType = "call"),
                     MessageEntity(id = "locked-call", chatJid = "702@lid", senderName = "Privado teste",
-                        timestamp = 1001L, body = "", senderJid = "702@lid", isFromMe = false, msgType = "call"),
+                        timestamp = 1001L, body = "", senderJid = "702@lid", fromMe = false, msgType = "call"),
                 ),
                 searchOnly = true, onCloseSearch = { closed = true }, onSearchCall = { jid, _, _ -> dialed = jid },
                 listState = rememberLazyListState(), onSearchChange = { query = it },
@@ -69,7 +69,7 @@ class CajuzStatusSearchUiTest {
         ui.onNodeWithText("Privado teste").assertDoesNotExist()
         ui.onNodeWithContentDescription(context.getString(R.string.call_log_new_call)).performClick()
         ui.runOnIdle { assertEquals(peer, dialed) }
-        ui.onNodeWithContentDescription(context.getString(R.string.common_close)).performClick()
+        ui.onNodeWithTag("cajuz-calls-search-close").performClick()
         ui.runOnIdle { assertTrue(closed) }
     }
 

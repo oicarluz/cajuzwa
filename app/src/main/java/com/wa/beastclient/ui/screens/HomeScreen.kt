@@ -5520,302 +5520,227 @@ internal fun UpdatesStatusTab(
     }
     val iosCircleBg = if (colors.isDark) Color(0xFF1F2024) else Color(0xFFEBEBF0)
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
-            .then(
-                if (singleSelectedChatJid != null && selectedChatJids.isEmpty()) {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismissSelection
-                    )
-                } else Modifier
-            ),
-        contentPadding = PaddingValues(bottom = bottomPadding + 16.dp)
-    ) {
-        item(key = "updates_ios_search") {
-            if (searchOnly) Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { keyboard?.hide(); onCloseSearch() }) {
-                    Icon(Icons.Rounded.Close, appString(R.string.common_close))
-                }
-                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-                LaunchedEffect(focus) { focus.requestFocus() }
-                IosInlineSearchBar(searchQuery, onSearchChange, stringResource(R.string.cajuz_search_hint),
-                    modifier = Modifier.weight(1f), fieldModifier = Modifier.focusRequester(focus))
-            } else IosInlineSearchBar(
-                query = searchQuery,
-                onQueryChange = onSearchChange,
-                placeholder = stringResource(R.string.cajuz_search_hint)
-            )
-        }
-        easterEgg?.let { game ->
-            item(key = "cajuz_retrogame_entry") {
-                TextButton(
-                    onClick = { keyboard?.hide(); openedGame = game },
-                    modifier = Modifier.padding(horizontal = 16.dp).testTag("cajuz-retrogame-entry"),
-                ) {
-                    Text(stringResource(if (game == RetroGame.SNAKE)
-                        R.string.cajuz_retro_open_snake else R.string.cajuz_retro_open_blocks))
-                }
-            }
-        }
-        if (searching && visibleSearch != null) {
-            cajuzSearchRows(visibleSearch, onCall = onSearchCall) { jid ->
-                if (searchIdentity(jid) !in lockedIds) {
-                    keyboard?.hide()
-                    onOpenSearchChat(jid)
-                }
-            }
-            if (!visibleSearch.hasRows && !matchingStatusOrChannel && callMatches.isEmpty() && easterEgg == null) {
-                item(key = "status_search_empty") {
-                    Text(stringResource(R.string.ui_chat_no_matches_found),
-                        modifier = Modifier.padding(16.dp), color = colors.textSecondary)
-                }
-            }
-        }
-
-        if (callMatches.isNotEmpty()) {
-            item(key = "cajuz_search_calls") { SearchGroupHeading(stringResource(R.string.nav_calls)) }
-            items(callMatches, key = { "cajuz_search_call_${it.first.id}" }) { (call, name, avatar) ->
-                SearchResultRow(name, formatMessageClock(call.timestamp, includeSeconds = showSeconds,
-                    use24Hour = LocalWuppUse24Hour.current),
-                    onCall = onSearchCall?.let { dial -> { dial(call.chatJid, name, avatar) } }) {
-                    if (searchIdentity(call.chatJid) !in lockedIds) {
-                        keyboard?.hide()
-                        onOpenSearchChat(call.chatJid)
-                    }
-                }
-            }
-        }
-        if ((!searchOnly || searching) && (!searching || groupedStatuses.isNotEmpty())) item(key = "updates_status_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+    Column(Modifier.fillMaxSize().imePadding()) {
+        if (searchOnly) Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = { keyboard?.hide(); onCloseSearch() },
+                modifier = Modifier.testTag("cajuz-calls-search-close"),
             ) {
-                Text(
-                    text = stringResource(R.string.ui_home_status),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = WuppTextSize.Headline,
-                    color = colors.textPrimary,
-                    modifier = Modifier.weight(1f)
+                Icon(Icons.Rounded.Close, stringResource(R.string.common_close))
+            }
+            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(focus) { focus.requestFocus() }
+            IosInlineSearchBar(searchQuery, onSearchChange, stringResource(R.string.cajuz_search_hint),
+                modifier = Modifier.weight(1f), fieldModifier = Modifier.focusRequester(focus))
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .then(
+                    if (singleSelectedChatJid != null && selectedChatJids.isEmpty()) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDismissSelection
+                        )
+                    } else Modifier
+                ),
+            contentPadding = PaddingValues(bottom = bottomPadding + 16.dp)
+        ) {
+            if (!searchOnly) item(key = "updates_ios_search") {
+                IosInlineSearchBar(
+                    query = searchQuery, onQueryChange = onSearchChange,
+                    placeholder = stringResource(R.string.cajuz_search_hint),
                 )
-                if (!searching) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(iosCircleBg)
-                            .clickable { onAddStatus(StatusComposerMode.MEDIA) },
-                        contentAlignment = Alignment.Center
+            }
+            easterEgg?.let { game ->
+                item(key = "cajuz_retrogame_entry") {
+                    TextButton(
+                        onClick = { keyboard?.hide(); openedGame = game },
+                        modifier = Modifier.padding(horizontal = 16.dp).testTag("cajuz-retrogame-entry"),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_camera_reply),
-                            contentDescription = appString(R.string.home_camera_status),
-                            tint = colors.textPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(iosCircleBg)
-                            .clickable { onAddStatus(StatusComposerMode.TEXT) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = appString(R.string.home_text_status),
-                            tint = colors.textPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Text(stringResource(if (game == RetroGame.SNAKE)
+                            R.string.cajuz_retro_open_snake else R.string.cajuz_retro_open_blocks))
                     }
                 }
             }
-        }
+            if (searching && visibleSearch != null) {
+                cajuzSearchRows(visibleSearch, onCall = onSearchCall) { jid ->
+                    if (searchIdentity(jid) !in lockedIds) {
+                        keyboard?.hide()
+                        onOpenSearchChat(jid)
+                    }
+                }
+                if (!visibleSearch.hasRows && !matchingStatusOrChannel && callMatches.isEmpty() && easterEgg == null) {
+                    item(key = "status_search_empty") {
+                        Text(stringResource(R.string.ui_chat_no_matches_found),
+                            modifier = Modifier.padding(16.dp), color = colors.textSecondary)
+                    }
+                }
+            }
 
-        if (!searchOnly || searching) {
-        if (verticalStatusLayout || searchOnly) {
-            if (!searching) item(key = "updates_my_status_vertical") {
+            if (callMatches.isNotEmpty()) {
+                item(key = "cajuz_search_calls") { SearchGroupHeading(stringResource(R.string.nav_calls)) }
+                items(callMatches, key = { "cajuz_search_call_${it.first.id}" }) { (call, name, avatar) ->
+                    SearchResultRow(name, formatMessageClock(call.timestamp, includeSeconds = showSeconds,
+                        use24Hour = LocalWuppUse24Hour.current),
+                        onCall = onSearchCall?.let { dial -> { dial(call.chatJid, name, avatar) } }) {
+                        if (searchIdentity(call.chatJid) !in lockedIds) {
+                            keyboard?.hide()
+                            onOpenSearchChat(call.chatJid)
+                        }
+                    }
+                }
+            }
+            if ((!searchOnly || searching) && (!searching || groupedStatuses.isNotEmpty())) item(key = "updates_status_header") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            if (latestOwnStatus != null) {
-                                onOpenStatus(latestOwnStatus)
-                            } else {
-                                onAddStatus(StatusComposerMode.MEDIA)
-                            }
-                        }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.size(50.dp)) {
+                    Text(
+                        text = stringResource(R.string.ui_home_status),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = WuppTextSize.Headline,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (!searching) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
-                                .then(
-                                    if (latestOwnStatus != null) {
-                                        Modifier
-                                            .border(2.dp, if (latestOwnStatus.isRevoked) colors.antiDeleteRed else colors.brightGreen, CircleShape)
-                                            .padding(2.dp)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .background(Color(0xFF4A2531)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (ownJid.isNotBlank() && !ownAvatarPath.isNullOrBlank()) {
-                                ContactAvatar(
-                                    jid = ownJid,
-                                    avatarPath = ownAvatarPath,
-                                    isGroup = false,
-                                    size = 44.dp
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Person,
-                                    contentDescription = null,
-                                    tint = Color(0xFFF48FB1),
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(19.dp)
-                                .align(Alignment.BottomEnd)
-                                .clip(CircleShape)
-                                .background(colors.brightGreen)
-                                .border(2.dp, colors.appSurface, CircleShape)
+                                .background(iosCircleBg)
                                 .clickable { onAddStatus(StatusComposerMode.MEDIA) },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = appString(R.string.home_add_status),
-                                tint = colors.brightGreen.contrastingContentColor(),
-                                modifier = Modifier.size(12.dp)
+                                painter = painterResource(R.drawable.ic_camera_reply),
+                                contentDescription = appString(R.string.home_camera_status),
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = stringResource(R.string.status_my_status),
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = WuppTextSize.Title
-                        )
-                        Text(
-                            text = if (latestOwnStatus != null) {
-                                buildString {
-                                    append(formatMessageClock(latestOwnStatus.timestamp, includeSeconds = showSeconds, use24Hour = LocalWuppUse24Hour.current))
-                                    if (latestOwnStatus.isRevoked) {
-                                        append(" · ")
-                                        append(
-                                            formatDeletedLabel(
-                                                deletedAtMs = latestOwnStatus.revokedAt,
-                                                fallbackTimestampMs = latestOwnStatus.timestamp,
-                                                includeSeconds = showSeconds,
-                                                use24Hour = LocalWuppUse24Hour.current
-                                            )
-                                        )
-                                    }
-                                    if (ownStatuses.size > 1) {
-                                        append(" · ${ownStatuses.size}")
-                                    }
-                                }
-                            } else {
-                                stringResource(R.string.status_add_update)
-                            },
-                            color = if (latestOwnStatus?.isRevoked == true) colors.antiDeleteRed else colors.textSecondary,
-                            fontSize = WuppTextSize.BodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(iosCircleBg)
+                                .clickable { onAddStatus(StatusComposerMode.TEXT) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = appString(R.string.home_text_status),
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
-            if (groupedStatuses.isEmpty()) {
-                if (!searching) item(key = "updates_status_empty_vertical") {
-                    Text(
-                        text = stringResource(R.string.home_empty_updates),
-                        color = colors.textSecondary,
-                        fontSize = WuppTextSize.Body,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                    )
-                }
-            } else {
-                items(groupedStatuses, key = { "status_vert_${it.senderKey}" }) { summary ->
-                    val st = summary.representativeStatus
-                    val senderChat = resolveStatusSenderChat(st.senderJid, chatsByJid, chatsByUser)
-                    val norm = normalizeStatusSenderJid(st.senderJid)
-                    val senderContact = contactsByJid[st.senderJid] ?: contactsByJid[norm] ?: contactsByUser[norm.substringBefore("@").trim()]
-                    val displayName = resolveStatusDisplayName(st.senderJid, st.senderName, senderChat, senderContact, preferPhonebookNames)
-                    val ringColor = when {
-                        summary.hasRevoked -> colors.antiDeleteRed
-                        summary.hasUnviewed -> colors.brightGreen
-                        else -> colors.textSecondary.copy(alpha = 0.55f)
-                    }
+
+            if (!searchOnly || searching) {
+            if (verticalStatusLayout || searchOnly) {
+                if (!searching) item(key = "updates_my_status_vertical") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenStatus(st) }
+                            .clickable {
+                                if (latestOwnStatus != null) {
+                                    onOpenStatus(latestOwnStatus)
+                                } else {
+                                    onAddStatus(StatusComposerMode.MEDIA)
+                                }
+                            }
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, ringColor, CircleShape)
-                                .padding(3.dp)
-                        ) {
-                            ContactAvatar(
-                                jid = senderChat?.jid ?: st.senderJid,
-                                avatarPath = senderChat?.avatarPath,
-                                isGroup = false,
-                                size = 46.dp
-                            )
+                        Box(modifier = Modifier.size(50.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .then(
+                                        if (latestOwnStatus != null) {
+                                            Modifier
+                                                .border(2.dp, if (latestOwnStatus.isRevoked) colors.antiDeleteRed else colors.brightGreen, CircleShape)
+                                                .padding(2.dp)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .background(Color(0xFF4A2531)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (ownJid.isNotBlank() && !ownAvatarPath.isNullOrBlank()) {
+                                    ContactAvatar(
+                                        jid = ownJid,
+                                        avatarPath = ownAvatarPath,
+                                        isGroup = false,
+                                        size = 44.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Person,
+                                        contentDescription = null,
+                                        tint = Color(0xFFF48FB1),
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .align(Alignment.BottomEnd)
+                                    .clip(CircleShape)
+                                    .background(colors.brightGreen)
+                                    .border(2.dp, colors.appSurface, CircleShape)
+                                    .clickable { onAddStatus(StatusComposerMode.MEDIA) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = appString(R.string.home_add_status),
+                                    tint = colors.brightGreen.contrastingContentColor(),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column {
                             Text(
-                                text = displayName,
+                                text = stringResource(R.string.status_my_status),
                                 color = colors.textPrimary,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = WuppTextSize.Title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                fontSize = WuppTextSize.Title
                             )
                             Text(
-                                text = buildString {
-                                    append(formatMessageClock(st.timestamp, includeSeconds = showSeconds, use24Hour = LocalWuppUse24Hour.current))
-                                    if (st.isRevoked) {
-                                        append(" · ")
-                                        append(
-                                            formatDeletedLabel(
-                                                deletedAtMs = st.revokedAt,
-                                                fallbackTimestampMs = st.timestamp,
-                                                includeSeconds = showSeconds,
-                                                use24Hour = LocalWuppUse24Hour.current
+                                text = if (latestOwnStatus != null) {
+                                    buildString {
+                                        append(formatMessageClock(latestOwnStatus.timestamp, includeSeconds = showSeconds, use24Hour = LocalWuppUse24Hour.current))
+                                        if (latestOwnStatus.isRevoked) {
+                                            append(" · ")
+                                            append(
+                                                formatDeletedLabel(
+                                                    deletedAtMs = latestOwnStatus.revokedAt,
+                                                    fallbackTimestampMs = latestOwnStatus.timestamp,
+                                                    includeSeconds = showSeconds,
+                                                    use24Hour = LocalWuppUse24Hour.current
+                                                )
                                             )
-                                        )
+                                        }
+                                        if (ownStatuses.size > 1) {
+                                            append(" · ${ownStatuses.size}")
+                                        }
                                     }
-                                    if (st.caption.isNotBlank()) {
-                                        append(" · ")
-                                        append(st.caption)
-                                    }
+                                } else {
+                                    stringResource(R.string.status_add_update)
                                 },
-                                color = if (st.isRevoked) colors.antiDeleteRed else colors.textSecondary,
+                                color = if (latestOwnStatus?.isRevoked == true) colors.antiDeleteRed else colors.textSecondary,
                                 fontSize = WuppTextSize.BodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -5823,121 +5748,202 @@ internal fun UpdatesStatusTab(
                         }
                     }
                 }
-            }
-        } else if (!searching || groupedStatuses.isNotEmpty()) {
-            item(key = "updates_status_cards_row") {
-                val rowState = rememberLazyListState()
-                // Every downloaded video card that's on screen plays, muted and looping (up to
-                // four at once). Off in Smooth mode, Battery Saver, reduced motion and in the
-                // background; paused on its current frame while either list scrolls.
-                val cardContext = LocalContext.current
-                val smoothMode = com.wa.beastclient.ui.theme.LocalWuppSmoothMode.current
-                val rowLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-                val lifecycleState by rowLifecycle.currentStateFlow.collectAsStateWithLifecycle()
-                val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-                val powerSave = remember(resumed) {
-                    cardContext.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
-                }
-                val videosOn = !searching && cardVideosAllowed && resumed && !smoothMode && !powerSave
-                val videoCardKeys = remember(groupedStatuses, latestOwnStatus) {
-                    buildSet<Any> {
-                        if (latestOwnStatus != null && StatusPreview.isVideo(latestOwnStatus.msgType, latestOwnStatus.mimeType)) {
-                            add("add_status_card")
-                        }
-                        groupedStatuses.forEach { summary ->
-                            val st = summary.representativeStatus
-                            if (StatusPreview.isVideo(st.msgType, st.mimeType)) add("status_card_${summary.senderKey}")
-                        }
-                    }
-                }
-                val currentVideoCardKeys by rememberUpdatedState(videoCardKeys)
-                val playingCardKeys by remember(rowState) {
-                    derivedStateOf {
-                        val info = rowState.layoutInfo
-                        StatusPreview.playingCardKeys(
-                            StatusPreview.cardsInView(
-                                info.visibleItemsInfo.map { StatusPreview.CardSlot(it.key, it.offset, it.size) },
-                                info.viewportStartOffset,
-                                info.viewportEndOffset
-                            ),
-                            currentVideoCardKeys
+                if (groupedStatuses.isEmpty()) {
+                    if (!searching) item(key = "updates_status_empty_vertical") {
+                        Text(
+                            text = stringResource(R.string.home_empty_updates),
+                            color = colors.textSecondary,
+                            fontSize = WuppTextSize.Body,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                         )
                     }
-                }
-                val cardVideosRunning = !rowState.isScrollInProgress && !listState.isScrollInProgress
-                LazyRow(
-                    state = rowState,
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (!searching) item(key = "add_status_card") {
-                        AddStatusStoryCard(
-                            latestOwnStatus = latestOwnStatus,
-                            ownJid = ownJid,
-                            ownAvatarPath = ownAvatarPath,
-                            onOpenOwnStatus = { latestOwnStatus?.let(onOpenStatus) },
-                            onAddStatus = { onAddStatus(StatusComposerMode.MEDIA) },
-                            playVideo = videosOn && "add_status_card" in playingCardKeys,
-                            videoRunning = cardVideosRunning
-                        )
-                    }
-                    items(groupedStatuses, key = { "status_card_${it.senderKey}" }) { summary ->
+                } else {
+                    items(groupedStatuses, key = { "status_vert_${it.senderKey}" }) { summary ->
                         val st = summary.representativeStatus
                         val senderChat = resolveStatusSenderChat(st.senderJid, chatsByJid, chatsByUser)
                         val norm = normalizeStatusSenderJid(st.senderJid)
                         val senderContact = contactsByJid[st.senderJid] ?: contactsByJid[norm] ?: contactsByUser[norm.substringBefore("@").trim()]
-                        StatusStoryCard(
-                            status = st,
-                            senderChat = senderChat,
-                            senderContact = senderContact,
-                            preferPhonebookNames = preferPhonebookNames,
-                            hasUnviewed = summary.hasUnviewed,
-                            hasRevoked = summary.hasRevoked,
-                            onClick = { onOpenStatus(st) },
-                            playVideo = videosOn && "status_card_${summary.senderKey}" in playingCardKeys,
-                            videoRunning = cardVideosRunning
+                        val displayName = resolveStatusDisplayName(st.senderJid, st.senderName, senderChat, senderContact, preferPhonebookNames)
+                        val ringColor = when {
+                            summary.hasRevoked -> colors.antiDeleteRed
+                            summary.hasUnviewed -> colors.brightGreen
+                            else -> colors.textSecondary.copy(alpha = 0.55f)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenStatus(st) }
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(CircleShape)
+                                    .border(2.dp, ringColor, CircleShape)
+                                    .padding(3.dp)
+                            ) {
+                                ContactAvatar(
+                                    jid = senderChat?.jid ?: st.senderJid,
+                                    avatarPath = senderChat?.avatarPath,
+                                    isGroup = false,
+                                    size = 46.dp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = displayName,
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = WuppTextSize.Title,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = buildString {
+                                        append(formatMessageClock(st.timestamp, includeSeconds = showSeconds, use24Hour = LocalWuppUse24Hour.current))
+                                        if (st.isRevoked) {
+                                            append(" · ")
+                                            append(
+                                                formatDeletedLabel(
+                                                    deletedAtMs = st.revokedAt,
+                                                    fallbackTimestampMs = st.timestamp,
+                                                    includeSeconds = showSeconds,
+                                                    use24Hour = LocalWuppUse24Hour.current
+                                                )
+                                            )
+                                        }
+                                        if (st.caption.isNotBlank()) {
+                                            append(" · ")
+                                            append(st.caption)
+                                        }
+                                    },
+                                    color = if (st.isRevoked) colors.antiDeleteRed else colors.textSecondary,
+                                    fontSize = WuppTextSize.BodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (!searching || groupedStatuses.isNotEmpty()) {
+                item(key = "updates_status_cards_row") {
+                    val rowState = rememberLazyListState()
+                    // Every downloaded video card that's on screen plays, muted and looping (up to
+                    // four at once). Off in Smooth mode, Battery Saver, reduced motion and in the
+                    // background; paused on its current frame while either list scrolls.
+                    val cardContext = LocalContext.current
+                    val smoothMode = com.wa.beastclient.ui.theme.LocalWuppSmoothMode.current
+                    val rowLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+                    val lifecycleState by rowLifecycle.currentStateFlow.collectAsStateWithLifecycle()
+                    val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+                    val powerSave = remember(resumed) {
+                        cardContext.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
+                    }
+                    val videosOn = !searching && cardVideosAllowed && resumed && !smoothMode && !powerSave
+                    val videoCardKeys = remember(groupedStatuses, latestOwnStatus) {
+                        buildSet<Any> {
+                            if (latestOwnStatus != null && StatusPreview.isVideo(latestOwnStatus.msgType, latestOwnStatus.mimeType)) {
+                                add("add_status_card")
+                            }
+                            groupedStatuses.forEach { summary ->
+                                val st = summary.representativeStatus
+                                if (StatusPreview.isVideo(st.msgType, st.mimeType)) add("status_card_${summary.senderKey}")
+                            }
+                        }
+                    }
+                    val currentVideoCardKeys by rememberUpdatedState(videoCardKeys)
+                    val playingCardKeys by remember(rowState) {
+                        derivedStateOf {
+                            val info = rowState.layoutInfo
+                            StatusPreview.playingCardKeys(
+                                StatusPreview.cardsInView(
+                                    info.visibleItemsInfo.map { StatusPreview.CardSlot(it.key, it.offset, it.size) },
+                                    info.viewportStartOffset,
+                                    info.viewportEndOffset
+                                ),
+                                currentVideoCardKeys
+                            )
+                        }
+                    }
+                    val cardVideosRunning = !rowState.isScrollInProgress && !listState.isScrollInProgress
+                    LazyRow(
+                        state = rowState,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (!searching) item(key = "add_status_card") {
+                            AddStatusStoryCard(
+                                latestOwnStatus = latestOwnStatus,
+                                ownJid = ownJid,
+                                ownAvatarPath = ownAvatarPath,
+                                onOpenOwnStatus = { latestOwnStatus?.let(onOpenStatus) },
+                                onAddStatus = { onAddStatus(StatusComposerMode.MEDIA) },
+                                playVideo = videosOn && "add_status_card" in playingCardKeys,
+                                videoRunning = cardVideosRunning
+                            )
+                        }
+                        items(groupedStatuses, key = { "status_card_${it.senderKey}" }) { summary ->
+                            val st = summary.representativeStatus
+                            val senderChat = resolveStatusSenderChat(st.senderJid, chatsByJid, chatsByUser)
+                            val norm = normalizeStatusSenderJid(st.senderJid)
+                            val senderContact = contactsByJid[st.senderJid] ?: contactsByJid[norm] ?: contactsByUser[norm.substringBefore("@").trim()]
+                            StatusStoryCard(
+                                status = st,
+                                senderChat = senderChat,
+                                senderContact = senderContact,
+                                preferPhonebookNames = preferPhonebookNames,
+                                hasUnviewed = summary.hasUnviewed,
+                                hasRevoked = summary.hasRevoked,
+                                onClick = { onOpenStatus(st) },
+                                playVideo = videosOn && "status_card_${summary.senderKey}" in playingCardKeys,
+                                videoRunning = cardVideosRunning
+                            )
+                        }
+                    }
+                }
+            }
+
+            }
+
+            if (!hideChannels && (!searching || filteredChannels.isNotEmpty())) {
+                item(key = "updates_channels_header") {
+                    Text(
+                        text = stringResource(R.string.nav_channels),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = WuppTextSize.Headline,
+                        color = colors.textPrimary,
+                        modifier = Modifier.padding(start = 16.dp, top = 22.dp, end = 16.dp, bottom = 6.dp)
+                    )
+                }
+
+                if (filteredChannels.isEmpty()) {
+                    item(key = "updates_channels_empty") {
+                        Text(
+                            text = stringResource(R.string.ui_home_subscribed_channels_will_appear_here),
+                            color = colors.textSecondary,
+                            fontSize = WuppTextSize.Body,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                        )
+                    }
+                } else {
+                    items(filteredChannels, key = { "channel_${it.jid}" }) { ch ->
+                        val isSelected = ch.jid == singleSelectedChatJid || ch.jid in selectedChatJids
+                        ChannelListRow(
+                            channel = ch,
+                            selected = isSelected,
+                            onClick = { onOpenChannel(ch) },
+                            onLongClick = { onChannelLongClick(ch) },
+                            onBoundsChanged = { rect -> onRowBoundsChanged(ch.jid, rect) }
                         )
                     }
                 }
             }
         }
-
-        }
-
-        if (!hideChannels && (!searching || filteredChannels.isNotEmpty())) {
-            item(key = "updates_channels_header") {
-                Text(
-                    text = stringResource(R.string.nav_channels),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = WuppTextSize.Headline,
-                    color = colors.textPrimary,
-                    modifier = Modifier.padding(start = 16.dp, top = 22.dp, end = 16.dp, bottom = 6.dp)
-                )
-            }
-
-            if (filteredChannels.isEmpty()) {
-                item(key = "updates_channels_empty") {
-                    Text(
-                        text = stringResource(R.string.ui_home_subscribed_channels_will_appear_here),
-                        color = colors.textSecondary,
-                        fontSize = WuppTextSize.Body,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
-                    )
-                }
-            } else {
-                items(filteredChannels, key = { "channel_${it.jid}" }) { ch ->
-                    val isSelected = ch.jid == singleSelectedChatJid || ch.jid in selectedChatJids
-                    ChannelListRow(
-                        channel = ch,
-                        selected = isSelected,
-                        onClick = { onOpenChannel(ch) },
-                        onLongClick = { onChannelLongClick(ch) },
-                        onBoundsChanged = { rect -> onRowBoundsChanged(ch.jid, rect) }
-                    )
-                }
-            }
-        }
     }
+}
 }
 
 @Composable
