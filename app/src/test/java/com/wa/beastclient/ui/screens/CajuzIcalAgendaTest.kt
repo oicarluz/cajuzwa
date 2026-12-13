@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
@@ -141,7 +142,8 @@ class CajuzIcalAgendaTest {
         ui.onNodeWithText("Próximos eventos").performClick()
         ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Encontro do Schools"))
         ui.onNodeWithText("Encontro do Schools").assertIsDisplayed().performClick()
-        ui.onNodeWithText("Auditório", substring = false, useUnmergedTree = true).assertIsDisplayed()
+        ui.onNodeWithTag("cajuz-agenda-detail-location", useUnmergedTree = true)
+            .assertTextEquals("Auditório").assertIsDisplayed()
         ui.onNodeWithText("Fechar").performClick()
         ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Reunião pedagógica"))
         ui.onNodeWithText("Agenda pedagógica").assertIsDisplayed()

@@ -337,7 +337,8 @@ private fun CajuzAgendaContent(
                             Text(stringResource(R.string.cajuz_ical_ends, endLabel), color = colors.textPrimary)
                         }
                     }
-                    if (event.location.isNotBlank()) Text(event.location, color = colors.textPrimary)
+                    if (event.location.isNotBlank()) Text(event.location, color = colors.textPrimary,
+                        modifier = Modifier.testTag("cajuz-agenda-detail-location"))
                     if (event.description.isNotBlank()) Text(event.description, color = colors.textPrimary)
                 }
             },
