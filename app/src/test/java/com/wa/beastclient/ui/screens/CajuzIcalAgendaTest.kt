@@ -141,7 +141,7 @@ class CajuzIcalAgendaTest {
         ui.onNodeWithText("Próximos eventos").performClick()
         ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Encontro do Schools"))
         ui.onNodeWithText("Encontro do Schools").assertIsDisplayed().performClick()
-        ui.onNodeWithText("Auditório").assertIsDisplayed()
+        ui.onNodeWithText("Auditório", substring = false, useUnmergedTree = true).assertIsDisplayed()
         ui.onNodeWithText("Fechar").performClick()
         ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Reunião pedagógica"))
         ui.onNodeWithText("Agenda pedagógica").assertIsDisplayed()
