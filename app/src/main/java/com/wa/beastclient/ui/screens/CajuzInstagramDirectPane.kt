@@ -1,106 +1,237 @@
 /*
- * AndroidView login-screen structure adapted from Instachat (Andrey Neto, MIT).
- * Original license: licenses/Instachat-MIT.txt. No script bridge or token extraction.
+ * Inbox/thread architecture based on Instachat (Andrey Neto, MIT).
+ * See assets/licenses/Instachat-MIT.txt. No cookie export or generic JavaScript bridge.
  */
 package com.wa.beastclient.ui.screens
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.graphics.Bitmap
-import android.net.Uri
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.wa.beastclient.R
+import com.wa.beastclient.ui.theme.LocalWaColors
 import java.net.URI
 import java.security.MessageDigest
+import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
-private const val DIRECT_URL = "https://www.instagram.com/direct/inbox/"
-private const val LOGIN_URL = "https://www.instagram.com/accounts/login/?next=%2Fdirect%2Finbox%2F"
+private const val ORIGIN = "https://www.instagram.com"
+private const val DIRECT_URL = "$ORIGIN/direct/inbox/"
+private const val LOGIN_URL = "$ORIGIN/accounts/login/?next=%2Fdirect%2Finbox%2F"
+private const val MAX_RESPONSE = 1_750_000
+private val idPattern = Regex("[0-9]{1,120}")
 
 internal fun isCajuzInstagramPage(value: String): Boolean = runCatching {
     val url = URI(value)
     url.scheme.equals("https", ignoreCase = true) && url.rawUserInfo == null &&
         (url.port == -1 || url.port == 443) &&
-        url.host?.lowercase(java.util.Locale.ROOT) in setOf(
-            "www.instagram.com", "instagram.com", "accountscenter.instagram.com"
-        )
+        url.host?.lowercase(Locale.ROOT) in setOf("www.instagram.com", "instagram.com", "accountscenter.instagram.com")
+}.getOrDefault(false)
+
+private fun isDirectPage(value: String): Boolean = runCatching {
+    val u = URI(value)
+    isCajuzInstagramPage(value) && u.host.equals("www.instagram.com", ignoreCase = true) &&
+        u.path.orEmpty().startsWith("/direct/")
 }.getOrDefault(false)
 
 private fun instagramProfile(scope: String): String =
     "cajuz-ig-" + MessageDigest.getInstance("SHA-256").digest(scope.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
+internal data class CajuzIgThread(val id: String, val name: String, val preview: String, val date: Long, val unread: Boolean)
+internal data class CajuzIgMessage(val id: String, val senderId: String, val text: String, val date: Long)
+internal data class CajuzIgInbox(val viewer: String?, val threads: List<CajuzIgThread>)
+private data class CajuzIgReply(val requestId: String, val status: Int, val body: JsonObject?)
+private data class CajuzIgRequest(val id: String, val thread: String?)
+
+private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+private fun JsonObject.rows(key: String): List<JsonObject> =
+    (this[key] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
+private fun JsonObject.number(key: String): Long = string(key)?.toLongOrNull() ?: 0L
+
+internal fun parseCajuzIgInbox(root: JsonObject): CajuzIgInbox? {
+    val inbox = root.obj("inbox") ?: return null
+    val viewer = root.obj("viewer")?.let { it.string("pk_id") ?: it.string("pk") }?.takeIf(idPattern::matches)
+    val threads = inbox.rows("threads").take(100).mapNotNull { row ->
+        val id = row.string("thread_id")?.takeIf(idPattern::matches) ?: return@mapNotNull null
+        val name = row.string("thread_title")?.takeIf(String::isNotBlank)
+            ?: row.rows("users").mapNotNull { it.string("full_name")?.takeIf(String::isNotBlank) ?: it.string("username") }
+                .joinToString(", ")
+        val item = row.rows("items").firstOrNull()
+        CajuzIgThread(id, name.take(120), item?.string("text").orEmpty().take(200),
+            maxOf(row.number("last_activity_at"), item?.number("timestamp") ?: 0L), row.number("read_state") != 0L)
+    }.distinctBy { it.id }.sortedByDescending { it.date }
+    return CajuzIgInbox(viewer, threads)
+}
+
+internal fun parseCajuzIgThread(root: JsonObject, expectedId: String): List<CajuzIgMessage>? {
+    val thread = root.obj("thread") ?: return null
+    if (thread.string("thread_id") != expectedId) return null
+    return thread.rows("items").take(100).mapNotNull { item ->
+        val id = item.string("item_id")?.takeIf { it.isNotBlank() && it.length <= 160 } ?: return@mapNotNull null
+        CajuzIgMessage(id, item.string("user_id").orEmpty(), item.string("text").orEmpty().take(4000), item.number("timestamp"))
+    }.distinctBy { it.id }.sortedBy { it.date }
+}
+
+private fun getInstagramReadUrl(threadId: String?): String? = when {
+    threadId == null -> "/api/v1/direct_v2/inbox/?thread_message_limit=1&limit=20"
+    idPattern.matches(threadId) -> "/api/v1/direct_v2/threads/$threadId/?limit=30"
+    else -> null
+}
+
 @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
 @Composable
 internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier = Modifier, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val isolatedProfiles = remember {
-        runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }.getOrDefault(false)
+    val colors = LocalWaColors.current
+    val available = remember {
+        runCatching {
+            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+        }.getOrDefault(false)
     }
     key(accountScope) {
-        var ready by remember { mutableStateOf(false) }
-        var failed by remember { mutableStateOf(false) }
-        var opened by remember { mutableStateOf(false) }
+        var started by remember { mutableStateOf(false) }
+        var visibleLogin by remember { mutableStateOf(true) }
+        var nativeReady by remember { mutableStateOf(false) }
+        var failure by remember { mutableStateOf(false) }
+        var selected by remember { mutableStateOf<CajuzIgThread?>(null) }
         var browser by remember { mutableStateOf<WebView?>(null) }
+        var inbox by remember { mutableStateOf<CajuzIgInbox?>(null) }
+        var messages by remember { mutableStateOf<List<CajuzIgMessage>>(emptyList()) }
+        var request by remember { mutableStateOf<CajuzIgRequest?>(null) }
         var attempt by remember { mutableStateOf(0) }
-        LaunchedEffect(opened, ready, failed, attempt) {
-            if (opened && !ready && !failed) {
-                delay(14_000)
-                if (!ready) failed = true
+
+        fun load(threadId: String? = null) {
+            val web = browser ?: return
+            val path = getInstagramReadUrl(threadId) ?: return
+            if (!isDirectPage(web.url.orEmpty()) || request != null) return
+            val rid = UUID.randomUUID().toString()
+            request = CajuzIgRequest(rid, threadId)
+            failure = false
+            val js = """
+                (() => {
+                  if (window.location.origin !== '$ORIGIN' || !window.location.pathname.startsWith('/direct/')) return;
+                  const bridge = window.CajuzDirectResponse;
+                  if (!bridge) return;
+                  const finish = (status, body) => bridge.postMessage(JSON.stringify({ id: "$rid", status, body }));
+                  fetch("$path", {
+                    method: 'GET', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
+                    headers: { 'X-IG-App-ID': '936619743392459', 'X-Requested-With': 'XMLHttpRequest' }
+                  }).then(async (r) => {
+                    if (!r.ok) { finish(r.status, null); return; }
+                    const t = await r.text();
+                    if (t.length > $MAX_RESPONSE) { finish(413, null); return; }
+                    finish(r.status, JSON.parse(t));
+                  }).catch(() => finish(0, null));
+                })();
+            """.trimIndent()
+            web.evaluateJavascript(js, null)
+        }
+
+        LaunchedEffect(request) {
+            val active = request ?: return@LaunchedEffect
+            delay(15_000)
+            if (request == active) {
+                request = null
+                failure = true
             }
         }
-        fun openInBrowser() {
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DIRECT_URL))) }
-        }
         BackHandler {
-            val web = browser
-            if (web?.canGoBack() == true && !failed) web.goBack() else onClose()
+            when {
+                selected != null -> { selected = null; request = null; failure = false }
+                started && visibleLogin && browser?.canGoBack() == true -> browser?.goBack()
+                else -> onClose()
+            }
         }
-        Column(modifier) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-            if (isolatedProfiles && opened && !failed) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            if (available && started) {
                 key(attempt) {
-                AndroidView(
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            val configured = runCatching {
-                                WebViewCompat.setProfile(this, instagramProfile(accountScope))
-                            }.isSuccess
-                            if (!configured) {
-                                failed = true
-                            } else {
+                    AndroidView(
+                        factory = { context ->
+                            WebView(context).apply {
+                                val configured = runCatching {
+                                    WebViewCompat.setProfile(this, instagramProfile(accountScope))
+                                    WebViewCompat.addWebMessageListener(
+                                        this, "CajuzDirectResponse", setOf(ORIGIN)
+                                    ) { view, msg, source, mainFrame, _ ->
+                                        if (!mainFrame || source.toString().trimEnd('/') != ORIGIN ||
+                                            !isDirectPage(view.url.orEmpty())) return@addWebMessageListener
+                                        val active = request ?: return@addWebMessageListener
+                                        val raw = msg.data?.takeIf { it.length <= MAX_RESPONSE + 150 } ?: return@addWebMessageListener
+                                        val root = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+                                            ?: return@addWebMessageListener
+                                        val reply = CajuzIgReply(root.string("id").orEmpty(), root.number("status").toInt(), root.obj("body"))
+                                        if (reply.requestId != active.id) return@addWebMessageListener
+                                        request = null
+                                        if (reply.status != 200 || reply.body == null) {
+                                            failure = true
+                                            return@addWebMessageListener
+                                        }
+                                        if (active.thread == null) {
+                                            val result = parseCajuzIgInbox(reply.body)
+                                            if (result == null) failure = true else {
+                                                inbox = result
+                                                visibleLogin = false
+                                            }
+                                        } else if (selected?.id == active.thread) {
+                                            val result = parseCajuzIgThread(reply.body, active.thread)
+                                            if (result == null) failure = true else messages = result
+                                        }
+                                    }
+                                }.isSuccess
+                                if (!configured) {
+                                    failure = true
+                                    return@apply
+                                }
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.allowFileAccess = false
@@ -110,67 +241,119 @@ internal fun CajuzInstagramDirectPane(accountScope: String, modifier: Modifier =
                                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 settings.safeBrowsingEnabled = true
                                 webViewClient = object : WebViewClient() {
-                                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                                        request.isForMainFrame && !isCajuzInstagramPage(request.url.toString())
+                                    override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean =
+                                        req.isForMainFrame && !isCajuzInstagramPage(req.url.toString())
 
-                                    override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                                        ready = false
+                                    override fun onPageStarted(v: WebView, url: String, favicon: Bitmap?) {
                                         if (!isCajuzInstagramPage(url)) {
-                                            view.stopLoading()
-                                            failed = true
+                                            v.stopLoading()
+                                            request = null
+                                            failure = true
                                         }
                                     }
-                                    override fun onPageCommitVisible(view: WebView, url: String) {
-                                        if (isCajuzInstagramPage(url)) ready = true
+
+                                    override fun onPageFinished(v: WebView, url: String) {
+                                        val same = runCatching { URI(url) }.getOrNull()
+                                        if (same?.host == "www.instagram.com" && same.path == "/" && isCajuzInstagramPage(url)) {
+                                            v.loadUrl(DIRECT_URL)
+                                            return
+                                        }
+                                        if (isDirectPage(url) && isDirectPage(v.url.orEmpty())) {
+                                            nativeReady = true
+                                            visibleLogin = false
+                                            load()
+                                        }
                                     }
-                                    override fun onReceivedHttpError(
-                                        view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse
-                                    ) {
-                                        if (request.isForMainFrame) failed = true
+
+                                    override fun onReceivedError(v: WebView, req: WebResourceRequest, err: WebResourceError) {
+                                        if (req.isForMainFrame) { request = null; failure = true }
                                     }
-                                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                                        failed = true
+
+                                    override fun onReceivedHttpError(v: WebView, req: WebResourceRequest, err: WebResourceResponse) {
+                                        if (req.isForMainFrame) { request = null; failure = true }
+                                    }
+
+                                    override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                                        request = null
+                                        browser = null
+                                        started = false
+                                        failure = true
                                         return true
-                                    }
-                                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                                        if (request.isForMainFrame) failed = true
                                     }
                                 }
                                 browser = this
                                 loadUrl(LOGIN_URL)
                             }
+                        },
+                        modifier = if (visibleLogin && !failure) Modifier.fillMaxSize() else Modifier.size(1.dp).alpha(0f),
+                        onRelease = { view -> view.stopLoading(); view.destroy(); if (browser === view) browser = null },
+                        update = { v ->
+                            v.importantForAccessibility = if (visibleLogin && !failure)
+                                View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                         }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    onRelease = { web -> web.stopLoading(); web.destroy(); browser = null },
-                    update = {}
-                )
+                    )
                 }
-                if (!ready) CircularProgressIndicator()
             }
-            if (!opened || !isolatedProfiles || failed) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (isolatedProfiles && !opened) {
-                        TextButton(onClick = { opened = true }) {
+
+            if (!started || !visibleLogin || failure) {
+                Column(Modifier.fillMaxSize().background(colors.elevatedBar).padding(horizontal = 12.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (selected != null) TextButton(onClick = {
+                            selected = null; request = null; failure = false
+                        }) { Text(stringResource(R.string.cajuz_instagram_back)) }
+                        Text(selected?.name?.ifBlank { stringResource(R.string.cajuz_instagram_conversation) }
+                            ?: stringResource(R.string.cajuz_instagram_direct),
+                            Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = colors.textPrimary,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (nativeReady && !failure) TextButton(enabled = request == null, onClick = { load(selected?.id) }) {
+                            Text(stringResource(R.string.cajuz_instagram_retry))
+                        }
+                    }
+                    when {
+                        !available -> Text(stringResource(R.string.cajuz_instagram_unsupported), color = colors.textSecondary)
+                        failure -> {
+                            Text(stringResource(R.string.cajuz_instagram_native_error), color = colors.textSecondary)
+                            TextButton(onClick = {
+                                request = null; nativeReady = false; visibleLogin = true
+                                selected = null; inbox = null; messages = emptyList(); failure = false
+                                started = true; attempt += 1
+                            }) { Text(stringResource(R.string.cajuz_instagram_retry)) }
+                        }
+                        !started -> TextButton(onClick = { started = true }) {
                             Text(stringResource(R.string.cajuz_instagram_open))
                         }
+                        selected != null -> {
+                            if (request != null) CircularProgressIndicator(Modifier.size(24.dp))
+                            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(messages, key = { it.id }) { msg ->
+                                    val own = msg.senderId.isNotBlank() && msg.senderId == inbox?.viewer
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = if (own) Alignment.CenterEnd else Alignment.CenterStart) {
+                                        Text(msg.text.ifBlank { stringResource(R.string.cajuz_instagram_nontext) },
+                                            Modifier.fillMaxWidth(0.82f).background(
+                                                if (own) colors.accentGreen.copy(alpha = 0.13f) else colors.divider.copy(alpha = 0.18f),
+                                                RoundedCornerShape(12.dp)).padding(10.dp),
+                                            color = colors.textPrimary)
+                                    }
+                                }
+                            }
+                        }
+                        inbox == null -> CircularProgressIndicator(Modifier.size(24.dp))
+                        inbox?.threads?.isEmpty() == true -> Text(stringResource(R.string.cajuz_instagram_empty), color = colors.textSecondary)
+                        else -> LazyColumn(Modifier.fillMaxSize()) {
+                            items(inbox?.threads.orEmpty(), key = { it.id }) { row ->
+                                Column(Modifier.fillMaxWidth().clickable(enabled = request == null, role = Role.Button) {
+                                    selected = row; messages = emptyList(); load(row.id)
+                                }.padding(vertical = 12.dp)) {
+                                    Text(row.name.ifBlank { stringResource(R.string.cajuz_instagram_conversation) },
+                                        color = colors.textPrimary, fontWeight = if (row.unread) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (row.preview.isNotBlank()) Text(row.preview, color = colors.textSecondary,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                HorizontalDivider(color = colors.divider)
+                            }
+                        }
                     }
-                    if (failed) Text(stringResource(R.string.cajuz_instagram_load_error))
-                }
-            }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.End) {
-                if (isolatedProfiles && opened) {
-                    TextButton(onClick = { ready = false; failed = false; attempt += 1 }) {
-                        Text(stringResource(R.string.cajuz_instagram_retry))
-                    }
-                }
-                TextButton(onClick = ::openInBrowser) {
-                    Text(stringResource(R.string.cajuz_instagram_browser))
                 }
             }
         }

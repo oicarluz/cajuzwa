@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cajuz_instagram_label">Instagram</string>
-    <string name="cajuz_instagram_open">Open Instagram Direct</string>
-    <string name="cajuz_instagram_browser">Open outside CajuzWA</string>
-    <string name="cajuz_instagram_load_error">Instagram did not load.</string>
-    <string name="cajuz_instagram_retry">Reload</string>
+    <string name="cajuz_instagram_direct">Direct</string>
+    <string name="cajuz_instagram_conversation">Conversation</string>
+    <string name="cajuz_instagram_back">Back</string>
+    <string name="cajuz_instagram_open">Connect a test account</string>
+    <string name="cajuz_instagram_retry">Refresh</string>
+    <string name="cajuz_instagram_unsupported">Android System WebView cannot isolate this session.</string>
+    <string name="cajuz_instagram_native_error">Direct did not load. Try connecting again.</string>
+    <string name="cajuz_instagram_empty">No conversations returned.</string>
+    <string name="cajuz_instagram_nontext">Non-text message</string>
 </resources>
