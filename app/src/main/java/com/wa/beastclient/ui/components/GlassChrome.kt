@@ -878,7 +878,8 @@ fun WuppGlassNavBar(
      */
     livePagerPosition: (() -> Float?)? = null,
     pagerTabOrder: List<Int> = emptyList(),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    profileIcon: (@Composable (Modifier) -> Unit)? = null
 ) {
     val colors = LocalWaColors.current
     val navIsLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -995,7 +996,9 @@ fun WuppGlassNavBar(
                                     .padding(horizontal = if (sixTabs) 10.dp else if (fiveTabs) 12.dp else 16.dp, vertical = 5.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (tab.drawableRes != null) {
+                                if (tab.index == CAJUZ_PROFILE_TAB_ID && profileIcon != null) {
+                                    profileIcon(Modifier)
+                                } else if (tab.drawableRes != null) {
                                     Icon(
                                         painter = painterResource(tab.drawableRes),
                                         contentDescription = null,
@@ -1370,7 +1373,9 @@ fun WuppGlassNavBar(
                             modifier = Modifier.size(width = 40.dp, height = 24.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (tab.drawableRes != null) {
+                            if (tab.index == CAJUZ_PROFILE_TAB_ID && profileIcon != null) {
+                                profileIcon(Modifier.graphicsLayer(scaleX = iconScale, scaleY = iconScale))
+                            } else if (tab.drawableRes != null) {
                                 Icon(
                                     painter = painterResource(tab.drawableRes),
                                     contentDescription = null,

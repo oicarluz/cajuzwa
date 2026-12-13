@@ -28,7 +28,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -842,6 +841,15 @@ fun HomeScreen(
 
     val hostActivity = remember(context) { context.findFragmentActivity() }
     val pinAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
+    val switchingProfileAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
+    val profileNavJid = bridgeStatus.ownJid.takeIf { !switchingProfileAccount && it.isNotBlank() }
+    val profileNavAvatar = remember(profileNavJid, allChats, pinAccountGeneration) {
+        profileNavJid?.substringBefore("@")?.substringBefore(":")?.takeIf { it.isNotBlank() }?.let { user ->
+            allChats.firstOrNull { chat ->
+                !chat.avatarPath.isNullOrBlank() && chat.jid.substringBefore("@").substringBefore(":") == user
+            }?.avatarPath
+        }
+    }
     val statusSearchQuery by viewModel.statusSearchQuery.collectAsStateWithLifecycle()
     var callsSearchOpen by remember(pinAccountGeneration) { mutableStateOf(false) }
     LaunchedEffect(currentTab, pinAccountGeneration) {
@@ -1554,6 +1562,7 @@ fun HomeScreen(
                             6 -> stringResource(R.string.nav_channels)
                             CAJUZ_AGENDA_TAB_ID -> stringResource(R.string.cajuz_nav_agenda)
                             CAJUZ_PROFILE_TAB_ID -> stringResource(R.string.cajuz_nav_profile)
+                            5 -> stringResource(R.string.cajuz_calls_and_status_title)
                             else -> stringResource(R.string.nav_calls)
                         }
                         CajuzHomeHeaderRow {
@@ -1827,6 +1836,18 @@ fun HomeScreen(
                 channelsLabel = stringResource(R.string.nav_channels),
                 agendaLabel = stringResource(R.string.cajuz_nav_agenda),
                 callsLabel = stringResource(R.string.nav_calls),
+                profileIcon = if (profileNavJid != null) {
+                    { iconModifier: Modifier ->
+                        ContactAvatar(
+                            jid = profileNavJid,
+                            avatarPath = profileNavAvatar,
+                            isGroup = false,
+                            size = 24.dp,
+                            modifier = iconModifier,
+                            hideAvatar = stealth.hideChatProfilePictures
+                        )
+                    }
+                } else null,
                 youLabel = stringResource(R.string.cajuz_nav_profile),
                 livePagerPosition = livePagerPosition,
                 pagerTabOrder = activeTabOrder
@@ -7057,6 +7078,7 @@ private enum class SettingsCategory(
     MEDIA(R.string.settings_category_media_label, R.string.settings_category_media_subtitle, WuppGlyphs.CatMedia, Color(0xFFF59E0B)),
     APPEARANCE(R.string.settings_category_appearance_label, R.string.settings_category_appearance_subtitle, WuppGlyphs.CatAppearance, Color(0xFFA855F7)),
     ALERTS(R.string.first_install_setup_notifications, R.string.settings_category_alerts_subtitle, WuppGlyphs.CatAlerts, Color(0xFFEC4899)),
+    TOOLS(R.string.cajuz_profile_tools, R.string.cajuz_profile_tools, WuppGlyphs.QuickHistory),
     UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4)),
     AGENDA(R.string.cajuz_nav_agenda, R.string.cajuz_profile_agenda_subtitle, Icons.Rounded.DateRange),
     TASKS(R.string.cajuz_cfs_tasks, R.string.cajuz_profile_tasks_subtitle, Icons.Rounded.TaskAlt),
@@ -7065,6 +7087,65 @@ private enum class SettingsCategory(
     val label: String get() = appString(labelRes)
 
     val subtitle: String get() = appString(subtitleRes)
+}
+
+private fun openCajuzProfileLink(context: android.content.Context, url: String) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+}
+
+@Composable
+private fun CajuzProfileSubmenuCard(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(WuppRadius.Large),
+        color = LocalWaColors.current.elevatedBar
+    ) {
+        Column(Modifier.padding(horizontal = 4.dp, vertical = 10.dp)) { content() }
+    }
+}
+
+@Composable
+private fun CajuzProfileCategoryGroup(
+    categories: List<SettingsCategory>,
+    onSelect: (SettingsCategory) -> Unit,
+    title: String? = null,
+    highlights: Set<SettingsCategory> = emptySet()
+) {
+    val colors = LocalWaColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        title?.let {
+            Text(it, modifier = Modifier.padding(start = 12.dp), color = colors.textSecondary,
+                fontSize = WuppTextSize.BodySmall, fontWeight = FontWeight.Medium)
+        }
+        Surface(shape = RoundedCornerShape(WuppRadius.Large), color = colors.elevatedBar) {
+            Column {
+                categories.forEachIndexed { index, category ->
+                    if (index > 0) HorizontalDivider(
+                        modifier = Modifier.padding(start = 48.dp),
+                        thickness = 0.5.dp,
+                        color = colors.divider
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable(role = Role.Button) { onSelect(category) }
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(category.icon, contentDescription = null, tint = colors.textSecondary,
+                            modifier = Modifier.size(21.dp))
+                        Text(category.label, modifier = Modifier.weight(1f), color = colors.textPrimary,
+                            fontSize = WuppTextSize.BodyLarge)
+                        if (category in highlights) {
+                            Box(Modifier.size(6.dp).background(colors.accentGreen, CircleShape))
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,
+                            tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -7109,7 +7190,6 @@ private fun ToolsVaultTab(
     val agendaAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
     val isSwitchingAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
-    val includePreReleases by viewModel.includePreReleases.collectAsStateWithLifecycle()
     var ownProfile by remember { mutableStateOf(OwnProfileUi()) }
     var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.ALL) }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -7130,6 +7210,7 @@ private fun ToolsVaultTab(
     // the old item keys.
     fun openCategory(category: SettingsCategory) {
         listState.requestScrollToItem(0)
+        settingsSearchQuery = ""
         selectedCategory = category
     }
 
@@ -7142,30 +7223,8 @@ private fun ToolsVaultTab(
     // Leaving the You tab and coming back keeps the open settings page and its scroll spot, so you
     // can check a change on another tab and come straight back to it (#506). Only back or the
     // top-left arrow returns to the main list.
-    val telegramFlashAlpha = remember { Animatable(0f) }
-    var pendingTelegramFlash by remember { mutableStateOf(false) }
     LaunchedEffect(isTabActive, highlightTelegramInSettings) {
-        if (isTabActive && highlightTelegramInSettings && !pendingTelegramFlash) {
-            pendingTelegramFlash = true
-            onTelegramHighlightConsumed()
-        }
-    }
-    LaunchedEffect(pendingTelegramFlash) {
-        if (pendingTelegramFlash) {
-            selectedCategory = SettingsCategory.UPDATES
-            settingsSearchQuery = ""
-            kotlinx.coroutines.delay(180L)
-            val targetIdx = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-            if (targetIdx > 0) {
-                listState.animateScrollToItem(targetIdx)
-            }
-            kotlinx.coroutines.delay(100L)
-            repeat(3) {
-                telegramFlashAlpha.animateTo(1f, animationSpec = tween(durationMillis = 220))
-                telegramFlashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 260))
-            }
-            pendingTelegramFlash = false
-        }
+        if (isTabActive && highlightTelegramInSettings) onTelegramHighlightConsumed()
     }
     var infoDialogContent by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showAccountSwitcherSheet by remember { mutableStateOf(false) }
@@ -7270,120 +7329,100 @@ private fun ToolsVaultTab(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (!isSearching && selectedCategory != SettingsCategory.ALL) {
-                val sectionTint = selectedCategory.tintColor ?: colors.accentGreen
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(WuppRadius.Large))
+                        .background(colors.elevatedBar)
+                        .padding(end = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(colors.elevatedBar.copy(alpha = if (colors.isDark) 0.9f else 0.98f))
-                            .clickable { openCategory(SettingsCategory.ALL) },
-                        contentAlignment = Alignment.Center
-                    ) {
+                    IconButton(onClick = { openCategory(SettingsCategory.ALL) }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = appString(R.string.home_back_to_all_settings),
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(WuppRadius.Medium))
-                            .background(sectionTint.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = selectedCategory.icon,
-                            contentDescription = null,
-                            tint = sectionTint,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                     Text(
                         text = selectedCategory.label,
                         color = colors.textPrimary,
-                        fontSize = WuppTextSize.Display,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = tightLetterSpacing(selectedCategory.label, (-0.4).sp)
+                        fontSize = WuppTextSize.Title,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
-            }
-            // No big "Settings" title here: the home top bar shows it on the You tab, in the same
-            // spot as every other tab's title, and the stand-alone screen has its own title bar.
-            val searchShape = CircleShape
-            Surface(
-                shape = searchShape,
-                color = colors.elevatedBar.copy(alpha = if (colors.isDark) 0.94f else 0.98f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        width = 0.65.dp,
-                        color = if (isSearching) colors.accentGreen.copy(alpha = 0.6f)
-                        else if (colors.isDark) Color.White.copy(alpha = 0.08f) else colors.divider,
-                        shape = searchShape
-                    )
-            ) {
-                Row(
+            } else {
+                // No big "Settings" title here: the home top bar shows it on the You tab, in the same
+                // spot as every other tab's title, and the stand-alone screen has its own title bar.
+                val searchShape = CircleShape
+                Surface(
+                    shape = searchShape,
+                    color = colors.elevatedBar.copy(alpha = if (colors.isDark) 0.94f else 0.98f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .border(
+                            width = 0.65.dp,
+                            color = if (isSearching) colors.accentGreen.copy(alpha = 0.6f)
+                            else if (colors.isDark) Color.White.copy(alpha = 0.08f) else colors.divider,
+                            shape = searchShape
+                        )
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = appString(R.string.ui_home_search_settings),
-                        tint = if (isSearching) colors.accentGreen else colors.textSecondary,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (settingsSearchQuery.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.ui_home_search_settings),
-                                color = colors.textSecondary.copy(alpha = 0.75f),
-                                fontSize = WuppTextSize.BodyLarge
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = appString(R.string.ui_home_search_settings),
+                            tint = if (isSearching) colors.accentGreen else colors.textSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (settingsSearchQuery.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.ui_home_search_settings),
+                                    color = colors.textSecondary.copy(alpha = 0.75f),
+                                    fontSize = WuppTextSize.BodyLarge
+                                )
+                            }
+                            BasicTextField(
+                                value = settingsSearchQuery,
+                                onValueChange = { settingsSearchQuery = it },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = colors.textPrimary,
+                                    fontSize = WuppTextSize.BodyLarge,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                cursorBrush = SolidColor(colors.accentGreen),
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
-                        BasicTextField(
-                            value = settingsSearchQuery,
-                            onValueChange = { settingsSearchQuery = it },
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = colors.textPrimary,
-                                fontSize = WuppTextSize.BodyLarge,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            cursorBrush = SolidColor(colors.accentGreen),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (isSearching) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(colors.textSecondary.copy(alpha = 0.16f))
-                                .clickable { settingsSearchQuery = "" },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = appString(R.string.ui_home_clear_search),
-                                tint = colors.textPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
+                        if (isSearching) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.textSecondary.copy(alpha = 0.16f))
+                                    .clickable { settingsSearchQuery = "" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = appString(R.string.ui_home_clear_search),
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
-
         }
 
         val showAccountSection = showCategory(SettingsCategory.ACCOUNT) && (
@@ -7424,7 +7463,7 @@ private fun ToolsVaultTab(
             matchesSearch("notifications", "dm", "group", "bundle", "stack", "preview", "vibrate", "conversation sounds", "chat sounds", "sound", "sync banner", "battery", "unrestricted", "24/7", "read", "pop-up", "popup", "seen", "position")
             )
         val showUpdatesSection = showCategory(SettingsCategory.UPDATES) && (
-            matchesSearch("update", "pre-release", "bug", "feature", "feedback", "github", "telegram", "community", "group", "version", "about", "log", "logs", "crash", "diagnostic", "share", "save", "export", "import", "backup", "restore", "json", "settings")
+            matchesSearch(SettingsCategory.UPDATES.label, stringResource(R.string.cajuz_profile_upstream), "atualização", "versão", "update", "feedback", "github", "wupp", "version", "about", "log", "diagnostic", "backup", "restore")
             )
         val integrationLinksVisible = !isSwitchingAccount && (selectedCategory == SettingsCategory.ALL || isSearching)
         val showAgendaLink = integrationLinksVisible &&
@@ -7481,10 +7520,14 @@ private fun ToolsVaultTab(
             if (!isSearching && isTabActive && !isSwitchingAccount) {
                 when (selectedCategory) {
                     SettingsCategory.AGENDA -> item(key = "cajuz_profile_ical_details") {
-                        CajuzIcalProfileSettings(activeAccountId, agendaAccountGeneration, embedded = true)
+                        CajuzProfileSubmenuCard {
+                            CajuzIcalProfileSettings(activeAccountId, agendaAccountGeneration, embedded = true)
+                        }
                     }
                     SettingsCategory.TASKS -> item(key = "cajuz_profile_cfs_details") {
-                        CajuzCfsProfileSettings(activeAccountId, agendaAccountGeneration, embedded = true)
+                        CajuzProfileSubmenuCard {
+                            CajuzCfsProfileSettings(activeAccountId, agendaAccountGeneration, embedded = true)
+                        }
                     }
                     SettingsCategory.WHATSAPP_LABELS -> if (!labelsAppLocked) item(key = "cajuz_profile_whatsapp_labels") {
                         val aliases by WaRealtimeService.chatLabelAliases.collectAsStateWithLifecycle()
@@ -7512,7 +7555,7 @@ private fun ToolsVaultTab(
                 }
             }
 
-            if (!isSearching && selectedCategory == SettingsCategory.ALL) {
+            if (!isSearching && selectedCategory == SettingsCategory.TOOLS) {
                 item(key = "cajuz_profile_tools") {
                     val quickRows = listOf(
                         Triple(Icons.Rounded.ChatBubbleOutline, appString(R.string.ui_home_appearance_new_chat), onOpenNewChat),
@@ -7525,7 +7568,7 @@ private fun ToolsVaultTab(
                         Triple(WuppGlyphs.QuickStickers, if (customStickerCount > 0) appString(R.string.home_sticker_studio, customStickerCount) else appString(R.string.ui_home_sticker_studio), onOpenStickerStudio),
                         Triple(WuppGlyphs.QuickQr, appString(R.string.home_my_qr_code_amp_scan), onOpenContactQr)
                     )
-                    ExpressiveSegmentedGroup(title = stringResource(R.string.cajuz_profile_tools)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         quickRows.forEachIndexed { index, (icon, label, action) ->
                             ExpressiveSegmentedActionRow(
                                 icon = icon,
@@ -7544,82 +7587,26 @@ private fun ToolsVaultTab(
 
             if (!isSearching && selectedCategory == SettingsCategory.ALL) {
                 item(key = "settings_landing_categories") {
-                    val cardBg = if (colors.isDark) Color(0xFF1A1B1E) else colors.elevatedBar
-                    val dividerColor = if (colors.isDark) Color.White.copy(alpha = 0.08f) else colors.divider
-                    val landingCategories = SettingsCategory.entries.filterNot {
-                        it == SettingsCategory.ALL || it == SettingsCategory.AGENDA || it == SettingsCategory.TASKS ||
-                            it == SettingsCategory.WHATSAPP_LABELS
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(WuppRadius.XLarge),
-                        color = cardBg,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            landingCategories.forEachIndexed { idx, category ->
-                                val showDot = when (category) {
-                                    SettingsCategory.PRIVACY -> privacyDotActive
-                                    SettingsCategory.UPDATES -> updatesDotActive
-                                    else -> false
-                                }
-                                // Plain line icons, no colored tiles: lighter and closer to the system settings.
-                                val itemTint = colors.accentGreen
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { openCategory(category) }
-                                        .padding(horizontal = 16.dp, vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = category.icon,
-                                        contentDescription = null,
-                                        tint = colors.textPrimary.copy(alpha = 0.82f),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = category.label,
-                                            color = colors.textPrimary,
-                                            fontSize = WuppTextSize.BodyLarge,
-                                            fontWeight = FontWeight.Normal
-                                        )
-                                        if (category.subtitle.isNotBlank()) {
-                                            Text(
-                                                text = category.subtitle,
-                                                color = colors.textSecondary,
-                                                fontSize = WuppTextSize.BodySmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                    if (showDot) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(itemTint)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                    }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = colors.textSecondary.copy(alpha = 0.7f),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                if (idx < landingCategories.lastIndex) {
-                                    HorizontalDivider(
-                                        color = dividerColor,
-                                        thickness = 0.5.dp,
-                                        modifier = Modifier.padding(start = 54.dp)
-                                    )
-                                }
-                            }
-                        }
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        CajuzProfileCategoryGroup(
+                            title = stringResource(R.string.cajuz_profile_account_group),
+                            categories = listOf(SettingsCategory.ACCOUNT, SettingsCategory.PRIVACY),
+                            onSelect = ::openCategory,
+                            highlights = if (privacyDotActive) setOf(SettingsCategory.PRIVACY) else emptySet()
+                        )
+                        CajuzProfileCategoryGroup(
+                            title = stringResource(R.string.cajuz_profile_preferences_group),
+                            categories = listOf(
+                                SettingsCategory.APPEARANCE, SettingsCategory.ALERTS, SettingsCategory.CALLS,
+                                SettingsCategory.MEDIA, SettingsCategory.TOOLS
+                            ),
+                            onSelect = ::openCategory
+                        )
+                        CajuzProfileCategoryGroup(
+                            categories = listOf(SettingsCategory.UPDATES),
+                            onSelect = ::openCategory,
+                            highlights = if (updatesDotActive) setOf(SettingsCategory.UPDATES) else emptySet()
+                        )
                     }
                 }
             }
@@ -8948,17 +8935,6 @@ private fun ToolsVaultTab(
                                 }
                             }
                         )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Flask,
-                            title = appString(R.string.home_receive_pre_release_updates),
-                            checked = includePreReleases,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_receive_pre_release_updates) to
-                                    appString(R.string.home_tester_channel_fetches_github_pre_releases)
-                            },
-                            onCheckedChange = { viewModel.setIncludePreReleases(it) }
-                        )
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.CloudUp,
                             title = stringResource(R.string.settings_backup_row_title),
@@ -8972,20 +8948,6 @@ private fun ToolsVaultTab(
                             subtitle = stringResource(R.string.settings_restore_row_subtitle),
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { settingsBackupMode = SettingsBackupMode.RESTORE }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Bug,
-                            title = appString(R.string.home_report_a_bug_issue),
-                            subtitle = appString(R.string.home_open_a_pre_filled_bug_report),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { onOpenFeedback(GitHubFeedbackType.BUG) }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Bulb,
-                            title = appString(R.string.home_request_a_feature),
-                            subtitle = appString(R.string.home_suggest_improvements_on_github),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { onOpenFeedback(GitHubFeedbackType.FEATURE) }
                         )
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.FeedbackStar,
@@ -9014,44 +8976,27 @@ private fun ToolsVaultTab(
                             onClick = { showDiagnosticsLogsDialog = true }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.CommunityRing,
-                            title = appString(R.string.home_join_telegram_community),
-                            subtitle = appString(R.string.home_chat_with_users_share_ideas_and),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            flashHighlightAlpha = telegramFlashAlpha.value,
-                            onClick = { com.wa.beastclient.ui.components.openTelegramCommunity(context) }
-                        )
-                        ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.CodeBranch,
-                            title = appString(R.string.home_github_repository),
-                            subtitle = "${BuildConfig.GITHUB_REPO} · v${BuildConfig.VERSION_NAME}",
+                            title = stringResource(R.string.cajuz_profile_upstream),
+                            subtitle = "Wupp · hanzalaramz/Wupp",
                             position = ExpressiveSegmentPosition.BOTTOM,
-                            onClick = {
-                                val repo = BuildConfig.GITHUB_REPO.trim().trim('/')
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/$repo"))
-                                    )
-                                }
-                            }
+                            onClick = { openCajuzProfileLink(context, "https://github.com/hanzalaramz/Wupp") }
                         )
                     }
                 }
             }
 
-            item(key = "patch_bottom_spacer") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp, bottom = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Wupp · v${BuildConfig.VERSION_NAME}",
-                        color = colors.textSecondary.copy(alpha = 0.6f),
-                        fontSize = WuppTextSize.BodySmall,
-                        fontWeight = FontWeight.Medium
-                    )
+            if (!isSearching && selectedCategory == SettingsCategory.ALL) {
+                item(key = "cajuz_profile_signature") {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        TextButton(onClick = { openCajuzProfileLink(context, "https://instagram.com/icarluz") }) {
+                            Text(
+                                text = "CajuzWA ${BuildConfig.VERSION_NAME}",
+                                color = colors.textSecondary,
+                                fontSize = WuppTextSize.BodySmall
+                            )
+                        }
+                    }
                 }
             }
         }
