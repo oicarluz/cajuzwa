@@ -40,6 +40,25 @@ import org.robolectric.annotation.Config
 class CajuzStatusSearchUiTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun conversationsAndCallsUseTheSameSearchButton() {
+        var opened = 0
+        ui.setContent {
+            var conversations by remember { mutableStateOf(true) }
+            CajuzHomeSearchFab(Color(0xFF12825C), conversations) {
+                opened++
+                conversations = false
+            }
+        }
+        val chatFab = ui.onNodeWithTag("cajuz-conversations-search-fab")
+        val bounds = chatFab.getBoundsInRoot()
+        chatFab.performClick()
+        chatFab.assertDoesNotExist()
+        val callsFab = ui.onNodeWithTag("cajuz-calls-search-fab")
+        assertEquals(bounds, callsFab.getBoundsInRoot())
+        callsFab.performClick()
+        ui.runOnIdle { assertEquals(2, opened) }
+    }
+
     @Test fun unifiedSearchFindsRecentCallsAndMasksLockedAliases() {
         val context = RuntimeEnvironment.getApplication()
         val peer = "101@s.whatsapp.net"

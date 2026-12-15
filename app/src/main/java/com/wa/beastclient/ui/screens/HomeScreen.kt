@@ -842,11 +842,12 @@ fun HomeScreen(
         }
     }
     val statusSearchQuery by viewModel.statusSearchQuery.collectAsStateWithLifecycle()
-    var callsSearchOpen by remember(pinAccountGeneration) { mutableStateOf(false) }
-    LaunchedEffect(currentTab, pinAccountGeneration) {
-        if (currentTab != 5) { callsSearchOpen = false; viewModel.updateStatusSearch("") }
+    var homeSearchTab by remember(pinAccountGeneration) { mutableStateOf<Int?>(null) }
+    val closeHomeStatusSearch: () -> Unit = {
+        homeSearchTab = null
+        viewModel.updateStatusSearch("")
     }
-    LaunchedEffect(callsSearchOpen) { if (callsSearchOpen) updatesListState.scrollToItem(0) }
+    LaunchedEffect(homeSearchTab) { if (homeSearchTab != null) updatesListState.scrollToItem(0) }
     val statusSearchProjection by viewModel.statusSearchProjection.collectAsStateWithLifecycle()
     val statusSearchResults = statusSearchProjection?.takeIf {
         it.generation == pinAccountGeneration && it.query == statusSearchQuery
@@ -1086,10 +1087,7 @@ fun HomeScreen(
     BackHandler(enabled = (currentTab == 5 || currentTab == 6) && searchQuery.isNotEmpty() && !archivedScreenOpen) {
         viewModel.updateHomeSearch("")
     }
-    BackHandler(enabled = currentTab == 5 && callsSearchOpen && !archivedScreenOpen) {
-        callsSearchOpen = false
-        viewModel.updateStatusSearch("")
-    }
+    BackHandler(enabled = homeSearchTab == currentTab && !archivedScreenOpen, onBack = closeHomeStatusSearch)
 
     BackHandler(enabled = archivedScreenOpen) {
         viewModel.closeArchivedScreen()
@@ -1127,6 +1125,10 @@ fun HomeScreen(
     // Settings normally lives on the You tab. When that tab is hidden, the menu opens Settings
     // as its own screen instead of un-hiding the tab (#335).
     var settingsScreenOpen by rememberSaveable { mutableStateOf(false) }
+    val homeSearchBlocked = syncedLabelsAppLocked || switchingProfileAccount || archivedScreenOpen || settingsScreenOpen
+    LaunchedEffect(currentTab, pinAccountGeneration, homeSearchBlocked) {
+        if (homeSearchTab != currentTab || homeSearchBlocked) closeHomeStatusSearch()
+    }
     var openAgendaProfileNonce by rememberSaveable { mutableIntStateOf(0) }
     var agendaProfileTarget by rememberSaveable { mutableStateOf(SettingsCategory.AGENDA) }
     val openIntegrationProfile: (SettingsCategory) -> Unit = { target ->
@@ -1623,18 +1625,17 @@ fun HomeScreen(
             }
         },
         floatingActionButton = {
-            val showFab = ((chromeTab == 0 && !communitiesOpen && !instagramSelected) || chromeTab == 4) &&
-                bridgeStatus.isLoggedIn && !syncedLabelsAppLocked && !lockedChatsRevealed &&
-                !archivedScreenOpen && !settingsScreenOpen && !chatSelectionState.hasAnySelection
-            if (chromeTab == 5 && !callsSearchOpen && !archivedScreenOpen && !settingsScreenOpen && !chatSelectionState.hasAnySelection) {
-                FloatingActionButton(
-                    onClick = { callsSearchOpen = true },
-                    containerColor = homeAccent, contentColor = homeAccent.contrastingContentColor(),
-                    shape = RoundedCornerShape(WuppRadius.XLarge),
-                    modifier = Modifier.testTag("cajuz-calls-search-fab"),
-                ) {
-                    Icon(Icons.Rounded.Search, contentDescription = appString(R.string.ui_home_appearance_search))
-                }
+            val showFab = chromeTab == 4 && bridgeStatus.isLoggedIn && !syncedLabelsAppLocked &&
+                !lockedChatsRevealed && !archivedScreenOpen && !settingsScreenOpen && !chatSelectionState.hasAnySelection
+            val canSearchConversations = chromeTab == 0 && !communitiesOpen && !instagramSelected &&
+                bridgeStatus.isLoggedIn && !lockedChatsRevealed
+            if ((chromeTab == 5 || canSearchConversations) && currentTab == chromeTab &&
+                homeSearchTab == null && !homeSearchBlocked && !chatSelectionState.hasAnySelection) {
+                CajuzHomeSearchFab(
+                    accent = homeAccent,
+                    forConversations = chromeTab == 0,
+                    onClick = { homeSearchTab = chromeTab },
+                )
             } else if (showFab) {
                 val newChatFabInteraction = remember { MutableInteractionSource() }
                 val onNewChatFabClick = rememberFabClickWithLongPress(
@@ -1864,9 +1865,10 @@ fun HomeScreen(
                             .weight(1f)
                             .fillMaxWidth()
                     ) { pageIndex ->
-                        when (resolveTabIdForPagerIndex(tabOrder, pageIndex)) {
-                            0, 4 -> {
-                                val tabIndex = resolveTabIdForPagerIndex(tabOrder, pageIndex)
+                        val tabIndex = resolveTabIdForPagerIndex(tabOrder, pageIndex)
+                        val showHomeSearch = currentTab == tabIndex && homeSearchTab == tabIndex && !homeSearchBlocked
+                        when {
+                            !showHomeSearch && tabIndex in listOf(0, 4) -> {
                                 val isGroupsTab = tabIndex == 4 && stealth.separateGroupsAndChats
                                 val tabGroupFilterMode: Boolean? = when {
                                     isGroupsTab || conversationTarget == ConversationDestination.Groups -> true
@@ -1994,6 +1996,7 @@ fun HomeScreen(
                                         val followUpText = stringResource(R.string.cajuz_follow_ups)
                                         val followUpTitle = if (pending == 0) followUpText else
                                             stringResource(R.string.home_filter_with_count, followUpText, pending)
+                                        val newChatText = stringResource(R.string.home_new_chat)
                                         val archiveText = stringResource(R.string.home_archived_chats)
                                         val favoriteText = stringResource(R.string.ui_home_starred_messages)
                                         val manageText = stringResource(R.string.cajuz_labels_manage)
@@ -2005,6 +2008,9 @@ fun HomeScreen(
                                         val ghostText = stringResource(R.string.ghost_profile_ghost)
                                         val actions = buildList {
                                             if (allowConversationActions) {
+                                                if (bridgeStatus.isLoggedIn && !lockedChatsRevealed) {
+                                                    add(CajuzConversationAction(newChatText) { showQuickContactPicker = true })
+                                                }
                                                 add(CajuzConversationAction(archiveText) { viewModel.openArchivedScreen(groupFilter = null) })
                                                 add(CajuzConversationAction(favoriteText, selectedChip == HomeFilterChip.FAVORITES) {
                                                     communitiesOpen = false
@@ -2200,7 +2206,7 @@ fun HomeScreen(
                                 }
                             }
 
-                            5 -> if (callsSearchOpen) UpdatesStatusTab(
+                            showHomeSearch -> UpdatesStatusTab(
                                 statuses = statuses,
                                 channels = channels,
                                 allChats = allChats,
@@ -2234,14 +2240,15 @@ fun HomeScreen(
                                 onAddStatus = { mode -> statusComposerInitialMode = mode },
                                 onOpenChannel = handleChatClick,
                                 searchOnly = true,
-                                onCloseSearch = { callsSearchOpen = false; viewModel.updateStatusSearch("") },
+                                onCloseSearch = closeHomeStatusSearch,
                                 recentCalls = callLogs,
                                 onSearchCall = { jid, name, avatar ->
                                     if (viewModel.accountGeneration.value == pinAccountGeneration &&
                                         !isCajuzSearchProtected(jid, viewModel.hiddenLockedJids.value, WaRealtimeService.persistedLidToPn)
                                     ) launchHomeCall(jid, name, avatar, false)
                                 },
-                            ) else CallsTab(
+                            )
+                            tabIndex == 5 -> CallsTab(
                                 ownJid = bridgeStatus.ownJid,
                                 stealth = stealth,
                                 callLogs = callLogs,
@@ -2265,7 +2272,7 @@ fun HomeScreen(
 
 
 
-                            6 -> ChannelsTabContent(
+                            tabIndex == 6 -> ChannelsTabContent(
                                 channels = channels,
                                 searchQuery = searchQuery,
                                 listState = channelsListState,
@@ -2278,7 +2285,7 @@ fun HomeScreen(
                                 onOpenChannel = handleChatClick
                             )
 
-                            CAJUZ_AGENDA_TAB_ID -> CajuzAgendaScreen(
+                            tabIndex == CAJUZ_AGENDA_TAB_ID -> CajuzAgendaScreen(
                                 bottomPadding = contentBottomPad,
                                 isActive = currentTab == CAJUZ_AGENDA_TAB_ID,
                                 reducedMotion = isReducedMotion,
@@ -3059,6 +3066,21 @@ private data class PendingHomeCallRequest(
  * Material FABs only take a click. This watches the button's presses and runs [onLongPress]
  * after the usual hold time; the returned click handler then skips the tap that ends that hold.
  */
+@Composable
+internal fun CajuzHomeSearchFab(accent: Color, forConversations: Boolean, onClick: () -> Unit) {
+    FloatingActionButton(
+        onClick = onClick,
+        containerColor = accent,
+        contentColor = accent.contrastingContentColor(),
+        shape = RoundedCornerShape(WuppRadius.XLarge),
+        modifier = Modifier.testTag(
+            if (forConversations) "cajuz-conversations-search-fab" else "cajuz-calls-search-fab"
+        ),
+    ) {
+        Icon(Icons.Rounded.Search, contentDescription = appString(R.string.ui_home_appearance_search))
+    }
+}
+
 @Composable
 private fun rememberFabClickWithLongPress(
     interactionSource: MutableInteractionSource,
