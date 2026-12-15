@@ -54,8 +54,10 @@ internal fun cfsAvatarUrl(base: HttpUrl, body: String): HttpUrl? {
 }
 
 private const val AVATAR_MAX_BYTES = 256L * 1024
-private val avatarHttp = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-    .retryOnConnectionFailure(false).callTimeout(12, TimeUnit.SECONDS).build()
+private val avatarHttp by lazy {
+    OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        .retryOnConnectionFailure(false).callTimeout(12, TimeUnit.SECONDS).build()
+}
 
 private suspend fun downloadAvatar(url: HttpUrl): ByteArray? = suspendCancellableCoroutine { waiter ->
     val call = avatarHttp.newCall(Request.Builder().url(url).header("Accept", "image/*")
