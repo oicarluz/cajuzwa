@@ -3,6 +3,7 @@ package com.wa.beastclient.ui.screens
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
@@ -72,7 +73,8 @@ internal fun CajuzConversationTabs(
             val selected = !lockedSelected && active == target
             Box(Modifier
                 .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(target) })
-                .padding(horizontal = 10.dp, vertical = 7.dp)) {
+                .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center) {
                 CajuzSectionTabTitle(stringResource(title), selected, reducedMotion)
             }
         }
@@ -81,7 +83,8 @@ internal fun CajuzConversationTabs(
                 Box(
                     Modifier.testTag("cajuz-locked-folder")
                         .selectable(selected = lockedSelected, role = Role.Tab, onClick = onOpenLocked)
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     CajuzSectionTabTitle(stringResource(R.string.home_filter_locked), lockedSelected, reducedMotion)
                 }
@@ -99,7 +102,8 @@ internal fun CajuzConversationTabs(
                     onLongClick = { onEditLabel(label) },
                     onLongClickLabel = stringResource(R.string.chat_lists_edit_title)
                 )
-                .padding(horizontal = 10.dp, vertical = 7.dp)) {
+                .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center) {
                 CajuzSectionTabTitle(
                     if (unread > 0) stringResource(R.string.home_filter_with_count, label.name, unread) else label.name,
                     selected, reducedMotion, Modifier.widthIn(max = 192.dp),

@@ -76,7 +76,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -1528,7 +1527,7 @@ fun HomeScreen(
                 }
                 else -> {
                 val iosCircleBg = if (colors.isDark) Color(0xFF1F2024) else Color(0xFFEBEBF0)
-                BoxWithConstraints(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(if (homeWallpaperOn) Color.Transparent else effectiveAppSurface)
@@ -4208,7 +4207,7 @@ private fun ChatsTabContent(
                 // A chat that gets a new message glides to the top instead of jumping there.
                 Column(
                     modifier = Modifier.fillMaxWidth().then(
-                        if (reducedMotion || swipeChanging) Modifier else if (conversationTabs != null)
+                        if (reducedMotion || swipeChanging) Modifier else if (!showLegacyFilterRow)
                             Modifier.animateItem(fadeOutSpec = null, placementSpec = homeRowPlacementSpec())
                         else Modifier.animateItem(placementSpec = homeRowPlacementSpec())
                     ).then(bodyMotion)

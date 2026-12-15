@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -162,12 +163,19 @@ class CajuzHomeAgendaTest {
     }
 
 
-    @Test fun fixedChipsAndAllLabelsCanBeReachedWithoutSwipingBottomBar() {
+    @Test fun oneFixedMenuAndAllLabelsCanBeReachedWithoutSwipingBottomBar() {
         val labels = (1..18).map { ChatList("label-$it", "Etiqueta $it", emptyList()) }
+        var invoked = ""
         ui.setContent {
             var active by remember { mutableStateOf<ConversationDestination>(ConversationDestination.Inbox) }
             Column(Modifier.fillMaxSize()) {
-                CajuzConversationTabs(active, labels, emptyMap(), Color.Green, true, onSelect = { active = it }, onEditLabel = {})
+                CajuzConversationHeader(listOf(
+                    CajuzConversationAction("Arquivadas") { invoked = "arquivadas" },
+                    CajuzConversationAction("Gerenciar etiquetas") { invoked = "etiquetas" },
+                )) { modifier ->
+                    CajuzConversationTabs(active, labels, emptyMap(), Color.Green, true,
+                        onSelect = { active = it }, onEditLabel = {}, modifier = modifier)
+                }
                 Box(Modifier.fillMaxWidth().height(260.dp).testTag("chat-body").swipeHomeSections(true) { step ->
                     conversationSwipeTarget(active, labels.map { it.id }, step)?.let { active = it }
                 })
@@ -177,23 +185,28 @@ class CajuzHomeAgendaTest {
         val strip = ui.onNodeWithTag("cajuz-label-strip")
         val entrada = ui.onNodeWithText("Entrada").getBoundsInRoot()
         val todas = ui.onNodeWithText("Todas").getBoundsInRoot()
-        val comunidades = ui.onNodeWithText("Comunidades").getBoundsInRoot()
-        val grupos = ui.onNodeWithText("Grupos").getBoundsInRoot()
+        val menu = ui.onNodeWithTag("cajuz-conversation-overflow")
+        val menuBefore = menu.getBoundsInRoot()
         assertEquals(entrada.top, todas.top)
-        assertEquals(entrada.top, comunidades.top)
-        assertEquals(entrada.top, grupos.top)
-        assertTrue(strip.getBoundsInRoot().let { it.bottom - it.top } < 42.dp)
-        assertTrue(entrada.right - entrada.left < 95.dp)
+        assertTrue(strip.getBoundsInRoot().let { it.bottom - it.top } <= 52.dp)
+        assertTrue(entrada.right - entrada.left < 118.dp)
         ui.onNodeWithTag("chat-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
         ui.onNodeWithText("Todas").assertIsSelected()
         ui.onNodeWithTag("chat-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
         ui.onNodeWithText("Comunidades").assertIsSelected()
         ui.onNodeWithTag("chat-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
         ui.onNodeWithText("Grupos").assertIsSelected()
+        strip.performScrollToNode(hasText("Comunidades"))
         ui.onNodeWithText("Comunidades").performClick().assertIsSelected()
+        strip.performScrollToNode(hasText("Grupos"))
         ui.onNodeWithText("Grupos").performClick().assertIsSelected()
         ui.onNodeWithTag("cajuz-label-strip").performScrollToNode(hasText("Etiqueta 18"))
         ui.onNodeWithText("Etiqueta 18").performClick().assertIsSelected()
+        assertEquals(menuBefore, menu.getBoundsInRoot())
+        menu.performClick()
+        ui.onNodeWithText("Arquivadas").assertIsDisplayed()
+        ui.onNodeWithText("Gerenciar etiquetas").performClick()
+        ui.runOnIdle { assertEquals("etiquetas", invoked) }
         ui.onNodeWithTag("chat-body").performTouchInput { swipeRight(startX = width * 0.2f, endX = width * 0.8f) }
         ui.onNodeWithText("Etiqueta 17").assertIsSelected()
         strip.performScrollToNode(hasText("Entrada"))
