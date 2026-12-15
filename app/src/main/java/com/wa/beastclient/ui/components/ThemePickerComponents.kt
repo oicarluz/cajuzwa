@@ -723,7 +723,7 @@ private fun ThemePreviewCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = mode.label,
+                    text = stringResource(mode.labelRes),
                     color = appColors.textPrimary,
                     fontSize = WuppTextSize.Body,
                     fontWeight = FontWeight.SemiBold,
@@ -742,7 +742,7 @@ private fun ThemePreviewCard(
             }
 
             Text(
-                text = mode.tagline,
+                text = stringResource(mode.taglineRes),
                 color = appColors.textSecondary,
                 fontSize = WuppTextSize.Caption,
                 lineHeight = 14.sp,
