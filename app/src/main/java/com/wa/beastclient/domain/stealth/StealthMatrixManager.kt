@@ -207,15 +207,10 @@ data class GlobalStealthConfig(
     val alwaysShowContactBio: Boolean = true,
     val compactChatRows: Boolean = false,
     val highRefreshRate: Boolean = true,
-    val clockFormat: WuppClockFormat = WuppClockFormat.SYSTEM,
-    val hideHomeCameraShortcut: Boolean = false,
     /** Take photos and videos inside Wupp (CameraX). Off = hand off to the phone's camera app. */
     val useInAppCamera: Boolean = true,
     val offlineMode: Boolean = false,
-    val hideStealthStatusBadges: Boolean = false,
     val separateGroupsAndChats: Boolean = false,
-    val separateChannelsTab: Boolean = false,
-    val hideChannels: Boolean = false,
     val enterIsSend: Boolean = false,
     val chatFontScale: Float = 1.0f,
     /** How big stickers show in chats, in dp (#499). */
@@ -308,6 +303,11 @@ data class GlobalStealthConfig(
     val homeWallpaperBlur: Float = 0f
 ) {
     val themeMode: WuppThemeMode get() = WuppThemeMode.LIGHT
+    val clockFormat: WuppClockFormat get() = WuppClockFormat.SYSTEM
+    val hideHomeCameraShortcut: Boolean get() = false
+    val hideStealthStatusBadges: Boolean get() = false
+    val separateChannelsTab: Boolean get() = true
+    val hideChannels: Boolean get() = false
     val chatPreviewOnLongPress: Boolean get() = false
     val showSecondsInTimestamps: Boolean get() = false
     val iconPack: WuppIconPack get() = WuppIconPack.CLASSIC
@@ -585,14 +585,9 @@ object StealthMatrixManager {
             alwaysShowContactBio = prefs.getBoolean(KEY_ALWAYS_SHOW_BIO, true),
             compactChatRows = prefs.getBoolean(KEY_COMPACT_CHAT_ROWS, false),
             highRefreshRate = prefs.getBoolean(KEY_HIGH_REFRESH_RATE, true),
-            clockFormat = WuppClockFormat.fromStorageKey(prefs.getString(KEY_CLOCK_FORMAT, null)),
-            hideHomeCameraShortcut = prefs.getBoolean(KEY_HIDE_HOME_CAMERA, false),
             useInAppCamera = prefs.getBoolean(KEY_USE_IN_APP_CAMERA, true),
             offlineMode = prefs.getBoolean(KEY_OFFLINE_MODE, false),
-            hideStealthStatusBadges = prefs.getBoolean(KEY_HIDE_STEALTH_BADGES, false),
             separateGroupsAndChats = prefs.getBoolean(KEY_SEPARATE_GROUPS_CHATS, false),
-            separateChannelsTab = prefs.getBoolean(KEY_SEPARATE_CHANNELS_TAB, false),
-            hideChannels = prefs.getBoolean(KEY_HIDE_CHANNELS, false),
             enterIsSend = prefs.getBoolean(KEY_ENTER_IS_SEND, false),
             chatFontScale = prefs.getFloat(KEY_CHAT_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.25f),
             stickerSizeDp = prefs.getInt(KEY_STICKER_SIZE_DP, STICKER_SIZE_DEFAULT_DP)

@@ -419,7 +419,6 @@ import com.wa.beastclient.ui.theme.LocalWuppShowSeconds
 import com.wa.beastclient.ui.theme.LocalWuppUse24Hour
 import com.wa.beastclient.ui.theme.LocaleHelper
 import com.wa.beastclient.ui.theme.contrastingContentColor
-import com.wa.beastclient.ui.theme.WuppClockFormat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -7098,7 +7097,6 @@ private fun ToolsVaultTab(
     var showEmojiStyleDialog by remember { mutableStateOf(false) }
     var showAppLockDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
-    var showClockFormatDialog by remember { mutableStateOf(false) }
     var showHideNotifGuide by remember { mutableStateOf(false) }
     var showCallingSetupDialog by remember { mutableStateOf(false) }
     var showAntiCallDialog by remember { mutableStateOf(false) }
@@ -7123,7 +7121,6 @@ private fun ToolsVaultTab(
         if (granted) {
             viewModel.setLocalContactFallbackEnabled(true)
         } else {
-            viewModel.setLocalContactFallbackEnabled(false)
             Toast.makeText(
                 context,
                 appString(R.string.home_contacts_permission_not_granted_showing_server),
@@ -8378,124 +8375,20 @@ private fun ToolsVaultTab(
                                 viewModel.updateGlobalStealth { c -> c.copy(highRefreshRate = it) }
                             }
                         )
-                        val clockFormatSubtitle = when (stealth.clockFormat) {
-                            WuppClockFormat.SYSTEM -> appString(R.string.home_follow_device_clock, if (LocalWuppUse24Hour.current) WuppClockFormat.HOUR_24.label else WuppClockFormat.HOUR_12.label)
-                            WuppClockFormat.HOUR_24 -> appString(R.string.home_24_hour_14_30)
-                            WuppClockFormat.HOUR_12 -> appString(R.string.home_12_hour_2_30_pm)
-                        }
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Clock24,
-                            title = appString(R.string.ui_home_time_format),
-                            subtitle = clockFormatSubtitle,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { showClockFormatDialog = true }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.CameraSlash,
-                            title = stringResource(R.string.settings_look_hide_camera_title),
-                            checked = stealth.hideHomeCameraShortcut,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_hide_camera_title) to
-                                    context.getString(R.string.settings_look_hide_camera_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(hideHomeCameraShortcut = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.BadgeSlash,
-                            title = stringResource(R.string.settings_look_hide_badges_title),
-                            checked = stealth.hideStealthStatusBadges,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_hide_badges_title) to
-                                    context.getString(R.string.settings_look_hide_badges_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(hideStealthStatusBadges = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.ChannelSplit,
-                            title = stringResource(R.string.settings_look_separate_channels_title),
-                            checked = stealth.separateChannelsTab,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_separate_channels_title) to
-                                    context.getString(R.string.settings_look_separate_channels_subtitle)
-                            },
-                            onCheckedChange = { enabled ->
-                                viewModel.updateGlobalStealth { c ->
-                                    c.copy(
-                                        separateChannelsTab = enabled,
-                                        hideChannels = if (enabled) false else c.hideChannels
-                                    )
-                                }
-                            }
-                        )
                         val fallbackActive = stealth.localContactFallbackEnabled && hasContactsPermission
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.AddressBook,
-                            title = appString(R.string.home_local_contact_names_fallback),
-                            checked = fallbackActive,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_local_contact_names_fallback) to
-                                    appString(R.string.home_reads_your_phone_s_contacts_locally)
-                            },
-                            onCheckedChange = { enabled ->
-                                if (enabled) {
-                                    if (DeviceContactFallbackResolver.hasReadContactsPermission(context)) {
-                                        hasContactsPermission = true
-                                        viewModel.setLocalContactFallbackEnabled(true)
-                                    } else {
-                                        contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                                    }
-                                } else {
-                                    viewModel.setLocalContactFallbackEnabled(false)
-                                }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.PhonebookStar,
-                            title = appString(R.string.home_prefer_phonebook_contact_names),
-                            checked = stealth.preferPhonebookContactNames,
-                            enabled = fallbackActive,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_prefer_phonebook_contact_names) to
-                                    appString(R.string.home_shows_the_saved_name_from_your)
-                            },
-                            onCheckedChange = { prefer ->
-                                viewModel.setPreferPhonebookContactNames(prefer)
-                            }
-                        )
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.BookRefresh,
                             title = appString(R.string.home_refresh_phonebook_contacts),
-                            subtitle = if (fallbackActive) {
-                                appString(R.string.home_re_scan_your_device_contacts_and)
-                            } else {
-                                appString(R.string.home_turn_on_local_contact_names_fallback)
-                            },
-                            enabled = fallbackActive,
+                            subtitle = appString(R.string.home_re_scan_your_device_contacts_and),
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = {
-                                viewModel.syncDeviceContactFallbacks(forceRefresh = true, notifyUser = true)
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.MegaphoneSlash,
-                            title = stringResource(R.string.settings_look_hide_channels_title),
-                            checked = stealth.hideChannels,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_hide_channels_title) to
-                                    context.getString(R.string.settings_look_hide_channels_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(hideChannels = it) }
+                                if (!hasContactsPermission) {
+                                    contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                                } else if (!fallbackActive) {
+                                    viewModel.setLocalContactFallbackEnabled(true)
+                                } else {
+                                    viewModel.syncDeviceContactFallbacks(forceRefresh = true, notifyUser = true)
+                                }
                             }
                         )
                         val navAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
@@ -9110,69 +9003,6 @@ private fun ToolsVaultTab(
                 }
             },
             onDismiss = { showLanguageDialog = false }
-        )
-    }
-
-    if (showClockFormatDialog) {
-        val colors = LocalWaColors.current
-        AlertDialog(
-            onDismissRequest = { showClockFormatDialog = false },
-            containerColor = colors.elevatedBar,
-            titleContentColor = colors.textPrimary,
-            textContentColor = colors.textPrimary,
-            title = {
-                Text(
-                    text = stringResource(R.string.ui_home_time_format),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = WuppTextSize.TitleLarge
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WuppClockFormat.entries.forEach { option ->
-                        val selected = option == stealth.clockFormat
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(WuppRadius.Medium))
-                                .background(if (selected) colors.pillActiveBg else Color.Transparent)
-                                .clickable {
-                                    viewModel.updateGlobalStealth { c -> c.copy(clockFormat = option) }
-                                    showClockFormatDialog = false
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = option.label,
-                                    color = if (selected) colors.pillActiveText else colors.textPrimary,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    fontSize = WuppTextSize.BodyLarge
-                                )
-                                Text(
-                                    text = option.subtitle,
-                                    color = colors.textSecondary,
-                                    fontSize = WuppTextSize.Label
-                                )
-                            }
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = appString(R.string.home_appearance_selected),
-                                    tint = colors.accentGreen,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showClockFormatDialog = false }) {
-                    Text(stringResource(R.string.common_close), color = colors.accentGreen)
-                }
-            }
         )
     }
 

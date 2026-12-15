@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
+import com.wa.beastclient.ui.theme.WuppClockFormat
 import com.wa.beastclient.ui.components.ThemeSelectorGrid
 import com.wa.beastclient.ui.theme.WuppAccentColor
 import com.wa.beastclient.ui.theme.WuppBubbleStyle
@@ -34,6 +35,13 @@ class CajuzLightThemeTest {
             prefs.edit().clear()
                 .putString("app_theme_mode", old?.storageKey)
                 .putBoolean("dark_theme", true)
+                .putString("clock_format_mode", "24h")
+                .putBoolean("hide_home_camera_shortcut", true)
+                .putBoolean("hide_stealth_status_badges", true)
+                .putBoolean("separate_channels_tab", false)
+                .putBoolean("hide_channels", true)
+                .putBoolean("local_contact_fallback_enabled", false)
+                .putBoolean("prefer_phonebook_contact_names", true)
                 .putBoolean("chat_preview_on_long_press", true)
                 .putBoolean("show_seconds_timestamps", true)
                 .putBoolean("pure_black_oled", true)
@@ -48,6 +56,13 @@ class CajuzLightThemeTest {
                 .commit()
             val result = StealthMatrixManager.readConfigFromPrefs(prefs, 0L)
             assertEquals(WuppThemeMode.LIGHT, result.themeMode)
+            assertEquals(WuppClockFormat.SYSTEM, result.clockFormat)
+            assertFalse(result.hideHomeCameraShortcut)
+            assertFalse(result.hideStealthStatusBadges)
+            assertTrue(result.separateChannelsTab)
+            assertFalse(result.hideChannels)
+            assertFalse(result.localContactFallbackEnabled)
+            assertTrue(result.preferPhonebookContactNames)
             assertFalse(result.chatPreviewOnLongPress)
             assertFalse(result.showSecondsInTimestamps)
             assertEquals(WuppIconPack.CLASSIC, result.iconPack)
