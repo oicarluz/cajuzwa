@@ -11,9 +11,6 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -58,7 +55,6 @@ internal class CfsConnectionStore(context: Context) {
                 try {
                     stream.write(sealed)
                     scope.secret.finishWrite(stream)
-                    revisionFlow.update { it + 1 }
                 } catch (e: Exception) {
                     scope.secret.failWrite(stream)
                     throw e
@@ -118,7 +114,6 @@ internal class CfsConnectionStore(context: Context) {
                     !File(scope.secret.baseFile.path + ".bak").exists() &&
                     !File(scope.secret.baseFile.path + ".new").exists()
             }.getOrDefault(false)
-            if (keyRemoved || fileRemoved) revisionFlow.update { it + 1 }
             keyRemoved && fileRemoved
         }
     }
@@ -136,9 +131,7 @@ internal class CfsConnectionStore(context: Context) {
 
     private class Scope(val alias: String, val secret: AtomicFile, val aad: ByteArray)
 
-    companion object {
-        private val revisionFlow = MutableStateFlow(0L)
-        val revision: StateFlow<Long> = revisionFlow
+    private companion object {
         const val PROVIDER = "AndroidKeyStore"
         const val CIPHER = "AES/GCM/NoPadding"
         const val IV_BYTES = 12

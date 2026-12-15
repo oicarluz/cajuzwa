@@ -233,6 +233,7 @@ internal fun CajuzCfsProfileSettings(
     accountScope: String,
     accountGeneration: Long,
     embedded: Boolean = false,
+    syncWaPhoto: (suspend (CfsConnection) -> Int)? = null,
 ) {
     if (accountScope.isBlank()) return
     key(accountScope, accountGeneration) {
@@ -340,6 +341,22 @@ internal fun CajuzCfsProfileSettings(
                         }
                     }
                 }
+            }
+            val connection = existing
+            if (connection != null && syncWaPhoto != null && !editing) {
+                TextButton(
+                    modifier = Modifier.testTag("cajuz-cfs-sync-photo"),
+                    enabled = !busy,
+                    onClick = {
+                        if (busy) return@TextButton
+                        busy = true
+                        feedback = null
+                        scope.launch {
+                            try { feedback = syncWaPhoto(connection) }
+                            finally { busy = false }
+                        }
+                    },
+                ) { Text(stringResource(R.string.cajuz_cfs_sync_photo)) }
             }
             feedback?.takeUnless { embedded && existing != null && it == R.string.cajuz_cfs_connected }?.let {
                 Text(

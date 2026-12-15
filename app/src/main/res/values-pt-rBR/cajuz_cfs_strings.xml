@@ -35,4 +35,9 @@
     <string name="cajuz_cfs_edit_connection">Editar conexão</string>
     <string name="cajuz_cfs_disconnected">Nenhuma escola conectada a esta conta neste aparelho.</string>
     <string name="cajuz_cfs_send_destination">Escola: %1$s</string>
+    <string name="cajuz_cfs_sync_photo">Usar foto do WhatsApp no CFS</string>
+    <string name="cajuz_cfs_photo_unavailable">A foto de perfil do WhatsApp não está disponível.</string>
+    <string name="cajuz_cfs_photo_synced">Foto sincronizada com o CFS.</string>
+    <string name="cajuz_cfs_photo_update_site">Atualize o plugin do CFS no site para sincronizar sua foto.</string>
+    <string name="cajuz_cfs_photo_error">Não foi possível sincronizar a foto com o CFS.</string>
 </resources>

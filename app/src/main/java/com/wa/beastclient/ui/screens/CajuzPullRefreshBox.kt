@@ -1,7 +1,12 @@
 package com.wa.beastclient.ui.screens
 
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.ui.Alignment
+import com.wa.beastclient.ui.theme.LocalWaColors
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -12,7 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import com.wa.beastclient.R
 
 /** No visible refresh button; keep the action available to screen-reader users. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CajuzPullRefreshBox(
     refreshing: Boolean,
@@ -22,9 +27,21 @@ internal fun CajuzPullRefreshBox(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val label = stringResource(R.string.cajuz_cfs_refresh)
+    val colors = LocalWaColors.current
+    val state = rememberPullToRefreshState()
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = { if (canRefresh) onRefresh() },
+        state = state,
+        indicator = {
+            PullToRefreshDefaults.LoadingIndicator(
+                state = state,
+                isRefreshing = refreshing,
+                containerColor = colors.pillActiveBg,
+                color = colors.brightGreen,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        },
         modifier = modifier.semantics {
             if (canRefresh) customActions = listOf(CustomAccessibilityAction(label) {
                 onRefresh()

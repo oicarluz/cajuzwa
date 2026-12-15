@@ -3,4 +3,9 @@
     <string name="cajuz_cfs_create_from_message">إنشاء مهمة</string>
     <string name="cajuz_cfs_send_destination">المدرسة: %1$s</string>
     <string name="cajuz_cfs_review_before_send">راجع البيانات قبل إرسالها إلى المدرسة.</string>
+    <string name="cajuz_cfs_sync_photo">استخدام صورة واتساب في CFS</string>
+    <string name="cajuz_cfs_photo_unavailable">صورة الملف الشخصي في واتساب غير متاحة.</string>
+    <string name="cajuz_cfs_photo_synced">تمت مزامنة الصورة مع CFS.</string>
+    <string name="cajuz_cfs_photo_update_site">حدّث إضافة CFS لمزامنة صورتك.</string>
+    <string name="cajuz_cfs_photo_error">تعذّرت مزامنة الصورة مع CFS.</string>
 </resources>

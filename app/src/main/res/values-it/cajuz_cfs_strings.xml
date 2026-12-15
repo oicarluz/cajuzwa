@@ -3,4 +3,9 @@
     <string name="cajuz_cfs_create_from_message">Crea attività</string>
     <string name="cajuz_cfs_send_destination">Scuola: %1$s</string>
     <string name="cajuz_cfs_review_before_send">Controlla i dati prima di inviarli alla scuola.</string>
+    <string name="cajuz_cfs_sync_photo">Usa la foto di WhatsApp in CFS</string>
+    <string name="cajuz_cfs_photo_unavailable">La foto del profilo WhatsApp non è disponibile.</string>
+    <string name="cajuz_cfs_photo_synced">Foto sincronizzata con CFS.</string>
+    <string name="cajuz_cfs_photo_update_site">Aggiorna il plugin CFS per sincronizzare la foto.</string>
+    <string name="cajuz_cfs_photo_error">Impossibile sincronizzare la foto con CFS.</string>
 </resources>

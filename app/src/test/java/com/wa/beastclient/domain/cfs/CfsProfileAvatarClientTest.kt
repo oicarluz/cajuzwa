@@ -1,47 +1,35 @@
 package com.wa.beastclient.domain.cfs
 
 import kotlinx.coroutines.runBlocking
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
 import org.junit.Test
 
 class CfsProfileAvatarClientTest {
-    private val site = "https://school.example/wp/".toHttpUrl()
+    private val site = CfsConnection("https://school.example/wp/", "tester", "not-real")
 
-    @Test fun readsOnlyOwnAvatarAndKeepsCredentialsOnSchoolHost() = runBlocking {
-        val image = "https://secure.gravatar.com/avatar/test?s=96"
-        val transport = CfsTransport { url, authorization, body ->
-            assertEquals(site.host, url.host)
-            assertEquals(site.encodedPath, url.encodedPath)
-            assertEquals("/wp/v2/users/me", url.queryParameter("rest_route"))
-            assertEquals("avatar_urls", url.queryParameter("_fields"))
-            assertTrue(authorization.startsWith("Basic "))
-            assertNull(body)
-            CfsResult.Ok(CfsHttpResponse(200, """{"avatar_urls":{"96":"$image"}}"""))
-        }
-        val client = CfsProfileAvatarClient(CfsConnection(site.toString(), "test", "not-real"),
-            transport) { url ->
-            assertEquals(image, url.toString())
-            byteArrayOf(1, 2, 3)
-        }
-        assertArrayEquals(byteArrayOf(1, 2, 3), client.load())
+    @Test fun postsOnlyImageToCurrentUserOnConnectedSite() = runBlocking {
+        val client = CfsProfileAvatarClient(site, CfsTransport { url, auth, body ->
+            assertEquals("school.example", url.host)
+            assertEquals("/wp/", url.encodedPath)
+            assertEquals("/cfs/v1/profile/avatar", url.queryParameter("rest_route"))
+            assertTrue(auth.startsWith("Basic "))
+            assertEquals("""{"image_base64":"AQID"}""", body)
+            CfsResult.Ok(CfsHttpResponse(200, """{"updated":true}"""))
+        })
+        assertEquals(CfsResult.Ok(true), client.sync("AQID"))
     }
 
-    @Test fun rejectsUntrustedAndNonHttpsImageLocations() {
-        for (bad in listOf(
-            "http://school.example/avatar", "https://elsewhere.example/avatar",
-            "https://school.example:8443/avatar", "https://user@school.example/avatar",
-            "https://secure.gravatar.com.bad.example/avatar",
-        )) assertNull(cfsAvatarUrl(site, """{"avatar_urls":{"96":"$bad"}}"""))
-        val sameOrigin = "https://school.example/wp/photo.png"
-        assertEquals(sameOrigin, cfsAvatarUrl(site, """{"avatar_urls":{"48":"$sameOrigin"}}""").toString())
+    @Test fun rejectsOversizedOrMalformedImagesBeforeNetwork() = runBlocking {
+        val client = CfsProfileAvatarClient(site, CfsTransport { _, _, _ -> error("Unexpected network call") })
+        for (invalid in listOf("", "data:image/jpeg;base64,AQID", "A".repeat(180_000))) {
+            assertEquals(CfsResult.Error(CfsError.INVALID_DRAFT), client.sync(invalid))
+        }
     }
 
-    @Test fun doesNotFetchImageWhenLoginIsRejected() = runBlocking {
-        val client = CfsProfileAvatarClient(CfsConnection(site.toString(), "test", "not-real"),
-            CfsTransport { _, _, _ -> CfsResult.Ok(CfsHttpResponse(401, "")) }) {
-            error("Should not download")
-        }
-        assertNull(client.load())
+    @Test fun distinguishesOldPluginAndRejectsNonJsonSuccess() = runBlocking {
+        val old = CfsProfileAvatarClient(site, CfsTransport { _, _, _ -> CfsResult.Ok(CfsHttpResponse(404, "")) })
+        assertEquals(CfsResult.Error(CfsError.NOT_FOUND, 404), old.sync("AQID"))
+        val failure = CfsProfileAvatarClient(site, CfsTransport { _, _, _ -> CfsResult.Ok(CfsHttpResponse(200, "<html>")) })
+        assertEquals(CfsResult.Error(CfsError.INVALID_RESPONSE), failure.sync("AQID"))
     }
 }

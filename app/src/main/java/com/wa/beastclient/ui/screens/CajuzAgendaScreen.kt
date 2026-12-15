@@ -3,7 +3,6 @@ package com.wa.beastclient.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +14,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -361,23 +361,31 @@ private fun CajuzAgendaContent(
     val bodyMotion = homeSectionSlideModifier(
         sectionSlide, AgendaSectionSlide::direction, ready = true, enabled = isActive && !reducedMotion,
     ) { finished -> if (sectionSlide === finished) sectionSlide = null }
+    val strip = rememberLazyListState()
+    LaunchedEffect(section, reducedMotion) {
+        val layout = strip.layoutInfo
+        val selected = layout.visibleItemsInfo.firstOrNull { it.index == section.ordinal }
+        if (selected == null || selected.offset < layout.viewportStartOffset ||
+            selected.offset + selected.size > layout.viewportEndOffset) {
+            if (reducedMotion) strip.scrollToItem(section.ordinal) else strip.animateScrollToItem(section.ordinal)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).horizontalScroll(rememberScrollState()).selectableGroup(),
+        LazyRow(
+            state = strip,
+            modifier = Modifier.fillMaxWidth().testTag("cajuz-agenda-section-strip").selectableGroup(),
+            contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AgendaChip(stringResource(R.string.cajuz_ical_calendar), section == AgendaSection.CALENDAR, reducedMotion) {
-                selectSection(AgendaSection.CALENDAR)
-            }
-            AgendaChip(stringResource(R.string.cajuz_ical_upcoming), section == AgendaSection.UPCOMING, reducedMotion) {
-                selectSection(AgendaSection.UPCOMING)
-            }
-            AgendaChip(stringResource(R.string.cajuz_kanban), section == AgendaSection.TASKS, reducedMotion) {
-                selectSection(AgendaSection.TASKS)
-            }
-            AgendaChip(stringResource(R.string.cajuz_notes), section == AgendaSection.NOTES, reducedMotion) {
-                selectSection(AgendaSection.NOTES)
+            items(AgendaSection.entries, key = { it.name }) { tab ->
+                val label = when (tab) {
+                    AgendaSection.CALENDAR -> R.string.cajuz_ical_calendar
+                    AgendaSection.UPCOMING -> R.string.cajuz_ical_upcoming
+                    AgendaSection.TASKS -> R.string.cajuz_kanban
+                    AgendaSection.NOTES -> R.string.cajuz_notes
+                }
+                AgendaChip(stringResource(label), section == tab, reducedMotion) { selectSection(tab) }
             }
         }
         Box(
@@ -612,14 +620,12 @@ private suspend fun readSchoolFeed(
 
 @Composable
 private fun AgendaChip(label: String, selected: Boolean, reducedMotion: Boolean, onClick: () -> Unit) {
-    val colors = LocalWaColors.current
-    val accent = colors.accentGreen
-    Box(compactTabHighlight(selected, accent, colors.textSecondary.copy(alpha = 0.28f), reducedMotion)
-        .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-        .padding(horizontal = 10.dp, vertical = 7.dp)) {
-        Text(label, color = if (selected) accent else colors.textSecondary,
-            fontSize = WuppTextSize.BodySmall, maxLines = 1,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+    Box(
+        Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        CajuzSectionTabTitle(label, selected, reducedMotion)
     }
 }
 

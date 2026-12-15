@@ -3,4 +3,9 @@
     <string name="cajuz_cfs_create_from_message">Görev oluştur</string>
     <string name="cajuz_cfs_send_destination">Okul: %1$s</string>
     <string name="cajuz_cfs_review_before_send">Okula göndermeden önce bilgileri kontrol edin.</string>
+    <string name="cajuz_cfs_sync_photo">WhatsApp fotoğrafını CFS’de kullan</string>
+    <string name="cajuz_cfs_photo_unavailable">WhatsApp profil fotoğrafı kullanılamıyor.</string>
+    <string name="cajuz_cfs_photo_synced">Fotoğraf CFS ile eşitlendi.</string>
+    <string name="cajuz_cfs_photo_update_site">Fotoğrafınızı eşitlemek için CFS eklentisini güncelleyin.</string>
+    <string name="cajuz_cfs_photo_error">Fotoğraf CFS ile eşitlenemedi.</string>
 </resources>
