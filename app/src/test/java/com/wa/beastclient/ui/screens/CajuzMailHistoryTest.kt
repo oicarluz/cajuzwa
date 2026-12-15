@@ -1,0 +1,52 @@
+package com.wa.beastclient.ui.screens
+
+import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.dp
+import com.wa.beastclient.domain.mail.MailConversation
+import com.wa.beastclient.domain.mail.MailHeader
+import com.wa.beastclient.domain.mail.MailInbox
+import com.wa.beastclient.domain.mail.MailSource
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR-w360dp-h640dp")
+class CajuzMailHistoryTest {
+    @get:Rule val ui = createComposeRule()
+
+    @Test fun newestBodyOpensDirectlyAndOlderItemsAreAboveIt() {
+        val messages = (1..10).reversed().map { number ->
+            MailHeader(number.toString(), "Assunto $number", "Contato <school@example.org>", "", false)
+        }
+        val source = object : MailSource {
+            override suspend fun inbox(refresh: Boolean) = error("History does not fetch any other mailbox")
+            override suspend fun read(binding: String, id: String): String {
+                assertEquals("mailbox", binding)
+                return "Mensagem $id"
+            }
+        }
+        ui.setContent {
+            Box(Modifier.size(330.dp, 350.dp)) {
+                MailHistory(MailConversation("sender", "Contato", "school@example.org", messages),
+                    "mailbox", source, 0.dp, onBack = {})
+            }
+        }
+        ui.onNodeWithText("school@example.org").assertIsDisplayed()
+        ui.onNodeWithText("Mensagem 10").assertIsDisplayed()
+        ui.onNodeWithText("Assunto 1").assertDoesNotExist()
+        ui.onNodeWithTag("cajuz-mail-history").performScrollToIndex(0)
+        ui.onNodeWithText("Mensagem 1").assertIsDisplayed()
+    }
+}
