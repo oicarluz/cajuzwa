@@ -95,6 +95,8 @@ class CfsCalendarClientTest {
         )),1))
         val f = (CfsCalendarClient(cfg,src).listEvents(ZoneId.of("UTC")) as CfsResult.Ok).value
         assertTrue(f.incomplete)
+        assertEquals(1, f.issues.size)
+        assertEquals(com.wa.beastclient.domain.agenda.CalendarImportReason.INVALID, f.issues.single().reason)
         assertEquals(LocalDateTime.parse("2026-12-20T02:45"),f.events.single().start)
     }
 

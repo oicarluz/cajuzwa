@@ -75,6 +75,19 @@ class CajuzIcalAgendaTest {
         assertFalse(parsed.events.first().occursOn(LocalDate.of(2026, 12, 14)))
         assertEquals(LocalDateTime.of(2026, 12, 16, 8, 30), parsed.events.last().start)
         assertTrue(parsed.incomplete)
+        assertEquals("Reunião semanal", parsed.issues.single().title)
+        assertEquals(LocalDate.of(2026, 12, 18), parsed.issues.single().date)
+        assertEquals(com.wa.beastclient.domain.agenda.CalendarImportReason.RECURRENCE, parsed.issues.single().reason)
+    }
+
+    @Test fun partialImportListsTheSkippedEventAndReason() {
+        val source = TestSource(true)
+        ui.setContent { CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source) }
+        ui.onNodeWithTag("agenda-import-details").performClick()
+        ui.onNodeWithText("Reunião semanal").assertIsDisplayed()
+        ui.onNodeWithText("Recorrência não suportada", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("Fechar").performClick()
+        ui.onNodeWithText("Reunião semanal").assertDoesNotExist()
     }
 
     @Test fun rejectsUnsafeUrlAndMalformedFeed() {
@@ -382,6 +395,7 @@ class CajuzIcalAgendaTest {
         END:VEVENT
         BEGIN:VEVENT
         UID:weekly
+        SUMMARY:Reunião semanal
         DTSTART:20261218T113000Z
         RRULE:FREQ=WEEKLY;COUNT=10
         END:VEVENT

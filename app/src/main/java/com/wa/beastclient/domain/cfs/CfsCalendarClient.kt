@@ -1,5 +1,8 @@
 package com.wa.beastclient.domain.cfs
 
+import com.wa.beastclient.domain.agenda.CalendarImportIssue
+import com.wa.beastclient.domain.agenda.CalendarImportReason
+import com.wa.beastclient.domain.agenda.MAX_IMPORT_ISSUES
 import com.wa.beastclient.domain.agenda.CajuzCalendarEvent
 import com.wa.beastclient.domain.agenda.CajuzCalendarFeed
 import java.time.LocalDate
@@ -42,6 +45,7 @@ internal class CfsCalendarClient(
         var pages: Int? = null
         var total: Int? = null
         var incomplete = false
+        val issues = mutableListOf<CalendarImportIssue>()
         val seenRecords = mutableSetOf<Long>()
         for (page in 1..MAX_CALENDAR_PAGES) {
             var first = 0
@@ -88,17 +92,21 @@ internal class CfsCalendarClient(
                     if (!seenRecords.add(id)) return@withTimeoutOrNull CfsResult.Error(CfsError.INVALID_RESPONSE)
                     if (feed == null) continue
                     incomplete = incomplete || feed.incomplete
+                    issues += feed.issues.take((MAX_IMPORT_ISSUES - 1 - issues.size).coerceAtLeast(0))
                     for (entry in feed.events) {
-                        if (events.size >= MAX_CALENDAR_EVENTS) { incomplete = true; break }
+                        if (events.size >= MAX_CALENDAR_EVENTS) { incomplete = true; if (issues.none { it.reason == CalendarImportReason.LIMIT }) issues += CalendarImportIssue(CalendarImportReason.LIMIT); break }
                         events.putIfAbsent(entry.id, entry)
                     }
                 }
                 first = last
             }
             if (page >= (pages ?: 0)) break
-            if (page == MAX_CALENDAR_PAGES) incomplete = true
+            if (page == MAX_CALENDAR_PAGES) {
+                incomplete = true
+                if (issues.none { it.reason == CalendarImportReason.LIMIT }) issues += CalendarImportIssue(CalendarImportReason.LIMIT)
+            }
         }
-        CfsResult.Ok(CajuzCalendarFeed(events.values.sortedWith(compareBy({ it.start }, { it.title }, { it.id })), incomplete))
+        CfsResult.Ok(CajuzCalendarFeed(events.values.sortedWith(compareBy({ it.start }, { it.title }, { it.id })), incomplete, issues))
     } ?: CfsResult.Error(CfsError.NETWORK)
 
     /** Reads only the site's already-cached iCal events. The server retains its admin-only gate. */
@@ -113,6 +121,7 @@ internal class CfsCalendarClient(
             var pages: Int? = null
             var total: Int? = null
             var incomplete = false
+            val issues = mutableListOf<CalendarImportIssue>()
             for (page in 1..MAX_LINKED_PAGES) {
                 var first = 0
                 var pageSize = LINKED_RECORDS_PER_PAGE
@@ -133,7 +142,7 @@ internal class CfsCalendarClient(
                         val parsed = rows.sortedBy { it.first }.map { (_, value) ->
                             val record = value as? JsonObject ?: error("record")
                             require(record.keys == LINKED_RECORD_FIELDS.toSet())
-                            runCatching { parseLinkedEvent(record, siteZone, deviceZone) }.getOrNull()
+                            record to runCatching { parseLinkedEvent(record, siteZone, deviceZone) }.getOrNull()
                         }
                         LinkedBatch(n, t, size, parsed)
                     }
@@ -144,19 +153,31 @@ internal class CfsCalendarClient(
                     pages = value.pages
                     total = value.total
                     pageSize = value.pageSize
-                    for (entry in value.events) {
-                        if (entry == null || events.putIfAbsent(entry.id, entry) != null) incomplete = true
+                    for ((record, entry) in value.events) {
+                        val issue = when {
+                            entry == null -> parseImportIssue(record, CalendarImportReason.INVALID)
+                            events.putIfAbsent(entry.id, entry) != null ->
+                                parseImportIssue(record, CalendarImportReason.DUPLICATE)
+                            else -> null
+                        }
+                        if (issue != null) {
+                            incomplete = true
+                            if (issues.size < MAX_IMPORT_ISSUES - 1) issues += issue
+                        }
                     }
                     first = last
                 }
                 if (page >= (pages ?: 0)) break
-                if (page == MAX_LINKED_PAGES) incomplete = true
+                if (page == MAX_LINKED_PAGES) {
+                    incomplete = true
+                    issues += CalendarImportIssue(CalendarImportReason.LIMIT)
+                }
             }
-            CfsResult.Ok(CajuzCalendarFeed(events.values.sortedWith(compareBy({ it.start }, { it.title }, { it.id })), incomplete))
+            CfsResult.Ok(CajuzCalendarFeed(events.values.sortedWith(compareBy({ it.start }, { it.title }, { it.id })), incomplete, issues))
         } ?: CfsResult.Error(CfsError.NETWORK)
 
     private data class LinkedBatch(
-        val pages: Int, val total: Int, val pageSize: Int, val events: List<CajuzCalendarEvent?>,
+        val pages: Int, val total: Int, val pageSize: Int, val events: List<Pair<JsonObject, CajuzCalendarEvent?>>,
     )
 
     private suspend fun getBatch(page: Int, first: Int, last: Int): CfsResult<JsonObject> {
@@ -260,15 +281,24 @@ private fun parseLinkedEvent(record: JsonObject, siteZone: ZoneId, deviceZone: Z
     )
 }
 
+private fun parseImportIssue(
+    record: JsonObject, reason: CalendarImportReason, rawSession: JsonObject? = null,
+): CalendarImportIssue {
+    val session = rawSession ?: (record["sessions"] as? JsonArray)?.singleOrNull() as? JsonObject
+    return CalendarImportIssue(reason, record.calendarText("title")?.take(250).orEmpty(),
+        session?.calendarText("start_date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+        record.calendarText("calendar")?.take(120).orEmpty())
+}
+
 private fun extractSessions(
     recordId: Long, record: JsonObject, siteZone: ZoneId, deviceZone: ZoneId, name: String,
 ): CajuzCalendarFeed {
     val title = record.calendarText("title")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 600 }
-        ?: return CajuzCalendarFeed(emptyList(), incomplete = true)
-    val rawSessions = record["sessions"] as? JsonArray ?: return CajuzCalendarFeed(emptyList(), incomplete = true)
-    if (rawSessions.isEmpty() || rawSessions.size > 160) return CajuzCalendarFeed(emptyList(), incomplete = true)
+        ?: return CajuzCalendarFeed(emptyList(), incomplete = true, issues = listOf(parseImportIssue(record, CalendarImportReason.INVALID)))
+    val rawSessions = record["sessions"] as? JsonArray ?: return CajuzCalendarFeed(emptyList(), incomplete = true, issues = listOf(parseImportIssue(record, CalendarImportReason.INVALID)))
+    if (rawSessions.isEmpty() || rawSessions.size > 160) return CajuzCalendarFeed(emptyList(), incomplete = true, issues = listOf(parseImportIssue(record, CalendarImportReason.INVALID)))
     val sessions = linkedMapOf<String, CajuzCalendarEvent>()
-    var partial = false
+    val issues = mutableListOf<CalendarImportIssue>()
     for (row in rawSessions) {
         val event = runCatching {
             val s = row as? JsonObject ?: error("session")
@@ -281,9 +311,13 @@ private fun extractSessions(
             val localEnd = end.takeIf { it > start }?.let { LocalDateTime.ofInstant(it, deviceZone) }
             CajuzCalendarEvent("cfs:$recordId:$id", title, "", "", localStart, localEnd, false, name, CFS_SITE_CALENDAR_ID)
         }.getOrNull()
-        if (event == null || sessions.putIfAbsent(event.id, event) != null) partial = true
+        when {
+            event == null -> issues += parseImportIssue(record, CalendarImportReason.INVALID, row as? JsonObject)
+            sessions.putIfAbsent(event.id, event) != null ->
+                issues += parseImportIssue(record, CalendarImportReason.DUPLICATE, row as? JsonObject)
+        }
     }
-    return CajuzCalendarFeed(sessions.values.toList(), partial)
+    return CajuzCalendarFeed(sessions.values.toList(), issues.isNotEmpty(), issues)
 }
 
 private fun parseSessionTime(session: JsonObject, field: String, zone: ZoneId): java.time.Instant {

@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
+import com.wa.beastclient.domain.agenda.CalendarImportIssue
+import com.wa.beastclient.domain.agenda.CalendarImportReason
 import com.wa.beastclient.domain.agenda.CajuzCalendarEvent
 import com.wa.beastclient.domain.agenda.CajuzCalendarFeed
 import com.wa.beastclient.domain.agenda.CajuzCalendarOutcome
@@ -165,6 +167,9 @@ private fun CajuzAgendaContent(
     var schoolsEvents by remember(schools) { mutableStateOf<List<CajuzCalendarEvent>>(emptyList()) }
     var linkedEvents by remember(schoolsLinks) { mutableStateOf<List<CajuzCalendarEvent>>(emptyList()) }
     var linkedFailure by remember(schoolsLinks) { mutableStateOf(false) }
+    var linkedIssues by remember(schoolsLinks) { mutableStateOf<List<CalendarImportIssue>>(emptyList()) }
+    var schoolsIssues by remember(schools) { mutableStateOf<List<CalendarImportIssue>>(emptyList()) }
+    var showImportDetails by remember { mutableStateOf(false) }
     var linkedPartial by remember(schoolsLinks) { mutableStateOf(false) }
     var schoolsLoading by remember(schools) { mutableStateOf(false) }
     var schoolsFailure by remember(schools) { mutableStateOf(false) }
@@ -221,6 +226,7 @@ private fun CajuzAgendaContent(
             when (val result = native) {
                 is CfsResult.Ok -> {
                     schoolsPartial = result.value.incomplete
+                    schoolsIssues = result.value.issues
                     schoolsEvents = result.value.events.map { event ->
                         event.copy(id = "$schoolsCalendarId:${event.id}",
                             calendarName = schoolsName, calendarId = schoolsCalendarId)
@@ -233,6 +239,7 @@ private fun CajuzAgendaContent(
                         schoolsEvents = emptyList()
                         schoolsLoaded = false
                         schoolsPartial = false
+                        schoolsIssues = emptyList()
                         if (detail?.calendarId == schoolsCalendarId) detail = null
                     }
                 }
@@ -244,6 +251,7 @@ private fun CajuzAgendaContent(
                         event.copy(id = "cfs:linked:${event.id}", calendarId = "cfs:linked:${event.calendarId}")
                     }
                     linkedPartial = result.value.incomplete
+                    linkedIssues = result.value.issues
                 }
                 is CfsResult.Error -> {
                     val unavailable = result.reason in setOf(CfsError.UNAUTHORIZED, CfsError.FORBIDDEN,
@@ -251,6 +259,7 @@ private fun CajuzAgendaContent(
                     if (unavailable) {
                         linkedEvents = emptyList()
                         linkedPartial = false
+                        linkedIssues = emptyList()
                         if (detail?.calendarId?.startsWith("cfs:linked:") == true) detail = null
                     }
                     // Imported site calendars remain subject to their server permissions.
@@ -319,6 +328,19 @@ private fun CajuzAgendaContent(
     if (isActive) detail?.let { event ->
         CajuzCalendarEventDialog(event, sourceTints[event.calendarId] ?: colors.accentGreen) { detail = null }
     }
+    val hasPartialImport = outcomes.any { it.feed?.incomplete == true } || schoolsPartial || linkedPartial
+    if (isActive && showImportDetails && hasPartialImport && section < AgendaSection.TASKS) {
+        val groups = buildList {
+            outcomes.forEach { outcome ->
+                val feed = outcome.feed
+                if (feed?.incomplete == true) add(outcome.subscription.name.ifBlank { defaultCalendar } to feed.issues)
+            }
+            if (schoolsPartial) add(schoolsName to schoolsIssues)
+            if (linkedPartial) add(stringResource(R.string.cajuz_import_linked_agendas) to linkedIssues)
+        }
+        CalendarImportDetails(groups, dayFormat) { showImportDetails = false }
+    }
+    LaunchedEffect(isActive, section) { if (!isActive || section >= AgendaSection.TASKS) showImportDetails = false }
     Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).horizontalScroll(rememberScrollState()).selectableGroup(),
@@ -379,12 +401,21 @@ private fun CajuzAgendaContent(
                     problem != null && outcomes.any { it.feed != null } -> R.string.cajuz_ical_stale
                     problem != null -> problem?.asIcalMessage()
                     !configured && schools == null -> R.string.cajuz_ical_empty_source
-                    outcomes.any { it.feed?.incomplete == true } -> R.string.cajuz_ical_partial
                     else -> null
                 }
                 if (status != null) Text(stringResource(status), color = colors.textSecondary)
-                if (schoolsFailure || schoolsPartial || linkedFailure || linkedPartial) Text(stringResource(if (schoolsFailure || linkedFailure)
-                    R.string.cajuz_agenda_schools_failed else R.string.cajuz_agenda_schools_partial), color = colors.textSecondary)
+                if (schoolsFailure || linkedFailure) Text(stringResource(R.string.cajuz_agenda_schools_failed),
+                    color = colors.textSecondary)
+                if (hasPartialImport) Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.cajuz_ical_partial), Modifier.weight(1f), color = colors.textSecondary)
+                    TextButton(onClick = { showImportDetails = true },
+                        modifier = Modifier.testTag("agenda-import-details")) {
+                        Text(stringResource(R.string.cajuz_import_details))
+                    }
+                }
             }
             items(outcomes.filter { it.failure != null }, key = { "cajuz-ical-failure-${it.subscription.id}" }) { outcome ->
                 val id = outcome.subscription.id
@@ -456,6 +487,45 @@ private fun CajuzAgendaContent(
         }
         }
     }
+}
+
+@Composable
+private fun CalendarImportDetails(
+    groups: List<Pair<String, List<CalendarImportIssue>>>, dateFormat: DateTimeFormatter, onClose: () -> Unit,
+) {
+    val colors = LocalWaColors.current
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.cajuz_import_details)) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                groups.forEach { (source, issues) ->
+                    item { Text(source, fontWeight = FontWeight.SemiBold, color = colors.textPrimary) }
+                    if (issues.isEmpty()) item {
+                        Text(stringResource(R.string.cajuz_import_unknown), color = colors.textSecondary)
+                    }
+                    items(issues) { issue ->
+                        val reason = stringResource(when (issue.reason) {
+                            CalendarImportReason.RECURRENCE -> R.string.cajuz_import_recurring
+                            CalendarImportReason.INVALID -> R.string.cajuz_import_invalid
+                            CalendarImportReason.DUPLICATE -> R.string.cajuz_import_duplicate
+                            CalendarImportReason.LIMIT -> R.string.cajuz_import_limit
+                        })
+                        Column {
+                            if (issue.reason != CalendarImportReason.LIMIT) {
+                                Text(issue.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) },
+                                    fontWeight = FontWeight.Medium, color = colors.textPrimary)
+                            }
+                            val details = listOfNotNull(issue.source.takeIf(String::isNotBlank),
+                                issue.date?.let(dateFormat::format), reason)
+                            Text(details.joinToString(" · "), color = colors.textSecondary)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.common_close)) } },
+    )
 }
 
 @Composable

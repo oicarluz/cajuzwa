@@ -1,0 +1,9 @@
+<resources>
+    <string name="cajuz_import_details">View import details</string>
+    <string name="cajuz_import_linked_agendas">Calendars linked on the site</string>
+    <string name="cajuz_import_unknown">This source did not provide event details. Pull down to sync again.</string>
+    <string name="cajuz_import_recurring">Recurrence not supported</string>
+    <string name="cajuz_import_invalid">Missing or invalid event details</string>
+    <string name="cajuz_import_duplicate">Repeated record</string>
+    <string name="cajuz_import_limit">Import limit reached. Other events could not be checked.</string>
+</resources>

@@ -36,9 +36,21 @@ internal fun nextCalendarEventToday(events: List<CajuzCalendarEvent>, now: Local
         .filter { !it.allDay && it.start.toLocalDate() == now.toLocalDate() && it.start >= now }
         .minWithOrNull(compareBy({ it.start }, { it.title }, { it.id }))
 
+internal const val MAX_IMPORT_ISSUES = 200
+
+internal enum class CalendarImportReason { RECURRENCE, INVALID, DUPLICATE, LIMIT }
+
+internal data class CalendarImportIssue(
+    val reason: CalendarImportReason,
+    val title: String = "",
+    val date: LocalDate? = null,
+    val source: String = "",
+)
+
 internal data class CajuzCalendarFeed(
     val events: List<CajuzCalendarEvent>,
     val incomplete: Boolean = false,
+    val issues: List<CalendarImportIssue> = emptyList(),
 )
 
 /** The CFS export emits explicit sessions. Don't fabricate recurring instances from unsupported rules. */
@@ -64,7 +76,14 @@ internal object CajuzCalendarParser {
         var calendarStarted = false
         var versionSeen = false
         var calendarEnded = false
+        val issues = mutableListOf<CalendarImportIssue>()
         var incomplete = false
+        fun skip(fields: Map<String, Property>, reason: CalendarImportReason) {
+            incomplete = true
+            if (issues.size < MAX_IMPORT_ISSUES) issues += CalendarImportIssue(reason,
+                decode(fields["SUMMARY"], 250),
+                fields["DTSTART"]?.let { runCatching { dateTime(it, deviceZone).toLocalDate() }.getOrNull() })
+        }
         var count = 0
         var lineCount = 0
         var pending = StringBuilder()
@@ -109,11 +128,18 @@ internal object CajuzCalendarParser {
                         active = null
                         if (fields["STATUS"]?.value.equals("CANCELLED", true)) return
                         if (fields.keys.any { it in recurring }) {
-                            incomplete = true
+                            skip(fields, CalendarImportReason.RECURRENCE)
                             return
                         }
                         val event = runCatching { event(fields, deviceZone) }.getOrNull()
-                        if (event == null) incomplete = true else events[event.id] = event
+                        when {
+                            event == null -> skip(fields, CalendarImportReason.INVALID)
+                            event.id in events -> {
+                                skip(fields, CalendarImportReason.DUPLICATE)
+                                events[event.id] = event // Preserve existing last-record behavior.
+                            }
+                            else -> events[event.id] = event
+                        }
                     }
                 }
                 "VERSION" -> if (components.size == 1) versionSeen = value == "2.0"
@@ -136,7 +162,7 @@ internal object CajuzCalendarParser {
         }
         accept(pending.toString())
         require(calendarEnded && versionSeen && components.isEmpty())
-        return CajuzCalendarFeed(events.values.sortedWith(compareBy({ it.start }, { it.title }, { it.id })), incomplete)
+        return CajuzCalendarFeed(events.values.sortedWith(compareBy({ it.start }, { it.title }, { it.id })), incomplete, issues)
     }
 
     private val recurring = setOf("RRULE", "RDATE", "EXDATE", "EXRULE", "RECURRENCE-ID")
