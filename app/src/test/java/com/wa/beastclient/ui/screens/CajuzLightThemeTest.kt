@@ -13,6 +13,7 @@ import com.wa.beastclient.ui.theme.WuppTickStyle
 import com.wa.beastclient.ui.icons.WuppIconPack
 import com.wa.beastclient.ui.theme.WuppThemeMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -33,6 +34,8 @@ class CajuzLightThemeTest {
             prefs.edit().clear()
                 .putString("app_theme_mode", old?.storageKey)
                 .putBoolean("dark_theme", true)
+                .putBoolean("chat_preview_on_long_press", true)
+                .putBoolean("show_seconds_timestamps", true)
                 .putBoolean("pure_black_oled", true)
                 .putString("icon_pack", "outline")
                 .putString("tick_style", "dots")
@@ -45,6 +48,8 @@ class CajuzLightThemeTest {
                 .commit()
             val result = StealthMatrixManager.readConfigFromPrefs(prefs, 0L)
             assertEquals(WuppThemeMode.LIGHT, result.themeMode)
+            assertFalse(result.chatPreviewOnLongPress)
+            assertFalse(result.showSecondsInTimestamps)
             assertEquals(WuppIconPack.CLASSIC, result.iconPack)
             assertEquals(WuppTickStyle.CLASSIC, result.tickStyle)
             assertEquals(WuppBubbleStyle.STACK, result.bubbleStyle)

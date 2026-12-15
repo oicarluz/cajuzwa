@@ -8366,32 +8366,6 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Peek,
-                            title = appString(R.string.home_chat_preview_on_long_press),
-                            checked = stealth.chatPreviewOnLongPress,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_chat_preview_on_long_press) to
-                                    appString(R.string.home_long_pressing_a_chat_opens_a)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(chatPreviewOnLongPress = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Stopwatch,
-                            title = stringResource(R.string.settings_look_seconds_title),
-                            checked = stealth.showSecondsInTimestamps,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_seconds_title) to
-                                    context.getString(R.string.settings_look_seconds_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(showSecondsInTimestamps = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.RefreshWave,
                             title = stringResource(R.string.settings_look_refresh_title),
                             checked = stealth.highRefreshRate,

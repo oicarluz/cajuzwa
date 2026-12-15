@@ -206,7 +206,6 @@ data class GlobalStealthConfig(
     val smoothMode: String = "auto",
     val alwaysShowContactBio: Boolean = true,
     val compactChatRows: Boolean = false,
-    val showSecondsInTimestamps: Boolean = false,
     val highRefreshRate: Boolean = true,
     val clockFormat: WuppClockFormat = WuppClockFormat.SYSTEM,
     val hideHomeCameraShortcut: Boolean = false,
@@ -281,7 +280,6 @@ data class GlobalStealthConfig(
     val preferPhonebookContactNames: Boolean = false,
     val hideChatContactNames: Boolean = false,
     val hideChatProfilePictures: Boolean = false,
-    val chatPreviewOnLongPress: Boolean = false,
     /** Statuses move on by themselves; off = each one stays until you tap (#363). */
     val statusAutoAdvance: Boolean = true,
     /** Ask before a tapped sticker is sent (#267). */
@@ -310,6 +308,8 @@ data class GlobalStealthConfig(
     val homeWallpaperBlur: Float = 0f
 ) {
     val themeMode: WuppThemeMode get() = WuppThemeMode.LIGHT
+    val chatPreviewOnLongPress: Boolean get() = false
+    val showSecondsInTimestamps: Boolean get() = false
     val iconPack: WuppIconPack get() = WuppIconPack.CLASSIC
     val tickStyle: WuppTickStyle get() = WuppTickStyle.CLASSIC
     val bubbleStyle: WuppBubbleStyle get() = WuppBubbleStyle.STACK
@@ -428,7 +428,6 @@ object StealthMatrixManager {
     private const val KEY_SMOOTH_MODE = "smooth_mode"
     private const val KEY_ALWAYS_SHOW_BIO = "always_show_contact_bio"
     private const val KEY_COMPACT_CHAT_ROWS = "compact_chat_rows"
-    private const val KEY_SHOW_SECONDS_TIME = "show_seconds_timestamps"
     private const val KEY_HIGH_REFRESH_RATE = "high_refresh_rate"
     private const val KEY_CLOCK_FORMAT = "clock_format_mode"
     private const val KEY_HIDE_HOME_CAMERA = "hide_home_camera_shortcut"
@@ -503,7 +502,6 @@ object StealthMatrixManager {
     private const val KEY_PREFER_PHONEBOOK_NAMES = "prefer_phonebook_contact_names"
     private const val KEY_HIDE_CHAT_CONTACT_NAMES = "hide_chat_contact_names"
     private const val KEY_HIDE_CHAT_PROFILE_PICTURES = "hide_chat_profile_pictures"
-    private const val KEY_CHAT_PREVIEW_ON_LONG_PRESS = "chat_preview_on_long_press"
 
     private const val FOURTEEN_DAYS_MS = 14L * 24L * 60L * 60L * 1000L
     private const val WARNING_THRESHOLD_DAYS = 10
@@ -586,7 +584,6 @@ object StealthMatrixManager {
             smoothMode = prefs.getString(KEY_SMOOTH_MODE, null) ?: "auto",
             alwaysShowContactBio = prefs.getBoolean(KEY_ALWAYS_SHOW_BIO, true),
             compactChatRows = prefs.getBoolean(KEY_COMPACT_CHAT_ROWS, false),
-            showSecondsInTimestamps = prefs.getBoolean(KEY_SHOW_SECONDS_TIME, false),
             highRefreshRate = prefs.getBoolean(KEY_HIGH_REFRESH_RATE, true),
             clockFormat = WuppClockFormat.fromStorageKey(prefs.getString(KEY_CLOCK_FORMAT, null)),
             hideHomeCameraShortcut = prefs.getBoolean(KEY_HIDE_HOME_CAMERA, false),
@@ -655,7 +652,6 @@ object StealthMatrixManager {
             preferPhonebookContactNames = prefs.getBoolean(KEY_PREFER_PHONEBOOK_NAMES, false),
             hideChatContactNames = prefs.getBoolean(KEY_HIDE_CHAT_CONTACT_NAMES, false),
             hideChatProfilePictures = prefs.getBoolean(KEY_HIDE_CHAT_PROFILE_PICTURES, false),
-            chatPreviewOnLongPress = prefs.getBoolean(KEY_CHAT_PREVIEW_ON_LONG_PRESS, false),
             statusAutoAdvance = prefs.getBoolean(KEY_STATUS_AUTO_ADVANCE, true),
             confirmStickerSend = prefs.getBoolean(KEY_CONFIRM_STICKER_SEND, false),
             groupMessageNotifications = prefs.getBoolean(KEY_GROUP_MESSAGE_NOTIFICATIONS, true),
@@ -704,7 +700,6 @@ object StealthMatrixManager {
                 .putString(KEY_SMOOTH_MODE, updated.smoothMode)
                 .putBoolean(KEY_ALWAYS_SHOW_BIO, updated.alwaysShowContactBio)
                 .putBoolean(KEY_COMPACT_CHAT_ROWS, updated.compactChatRows)
-                .putBoolean(KEY_SHOW_SECONDS_TIME, updated.showSecondsInTimestamps)
                 .putBoolean(KEY_HIGH_REFRESH_RATE, updated.highRefreshRate)
                 .putString(KEY_CLOCK_FORMAT, updated.clockFormat.storageKey)
                 .putBoolean(KEY_HIDE_HOME_CAMERA, updated.hideHomeCameraShortcut)
@@ -772,7 +767,6 @@ object StealthMatrixManager {
                 .putBoolean(KEY_PREFER_PHONEBOOK_NAMES, updated.preferPhonebookContactNames)
                 .putBoolean(KEY_HIDE_CHAT_CONTACT_NAMES, updated.hideChatContactNames)
                 .putBoolean(KEY_HIDE_CHAT_PROFILE_PICTURES, updated.hideChatProfilePictures)
-                .putBoolean(KEY_CHAT_PREVIEW_ON_LONG_PRESS, updated.chatPreviewOnLongPress)
                 .putBoolean(KEY_STATUS_AUTO_ADVANCE, updated.statusAutoAdvance)
                 .putBoolean(KEY_CONFIRM_STICKER_SEND, updated.confirmStickerSend)
                 .putBoolean(KEY_GROUP_MESSAGE_NOTIFICATIONS, updated.groupMessageNotifications)
