@@ -163,20 +163,6 @@ class CajuzHomeAgendaTest {
     }
 
 
-    @Test fun newConversationIsInOverflowNotBesideLabels() {
-        var opened = false
-        ui.setContent {
-            CajuzConversationHeader(actions = listOf(CajuzConversationAction("Nova conversa") { opened = true })) { modifier ->
-                Box(modifier)
-            }
-        }
-        ui.onNodeWithTag("cajuz-new-conversation").assertDoesNotExist()
-        ui.onNodeWithText("Nova conversa").assertDoesNotExist()
-        ui.onNodeWithTag("cajuz-conversation-overflow").performClick()
-        ui.onNodeWithText("Nova conversa").performClick()
-        assertTrue(opened)
-    }
-
     @Test fun oneFixedMenuAndAllLabelsCanBeReachedWithoutSwipingBottomBar() {
         val labels = (1..18).map { ChatList("label-$it", "Etiqueta $it", emptyList()) }
         var invoked = ""
@@ -199,6 +185,7 @@ class CajuzHomeAgendaTest {
         val strip = ui.onNodeWithTag("cajuz-label-strip")
         val entrada = ui.onNodeWithText("Entrada").getBoundsInRoot()
         val todas = ui.onNodeWithText("Todas").getBoundsInRoot()
+        ui.onNodeWithTag("cajuz-new-conversation").assertDoesNotExist()
         val menu = ui.onNodeWithTag("cajuz-conversation-overflow")
         val menuBefore = menu.getBoundsInRoot()
         assertEquals(entrada.top, todas.top)

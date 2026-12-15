@@ -2000,7 +2000,6 @@ fun HomeScreen(
                                         val followUpText = stringResource(R.string.cajuz_follow_ups)
                                         val followUpTitle = if (pending == 0) followUpText else
                                             stringResource(R.string.home_filter_with_count, followUpText, pending)
-                                        val newChatText = stringResource(R.string.home_new_chat)
                                         val archiveText = stringResource(R.string.home_archived_chats)
                                         val favoriteText = stringResource(R.string.ui_home_starred_messages)
                                         val manageText = stringResource(R.string.cajuz_labels_manage)
@@ -2012,9 +2011,6 @@ fun HomeScreen(
                                         val ghostText = stringResource(R.string.ghost_profile_ghost)
                                         val actions = buildList {
                                             if (allowConversationActions) {
-                                                if (bridgeStatus.isLoggedIn && !lockedChatsRevealed) {
-                                                    add(CajuzConversationAction(newChatText) { showQuickContactPicker = true })
-                                                }
                                                 add(CajuzConversationAction(archiveText) { viewModel.openArchivedScreen(groupFilter = null) })
                                                 add(CajuzConversationAction(favoriteText, selectedChip == HomeFilterChip.FAVORITES) {
                                                     communitiesOpen = false
