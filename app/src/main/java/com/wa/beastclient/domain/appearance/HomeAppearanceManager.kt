@@ -75,7 +75,7 @@ enum class HomeSurfaceTone(val key: String, @androidx.annotation.StringRes val l
 }
 
 enum class HomeRowDensity(val key: String, @androidx.annotation.StringRes val labelRes: Int, val verticalPadDp: Float) {
-    COZY("cozy", R.string.home_row_density_cozy_label, 13f),
+    COZY("cozy", R.string.home_row_density_cozy_label, 6f),
     STANDARD("standard", R.string.home_row_density_standard_label, 9.5f),
     COMPACT("compact", R.string.home_layout_preset_compact_label, 6f);
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
@@ -20,6 +21,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.wa.beastclient.core.service.WaRealtimeService
 import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.domain.lists.ChatList
+import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
+import com.wa.beastclient.domain.appearance.withCajuzDefaults
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -64,6 +67,27 @@ class CajuzChatRowLabelTest {
         assertTrue(chip.right <= message.left)
         assertTrue(name.bottom <= chip.bottom && chip.top <= message.bottom && message.top <= chip.bottom)
         assertTrue((chip.bottom - chip.top) <= (message.bottom - message.top) + 2.dp)
+    }
+
+    @Test fun comfortableRowsDoNotReserveHeightForAnUnusedPreviewLine() {
+        val appearance = HomeAppearanceConfig().withCajuzDefaults()
+        ui.setContent {
+            Column(Modifier.width(330.dp)) {
+                Column(Modifier.testTag("short-chat-row")) {
+                    ChatListRow(ChatEntity(jid = "1555@s.whatsapp.net", name = "Ana", lastMessagePreview = "Oi"),
+                        homeAppearance = appearance, reducedMotion = true, onAvatarClick = {}, onRowClick = {})
+                }
+                Column(Modifier.testTag("long-chat-row")) {
+                    ChatListRow(ChatEntity(jid = "1556@s.whatsapp.net", name = "Bia",
+                        lastMessagePreview = "Uma mensagem longa para verificar a quebra de linha sem reservar espaço quando a prévia é curta.".repeat(2)),
+                        homeAppearance = appearance, reducedMotion = true, onAvatarClick = {}, onRowClick = {})
+                }
+            }
+        }
+        val small = ui.onNodeWithTag("short-chat-row").getBoundsInRoot().let { it.bottom - it.top }
+        val large = ui.onNodeWithTag("long-chat-row").getBoundsInRoot().let { it.bottom - it.top }
+        assertTrue("Short row: $small", small >= 48.dp && small <= 72.dp)
+        assertTrue("Two-line row: $large", large >= small && large <= 84.dp)
     }
 
     @Test fun visibleRowGetsItsRemoteLabelAfterTheLidMappingArrives() {

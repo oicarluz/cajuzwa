@@ -284,6 +284,7 @@ import com.wa.beastclient.ui.components.setNavTabVisible
 import com.wa.beastclient.domain.appearance.HomeBadgeStyle
 import com.wa.beastclient.domain.appearance.HomeLayoutPreset
 import com.wa.beastclient.domain.appearance.HomeNavStyle
+import com.wa.beastclient.domain.appearance.HomeRowDensity
 import com.wa.beastclient.domain.appearance.HomeSectionKind
 import com.wa.beastclient.domain.appearance.HomeSurfaceTone
 import com.wa.beastclient.ui.components.WuppBrandMark
@@ -4721,7 +4722,10 @@ internal fun ChatListRow(
     )
     val avatarSize = if (compactRows) minOf(46, homeAppearance.avatarSizeDp).dp else homeAppearance.avatarSizeDp.dp
     val rowVerticalPad = if (compactRows) minOf(6f, homeAppearance.rowDensity.verticalPadDp).dp else homeAppearance.rowDensity.verticalPadDp.dp
-    val rowHeight = (avatarSize.value + rowVerticalPad.value * 2f + if (homeAppearance.previewMaxLines > 1) 14f else 4f).dp
+    // Size to the avatar and actual text instead of reserving a blank second preview line.
+    val cozyRows = homeAppearance.rowDensity == HomeRowDensity.COZY
+    val titleSize = ((if (compactRows) 15f else 16f) * homeAppearance.titleScale).sp
+    val previewSize = (13.5f * homeAppearance.subtitleScale).sp
     val editorialRows = homeAppearance.layoutPreset == HomeLayoutPreset.EDITORIAL
     val airyRows = homeAppearance.layoutPreset == HomeLayoutPreset.AIRY
 
@@ -4735,7 +4739,7 @@ internal fun ChatListRow(
                 vertical = if (homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 3.dp else 1.dp
             )
             .clip(RoundedCornerShape(rowRadius))
-            .height(rowHeight)
+            .heightIn(min = 48.dp)
             .background(rowBg)
             .then(
                 if (selected) {
@@ -4817,7 +4821,7 @@ internal fun ChatListRow(
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(if (compactRows) 1.5.dp else 3.dp)
+            verticalArrangement = Arrangement.spacedBy(if (cozyRows || compactRows) 1.5.dp else 3.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -4841,7 +4845,8 @@ internal fun ChatListRow(
                             else -> FontWeight.SemiBold
                         },
                         fontFamily = if (editorialRows) androidx.compose.ui.text.font.FontFamily.Serif else null,
-                        fontSize = ((if (compactRows) 15f else 16f) * homeAppearance.titleScale).sp,
+                        fontSize = titleSize,
+                        lineHeight = titleSize * 1.25f,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -4945,7 +4950,8 @@ internal fun ChatListRow(
                             append(draftText.replace('\n', ' ').trim())
                         },
                         color = colors.textSecondary,
-                        fontSize = (13.5f * homeAppearance.subtitleScale).sp,
+                        fontSize = previewSize,
+                        lineHeight = previewSize * 1.25f,
                         maxLines = homeAppearance.previewMaxLines,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -4986,7 +4992,8 @@ internal fun ChatListRow(
                             chat.lastMessageIsDeleted -> colors.antiDeleteRed
                             else -> colors.textSecondary
                         },
-                        fontSize = (13.5f * homeAppearance.subtitleScale).sp,
+                        fontSize = previewSize,
+                        lineHeight = previewSize * 1.25f,
                         maxLines = homeAppearance.previewMaxLines,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
