@@ -163,14 +163,17 @@ class CajuzHomeAgendaTest {
     }
 
 
-    @Test fun newConversationCanBeOpenedDirectlyWhenAvailable() {
+    @Test fun newConversationIsInOverflowNotBesideLabels() {
         var opened = false
         ui.setContent {
-            CajuzConversationHeader(actions = emptyList(), onNewChat = { opened = true }) { modifier ->
+            CajuzConversationHeader(actions = listOf(CajuzConversationAction("Nova conversa") { opened = true })) { modifier ->
                 Box(modifier)
             }
         }
-        ui.onNodeWithTag("cajuz-new-conversation").performClick()
+        ui.onNodeWithTag("cajuz-new-conversation").assertDoesNotExist()
+        ui.onNodeWithText("Nova conversa").assertDoesNotExist()
+        ui.onNodeWithTag("cajuz-conversation-overflow").performClick()
+        ui.onNodeWithText("Nova conversa").performClick()
         assertTrue(opened)
     }
 

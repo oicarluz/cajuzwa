@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.DropdownMenu
@@ -42,7 +41,6 @@ internal data class CajuzConversationAction(
 @Composable
 internal fun CajuzConversationHeader(
     actions: List<CajuzConversationAction>,
-    onNewChat: (() -> Unit)? = null,
     tabs: @Composable (Modifier) -> Unit,
 ) {
     val colors = LocalWaColors.current
@@ -52,11 +50,6 @@ internal fun CajuzConversationHeader(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         tabs(Modifier.weight(1f))
-        if (onNewChat != null) {
-            IconButton(onClick = onNewChat, modifier = Modifier.testTag("cajuz-new-conversation")) {
-                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.home_new_chat), tint = colors.textPrimary)
-            }
-        }
         var menuOpen by remember { mutableStateOf(false) }
         if (actions.isNotEmpty()) Box {
             IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("cajuz-conversation-overflow")) {
