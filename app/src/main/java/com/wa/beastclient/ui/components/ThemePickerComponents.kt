@@ -96,13 +96,9 @@ import androidx.compose.ui.semantics.Role
 
 @Composable
 fun ThemeSelectorGrid(
-    selectedTheme: WuppThemeMode,
-    onSelectTheme: (WuppThemeMode) -> Unit,
     modifier: Modifier = Modifier,
     selectedAccent: WuppAccentColor = WuppAccentColor.DEFAULT,
     onSelectAccent: ((WuppAccentColor) -> Unit)? = null,
-    pureBlackOled: Boolean = false,
-    onTogglePureBlackOled: ((Boolean) -> Unit)? = null,
     dynamicMaterialYou: Boolean = false,
     onToggleDynamicMaterialYou: ((Boolean) -> Unit)? = null,
     bubbleCornerRadiusDp: Int = 17,
@@ -121,6 +117,7 @@ fun ThemeSelectorGrid(
     extraContent: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalWaColors.current
+    val selectedTheme = WuppThemeMode.LIGHT
     val fontPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -146,30 +143,12 @@ fun ThemeSelectorGrid(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Horizontal scrollable or compact 2-col theme grid inside a constrained box when 10 themes exist
-        val rows = WuppThemeMode.entries.chunked(2)
-        rows.forEach { rowModes ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                rowModes.forEach { mode ->
-                    // Each card shows its theme's own icon pack, so the look is visible before picking.
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        com.wa.beastclient.ui.icons.LocalWuppIconPack provides mode.look().iconPack
-                    ) {
-                        ThemePreviewCard(
-                            mode = mode,
-                            selected = mode == selectedTheme,
-                            pureBlackOled = pureBlackOled,
-                            dynamicMaterialYou = dynamicMaterialYou,
-                            onClick = { onSelectTheme(mode) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
+        ThemePreviewCard(
+            mode = selectedTheme,
+            selected = true,
+            dynamicMaterialYou = dynamicMaterialYou,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         extraContent?.invoke()
 
@@ -219,45 +198,6 @@ fun ThemeSelectorGrid(
             }
         }
 
-        if (onTogglePureBlackOled != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(WuppRadius.Large))
-                    .background(colors.appSurface.copy(alpha = 0.55f))
-                    .toggleable(
-                        value = pureBlackOled,
-                        role = Role.Switch,
-                        onValueChange = { onTogglePureBlackOled?.invoke(it) }
-                    )
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.ui_theme_picker_pure_black_oled_mode),
-                        color = colors.textPrimary,
-                        fontSize = WuppTextSize.Body,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = stringResource(R.string.ui_theme_picker_true_000000_black_surfaces_chrome),
-                        color = colors.textSecondary,
-                        fontSize = WuppTextSize.Label
-                    )
-                }
-                Switch(
-                    checked = pureBlackOled,
-                    onCheckedChange = null,
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = colors.accentGreen,
-                        checkedThumbColor = Color.White
-                    )
-                )
-            }
-        }
-
         if (onSelectAccent != null) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -281,9 +221,8 @@ fun ThemeSelectorGrid(
                     val themeBase = colorsForTheme(
                         mode = selectedTheme,
                         accent = WuppAccentColor.DEFAULT,
-                        pureBlackOled = pureBlackOled,
                         dynamicScheme = if (dynamicMaterialYou) {
-                            resolvePlatformDynamicColorScheme(context, pureBlackOled || colorsForTheme(selectedTheme).isDark)
+                            resolvePlatformDynamicColorScheme(context, isDark = false)
                         } else {
                             null
                         }
@@ -340,7 +279,7 @@ fun ThemeSelectorGrid(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val defaultPreview = colorsForTheme(selectedTheme, selectedAccent, pureBlackOled = pureBlackOled).outgoingBubble
+                    val defaultPreview = colorsForTheme(selectedTheme, selectedAccent).outgoingBubble
                     bubbleSwatches.forEach { (argb, label) ->
                         val isSelected = customOutgoingBubbleArgb == argb
                         val chipColor = if (argb == 0L) defaultPreview else Color(argb)
@@ -531,13 +470,9 @@ fun ThemeSelectorGrid(
 
 @Composable
 fun ThemePickerDialog(
-    selectedTheme: WuppThemeMode,
-    onSelectTheme: (WuppThemeMode) -> Unit,
     onDismiss: () -> Unit,
     selectedAccent: WuppAccentColor = WuppAccentColor.DEFAULT,
     onSelectAccent: ((WuppAccentColor) -> Unit)? = null,
-    pureBlackOled: Boolean = false,
-    onTogglePureBlackOled: ((Boolean) -> Unit)? = null,
     dynamicMaterialYou: Boolean = false,
     onToggleDynamicMaterialYou: ((Boolean) -> Unit)? = null,
     bubbleCornerRadiusDp: Int = 17,
@@ -563,7 +498,7 @@ fun ThemePickerDialog(
         textContentColor = colors.textSecondary,
         title = {
             Text(
-                text = stringResource(R.string.ui_theme_picker_themes_oled_fonts),
+                text = stringResource(R.string.settings_section_appearance),
                 fontWeight = FontWeight.SemiBold,
                 fontSize = WuppTextSize.Headline
             )
@@ -576,12 +511,8 @@ fun ThemePickerDialog(
                     .verticalScroll(rememberScrollState())
             ) {
                 ThemeSelectorGrid(
-                    selectedTheme = selectedTheme,
-                    onSelectTheme = onSelectTheme,
                     selectedAccent = selectedAccent,
                     onSelectAccent = onSelectAccent,
-                    pureBlackOled = pureBlackOled,
-                    onTogglePureBlackOled = onTogglePureBlackOled,
                     dynamicMaterialYou = dynamicMaterialYou,
                     onToggleDynamicMaterialYou = onToggleDynamicMaterialYou,
                     bubbleCornerRadiusDp = bubbleCornerRadiusDp,
@@ -615,7 +546,6 @@ private fun ThemePreviewCard(
     selected: Boolean,
     pureBlackOled: Boolean = false,
     dynamicMaterialYou: Boolean = false,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -656,8 +586,7 @@ private fun ThemePreviewCard(
                 width = if (selected) 2.dp else 1.dp,
                 color = borderColor,
                 shape = RoundedCornerShape(WuppRadius.Large)
-            )
-            .clickable(onClick = onClick),
+            ),
         shape = RoundedCornerShape(WuppRadius.Large),
         color = cardBg
     ) {

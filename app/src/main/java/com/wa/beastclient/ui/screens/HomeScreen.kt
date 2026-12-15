@@ -8169,8 +8169,6 @@ private fun ToolsVaultTab(
                                     }
                                 }
                                 ThemeSelectorGrid(
-                                    selectedTheme = stealth.themeMode,
-                                    onSelectTheme = { viewModel.setThemeMode(it) },
                                     extraContent = {
                                         com.wa.beastclient.ui.components.StyleStudioSection(
                                             iconPack = stealth.iconPack,
@@ -8184,8 +8182,6 @@ private fun ToolsVaultTab(
                                     },
                                     selectedAccent = stealth.accentColor,
                                     onSelectAccent = { viewModel.setAccentColor(it) },
-                                    pureBlackOled = stealth.pureBlackOled,
-                                    onTogglePureBlackOled = { viewModel.setPureBlackOled(it) },
                                     dynamicMaterialYou = stealth.dynamicMaterialYou,
                                     onToggleDynamicMaterialYou = { viewModel.setDynamicMaterialYou(it) },
                                     bubbleCornerRadiusDp = stealth.bubbleCornerRadiusDp,

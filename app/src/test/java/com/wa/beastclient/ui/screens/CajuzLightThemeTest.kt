@@ -1,0 +1,59 @@
+package com.wa.beastclient.ui.screens
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import com.wa.beastclient.R
+import com.wa.beastclient.domain.stealth.StealthMatrixManager
+import com.wa.beastclient.ui.components.ThemeSelectorGrid
+import com.wa.beastclient.ui.theme.WuppAccentColor
+import com.wa.beastclient.ui.theme.WuppThemeMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR-w360dp-h640dp")
+class CajuzLightThemeTest {
+    @get:Rule val ui = createComposeRule()
+
+    @Test fun legacyThemesLoadAsLightWithoutResettingOtherPreferences() {
+        val prefs = RuntimeEnvironment.getApplication()
+            .getSharedPreferences("cajuz-theme-regression", Context.MODE_PRIVATE)
+        for (old in WuppThemeMode.entries + listOf(null)) {
+            prefs.edit().clear()
+                .putString("app_theme_mode", old?.storageKey)
+                .putBoolean("dark_theme", true)
+                .putBoolean("pure_black_oled", true)
+                .putString("app_accent_color", WuppAccentColor.OCEAN.storageKey)
+                .putBoolean("dynamic_material_you", true)
+                .putInt("bubble_corner_radius_dp", 19)
+                .putString("home_wallpaper_uri", "file:/example.jpg")
+                .commit()
+            val result = StealthMatrixManager.readConfigFromPrefs(prefs, 0L)
+            assertEquals(WuppThemeMode.LIGHT, result.themeMode)
+            assertEquals(WuppAccentColor.OCEAN, result.accentColor)
+            assertTrue(result.dynamicMaterialYou)
+            assertEquals(19, result.bubbleCornerRadiusDp)
+            assertEquals("file:/example.jpg", result.homeWallpaperUri)
+        }
+    }
+
+    @Test fun onlyLightThemeIsListedAndMaterialYouIsStillAvailable() {
+        val context = RuntimeEnvironment.getApplication()
+        ui.setContent { ThemeSelectorGrid(onToggleDynamicMaterialYou = {}) }
+        ui.onNodeWithText(context.getString(R.string.wupp_theme_mode_light_label)).assertExists()
+        ui.onNodeWithText(context.getString(R.string.ui_theme_picker_material_you_dynamic_colors)).assertExists()
+        for (mode in WuppThemeMode.entries - WuppThemeMode.LIGHT) {
+            ui.onNodeWithText(context.getString(mode.labelRes)).assertDoesNotExist()
+        }
+        ui.onNodeWithText(context.getString(R.string.ui_theme_picker_pure_black_oled_mode))
+            .assertDoesNotExist()
+    }
+}

@@ -283,7 +283,6 @@ open class MainActivity : FragmentActivity() {
             val isNativeLoaded = remember { Whatsbridge.isNativeLoaded }
             if (!isNativeLoaded) {
                 WuppTheme(
-                    themeMode = com.wa.beastclient.ui.theme.WuppThemeMode.AMOLED,
                     assetManager = assets
                 ) {
                     val colors = LocalWaColors.current
@@ -514,7 +513,6 @@ open class MainActivity : FragmentActivity() {
             WuppTheme(
                 themeMode = stealth.themeMode,
                 accentColor = stealth.accentColor,
-                pureBlackOled = stealth.pureBlackOled,
                 dynamicColors = stealth.dynamicMaterialYou,
                 useSystemFont = stealth.useSystemFont,
                 fontStyle = stealth.fontStyle,

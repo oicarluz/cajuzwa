@@ -20,7 +20,6 @@ import com.wa.beastclient.ui.theme.WuppBubbleStyle
 import com.wa.beastclient.ui.theme.WuppClockFormat
 import com.wa.beastclient.ui.theme.WuppFontStyle
 import com.wa.beastclient.ui.theme.WuppThemeMode
-import com.wa.beastclient.ui.theme.colorsForTheme
 import com.wa.beastclient.ui.theme.WuppTickStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -200,7 +199,6 @@ data class GlobalStealthConfig(
     val disappearingImmunity: Boolean = true,
     /** Messages forwarded from Wupp go out as new messages, without WhatsApp's "Forwarded" label. */
     val hideForwardedFlag: Boolean = false,
-    val themeMode: WuppThemeMode = WuppThemeMode.AMOLED,
     val accentColor: WuppAccentColor = WuppAccentColor.DEFAULT,
     val useSystemFont: Boolean = false,
     val quickReactionEmojis: List<String> = StealthMatrixManager.DEFAULT_QUICK_REACTIONS,
@@ -259,6 +257,7 @@ data class GlobalStealthConfig(
     val suppressIncomingRingWhenOfficialInstalled: Boolean = false,
     val officialCallMuteConfirmed: Boolean = false,
     val antiCallMode: AntiCallMode = AntiCallMode.OFF,
+    // Retain the legacy preference for backups; CajuzWA does not apply this theme override.
     val pureBlackOled: Boolean = false,
     val dynamicMaterialYou: Boolean = false,
     val fontStyle: WuppFontStyle = WuppFontStyle.ROBO_CLEAN,
@@ -315,6 +314,8 @@ data class GlobalStealthConfig(
     /** Home wallpaper blur in dp, 0..24 (Android 12+). */
     val homeWallpaperBlur: Float = 0f
 ) {
+    val themeMode: WuppThemeMode get() = WuppThemeMode.LIGHT
+
     fun hidesNamesIn(chatJid: String): Boolean = hideChatContactNames || chatJid in perChatHideNames
     fun hidesDpsIn(chatJid: String): Boolean = hideChatProfilePictures || chatJid in perChatHideDps
     /** Keeps deleted and edited messages for this chat (Message History). */
@@ -570,7 +571,7 @@ object StealthMatrixManager {
         }
     }
 
-    private fun readConfigFromPrefs(prefs: SharedPreferences, now: Long): GlobalStealthConfig =
+    internal fun readConfigFromPrefs(prefs: SharedPreferences, now: Long): GlobalStealthConfig =
         GlobalStealthConfig(
             ghostPresence = prefs.getBoolean(KEY_GHOST_PRESENCE, true),
             hideReadReceipts = prefs.getBoolean(KEY_HIDE_READ, false),
@@ -581,10 +582,6 @@ object StealthMatrixManager {
             ghostOutboundGuardPrompt = prefs.getBoolean(KEY_GHOST_GUARD_PROMPT, false),
             disappearingImmunity = prefs.getBoolean(KEY_DISAPPEARING_IMMUNITY, true),
             hideForwardedFlag = prefs.getBoolean(KEY_HIDE_FORWARDED_FLAG, false),
-            themeMode = WuppThemeMode.fromStorageKey(
-                prefs.getString(KEY_THEME_MODE, null),
-                prefs.getBoolean(KEY_DARK_THEME, true)
-            ),
             accentColor = WuppAccentColor.fromStorageKey(prefs.getString(KEY_ACCENT_COLOR, null)),
             useSystemFont = prefs.getBoolean(KEY_USE_SYSTEM_FONT, false),
             quickReactionEmojis = parseQuickReactions(prefs.getString(KEY_QUICK_REACTIONS, null)),
@@ -707,10 +704,7 @@ object StealthMatrixManager {
                 .putBoolean(KEY_HIDE_FORWARDED_FLAG, updated.hideForwardedFlag)
                 .putString(KEY_THEME_MODE, updated.themeMode.storageKey)
                 .putString(KEY_ACCENT_COLOR, updated.accentColor.storageKey)
-                .putBoolean(
-                    KEY_DARK_THEME,
-                    colorsForTheme(updated.themeMode).isDark
-                )
+                .putBoolean(KEY_DARK_THEME, false)
                 .putBoolean(KEY_USE_SYSTEM_FONT, updated.useSystemFont)
                 .putString(KEY_QUICK_REACTIONS, encodeQuickReactions(updated.quickReactionEmojis))
                 .putBoolean(KEY_CLASSIC_LOOK, updated.classicFlatLook)

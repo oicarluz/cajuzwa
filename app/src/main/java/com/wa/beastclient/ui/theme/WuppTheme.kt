@@ -510,7 +510,7 @@ fun colorsForTheme(
     return resolved
 }
 
-val LocalWaColors = staticCompositionLocalOf { WaAmoledColors }
+val LocalWaColors = staticCompositionLocalOf { WaLightColors }
 val LocalWaMonoFamily = staticCompositionLocalOf<FontFamily> { FontFamily.Monospace }
 val LocalWuppShowSeconds = staticCompositionLocalOf { false }
 val LocalWuppUse24Hour = staticCompositionLocalOf { false }
@@ -529,7 +529,7 @@ val LocalWuppBubbleRadiusDp = staticCompositionLocalOf { 15 }
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WuppTheme(
-    themeMode: WuppThemeMode = WuppThemeMode.AMOLED,
+    themeMode: WuppThemeMode = WuppThemeMode.LIGHT,
     accentColor: WuppAccentColor = WuppAccentColor.DEFAULT,
     pureBlackOled: Boolean = false,
     dynamicColors: Boolean = false,

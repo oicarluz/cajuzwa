@@ -88,7 +88,6 @@ import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.components.StagedOutboundMedia
 import com.wa.beastclient.ui.components.probeVideoMetadata
 import com.wa.beastclient.ui.theme.LocaleHelper
-import com.wa.beastclient.ui.theme.WuppThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -1382,10 +1381,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { WaRealtimeService.setGhostPresence(next) }
     }
 
-    fun setThemeMode(themeMode: WuppThemeMode) {
-        StealthMatrixManager.updateConfig { it.copy(themeMode = themeMode) }
-    }
-
     fun setAccentColor(accentColor: com.wa.beastclient.ui.theme.WuppAccentColor) {
         StealthMatrixManager.updateConfig { it.copy(accentColor = accentColor) }
     }
@@ -1397,10 +1392,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 fontStyle = if (enabled) com.wa.beastclient.ui.theme.WuppFontStyle.SYSTEM else com.wa.beastclient.ui.theme.WuppFontStyle.ROBO_CLEAN
             )
         }
-    }
-
-    fun setPureBlackOled(enabled: Boolean) {
-        StealthMatrixManager.updateConfig { it.copy(pureBlackOled = enabled) }
     }
 
     fun setDynamicMaterialYou(enabled: Boolean) {
