@@ -832,6 +832,11 @@ fun HomeScreen(
     val hostActivity = remember(context) { context.findFragmentActivity() }
     val pinAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
     val switchingProfileAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
+    KeepCfsProfilePhotoSynced(
+        viewModel, followUpAccount, pinAccountGeneration, bridgeStatus.ownJid,
+        canSync = bridgeStatus.isLoggedIn && !switchingProfileAccount && !syncedLabelsAppLocked &&
+            !stealth.hideChatProfilePictures && !stealth.offlineMode,
+    )
     val profileNavJid = bridgeStatus.ownJid.takeIf { !switchingProfileAccount && it.isNotBlank() }
     val profileNavAvatar = remember(profileNavJid, allChats, pinAccountGeneration) {
         profileNavJid?.substringBefore("@")?.substringBefore(":")?.takeIf { it.isNotBlank() }?.let { user ->
