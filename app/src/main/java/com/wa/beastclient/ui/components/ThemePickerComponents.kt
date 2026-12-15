@@ -74,7 +74,6 @@ import androidx.compose.ui.unit.sp
 import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppAccentColor
-import com.wa.beastclient.ui.theme.WuppFontStyle
 import com.wa.beastclient.ui.theme.WuppThemeMode
 import com.wa.beastclient.ui.theme.colorsForTheme
 import com.wa.beastclient.ui.theme.contrastingContentColor
@@ -102,21 +101,10 @@ fun ThemeSelectorGrid(
     customOutgoingBubbleArgb: Long = 0L,
     customIncomingBubbleArgb: Long = 0L,
     onCustomBubbleColorsChange: ((Long, Long) -> Unit)? = null,
-    selectedFontStyle: WuppFontStyle = WuppFontStyle.ROBO_CLEAN,
-    hasImportedFont: Boolean = false,
-    onSelectFontStyle: ((WuppFontStyle) -> Unit)? = null,
-    onImportCustomFontUri: ((Uri) -> Unit)? = null,
     extraContent: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalWaColors.current
     val selectedTheme = WuppThemeMode.LIGHT
-    val fontPickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            onImportCustomFontUri?.invoke(uri)
-        }
-    }
 
     val bubbleSwatches = remember {
         listOf(
@@ -400,56 +388,6 @@ fun ThemeSelectorGrid(
             }
         }
 
-        if (onSelectFontStyle != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = appString(R.string.theme_picker_typography, selectedFontStyle.label),
-                    color = colors.textSecondary,
-                    fontSize = WuppTextSize.Label,
-                    fontWeight = FontWeight.Medium
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    WuppFontStyle.entries.forEach { fontOpt ->
-                        if (fontOpt == WuppFontStyle.CUSTOM && !hasImportedFont && onImportCustomFontUri == null) return@forEach
-                        val isSelected = selectedFontStyle == fontOpt
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                if (fontOpt == WuppFontStyle.CUSTOM && !hasImportedFont && onImportCustomFontUri != null) {
-                                    AppLockManager.suspendNextBackgroundLock()
-                                    fontPickerLauncher.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "*/*"))
-                                } else {
-                                    onSelectFontStyle(fontOpt)
-                                }
-                            },
-                            label = { Text(fontOpt.label, fontSize = WuppTextSize.Label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.pillActiveBg,
-                                selectedLabelColor = colors.pillActiveText
-                            )
-                        )
-                    }
-                    if (onImportCustomFontUri != null) {
-                        OutlinedButton(
-                            onClick = {
-                                AppLockManager.suspendNextBackgroundLock()
-                                fontPickerLauncher.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "*/*"))
-                            },
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Icon(Icons.Rounded.TextFields, null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (hasImportedFont) appString(R.string.theme_picker_replace_ttf) else appString(R.string.theme_picker_import_ttf_otf), fontSize = WuppTextSize.Label)
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -469,10 +407,6 @@ fun ThemePickerDialog(
     customOutgoingBubbleArgb: Long = 0L,
     customIncomingBubbleArgb: Long = 0L,
     onCustomBubbleColorsChange: ((Long, Long) -> Unit)? = null,
-    selectedFontStyle: WuppFontStyle = WuppFontStyle.ROBO_CLEAN,
-    hasImportedFont: Boolean = false,
-    onSelectFontStyle: ((WuppFontStyle) -> Unit)? = null,
-    onImportCustomFontUri: ((Uri) -> Unit)? = null,
     extraContent: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalWaColors.current
@@ -509,10 +443,6 @@ fun ThemePickerDialog(
                     customOutgoingBubbleArgb = customOutgoingBubbleArgb,
                     customIncomingBubbleArgb = customIncomingBubbleArgb,
                     onCustomBubbleColorsChange = onCustomBubbleColorsChange,
-                    selectedFontStyle = selectedFontStyle,
-                    hasImportedFont = hasImportedFont,
-                    onSelectFontStyle = onSelectFontStyle,
-                    onImportCustomFontUri = onImportCustomFontUri,
                     extraContent = extraContent
                 )
             }

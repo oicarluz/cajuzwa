@@ -7094,7 +7094,6 @@ private fun ToolsVaultTab(
     var showGalleryContactsDialog by remember { mutableStateOf(false) }
     var showWallpaperDialog by remember { mutableStateOf(false) }
     var showHomeWallpaperDialog by remember { mutableStateOf(false) }
-    var showEmojiStyleDialog by remember { mutableStateOf(false) }
     var showAppLockDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showHideNotifGuide by remember { mutableStateOf(false) }
@@ -8143,11 +8142,7 @@ private fun ToolsVaultTab(
                                     onToggleBubbleTailOnTop = { on -> viewModel.updateGlobalStealth { c -> c.copy(bubbleTailOnTop = on) } },
                                     customOutgoingBubbleArgb = stealth.customOutgoingBubbleArgb,
                                     customIncomingBubbleArgb = stealth.customIncomingBubbleArgb,
-                                    onCustomBubbleColorsChange = { outArgb, inArgb -> viewModel.setCustomBubbleColors(outArgb, inArgb) },
-                                    selectedFontStyle = stealth.fontStyle,
-                                    hasImportedFont = stealth.customFontPath.isNotBlank(),
-                                    onSelectFontStyle = { viewModel.setFontStyle(it) },
-                                    onImportCustomFontUri = { viewModel.importCustomFontFromUri(it) }
+                                    onCustomBubbleColorsChange = { outArgb, inArgb -> viewModel.setCustomBubbleColors(outArgb, inArgb) }
                                 )
                             }
                         }
@@ -8204,25 +8199,6 @@ private fun ToolsVaultTab(
                                 }
                             }
                         )
-                        // #497: emoji look in chats.
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.ReactionAdd,
-                            title = stringResource(R.string.emoji_style_title),
-                            subtitle = stringResource(com.wa.beastclient.data.emoji.EmojiStyle.fromKey(stealth.emojiStyle).labelRes),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { showEmojiStyleDialog = true }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Typeface,
-                            title = stringResource(R.string.settings_system_font_title),
-                            checked = stealth.useSystemFont,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_system_font_title) to
-                                    context.getString(R.string.settings_system_font_subtitle)
-                            },
-                            onCheckedChange = { viewModel.setUseSystemFont(it) }
-                        )
                         ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.EnterKey,
                             title = stringResource(R.string.settings_enter_sends_title),
@@ -8236,20 +8212,6 @@ private fun ToolsVaultTab(
                                 viewModel.updateGlobalStealth { c -> c.copy(enterIsSend = it) }
                             }
                         )
-                        // #483: rearrange the message bar buttons.
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.AttachCamera,
-                            title = stringResource(R.string.settings_composer_swap_camera_title),
-                            checked = stealth.composerSwapCameraAndAttach,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_composer_swap_camera_title) to
-                                    context.getString(R.string.settings_composer_swap_camera_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(composerSwapCameraAndAttach = it) }
-                            }
-                        )
                         ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.AttachGallery,
                             title = stringResource(R.string.settings_composer_attach_inside_title),
@@ -8261,19 +8223,6 @@ private fun ToolsVaultTab(
                             },
                             onCheckedChange = {
                                 viewModel.updateGlobalStealth { c -> c.copy(composerAttachInsideField = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.StickerCheck,
-                            title = stringResource(R.string.settings_confirm_sticker_title),
-                            checked = stealth.confirmStickerSend,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_confirm_sticker_title) to
-                                    context.getString(R.string.settings_confirm_sticker_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(confirmStickerSend = it) }
                             }
                         )
                         ExpressiveSegmentedActionRow(
@@ -8314,19 +8263,6 @@ private fun ToolsVaultTab(
                             },
                             onCheckedChange = {
                                 viewModel.updateGlobalStealth { c -> c.copy(alwaysShowContactBio = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Layout,
-                            title = stringResource(R.string.settings_look_classic_ui_title),
-                            checked = stealth.classicFlatLook,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_classic_ui_title) to
-                                    context.getString(R.string.settings_look_classic_ui_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(classicFlatLook = it) }
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
@@ -8948,13 +8884,6 @@ private fun ToolsVaultTab(
         )
     }
 
-    if (showEmojiStyleDialog) {
-        com.wa.beastclient.ui.components.EmojiStyleDialog(
-            selectedKey = stealth.emojiStyle,
-            onSelect = { key -> viewModel.updateGlobalStealth { c -> c.copy(emojiStyle = key) } },
-            onDismiss = { showEmojiStyleDialog = false }
-        )
-    }
     if (showHomeWallpaperDialog) {
         com.wa.beastclient.ui.components.HomeWallpaperDialog(
             currentUri = stealth.homeWallpaperUri,

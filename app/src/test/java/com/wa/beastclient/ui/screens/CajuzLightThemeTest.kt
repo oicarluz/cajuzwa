@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.theme.WuppClockFormat
+import com.wa.beastclient.ui.theme.WuppFontStyle
 import com.wa.beastclient.ui.components.ThemeSelectorGrid
 import com.wa.beastclient.ui.theme.WuppAccentColor
 import com.wa.beastclient.ui.theme.WuppBubbleStyle
@@ -36,6 +37,13 @@ class CajuzLightThemeTest {
                 .putString("app_theme_mode", old?.storageKey)
                 .putBoolean("dark_theme", true)
                 .putString("clock_format_mode", "24h")
+                .putBoolean("use_system_font", true)
+                .putString("font_style", "custom")
+                .putBoolean("classic_whatsapp_look", true)
+                .putString("emoji_style", "apple")
+                .putBoolean("composer_swap_camera_attach", true)
+                .putBoolean("confirm_sticker_send", true)
+                .putInt("sticker_size_dp", 130)
                 .putBoolean("hide_home_camera_shortcut", true)
                 .putBoolean("hide_stealth_status_badges", true)
                 .putBoolean("separate_channels_tab", false)
@@ -56,6 +64,13 @@ class CajuzLightThemeTest {
                 .commit()
             val result = StealthMatrixManager.readConfigFromPrefs(prefs, 0L)
             assertEquals(WuppThemeMode.LIGHT, result.themeMode)
+            assertEquals(WuppFontStyle.ROBO_CLEAN, result.fontStyle)
+            assertFalse(result.useSystemFont)
+            assertEquals("system", result.emojiStyle)
+            assertFalse(result.classicFlatLook)
+            assertFalse(result.composerSwapCameraAndAttach)
+            assertFalse(result.confirmStickerSend)
+            assertEquals(130, result.stickerSizeDp)
             assertEquals(WuppClockFormat.SYSTEM, result.clockFormat)
             assertFalse(result.hideHomeCameraShortcut)
             assertFalse(result.hideStealthStatusBadges)
@@ -81,6 +96,7 @@ class CajuzLightThemeTest {
         ui.setContent { ThemeSelectorGrid(onToggleDynamicMaterialYou = {}) }
         ui.onNodeWithText(context.getString(R.string.wupp_theme_mode_light_label)).assertDoesNotExist()
         ui.onNodeWithText(context.getString(R.string.ui_theme_picker_material_you_dynamic_colors)).assertExists()
+        ui.onNodeWithText(context.getString(R.string.theme_picker_typography, WuppFontStyle.ROBO_CLEAN.label)).assertDoesNotExist()
         for (mode in WuppThemeMode.entries - WuppThemeMode.LIGHT) {
             ui.onNodeWithText(context.getString(mode.labelRes)).assertDoesNotExist()
         }

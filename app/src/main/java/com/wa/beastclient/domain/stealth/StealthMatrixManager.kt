@@ -200,8 +200,6 @@ data class GlobalStealthConfig(
     /** Messages forwarded from Wupp go out as new messages, without WhatsApp's "Forwarded" label. */
     val hideForwardedFlag: Boolean = false,
     val accentColor: WuppAccentColor = WuppAccentColor.DEFAULT,
-    val useSystemFont: Boolean = false,
-    val classicFlatLook: Boolean = false,
     /** Smooth mode: "auto" (on for lower-end phones), "on" or "off". See DevicePerformance. */
     val smoothMode: String = "auto",
     val alwaysShowContactBio: Boolean = true,
@@ -215,10 +213,6 @@ data class GlobalStealthConfig(
     val chatFontScale: Float = 1.0f,
     /** How big stickers show in chats, in dp (#499). */
     val stickerSizeDp: Int = STICKER_SIZE_DEFAULT_DP,
-    /** Emoji look in chats: an [com.wa.beastclient.data.emoji.EmojiStyle] key (#497). */
-    val emojiStyle: String = "system",
-    /** Composer: camera on the left, attach (+) on the right (#483). */
-    val composerSwapCameraAndAttach: Boolean = false,
     /** Composer: attach (+) sits inside the message field, next to the sticker button (#483). */
     val composerAttachInsideField: Boolean = false,
     val notifyDmEnabled: Boolean = true,
@@ -252,7 +246,6 @@ data class GlobalStealthConfig(
     // Retain the legacy preference for backups; CajuzWA does not apply this theme override.
     val pureBlackOled: Boolean = false,
     val dynamicMaterialYou: Boolean = false,
-    val fontStyle: WuppFontStyle = WuppFontStyle.ROBO_CLEAN,
     val customFontPath: String = "",
     val bubbleCornerRadiusDp: Int = 15,
     val bubbleTails: Boolean = true,
@@ -277,8 +270,6 @@ data class GlobalStealthConfig(
     val hideChatProfilePictures: Boolean = false,
     /** Statuses move on by themselves; off = each one stays until you tap (#363). */
     val statusAutoAdvance: Boolean = true,
-    /** Ask before a tapped sticker is sent (#267). */
-    val confirmStickerSend: Boolean = false,
     /** Bundle chat notifications under one summary, like the official app (#351). */
     val groupMessageNotifications: Boolean = true,
     /** Shows the Ghost/Visible quick switch on the Chats screen (#315). */
@@ -302,6 +293,12 @@ data class GlobalStealthConfig(
     /** Home wallpaper blur in dp, 0..24 (Android 12+). */
     val homeWallpaperBlur: Float = 0f
 ) {
+    val useSystemFont: Boolean get() = false
+    val classicFlatLook: Boolean get() = false
+    val emojiStyle: String get() = "system"
+    val composerSwapCameraAndAttach: Boolean get() = false
+    val fontStyle: WuppFontStyle get() = WuppFontStyle.ROBO_CLEAN
+    val confirmStickerSend: Boolean get() = false
     val themeMode: WuppThemeMode get() = WuppThemeMode.LIGHT
     val clockFormat: WuppClockFormat get() = WuppClockFormat.SYSTEM
     val hideHomeCameraShortcut: Boolean get() = false
@@ -579,8 +576,6 @@ object StealthMatrixManager {
             disappearingImmunity = prefs.getBoolean(KEY_DISAPPEARING_IMMUNITY, true),
             hideForwardedFlag = prefs.getBoolean(KEY_HIDE_FORWARDED_FLAG, false),
             accentColor = WuppAccentColor.fromStorageKey(prefs.getString(KEY_ACCENT_COLOR, null)),
-            useSystemFont = prefs.getBoolean(KEY_USE_SYSTEM_FONT, false),
-            classicFlatLook = prefs.getBoolean(KEY_CLASSIC_LOOK, false),
             smoothMode = prefs.getString(KEY_SMOOTH_MODE, null) ?: "auto",
             alwaysShowContactBio = prefs.getBoolean(KEY_ALWAYS_SHOW_BIO, true),
             compactChatRows = prefs.getBoolean(KEY_COMPACT_CHAT_ROWS, false),
@@ -592,8 +587,6 @@ object StealthMatrixManager {
             chatFontScale = prefs.getFloat(KEY_CHAT_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.25f),
             stickerSizeDp = prefs.getInt(KEY_STICKER_SIZE_DP, STICKER_SIZE_DEFAULT_DP)
                 .coerceIn(STICKER_SIZE_MIN_DP, STICKER_SIZE_MAX_DP),
-            emojiStyle = prefs.getString(KEY_EMOJI_STYLE, "system").orEmpty().ifBlank { "system" },
-            composerSwapCameraAndAttach = prefs.getBoolean(KEY_COMPOSER_SWAP_CAMERA_ATTACH, false),
             composerAttachInsideField = prefs.getBoolean(KEY_COMPOSER_ATTACH_INSIDE, false),
             notifyDmEnabled = prefs.getBoolean(KEY_NOTIFY_DM, true),
             notifyGroupEnabled = prefs.getBoolean(KEY_NOTIFY_GROUP, true),
@@ -625,10 +618,6 @@ object StealthMatrixManager {
             antiCallMode = AntiCallMode.fromStorageKey(prefs.getString(KEY_ANTI_CALL_MODE, null)),
             pureBlackOled = prefs.getBoolean(KEY_PURE_BLACK_OLED, false),
             dynamicMaterialYou = prefs.getBoolean(KEY_DYNAMIC_MATERIAL_YOU, false),
-            fontStyle = WuppFontStyle.fromStorageKey(
-                prefs.getString(KEY_FONT_STYLE, null),
-                prefs.getBoolean(KEY_USE_SYSTEM_FONT, false)
-            ),
             customFontPath = prefs.getString(KEY_CUSTOM_FONT_PATH, "") ?: "",
             bubbleCornerRadiusDp = prefs.getInt(KEY_BUBBLE_CORNER_RADIUS_DP, 15).coerceIn(4, 24),
             bubbleTails = prefs.getBoolean(KEY_BUBBLE_TAILS, true),
@@ -648,7 +637,6 @@ object StealthMatrixManager {
             hideChatContactNames = prefs.getBoolean(KEY_HIDE_CHAT_CONTACT_NAMES, false),
             hideChatProfilePictures = prefs.getBoolean(KEY_HIDE_CHAT_PROFILE_PICTURES, false),
             statusAutoAdvance = prefs.getBoolean(KEY_STATUS_AUTO_ADVANCE, true),
-            confirmStickerSend = prefs.getBoolean(KEY_CONFIRM_STICKER_SEND, false),
             groupMessageNotifications = prefs.getBoolean(KEY_GROUP_MESSAGE_NOTIFICATIONS, true),
             ghostProfilesEnabled = prefs.getBoolean(KEY_GHOST_PROFILES_ENABLED, false),
             ghostProfileVisibleActive = prefs.getBoolean(KEY_GHOST_PROFILE_VISIBLE_ACTIVE, false),
@@ -848,10 +836,6 @@ object StealthMatrixManager {
         if (applied == 0) return 0
 
         var parsed = readConfigFromPrefs(merged, System.currentTimeMillis())
-        if (parsed.fontStyle == WuppFontStyle.CUSTOM && parsed.customFontPath.isBlank()) {
-            // The imported font file is not on this phone; keep the current font instead.
-            parsed = parsed.copy(fontStyle = current.fontStyle, useSystemFont = current.useSystemFont)
-        }
         if (parsed.appLanguage != LocaleHelper.LANG_SYSTEM && parsed.appLanguage !in LocaleHelper.SUPPORTED_LANGUAGES) {
             parsed = parsed.copy(appLanguage = current.appLanguage)
         }
