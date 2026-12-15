@@ -35,4 +35,6 @@
     <string name="cajuz_mail_send_failed">Could not connect to Gmail to send this reply.</string>
     <string name="cajuz_mail_send_uncertain">Check Sent in Gmail before trying again. Delivery could not be confirmed.</string>
     <string name="cajuz_mail_sent">Reply sent via Gmail</string>
+    <string name="cajuz_mail_search">Search email</string>
+    <string name="cajuz_mail_no_matches">No results in this inbox.</string>
 </resources>

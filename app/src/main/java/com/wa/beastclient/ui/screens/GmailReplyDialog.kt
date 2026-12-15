@@ -5,7 +5,15 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.Alignment
+import com.wa.beastclient.ui.theme.LocalWaColors
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -52,12 +60,13 @@ private fun loadReplyAttachment(resolver: ContentResolver, uri: Uri): GmailAttac
 }
 
 @Composable
-internal fun GmailReplyDialog(
+internal fun GmailReplyBar(
     source: ImapMailSource,
     binding: String,
     original: MailHeader,
     onDismiss: () -> Unit,
-    onAccepted: () -> Unit,
+    onAccepted: (String) -> Unit,
+    onSendingChanged: (Boolean) -> Unit,
     onUncertain: () -> Unit,
 ) {
     val resolver = LocalContext.current.applicationContext.contentResolver
@@ -90,55 +99,65 @@ internal fun GmailReplyDialog(
         }
     }
     val resolved = target
-    AlertDialog(
-        onDismissRequest = { if (!sending && !picking) onDismiss() },
-        title = { Text(stringResource(R.string.cajuz_mail_reply)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (resolved != null) {
-                    Text(stringResource(R.string.cajuz_mail_reply_from, resolved.from), style = MaterialTheme.typography.bodySmall)
-                    Text(stringResource(R.string.cajuz_mail_reply_to, resolved.to), style = MaterialTheme.typography.bodySmall)
-                    Text(resolved.subject, style = MaterialTheme.typography.titleSmall)
-                    OutlinedTextField(body, { body = it.take(24_000) }, Modifier.fillMaxWidth(),
-                        enabled = !sending, label = { Text(stringResource(R.string.cajuz_mail_reply_body)) }, minLines = 3)
-                    if (attachment == null) TextButton(enabled = !sending && !picking, onClick = {
-                        runCatching { pick.launch("*/*") }.onFailure { issue = R.string.cajuz_mail_attach_failed }
-                    }) { Text(stringResource(R.string.cajuz_mail_attach)) }
-                    attachment?.let { file ->
-                        Row {
-                            Text(file.name, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            TextButton(onClick = { attachment = null }, enabled = !sending) {
-                                Text(stringResource(R.string.cajuz_mail_remove_attachment))
-                            }
-                        }
+    val colors = LocalWaColors.current
+    BackHandler { if (!sending && !picking) onDismiss() }
+    Surface(color = colors.appSurface, contentColor = colors.textPrimary) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    if (resolved != null) {
+                        Text(resolved.subject, style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.cajuz_mail_reply_from, resolved.from),
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.cajuz_mail_reply_to, resolved.to),
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } else Text(stringResource(R.string.cajuz_mail_reply))
+                }
+                IconButton(onClick = onDismiss, enabled = !sending && !picking) {
+                    Icon(Icons.Rounded.Close, stringResource(R.string.common_cancel))
+                }
+            }
+            issue?.let {
+                Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            attachment?.let { file ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(file.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = { attachment = null }, enabled = !sending) {
+                        Text(stringResource(R.string.cajuz_mail_remove_attachment))
                     }
                 }
-                issue?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-                if (loading || picking || sending) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !sending && !picking) { Text(stringResource(R.string.common_cancel)) } },
-        confirmButton = {
-            TextButton(enabled = resolved != null && body.isNotBlank() && issue != R.string.cajuz_mail_attach_large &&
-                issue != R.string.cajuz_mail_attach_failed && !sending && !picking, onClick = {
-                val recipient = resolved ?: return@TextButton
-                if (sending || picking) return@TextButton
-                val text = body
-                val file = attachment
-                sending = true; issue = null
-                scope.launch {
-                    try {
-                        when (source.sendGmailReply(recipient, text, file)) {
-                            GmailSendResult.ACCEPTED -> onAccepted()
-                            GmailSendResult.UNCERTAIN -> onUncertain()
-                            GmailSendResult.AUTH_FAILED -> issue = R.string.cajuz_mail_auth_error
-                            GmailSendResult.UNAVAILABLE -> issue = R.string.cajuz_mail_send_failed
-                        }
-                    } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { issue = R.string.cajuz_mail_reply_unavailable }
-                    finally { sending = false }
-                }
-            }) { Text(stringResource(R.string.common_send)) }
-        },
-    )
+            if (loading || picking || sending) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (resolved != null) Row(verticalAlignment = Alignment.Bottom) {
+                IconButton(enabled = !sending && !picking, onClick = {
+                    runCatching { pick.launch("*/*") }.onFailure { issue = R.string.cajuz_mail_attach_failed }
+                }) { Icon(Icons.Rounded.Add, stringResource(R.string.cajuz_mail_attach)) }
+                OutlinedTextField(body, { body = it.take(24_000) }, Modifier.weight(1f),
+                    enabled = !sending, placeholder = { Text(stringResource(R.string.cajuz_mail_reply_body)) },
+                    shape = CircleShape, maxLines = 4)
+                IconButton(enabled = body.isNotBlank() && issue != R.string.cajuz_mail_attach_large &&
+                    issue != R.string.cajuz_mail_attach_failed && !sending && !picking, onClick = {
+                    if (sending || picking) return@IconButton
+                    val text = body
+                    val file = attachment
+                    sending = true; onSendingChanged(true); issue = null
+                    scope.launch {
+                        try {
+                            when (source.sendGmailReply(resolved, text, file)) {
+                                GmailSendResult.ACCEPTED -> onAccepted(text)
+                                GmailSendResult.UNCERTAIN -> onUncertain()
+                                GmailSendResult.AUTH_FAILED -> issue = R.string.cajuz_mail_auth_error
+                                GmailSendResult.UNAVAILABLE -> issue = R.string.cajuz_mail_send_failed
+                            }
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { issue = R.string.cajuz_mail_reply_unavailable }
+                        finally { sending = false; onSendingChanged(false) }
+                    }
+                }) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.common_send), tint = colors.accentGreen) }
+            }
+        }
+    }
 }

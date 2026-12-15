@@ -9,6 +9,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.domain.mail.MailConversation
 import com.wa.beastclient.domain.mail.MailHeader
@@ -25,6 +29,25 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR-w360dp-h640dp")
 class CajuzMailHistoryTest {
     @get:Rule val ui = createComposeRule()
+
+    @Test fun inboxUsesOneCardPerAddressAndSearchFiltersBySubject() {
+        val source = object : MailSource {
+            override suspend fun inbox(refresh: Boolean) = MailInbox("scope", "", listOf(
+                MailHeader("1", "Memorando novo", "Secretaria <one@example.org>", "", false),
+                MailHeader("2", "Memorando antigo", "Secretaria <one@example.org>", "", true),
+                MailHeader("3", "Reunião", "Equipe <two@example.org>", "", true),
+            ))
+            override suspend fun read(binding: String, id: String) = error("Inbox must not download bodies")
+        }
+        ui.setContent {
+            Box(Modifier.size(330.dp, 520.dp)) { InboxPane(source, 0.dp) }
+        }
+        ui.onAllNodesWithTag("cajuz-mail-conversation-card").assertCountEquals(2)
+        ui.onNodeWithTag("cajuz-mail-search-fab").performClick()
+        ui.onNodeWithTag("cajuz-mail-search-field").performTextInput("antigo")
+        ui.onAllNodesWithTag("cajuz-mail-conversation-card").assertCountEquals(1)
+        ui.onNodeWithText("one@example.org").assertIsDisplayed()
+    }
 
     @Test fun newestBodyOpensDirectlyAndOlderItemsAreAboveIt() {
         val messages = (1..10).reversed().map { number ->
@@ -43,6 +66,7 @@ class CajuzMailHistoryTest {
                     "mailbox", source, 0.dp, onBack = {})
             }
         }
+        ui.onNodeWithTag("cajuz-mail-chat-header").assertIsDisplayed()
         ui.onNodeWithText("school@example.org").assertIsDisplayed()
         ui.onNodeWithText("Mensagem 10").assertIsDisplayed()
         ui.onNodeWithText("Assunto 1").assertDoesNotExist()

@@ -35,4 +35,6 @@
     <string name="cajuz_mail_send_failed">Não foi possível conectar ao Gmail para enviar a resposta.</string>
     <string name="cajuz_mail_send_uncertain">Confira Enviados no Gmail antes de tentar de novo. Não foi possível confirmar o envio.</string>
     <string name="cajuz_mail_sent">Resposta enviada pelo Gmail</string>
+    <string name="cajuz_mail_search">Buscar e-mail</string>
+    <string name="cajuz_mail_no_matches">Nenhum resultado nesta caixa.</string>
 </resources>

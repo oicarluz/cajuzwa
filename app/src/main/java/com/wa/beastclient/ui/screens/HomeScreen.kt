@@ -1551,12 +1551,11 @@ fun HomeScreen(
                         contentAlignment = Alignment.CenterStart,
                         label = "home_tab_title"
                     ) { titleTab ->
-                        if (titleTab == 0 || titleTab == CAJUZ_AGENDA_TAB_ID) return@AnimatedContent
+                        if (titleTab == 0 || titleTab == CAJUZ_AGENDA_TAB_ID || titleTab == CAJUZ_MAIL_TAB_ID) return@AnimatedContent
                         val titleText = when (titleTab) {
                             4 -> stringResource(R.string.nav_groups)
                             1 -> stringResource(R.string.nav_updates)
                             6 -> stringResource(R.string.nav_channels)
-                            CAJUZ_MAIL_TAB_ID -> stringResource(R.string.cajuz_nav_email)
                             CAJUZ_PROFILE_TAB_ID -> stringResource(R.string.cajuz_nav_profile)
                             5 -> stringResource(R.string.cajuz_calls_and_status_title)
                             else -> stringResource(R.string.nav_calls)
