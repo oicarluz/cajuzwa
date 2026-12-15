@@ -1493,18 +1493,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         StealthMatrixManager.updateConfig { it.copy(bubbleTails = enabled) }
     }
 
-    fun setBubbleStyle(style: com.wa.beastclient.ui.theme.WuppBubbleStyle) {
-        StealthMatrixManager.updateConfig { it.copy(bubbleStyle = style) }
-    }
-
-    fun setTickStyle(style: com.wa.beastclient.ui.theme.WuppTickStyle) {
-        StealthMatrixManager.updateConfig { it.copy(tickStyle = style) }
-    }
-
-    fun setIconPack(pack: com.wa.beastclient.ui.icons.WuppIconPack) {
-        StealthMatrixManager.updateConfig { it.copy(iconPack = pack) }
-    }
-
     fun setCustomBubbleColors(outgoingArgb: Long, incomingArgb: Long) {
         StealthMatrixManager.updateConfig {
             it.copy(
@@ -1542,18 +1530,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteCustomSticker(id: String) {
         if (customStickerStore.deleteSticker(id)) {
             showToast(appString(R.string.main_view_model_sticker_deleted_from_my_stickers))
-        }
-    }
-
-    fun setQuickReactionEmojis(emojis: List<String>) {
-        StealthMatrixManager.updateConfig {
-            it.copy(quickReactionEmojis = StealthMatrixManager.sanitizeQuickReactions(emojis))
-        }
-    }
-
-    fun resetQuickReactionEmojis() {
-        StealthMatrixManager.updateConfig {
-            it.copy(quickReactionEmojis = StealthMatrixManager.DEFAULT_QUICK_REACTIONS)
         }
     }
 

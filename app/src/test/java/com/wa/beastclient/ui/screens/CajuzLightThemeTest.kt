@@ -8,6 +8,9 @@ import com.wa.beastclient.R
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.components.ThemeSelectorGrid
 import com.wa.beastclient.ui.theme.WuppAccentColor
+import com.wa.beastclient.ui.theme.WuppBubbleStyle
+import com.wa.beastclient.ui.theme.WuppTickStyle
+import com.wa.beastclient.ui.icons.WuppIconPack
 import com.wa.beastclient.ui.theme.WuppThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,6 +34,10 @@ class CajuzLightThemeTest {
                 .putString("app_theme_mode", old?.storageKey)
                 .putBoolean("dark_theme", true)
                 .putBoolean("pure_black_oled", true)
+                .putString("icon_pack", "outline")
+                .putString("tick_style", "dots")
+                .putString("bubble_style", "square")
+                .putString("quick_reaction_emojis_json", "[\"🎉\"]")
                 .putString("app_accent_color", WuppAccentColor.OCEAN.storageKey)
                 .putBoolean("dynamic_material_you", true)
                 .putInt("bubble_corner_radius_dp", 19)
@@ -38,6 +45,10 @@ class CajuzLightThemeTest {
                 .commit()
             val result = StealthMatrixManager.readConfigFromPrefs(prefs, 0L)
             assertEquals(WuppThemeMode.LIGHT, result.themeMode)
+            assertEquals(WuppIconPack.CLASSIC, result.iconPack)
+            assertEquals(WuppTickStyle.CLASSIC, result.tickStyle)
+            assertEquals(WuppBubbleStyle.STACK, result.bubbleStyle)
+            assertEquals(listOf("👍", "❤️", "😂", "😮", "😢", "🙏", "😊"), result.quickReactionEmojis)
             assertEquals(WuppAccentColor.OCEAN, result.accentColor)
             assertTrue(result.dynamicMaterialYou)
             assertEquals(19, result.bubbleCornerRadiusDp)
@@ -45,10 +56,10 @@ class CajuzLightThemeTest {
         }
     }
 
-    @Test fun onlyLightThemeIsListedAndMaterialYouIsStillAvailable() {
+    @Test fun fixedThemeIsNotListedAndMaterialYouIsStillAvailable() {
         val context = RuntimeEnvironment.getApplication()
         ui.setContent { ThemeSelectorGrid(onToggleDynamicMaterialYou = {}) }
-        ui.onNodeWithText(context.getString(R.string.wupp_theme_mode_light_label)).assertExists()
+        ui.onNodeWithText(context.getString(R.string.wupp_theme_mode_light_label)).assertDoesNotExist()
         ui.onNodeWithText(context.getString(R.string.ui_theme_picker_material_you_dynamic_colors)).assertExists()
         for (mode in WuppThemeMode.entries - WuppThemeMode.LIGHT) {
             ui.onNodeWithText(context.getString(mode.labelRes)).assertDoesNotExist()

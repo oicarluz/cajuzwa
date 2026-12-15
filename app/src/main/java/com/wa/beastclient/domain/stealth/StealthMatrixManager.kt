@@ -201,7 +201,6 @@ data class GlobalStealthConfig(
     val hideForwardedFlag: Boolean = false,
     val accentColor: WuppAccentColor = WuppAccentColor.DEFAULT,
     val useSystemFont: Boolean = false,
-    val quickReactionEmojis: List<String> = StealthMatrixManager.DEFAULT_QUICK_REACTIONS,
     val classicFlatLook: Boolean = false,
     /** Smooth mode: "auto" (on for lower-end phones), "on" or "off". See DevicePerformance. */
     val smoothMode: String = "auto",
@@ -266,9 +265,6 @@ data class GlobalStealthConfig(
     val bubbleTails: Boolean = true,
     /** Tail on the first bubble's top corner (WhatsApp style) instead of the last bubble's bottom (#481). */
     val bubbleTailOnTop: Boolean = false,
-    val bubbleStyle: WuppBubbleStyle = WuppBubbleStyle.AUTO,
-    val tickStyle: WuppTickStyle = WuppTickStyle.AUTO,
-    val iconPack: WuppIconPack = WuppIconPack.AUTO,
     val customOutgoingBubbleArgb: Long = 0L,
     val customIncomingBubbleArgb: Long = 0L,
     val vaultLockEnabled: Boolean = false,
@@ -315,6 +311,10 @@ data class GlobalStealthConfig(
     val homeWallpaperBlur: Float = 0f
 ) {
     val themeMode: WuppThemeMode get() = WuppThemeMode.LIGHT
+    val iconPack: WuppIconPack get() = WuppIconPack.CLASSIC
+    val tickStyle: WuppTickStyle get() = WuppTickStyle.CLASSIC
+    val bubbleStyle: WuppBubbleStyle get() = WuppBubbleStyle.STACK
+    val quickReactionEmojis: List<String> get() = StealthMatrixManager.DEFAULT_QUICK_REACTIONS
 
     fun hidesNamesIn(chatJid: String): Boolean = hideChatContactNames || chatJid in perChatHideNames
     fun hidesDpsIn(chatJid: String): Boolean = hideChatProfilePictures || chatJid in perChatHideDps
@@ -584,7 +584,6 @@ object StealthMatrixManager {
             hideForwardedFlag = prefs.getBoolean(KEY_HIDE_FORWARDED_FLAG, false),
             accentColor = WuppAccentColor.fromStorageKey(prefs.getString(KEY_ACCENT_COLOR, null)),
             useSystemFont = prefs.getBoolean(KEY_USE_SYSTEM_FONT, false),
-            quickReactionEmojis = parseQuickReactions(prefs.getString(KEY_QUICK_REACTIONS, null)),
             classicFlatLook = prefs.getBoolean(KEY_CLASSIC_LOOK, false),
             smoothMode = prefs.getString(KEY_SMOOTH_MODE, null) ?: "auto",
             statusVerticalLayout = prefs.getBoolean(KEY_STATUS_VERTICAL, false),
@@ -645,9 +644,6 @@ object StealthMatrixManager {
             bubbleCornerRadiusDp = prefs.getInt(KEY_BUBBLE_CORNER_RADIUS_DP, 15).coerceIn(4, 24),
             bubbleTails = prefs.getBoolean(KEY_BUBBLE_TAILS, true),
             bubbleTailOnTop = prefs.getBoolean(KEY_BUBBLE_TAIL_ON_TOP, false),
-            bubbleStyle = WuppBubbleStyle.fromStorageKey(prefs.getString(KEY_BUBBLE_STYLE, null)),
-            tickStyle = WuppTickStyle.fromStorageKey(prefs.getString(KEY_TICK_STYLE, null)),
-            iconPack = WuppIconPack.fromStorageKey(prefs.getString(KEY_ICON_PACK, null)),
             customOutgoingBubbleArgb = prefs.getLong(KEY_CUSTOM_OUTGOING_BUBBLE_ARGB, 0L),
             customIncomingBubbleArgb = prefs.getLong(KEY_CUSTOM_INCOMING_BUBBLE_ARGB, 0L),
             vaultLockEnabled = prefs.getBoolean(KEY_VAULT_LOCK_ENABLED, false),

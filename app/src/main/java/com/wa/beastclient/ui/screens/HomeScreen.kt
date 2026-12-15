@@ -398,7 +398,6 @@ import com.wa.beastclient.domain.lists.countLabelChats
 import com.wa.beastclient.domain.lists.LabelColor
 import com.wa.beastclient.ui.components.PerChatQuickControlsSheet
 import com.wa.beastclient.ui.components.QuickContactDialog
-import com.wa.beastclient.ui.components.ReactionEmojiCustomizerDialog
 import com.wa.beastclient.ui.components.StickerStudioDialog
 import com.wa.beastclient.ui.components.ThemeSelectorGrid
 import com.wa.beastclient.ui.components.WallpaperPickerDialog
@@ -7098,7 +7097,6 @@ private fun ToolsVaultTab(
     var showWallpaperDialog by remember { mutableStateOf(false) }
     var showHomeWallpaperDialog by remember { mutableStateOf(false) }
     var showEmojiStyleDialog by remember { mutableStateOf(false) }
-    var showReactionDialog by remember { mutableStateOf(false) }
     var showAppLockDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showClockFormatDialog by remember { mutableStateOf(false) }
@@ -8122,9 +8120,6 @@ private fun ToolsVaultTab(
                             LocaleHelper.LANG_AR -> stringResource(R.string.language_arabic)
                             else -> stringResource(R.string.language_system)
                         }
-                        val reactionPreview = stealth.quickReactionEmojis
-                            .ifEmpty { StealthMatrixManager.DEFAULT_QUICK_REACTIONS }
-                            .joinToString("  ")
 
                         ExpressiveSegmentedActionRow(
                             icon = Icons.Rounded.Tune,
@@ -8139,47 +8134,7 @@ private fun ToolsVaultTab(
                                     .padding(horizontal = 15.dp, vertical = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    ExpressiveIconBadge(
-                                        icon = WuppGlyphs.CatAppearance,
-                                        contentDescription = stringResource(R.string.settings_theme_title),
-                                        active = true
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.settings_theme_title),
-                                            color = colors.textPrimary,
-                                            fontSize = WuppTextSize.BodyLarge,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = buildString {
-                                                append(stealth.themeMode.label)
-                                                append(" — ")
-                                                append(stealth.themeMode.tagline)
-                                                if (stealth.dynamicMaterialYou) append(" · Material You")
-                                            },
-                                            color = colors.textSecondary,
-                                            fontSize = WuppTextSize.Label
-                                        )
-                                    }
-                                }
                                 ThemeSelectorGrid(
-                                    extraContent = {
-                                        com.wa.beastclient.ui.components.StyleStudioSection(
-                                            iconPack = stealth.iconPack,
-                                            onSelectIconPack = { viewModel.setIconPack(it) },
-                                            tickStyle = stealth.tickStyle,
-                                            onSelectTickStyle = { viewModel.setTickStyle(it) },
-                                            bubbleStyle = stealth.bubbleStyle,
-                                            onSelectBubbleStyle = { viewModel.setBubbleStyle(it) },
-                                            themeMode = stealth.themeMode
-                                        )
-                                    },
                                     selectedAccent = stealth.accentColor,
                                     onSelectAccent = { viewModel.setAccentColor(it) },
                                     dynamicMaterialYou = stealth.dynamicMaterialYou,
@@ -8324,13 +8279,6 @@ private fun ToolsVaultTab(
                             onCheckedChange = {
                                 viewModel.updateGlobalStealth { c -> c.copy(confirmStickerSend = it) }
                             }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.ReactionAdd,
-                            title = stringResource(R.string.settings_reactions_title),
-                            subtitle = reactionPreview,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { showReactionDialog = true }
                         )
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.Language,
@@ -9181,15 +9129,6 @@ private fun ToolsVaultTab(
             onToggleDoodle = { viewModel.setChatWallpaperShowDoodle(it) },
             onPositionChange = { scale, ox, oy -> viewModel.setChatWallpaperPosition(scale, ox, oy) },
             onDismiss = { showWallpaperDialog = false }
-        )
-    }
-
-    if (showReactionDialog) {
-        ReactionEmojiCustomizerDialog(
-            currentEmojis = stealth.quickReactionEmojis,
-            onSave = { viewModel.setQuickReactionEmojis(it) },
-            onReset = { viewModel.resetQuickReactionEmojis() },
-            onDismiss = { showReactionDialog = false }
         )
     }
 
