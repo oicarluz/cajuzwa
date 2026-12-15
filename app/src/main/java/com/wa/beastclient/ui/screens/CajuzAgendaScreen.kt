@@ -374,7 +374,7 @@ private fun CajuzAgendaContent(
     Column(Modifier.fillMaxSize()) {
         LazyRow(
             state = strip,
-            modifier = Modifier.fillMaxWidth().testTag("cajuz-agenda-section-strip").selectableGroup(),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("cajuz-agenda-section-strip").selectableGroup(),
             contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -621,12 +621,14 @@ private suspend fun readSchoolFeed(
 
 @Composable
 private fun AgendaChip(label: String, selected: Boolean, reducedMotion: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        CajuzSectionTabTitle(label, selected, reducedMotion)
+    val colors = LocalWaColors.current
+    val accent = colors.accentGreen
+    Box(compactTabHighlight(selected, accent, colors.textSecondary.copy(alpha = 0.28f), reducedMotion)
+        .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+        .padding(horizontal = 10.dp, vertical = 7.dp)) {
+        Text(label, color = if (selected) accent else colors.textSecondary,
+            fontSize = WuppTextSize.BodySmall, maxLines = 1,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
     }
 }
 

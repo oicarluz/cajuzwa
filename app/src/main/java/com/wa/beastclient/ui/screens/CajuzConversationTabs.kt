@@ -3,7 +3,6 @@ package com.wa.beastclient.ui.screens
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
@@ -11,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -21,11 +21,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.lists.ChatList
+import com.wa.beastclient.domain.lists.LabelColor
+import com.wa.beastclient.ui.theme.LocalWaColors
+import com.wa.beastclient.ui.theme.LocalWuppClassicUi
+import com.wa.beastclient.ui.theme.WuppTextSize
 
-@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun CajuzConversationTabs(
     active: ConversationDestination?,
@@ -40,6 +45,9 @@ internal fun CajuzConversationTabs(
     onOpenLocked: (() -> Unit)? = null,
     includeInstagram: Boolean = false,
 ) {
+    val colors = LocalWaColors.current
+    val classic = LocalWuppClassicUi.current
+    val outline = colors.textSecondary.copy(alpha = 0.28f)
     val strip = rememberLazyListState()
     val fixed = listOf(
         ConversationDestination.Inbox to R.string.cajuz_inbox,
@@ -71,30 +79,34 @@ internal fun CajuzConversationTabs(
     ) {
         items(fixed, key = { it.second }) { (target, title) ->
             val selected = !lockedSelected && active == target
-            Box(Modifier
+            Box(compactTabHighlight(selected, accent, outline, reducedMotion, squareSelected = !classic)
                 .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(target) })
-                .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 7.dp),
-                contentAlignment = Alignment.Center) {
-                CajuzSectionTabTitle(stringResource(title), selected, reducedMotion)
+                .padding(horizontal = 10.dp, vertical = 7.dp)) {
+                Text(stringResource(title), fontSize = WuppTextSize.BodySmall,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) accent else colors.textSecondary, maxLines = 1)
             }
         }
         if (onOpenLocked != null) {
             item(key = "cajuz-protected-folder") {
                 Box(
                     Modifier.testTag("cajuz-locked-folder")
+                        .then(compactTabHighlight(lockedSelected, accent, outline, reducedMotion, squareSelected = !classic))
                         .selectable(selected = lockedSelected, role = Role.Tab, onClick = onOpenLocked)
-                        .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 7.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
                 ) {
-                    CajuzSectionTabTitle(stringResource(R.string.home_filter_locked), lockedSelected, reducedMotion)
+                    Text(stringResource(R.string.home_filter_locked), fontSize = WuppTextSize.BodySmall,
+                        fontWeight = if (lockedSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (lockedSelected) accent else colors.textSecondary, maxLines = 1)
                 }
             }
         }
         items(labels, key = { "chat_list_${it.id}" }) { label ->
             val target = ConversationDestination.Label(label.id)
             val selected = !lockedSelected && active == target
+            val labelAccent = if (label.color == LabelColor.DEFAULT) accent else Color(label.color.argb)
             val unread = unreadByLabel[label.id] ?: 0
-            Box(Modifier
+            Box(compactTabHighlight(selected, labelAccent, outline, reducedMotion)
                 .semantics { this.selected = selected }
                 .combinedClickable(
                     role = Role.Tab,
@@ -102,11 +114,15 @@ internal fun CajuzConversationTabs(
                     onLongClick = { onEditLabel(label) },
                     onLongClickLabel = stringResource(R.string.chat_lists_edit_title)
                 )
-                .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 7.dp),
-                contentAlignment = Alignment.Center) {
-                CajuzSectionTabTitle(
-                    if (unread > 0) stringResource(R.string.home_filter_with_count, label.name, unread) else label.name,
-                    selected, reducedMotion, Modifier.widthIn(max = 192.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp)) {
+                Text(
+                    text = if (unread > 0) stringResource(R.string.home_filter_with_count, label.name, unread) else label.name,
+                    fontSize = WuppTextSize.BodySmall,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected || label.color != LabelColor.DEFAULT) labelAccent else colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 128.dp)
                 )
             }
         }

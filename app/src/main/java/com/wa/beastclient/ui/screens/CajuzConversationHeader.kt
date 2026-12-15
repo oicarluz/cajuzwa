@@ -1,8 +1,5 @@
 package com.wa.beastclient.ui.screens
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,10 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.wa.beastclient.R
 import com.wa.beastclient.ui.theme.LocalWaColors
 
@@ -81,24 +75,4 @@ internal fun CajuzConversationHeader(
             }
         }
     }
-}
-
-@Composable
-internal fun CajuzSectionTabTitle(title: String, selected: Boolean, reducedMotion: Boolean, modifier: Modifier = Modifier) {
-    val colors = LocalWaColors.current
-    val tint by animateColorAsState(
-        if (selected) colors.textPrimary else colors.textSecondary,
-        animationSpec = if (reducedMotion) snap() else spring(),
-        label = "cajuz_header_section_tint",
-    )
-    Text(
-        text = title,
-        color = tint,
-        fontSize = 24.sp,
-        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-        letterSpacing = (-0.5).sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
-    )
 }
