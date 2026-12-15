@@ -18,10 +18,10 @@ class HomeNavCustomizationTest {
 
     @Test
     fun statusMovesIntoCallsWithoutAddingASearchTab() {
-        assertEquals(listOf(0, 5, 2, 3), resolveHomeTabOrder(false, mergeStatus = true))
-        assertEquals(listOf(3, 5, 0, 2), resolveHomeTabOrder(false,
+        assertEquals(listOf(0, 5, 2, 8, 3), resolveHomeTabOrder(false, mergeStatus = true))
+        assertEquals(listOf(8, 3, 5, 0, 2), resolveHomeTabOrder(false,
             navTabOrder = listOf(3, 1, 5, 0, 2), mergeStatus = true))
-        assertEquals(listOf(0, 5, 6, 2, 3), resolveHomeTabOrder(false, true, mergeStatus = true))
+        assertEquals(listOf(0, 5, 6, 2, 8, 3), resolveHomeTabOrder(false, true, mergeStatus = true))
     }
 
     @Test
@@ -31,7 +31,7 @@ class HomeNavCustomizationTest {
             separateChannelsTab = false,
             hiddenNavTabs = setOf(2, 5) // hide Communities and Calls
         )
-        assertEquals(listOf(0, 4, 1, 3), order)
+        assertEquals(listOf(0, 4, 1, 8, 3), order)
     }
 
     @Test
@@ -39,7 +39,7 @@ class HomeNavCustomizationTest {
         val order = resolveHomeTabOrder(
             separateGroupsAndChats = true,
             separateChannelsTab = false,
-            hiddenNavTabs = setOf(0, 4, 1, 2, 5, 3)
+            hiddenNavTabs = setOf(0, 4, 1, 2, 5, 3, 8)
         )
         assertEquals(listOf(3), order)
     }
@@ -67,7 +67,7 @@ class HomeNavCustomizationTest {
             separateChannelsTab = false,
             navTabOrder = listOf(3, 5, 0, 4, 1, 6, 2)
         )
-        assertEquals(listOf(3, 5, 0, 4, 1, 2), order)
+        assertEquals(listOf(8, 3, 5, 0, 4, 1, 2), order)
     }
 
     @Test
@@ -78,12 +78,12 @@ class HomeNavCustomizationTest {
             hiddenNavTabs = setOf(5),
             navTabOrder = listOf(6, 4, 0, 1, 2, 5, 3)
         )
-        assertEquals(listOf(6, 0, 1, 2, 3), order)
+        assertEquals(listOf(6, 0, 1, 2, 8, 3), order)
     }
 
     @Test
     fun sanitizeNavTabOrderDropsUnknownAndDuplicateIdsAndAppendsMissingOnes() {
-        assertEquals(listOf(5, 0, 4, 1, 6, 2, 3), sanitizeNavTabOrder(listOf(5, 99, 5, 0)))
+        assertEquals(listOf(5, 0, 4, 1, 6, 2, 8, 3), sanitizeNavTabOrder(listOf(5, 99, 5, 0)))
         assertEquals(DEFAULT_NAV_TAB_ORDER, sanitizeNavTabOrder(emptyList()))
     }
 
@@ -92,8 +92,8 @@ class HomeNavCustomizationTest {
         // Updates (1) and Channels (6) are hidden/unavailable, so Groups (4) moving later lands past them.
         val visible = listOf(0, 4, 2, 5, 3)
         val moved = moveNavTab(DEFAULT_NAV_TAB_ORDER, visible, tabId = 4, step = 1)
-        assertEquals(listOf(0, 2, 1, 6, 4, 5, 3), moved)
-        assertEquals(listOf(0, 2, 4, 5, 3), resolveHomeTabOrder(true, false, setOf(1), moved))
+        assertEquals(listOf(0, 2, 1, 6, 4, 5, 8, 3), moved)
+        assertEquals(listOf(0, 2, 4, 5, 8, 3), resolveHomeTabOrder(true, false, setOf(1), moved))
     }
 
     @Test
@@ -107,12 +107,12 @@ class HomeNavCustomizationTest {
     fun mergeNavTabSubsetKeepsTabsOutsideTheSubsetInPlace() {
         // Editor without Channels (6): reordering its rows must not move Channels.
         val merged = mergeNavTabSubset(DEFAULT_NAV_TAB_ORDER, listOf(3, 0, 4, 1, 2, 5))
-        assertEquals(listOf(3, 0, 4, 6, 1, 2, 5), merged)
+        assertEquals(listOf(3, 0, 4, 6, 1, 2, 8, 5), merged)
     }
 
     @Test
     fun navTabOrderSurvivesSaveAndSettingsExport() {
-        val cfg = HomeAppearanceConfig(navTabOrder = listOf(5, 3, 0, 4, 1, 6, 2))
+        val cfg = HomeAppearanceConfig(navTabOrder = listOf(5, 3, 0, 4, 1, 6, 2, 8))
         assertEquals(cfg.navTabOrder, deserializeHomeAppearance(serializeHomeAppearance(cfg)).navTabOrder)
         assertEquals(cfg.navTabOrder, homeAppearanceFromMap(homeAppearanceToMap(cfg)).navTabOrder)
     }
@@ -124,8 +124,14 @@ class HomeNavCustomizationTest {
             separateChannelsTab = false,
             navTabOrder = listOf(3, 7, 0, 2, 5, 1, 4, 6)
         )
-        assertEquals(listOf(3, 0, 2, 5, 1), order)
+        assertEquals(listOf(8, 3, 0, 2, 5, 1), order)
         assertFalse(7 in sanitizeHiddenNavTabs(setOf(7)))
+    }
+
+    @Test
+    fun mailCanBeHiddenWithoutReplacingAnotherTab() {
+        assertEquals(listOf(0, 5, 2, 3),
+            resolveHomeTabOrder(false, hiddenNavTabs = setOf(8), mergeStatus = true))
     }
 
     @Test

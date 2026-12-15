@@ -275,6 +275,7 @@ import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.appearance.CAJUZ_AGENDA_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_MAIL_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
 import com.wa.beastclient.domain.appearance.moveNavTab
@@ -451,7 +452,7 @@ internal fun resolveHomeTabOrder(
     mergeStatus: Boolean = false,
 ): List<Int> {
     val sorted = sanitizeNavTabOrder(navTabOrder)
-    val full = (if (mergeStatus && sorted == DEFAULT_NAV_TAB_ORDER) listOf(0, 4, 5, 6, 2, 3) else sorted).filter { id ->
+    val full = (if (mergeStatus && sorted == DEFAULT_NAV_TAB_ORDER) listOf(0, 4, 5, 6, 2, CAJUZ_MAIL_TAB_ID, 3) else sorted).filter { id ->
         when (id) {
             1 -> !mergeStatus
             4 -> separateGroupsAndChats
@@ -1554,6 +1555,7 @@ fun HomeScreen(
                             4 -> stringResource(R.string.nav_groups)
                             1 -> stringResource(R.string.nav_updates)
                             6 -> stringResource(R.string.nav_channels)
+                            CAJUZ_MAIL_TAB_ID -> stringResource(R.string.cajuz_nav_email)
                             CAJUZ_PROFILE_TAB_ID -> stringResource(R.string.cajuz_nav_profile)
                             5 -> stringResource(R.string.cajuz_calls_and_status_title)
                             else -> stringResource(R.string.nav_calls)
@@ -2295,6 +2297,15 @@ fun HomeScreen(
                                 accountGeneration = pinAccountGeneration,
                                 onOpenProfile = { openIntegrationProfile(SettingsCategory.AGENDA) },
                                 onOpenTaskProfile = { openIntegrationProfile(SettingsCategory.TASKS) },
+                            )
+
+                            tabIndex == CAJUZ_MAIL_TAB_ID -> CajuzMailScreen(
+                                accountScope = followUpAccount,
+                                generation = pinAccountGeneration,
+                                enabled = pagerState.settledPage == pageIndex && currentTab == CAJUZ_MAIL_TAB_ID &&
+                                    !syncedLabelsAppLocked && !switchingProfileAccount && !stealth.offlineMode,
+                                bottomPadding = contentBottomPad,
+                                onConnectCfs = { openIntegrationProfile(SettingsCategory.TASKS) },
                             )
 
                             else -> settingsPage(pagerState.settledPage == pageIndex)

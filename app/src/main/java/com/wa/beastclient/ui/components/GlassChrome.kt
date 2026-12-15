@@ -122,6 +122,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Tune
 import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_MAIL_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
 
@@ -886,7 +887,9 @@ fun WuppGlassNavBar(
     val tabEditingEnabled = onMoveTab != null || onHideTab != null || onEditTabs != null
     var menuTabId by remember { mutableStateOf<Int?>(null) }
     val editBarLabel = stringResource(R.string.nav_tab_edit_bar)
+    val mailLabel = stringResource(R.string.cajuz_nav_email)
     val tabs = remember(
+        mailLabel,
         separateGroupsAndChats,
         separateChannelsTab,
         hiddenNavTabs,
@@ -915,6 +918,7 @@ fun WuppGlassNavBar(
                 6 -> channelsLabel
                 2 -> agendaLabel
                 5 -> callsLabel
+                CAJUZ_MAIL_TAB_ID -> mailLabel
                 CAJUZ_PROFILE_TAB_ID -> youLabel
                 else -> chatsLabel
             }
