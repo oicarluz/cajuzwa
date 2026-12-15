@@ -62,6 +62,7 @@ import com.wa.beastclient.domain.agenda.IcalProblem
 import com.wa.beastclient.domain.agenda.icalProblem
 import com.wa.beastclient.domain.agenda.nextCalendarEventToday
 import com.wa.beastclient.domain.agenda.readCajuzCalendars
+import com.wa.beastclient.domain.cfs.CFS_SITE_CALENDAR_ID
 import com.wa.beastclient.domain.cfs.CfsCalendarClient
 import com.wa.beastclient.domain.cfs.CfsError
 import com.wa.beastclient.domain.cfs.CfsResult
@@ -316,34 +317,7 @@ private fun CajuzAgendaContent(
     }
 
     if (isActive) detail?.let { event ->
-        AlertDialog(
-            onDismissRequest = { detail = null },
-            containerColor = colors.elevatedBar,
-            title = { Text(event.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) }) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(eventDate(event), color = colors.textPrimary)
-                    if (event.calendarId.isNotBlank()) Row(
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        CalendarDot(sourceTints[event.calendarId] ?: colors.accentGreen)
-                        Text(event.calendarName.ifBlank { defaultCalendar }, color = colors.textSecondary)
-                    }
-                    event.end?.let { end ->
-                        val adjustedEnd = if (event.allDay) end.minusDays(1) else end
-                        if (!event.allDay || adjustedEnd.toLocalDate() > event.start.toLocalDate()) {
-                            val endLabel = if (event.allDay) dayFormat.format(adjustedEnd) else
-                                stringResource(R.string.cajuz_agenda_date_time, dayFormat.format(end), timeFormat.format(end))
-                            Text(stringResource(R.string.cajuz_ical_ends, endLabel), color = colors.textPrimary)
-                        }
-                    }
-                    if (event.location.isNotBlank()) Text(event.location, color = colors.textPrimary,
-                        modifier = Modifier.testTag("cajuz-agenda-detail-location"))
-                    if (event.description.isNotBlank()) Text(event.description, color = colors.textPrimary)
-                }
-            },
-            confirmButton = { TextButton(onClick = { detail = null }) { Text(stringResource(R.string.common_close)) } }
-        )
+        CajuzCalendarEventDialog(event, sourceTints[event.calendarId] ?: colors.accentGreen) { detail = null }
     }
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -482,6 +456,53 @@ private fun CajuzAgendaContent(
         }
         }
     }
+}
+
+@Composable
+internal fun CajuzCalendarEventDialog(event: CajuzCalendarEvent, sourceTint: Color, onClose: () -> Unit) {
+    val colors = LocalWaColors.current
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val dayFormat = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
+    val timeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
+    val defaultCalendar = stringResource(R.string.cajuz_ical_legacy_name)
+    val dateLabel = stringResource(R.string.cajuz_agenda_date_time, dayFormat.format(event.start),
+        if (event.allDay) stringResource(R.string.cajuz_ical_all_day) else timeFormat.format(event.start))
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = colors.elevatedBar,
+        title = { Text(event.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) }) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(dateLabel, color = colors.textPrimary)
+                if (event.calendarId.isNotBlank()) Row(
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    CalendarDot(sourceTint)
+                    Text(event.calendarName.ifBlank { defaultCalendar }, color = colors.textSecondary)
+                }
+                event.end?.let { end ->
+                    val adjustedEnd = if (event.allDay) end.minusDays(1) else end
+                    if (!event.allDay || adjustedEnd.toLocalDate() > event.start.toLocalDate()) {
+                        val endLabel = if (event.allDay) dayFormat.format(adjustedEnd) else
+                            stringResource(R.string.cajuz_agenda_date_time, dayFormat.format(end), timeFormat.format(end))
+                        Text(stringResource(R.string.cajuz_ical_ends, endLabel), color = colors.textPrimary)
+                    }
+                }
+                if (event.location.isNotBlank()) Text(event.location, color = colors.textPrimary,
+                    modifier = Modifier.testTag("cajuz-agenda-detail-location"))
+                if (event.description.isNotBlank()) Text(event.description, color = colors.textPrimary)
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.common_close)) } }
+    )
+}
+
+internal fun inboxCalendarTint(event: CajuzCalendarEvent, dark: Boolean): Color {
+    if (event.calendarId == schoolsCalendarId || event.calendarId == CFS_SITE_CALENDAR_ID) {
+        return Color(if (dark) schoolsDarkTint else schoolsLightTint)
+    }
+    val palette = if (dark) darkCalendarTints else calendarTints
+    return Color(palette[Math.floorMod(event.calendarId.hashCode(), palette.size)])
 }
 
 private suspend fun readSchoolFeed(

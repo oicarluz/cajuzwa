@@ -23,6 +23,14 @@ internal data class CajuzCalendarEvent(
         start.toLocalDate() <= day && (end?.let { it > day.atStartOfDay() } ?: (start.toLocalDate() == day))
 }
 
+/** Show sessions on every day they overlap, including before today's start time. */
+internal fun inboxCalendarEvents(events: List<CajuzCalendarEvent>, now: LocalDateTime): List<CajuzCalendarEvent> =
+    events.asSequence()
+        .filter { it.occursOn(now.toLocalDate()) && (it.end == null || now < it.end) }
+        .distinctBy { it.calendarId to it.id }
+        .sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title }, { it.calendarId }, { it.id }))
+        .toList()
+
 internal fun nextCalendarEventToday(events: List<CajuzCalendarEvent>, now: LocalDateTime): CajuzCalendarEvent? =
     events.asSequence()
         .filter { !it.allDay && it.start.toLocalDate() == now.toLocalDate() && it.start >= now }
