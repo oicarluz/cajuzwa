@@ -20,4 +20,5 @@
     <string name="cajuz_mail_network_error">Não foi possível acessar a caixa postal. Confira a conexão e tente novamente.</string>
     <string name="cajuz_mail_large_error">A mensagem é grande demais para abrir no app.</string>
     <string name="cajuz_mail_stale_error">A mensagem ou a caixa mudou. Volte e atualize a lista.</string>
+    <string name="cajuz_mail_unknown_sender">Remetente desconhecido</string>
 </resources>

@@ -5,11 +5,42 @@ import com.wa.beastclient.domain.cfs.CfsHttpResponse
 import com.wa.beastclient.domain.cfs.CfsResult
 import com.wa.beastclient.domain.cfs.CfsTransport
 import kotlinx.coroutines.runBlocking
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.*
 import org.junit.Test
 
 class CajuzMailTest {
     private val binding = "a".repeat(64)
+
+    @Test fun groupsByAddressNotSubjectOrDisplayNameAndKeepsNewestFirst() {
+        fun header(id: String, from: String, time: Long, seen: Boolean = false) =
+            MailHeader(id, "Assunto diferente " + id, from, "", seen, time)
+        val groups = mailConversations(listOf(
+            header("a", "Equipe <one@example.org>", 1000),
+            header("b", "Equipe <two@example.org>", 2000),
+            header("c", "Secretaria <one@EXAMPLE.ORG>", 3000, seen = true),
+            header("d", "Sem endereço", 500),
+            header("e", "Sem endereço", 400),
+        ))
+        assertEquals(4, groups.size)
+        assertEquals("Secretaria", groups[0].name)
+        assertEquals(listOf("c", "a"), groups[0].messages.map { it.id })
+        assertEquals(1, groups[0].unreadCount)
+        assertEquals("two@example.org", groups[1].address)
+        assertNotEquals(groups[2].key, groups[3].key)
+    }
+
+    @Test fun dateUsesThePhonesDayWithoutRawServerTimestamp() {
+        val zone = ZoneId.of("America/Maceio")
+        val today = LocalDate.of(2026, 12, 15)
+        fun time(instant: String) = mailShortDate(Instant.parse(instant).toEpochMilli(), zone, today, "Ontem")
+        assertEquals("20:13", time("2026-12-15T23:13:50Z"))
+        assertEquals("Ontem", time("2026-12-15T01:00:00Z"))
+        assertEquals("01/12", time("2026-12-01T12:00:00Z"))
+        assertEquals("", mailShortDate(null, zone, today, "Ontem"))
+    }
 
     @Test fun gmailShortcutUsesTlsHostAndDoesNotAcceptUrlAsHost() {
         val gmail = mailAccount("one@gmail.com", "", "aaaa bbbb cccc dddd")!!
@@ -29,7 +60,7 @@ class CajuzMailTest {
             assertTrue(auth.startsWith("Basic "))
             assertNull(body)
             val json = if (route == "/cfs/v1/email") {
-                """{"account":"$binding","address":"test@example.org","items":[{"id":"1:4","subject":"Example","from":"Sender","seen":false}]}"""
+                """{"account":"$binding","address":"test@example.org","items":[{"id":"1:4","subject":"Example","from":"Sender","seen":false,"ts":1700000000}]}"""
             } else {
                 assertEquals(binding, url.queryParameter("account"))
                 assertEquals("1:4", url.queryParameter("id"))
@@ -40,6 +71,7 @@ class CajuzMailTest {
         val client = SchoolMailSource(CfsConnection("https://schools.cajuz.tech", "test", "password"), transport)
         val list = client.inbox(false)
         assertEquals("Example", list.items.single().subject)
+        assertEquals(1700000000000L, list.items.single().timestampMillis)
         assertEquals("Example body", client.read(list.binding, list.items.single().id))
         assertEquals(listOf("/cfs/v1/email", "/cfs/v1/email/message"), routes)
     }

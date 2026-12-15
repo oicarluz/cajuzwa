@@ -10,9 +10,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import okhttp3.Credentials
 import java.util.Properties
+import javax.mail.internet.InternetAddress
 import javax.mail.*
 
-internal class MailHeader(val id: String, val subject: String, val sender: String, val date: String, val seen: Boolean)
+internal class MailHeader(val id: String, val subject: String, val sender: String, val date: String, val seen: Boolean,
+    val timestampMillis: Long? = null, val senderAddress: String? = null)
 internal class MailInbox(val binding: String, val address: String, val items: List<MailHeader>)
 internal enum class MailProblem { AUTH, ACCESS, CONFIG, NETWORK, TOO_LARGE, STALE }
 internal class MailException(val problem: MailProblem) : Exception()
@@ -80,7 +82,8 @@ internal class SchoolMailSource(
             val id = row.str("id")
             if (!id.matches(Regex("[0-9]{1,12}:[0-9]{1,12}"))) return@mapNotNull null
             MailHeader(id, row.str("subject").take(1000), row.str("from").take(1000), row.str("date").take(100),
-                (row["seen"] as? JsonPrimitive)?.booleanOrNull == true)
+                (row["seen"] as? JsonPrimitive)?.booleanOrNull == true,
+                (row["ts"] as? JsonPrimitive)?.longOrNull?.takeIf { it in 1..253_402_300_799L }?.times(1000))
         }.distinctBy { it.id })
     }
 
@@ -132,9 +135,11 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
         })
         val headers = messages.reversed().mapNotNull { message ->
             val uid = folder.getUID(message)
+            val from = message.from?.firstOrNull()
+            val date = message.sentDate ?: message.receivedDate
             if (uid <= 0L) null else MailHeader(uid.toString(), message.subject.orEmpty().take(1000),
-                message.from?.firstOrNull()?.toString().orEmpty().take(1000), message.sentDate?.toString().orEmpty(),
-                message.isSet(Flags.Flag.SEEN))
+                from?.toString().orEmpty().take(1000), date?.toString().orEmpty(),
+                message.isSet(Flags.Flag.SEEN), date?.time, (from as? InternetAddress)?.address?.take(254))
         }
         MailInbox(folder.uidValidity.toString(), account.address, headers)
     }

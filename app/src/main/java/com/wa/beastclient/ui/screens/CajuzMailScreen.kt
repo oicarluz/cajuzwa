@@ -1,21 +1,25 @@
 package com.wa.beastclient.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -30,6 +34,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneId
 
 private const val CFS_MAILBOX = "cfs"
 
@@ -73,21 +79,25 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected == CFS_MAILBOX, { selected = CFS_MAILBOX }, { Text(stringResource(R.string.cajuz_mail_cfs)) })
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected == CFS_MAILBOX, { selected = CFS_MAILBOX }, { Text(stringResource(R.string.cajuz_mail_cfs)) }, shape = CircleShape)
                 accounts.forEach { item ->
-                    FilterChip(selected == item.id, { selected = item.id }, { Text(item.address, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                    FilterChip(selected == item.id, { selected = item.id }, { Text(item.address, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.widthIn(max = 236.dp), shape = CircleShape)
                 }
             }
-            if (manual != null) Box {
-                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.cajuz_mail_accounts)) }
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.cajuz_mail_accounts))
+                }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_mail_remove)) },
+                    DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_mail_add)) },
+                        enabled = vaultReady && !busy && accounts.size < 16,
+                        onClick = { menuOpen = false; addIssue = null; addAccount = true })
+                    if (manual != null) DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_mail_remove)) },
+                        enabled = !busy,
                         onClick = { menuOpen = false; removing = true })
                 }
-            }
-            IconButton(onClick = { addIssue = null; addAccount = true }, enabled = vaultReady && !busy && accounts.size < 16) {
-                Icon(Icons.Rounded.Add, stringResource(R.string.cajuz_mail_add))
             }
         }
         if (storageError) {
@@ -173,9 +183,15 @@ private fun InboxPane(source: MailSource, bottomPadding: Dp) {
     var load by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(true) }
     var reading by remember { mutableStateOf<MailHeader?>(null) }
+    var openedSender by remember { mutableStateOf<String?>(null) }
+    val inboxScroll = rememberLazyListState()
     LaunchedEffect(load) {
         refreshing = true; issue = null
-        try { inbox = source.inbox(load > 0) }
+        try {
+            val fresh = source.inbox(load > 0)
+            if (inbox?.binding != fresh.binding) { reading = null; openedSender = null }
+            inbox = fresh
+        }
         catch (e: CancellationException) { throw e }
         catch (e: MailException) { issue = e.problem }
         catch (_: Exception) { issue = MailProblem.NETWORK }
@@ -183,7 +199,15 @@ private fun InboxPane(source: MailSource, bottomPadding: Dp) {
     }
     val snapshot = inbox
     val header = reading
-    BackHandler(enabled = header != null) { reading = null }
+    val groups = remember(snapshot) { mailConversations(snapshot?.items.orEmpty()) }
+    val thread = groups.firstOrNull { it.key == openedSender }
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val yesterday = stringResource(R.string.chat_yesterday)
+    val unknown = stringResource(R.string.cajuz_mail_unknown_sender)
+    BackHandler(enabled = header != null || thread != null) {
+        if (reading != null) reading = null else openedSender = null
+    }
     if (snapshot != null && header != null) {
         key(snapshot.binding, header.id) {
             var text by remember { mutableStateOf<String?>(null) }
@@ -198,7 +222,8 @@ private fun InboxPane(source: MailSource, bottomPadding: Dp) {
                 IconButton(onClick = { reading = null }) { Icon(Icons.Rounded.ArrowBack, stringResource(R.string.cajuz_mail_back)) }
                 Text(header.subject.ifBlank { stringResource(R.string.cajuz_mail_no_subject) }, style = MaterialTheme.typography.titleLarge)
                 Text(header.sender)
-                Text(header.date, style = MaterialTheme.typography.bodySmall)
+                val date = mailShortDate(header.timestampMillis, zone, today, yesterday).ifBlank { header.date }
+                if (date.isNotBlank()) Text(date, style = MaterialTheme.typography.bodySmall)
                 HorizontalDivider(Modifier.padding(vertical = 12.dp))
                 when {
                     problem != null -> Text(stringResource(mailProblemRes(problem!!)))
@@ -209,25 +234,93 @@ private fun InboxPane(source: MailSource, bottomPadding: Dp) {
         }
         return
     }
-    CajuzPullRefreshBox(refreshing, !refreshing, { load++ }, Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().testTag("cajuz-mail-inbox"), contentPadding = PaddingValues(bottom = bottomPadding)) {
-            if (snapshot?.address?.isNotBlank() == true) item {
-                Text(snapshot.address, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+    if (thread != null) {
+        key(thread.key) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { openedSender = null }) {
+                        Icon(Icons.Rounded.ArrowBack, stringResource(R.string.cajuz_mail_back))
+                    }
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(thread.name.ifBlank { unknown }, style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        thread.address?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                LazyColumn(Modifier.weight(1f).testTag("cajuz-mail-sender"), contentPadding = PaddingValues(bottom = bottomPadding)) {
+                    items(thread.messages, key = { it.id }) { message ->
+                        MailListRow(null, message.subject.ifBlank { stringResource(R.string.cajuz_mail_no_subject) },
+                            null, mailShortDate(message.timestampMillis, zone, today, yesterday),
+                            if (message.seen) 0 else 1) { reading = message }
+                    }
+                }
             }
+        }
+        return
+    }
+    CajuzPullRefreshBox(refreshing, !refreshing, { load++ }, Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().testTag("cajuz-mail-inbox"), state = inboxScroll,
+            contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 12.dp)) {
             issue?.let { p -> item {
                 Text(stringResource(mailProblemRes(p)), modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
             } }
             if (snapshot?.items.isNullOrEmpty() && !refreshing && issue == null) item {
                 Text(stringResource(R.string.cajuz_mail_empty), modifier = Modifier.padding(12.dp))
             }
-            items(snapshot?.items.orEmpty(), key = { it.id }) { item ->
-                Column(Modifier.fillMaxWidth().clickable { reading = item }.padding(horizontal = 8.dp, vertical = 10.dp)) {
-                    Text(item.sender, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        fontWeight = if (item.seen) FontWeight.Normal else FontWeight.Bold)
-                    Text(item.subject.ifBlank { stringResource(R.string.cajuz_mail_no_subject) }, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (item.date.isNotBlank()) Text(item.date, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                HorizontalDivider()
+            items(groups, key = { it.key }) { group ->
+                val name = group.name.ifBlank { unknown }
+                val initials = name.split(Regex("\\s+")).take(2).joinToString("") {
+                    // Preserve supplementary Unicode characters at the start of a name.
+                    it.take(it.offsetByCodePoints(0, minOf(it.codePointCount(0, it.length), 1)))
+                }.uppercase()
+                MailListRow(initials, name,
+                    group.latest.subject.ifBlank { stringResource(R.string.cajuz_mail_no_subject) },
+                    mailShortDate(group.latest.timestampMillis, zone, today, yesterday), group.unreadCount,
+                    onClick = { openedSender = group.key })
+            }
+        }
+    }
+}
+
+@Composable
+private fun MailListRow(
+    initials: String?,
+    title: String,
+    subtitle: String?,
+    time: String,
+    unreadCount: Int,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).heightIn(min = 48.dp)
+        .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (initials != null) {
+            Box(Modifier.size(48.dp).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                Text(initials, color = colors.onSecondaryContainer, style = MaterialTheme.typography.titleMedium)
+            }
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge,
+                color = colors.onSurface, fontWeight = if (unreadCount > 0) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (time.isNotEmpty() || unreadCount > 0) Column(
+            Modifier.padding(start = 10.dp), horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            if (time.isNotEmpty()) Text(time, style = MaterialTheme.typography.labelSmall,
+                color = if (unreadCount > 0) colors.primary else colors.onSurfaceVariant)
+            if (unreadCount > 0) Badge(containerColor = colors.primary, contentColor = colors.onPrimary) {
+                Text(unreadCount.toString())
             }
         }
     }

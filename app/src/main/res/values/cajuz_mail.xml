@@ -20,4 +20,5 @@
     <string name="cajuz_mail_network_error">Could not access the mailbox. Check the connection and try again.</string>
     <string name="cajuz_mail_large_error">This message is too large to open in the app.</string>
     <string name="cajuz_mail_stale_error">The message or mailbox changed. Go back and refresh the list.</string>
+    <string name="cajuz_mail_unknown_sender">Unknown sender</string>
 </resources>
