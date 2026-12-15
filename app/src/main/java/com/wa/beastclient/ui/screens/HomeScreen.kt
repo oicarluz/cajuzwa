@@ -2226,7 +2226,6 @@ fun HomeScreen(
                                 },
                                 listState = updatesListState,
                                 bottomPadding = contentBottomPad,
-                                verticalStatusLayout = stealth.statusVerticalLayout,
                                 hideChannels = stealth.hideChannels || showChannelsTab,
                                 showSeconds = showSeconds,
                                 selectedChatJids = chatSelectionState.multiSelectedJids,
@@ -8295,23 +8294,10 @@ private fun ToolsVaultTab(
                 item(key = "patch_section_looks") {
                     ExpressiveSegmentedGroup(title = stringResource(R.string.settings_section_looks)) {
                         ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Columns,
-                            title = stringResource(R.string.settings_look_vertical_status_title),
-                            checked = stealth.statusVerticalLayout,
-                            position = ExpressiveSegmentPosition.TOP,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_vertical_status_title) to
-                                    context.getString(R.string.settings_look_vertical_status_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(statusVerticalLayout = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.StatusHold,
                             title = stringResource(R.string.settings_status_auto_advance_title),
                             checked = stealth.statusAutoAdvance,
-                            position = ExpressiveSegmentPosition.MIDDLE,
+                            position = ExpressiveSegmentPosition.TOP,
                             onInfoClick = {
                                 infoDialogContent = context.getString(R.string.settings_status_auto_advance_title) to
                                     context.getString(R.string.settings_status_auto_advance_subtitle)
