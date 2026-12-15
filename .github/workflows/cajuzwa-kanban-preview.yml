@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [feature/agenda-recorrente-perfil]
-    paths: [".github/workflows/cajuzwa-kanban-preview.yml"]
+    paths: [".github/workflows/cajuzwa-kanban-preview.yml", "app/src/**"]
 permissions:
   contents: read
 concurrency:
