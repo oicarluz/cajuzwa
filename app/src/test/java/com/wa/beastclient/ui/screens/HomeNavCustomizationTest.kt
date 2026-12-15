@@ -45,9 +45,10 @@ class HomeNavCustomizationTest {
     }
 
     @Test
-    fun sanitizeHiddenNavTabsNeverAllowsAllSevenTabsHidden() {
-        val sanitized = sanitizeHiddenNavTabs(setOf(0, 4, 1, 6, 2, 5, 3, 7, 99))
+    fun sanitizeHiddenNavTabsKeepsChatsAndProfileWhenAllTabsAreHidden() {
+        val sanitized = sanitizeHiddenNavTabs(setOf(0, 4, 1, 6, 2, 5, 3, 7, 8, 99))
         assertFalse(0 in sanitized)
+        assertFalse(7 in sanitized)
         assertFalse(99 in sanitized)
         assertFalse(3 in sanitized)
     }
