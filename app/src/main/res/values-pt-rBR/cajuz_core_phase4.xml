@@ -220,4 +220,6 @@
     <string name="home_layout_preset_cards_subtitle">Cada conversa em seu próprio cartão com prévia de 2 linhas</string>
     <string name="home_layout_preset_editorial_label">Editorial</string>
     <string name="home_layout_preset_editorial_subtitle">Sem avatares, nomes grandes com serifa e barra indicando não lidas</string>
+    <string name="cajuz_personalization_list">Lista de conversas</string>
+    <string name="cajuz_personalization_navigation">Navegação e contatos</string>
 </resources>

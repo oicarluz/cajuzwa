@@ -59,6 +59,11 @@ class CajuzLightThemeTest {
                 .putString("quick_reaction_emojis_json", "[\"🎉\"]")
                 .putString("app_accent_color", WuppAccentColor.OCEAN.storageKey)
                 .putBoolean("dynamic_material_you", true)
+                .putBoolean("status_auto_advance", false)
+                .putBoolean("always_show_contact_bio", false)
+                .putString("smooth_mode", "off")
+                .putBoolean("high_refresh_rate", false)
+                .putBoolean("compact_chat_rows", true)
                 .putInt("bubble_corner_radius_dp", 19)
                 .putString("home_wallpaper_uri", "file:/example.jpg")
                 .commit()
@@ -85,17 +90,22 @@ class CajuzLightThemeTest {
             assertEquals(WuppBubbleStyle.STACK, result.bubbleStyle)
             assertEquals(listOf("👍", "❤️", "😂", "😮", "😢", "🙏", "😊"), result.quickReactionEmojis)
             assertEquals(WuppAccentColor.OCEAN, result.accentColor)
-            assertTrue(result.dynamicMaterialYou)
+            assertFalse(result.dynamicMaterialYou)
+            assertTrue(result.statusAutoAdvance)
+            assertTrue(result.alwaysShowContactBio)
+            assertEquals("on", result.smoothMode)
+            assertTrue(result.highRefreshRate)
+            assertFalse(result.compactChatRows)
             assertEquals(19, result.bubbleCornerRadiusDp)
             assertEquals("file:/example.jpg", result.homeWallpaperUri)
         }
     }
 
-    @Test fun fixedThemeIsNotListedAndMaterialYouIsStillAvailable() {
+    @Test fun fixedThemeAndMaterialYouAreNotListed() {
         val context = RuntimeEnvironment.getApplication()
-        ui.setContent { ThemeSelectorGrid(onToggleDynamicMaterialYou = {}) }
+        ui.setContent { ThemeSelectorGrid() }
         ui.onNodeWithText(context.getString(R.string.wupp_theme_mode_light_label)).assertDoesNotExist()
-        ui.onNodeWithText(context.getString(R.string.ui_theme_picker_material_you_dynamic_colors)).assertExists()
+        ui.onNodeWithText(context.getString(R.string.ui_theme_picker_material_you_dynamic_colors)).assertDoesNotExist()
         ui.onNodeWithText(context.getString(R.string.theme_picker_typography, WuppFontStyle.ROBO_CLEAN.label)).assertDoesNotExist()
         for (mode in WuppThemeMode.entries - WuppThemeMode.LIGHT) {
             ui.onNodeWithText(context.getString(mode.labelRes)).assertDoesNotExist()

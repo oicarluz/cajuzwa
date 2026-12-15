@@ -90,8 +90,6 @@ fun ThemeSelectorGrid(
     modifier: Modifier = Modifier,
     selectedAccent: WuppAccentColor = WuppAccentColor.DEFAULT,
     onSelectAccent: ((WuppAccentColor) -> Unit)? = null,
-    dynamicMaterialYou: Boolean = false,
-    onToggleDynamicMaterialYou: ((Boolean) -> Unit)? = null,
     bubbleCornerRadiusDp: Int = 17,
     onBubbleCornerRadiusChange: ((Int) -> Unit)? = null,
     bubbleTails: Boolean = true,
@@ -125,60 +123,10 @@ fun ThemeSelectorGrid(
     ) {
         extraContent?.invoke()
 
-        if (onToggleDynamicMaterialYou != null) {
-            val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(WuppRadius.Large))
-                    .background(colors.appSurface.copy(alpha = 0.55f))
-                    .toggleable(
-                        value = dynamicMaterialYou && dynamicSupported,
-                        enabled = dynamicSupported,
-                        role = Role.Switch,
-                        onValueChange = { onToggleDynamicMaterialYou?.invoke(it) }
-                    )
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        text = stringResource(R.string.ui_theme_picker_material_you_dynamic_colors),
-                        color = colors.textPrimary,
-                        fontSize = WuppTextSize.Body,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = if (dynamicSupported) {
-                            appString(R.string.theme_picker_syncs_backgrounds_buttons_bubbles_amp_accents)
-                        } else {
-                            appString(R.string.theme_picker_requires_android_12_or_newer)
-                        },
-                        color = colors.textSecondary,
-                        fontSize = WuppTextSize.Label
-                    )
-                }
-                Switch(
-                    checked = dynamicMaterialYou && dynamicSupported,
-                    enabled = dynamicSupported,
-                    onCheckedChange = null,
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = colors.accentGreen,
-                        checkedThumbColor = colors.accentGreen.contrastingContentColor()
-                    )
-                )
-            }
-        }
-
         if (onSelectAccent != null) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = if (dynamicMaterialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        appString(R.string.theme_picker_accent_color_material_you_dynamic_active)
-                    } else {
-                        appString(R.string.theme_picker_accent_color, selectedAccent.label)
-                    },
+                    text = appString(R.string.theme_picker_accent_color, selectedAccent.label),
                     color = colors.textSecondary,
                     fontSize = WuppTextSize.Label,
                     fontWeight = FontWeight.Medium
@@ -190,18 +138,12 @@ fun ThemeSelectorGrid(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val context = LocalContext.current
                     val themeBase = colorsForTheme(
                         mode = selectedTheme,
-                        accent = WuppAccentColor.DEFAULT,
-                        dynamicScheme = if (dynamicMaterialYou) {
-                            resolvePlatformDynamicColorScheme(context, isDark = false)
-                        } else {
-                            null
-                        }
+                        accent = WuppAccentColor.DEFAULT
                     )
                     WuppAccentColor.entries.forEach { accent ->
-                        val isSelected = accent == selectedAccent && !(dynamicMaterialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                        val isSelected = accent == selectedAccent
                         val swatchColor = if (accent == WuppAccentColor.DEFAULT) {
                             themeBase.brightGreen
                         } else {
@@ -218,7 +160,6 @@ fun ThemeSelectorGrid(
                                     shape = CircleShape
                                 )
                                 .clickable {
-                                    if (dynamicMaterialYou) onToggleDynamicMaterialYou?.invoke(false)
                                     onSelectAccent(accent)
                                 },
                             contentAlignment = Alignment.Center
@@ -396,8 +337,6 @@ fun ThemePickerDialog(
     onDismiss: () -> Unit,
     selectedAccent: WuppAccentColor = WuppAccentColor.DEFAULT,
     onSelectAccent: ((WuppAccentColor) -> Unit)? = null,
-    dynamicMaterialYou: Boolean = false,
-    onToggleDynamicMaterialYou: ((Boolean) -> Unit)? = null,
     bubbleCornerRadiusDp: Int = 17,
     onBubbleCornerRadiusChange: ((Int) -> Unit)? = null,
     bubbleTails: Boolean = true,
@@ -432,8 +371,6 @@ fun ThemePickerDialog(
                 ThemeSelectorGrid(
                     selectedAccent = selectedAccent,
                     onSelectAccent = onSelectAccent,
-                    dynamicMaterialYou = dynamicMaterialYou,
-                    onToggleDynamicMaterialYou = onToggleDynamicMaterialYou,
                     bubbleCornerRadiusDp = bubbleCornerRadiusDp,
                     onBubbleCornerRadiusChange = onBubbleCornerRadiusChange,
                     bubbleTails = bubbleTails,

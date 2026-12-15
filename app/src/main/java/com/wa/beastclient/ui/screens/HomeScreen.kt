@@ -285,8 +285,9 @@ import com.wa.beastclient.domain.appearance.HomeLayoutPreset
 import com.wa.beastclient.domain.appearance.HomeNavStyle
 import com.wa.beastclient.domain.appearance.HomeSectionKind
 import com.wa.beastclient.domain.appearance.HomeSurfaceTone
-import com.wa.beastclient.ui.components.HomeAppearanceSheet
 import com.wa.beastclient.ui.components.WuppBrandMark
+import com.wa.beastclient.ui.components.HomeListColorControls
+import com.wa.beastclient.ui.components.HomeListTextControls
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.widthIn
@@ -1220,7 +1221,6 @@ fun HomeScreen(
             )
         )
     }
-    var showHomeAppearanceSheet by remember { mutableStateOf(false) }
     // With a Home wallpaper the picture runs under the top bar too, so the bar goes see-through (#461).
     val homeWallpaperOn = stealth.homeWallpaperUri.startsWith("file:")
 
@@ -1767,7 +1767,6 @@ fun HomeScreen(
                 highlightTelegramInSettings = highlightTelegramInSettings,
                 onTelegramHighlightConsumed = onTelegramSettingsHighlightConsumed,
                 onOpenLinkedDevices = { showPairingDialog = true },
-                onOpenHomeAppearance = { showHomeAppearanceSheet = true },
                 onOpenScheduled = { showScheduledSheet = true },
                 onOpenMessageHistory = {
                     messageHistoryChatFilter = null
@@ -1994,7 +1993,6 @@ fun HomeScreen(
                                         val followUpText = stringResource(R.string.cajuz_follow_ups)
                                         val followUpTitle = if (pending == 0) followUpText else
                                             stringResource(R.string.home_filter_with_count, followUpText, pending)
-                                        val newChatText = stringResource(R.string.home_new_chat)
                                         val archiveText = stringResource(R.string.home_archived_chats)
                                         val favoriteText = stringResource(R.string.ui_home_starred_messages)
                                         val manageText = stringResource(R.string.cajuz_labels_manage)
@@ -2006,9 +2004,6 @@ fun HomeScreen(
                                         val ghostText = stringResource(R.string.ghost_profile_ghost)
                                         val actions = buildList {
                                             if (allowConversationActions) {
-                                                if (bridgeStatus.isLoggedIn && !lockedChatsRevealed) {
-                                                    add(CajuzConversationAction(newChatText) { showQuickContactPicker = true })
-                                                }
                                                 add(CajuzConversationAction(archiveText) { viewModel.openArchivedScreen(groupFilter = null) })
                                                 add(CajuzConversationAction(favoriteText, selectedChip == HomeFilterChip.FAVORITES) {
                                                     communitiesOpen = false
@@ -2055,7 +2050,12 @@ fun HomeScreen(
                                                 ) { viewModel.switchGhostProfile() })
                                             }
                                         }
-                                        CajuzConversationHeader(actions) { modifier -> conversationTabs(modifier) }
+                                        CajuzConversationHeader(
+                                            actions = actions,
+                                            onNewChat = if (allowConversationActions && bridgeStatus.isLoggedIn && !lockedChatsRevealed) {
+                                                { showQuickContactPicker = true }
+                                            } else null
+                                        ) { modifier -> conversationTabs(modifier) }
                                     }
                                     val swipe = pendingSwipe?.takeIf { canSwipe && !isReducedMotion }
                                     val bodyReady = swipe == null || (swipe.destination == conversationTarget &&
@@ -2445,9 +2445,6 @@ fun HomeScreen(
         )
     }
 
-    if (showHomeAppearanceSheet) {
-        HomeAppearanceSheet(onDismiss = { showHomeAppearanceSheet = false })
-    }
 
     if (showPairingDialog) {
         LinkCompanionDialog(
@@ -7014,7 +7011,6 @@ private fun ToolsVaultTab(
     highlightTelegramInSettings: Boolean = false,
     onTelegramHighlightConsumed: () -> Unit = {},
     onOpenLinkedDevices: () -> Unit = {},
-    onOpenHomeAppearance: () -> Unit = {},
     onOpenScheduled: () -> Unit = {},
     onOpenMessageHistory: () -> Unit = {},
     onOpenStickerStudio: () -> Unit = {},
@@ -7296,10 +7292,10 @@ private fun ToolsVaultTab(
             matchesSearch(stringResource(R.string.settings_manage_storage_title), stringResource(R.string.settings_in_app_camera_title), "storage", "cache", "auto-download", "mobile data", "wifi", "roaming", "media visibility", "gallery", "hide contact media", "camera", "photo", "video")
             )
         val showAppearanceSection = showCategory(SettingsCategory.APPEARANCE) && (
-            matchesSearch(stringResource(R.string.settings_theme_title), "layout", "theme", "oled", "material you", "accent", "bubble", "font", "wallpaper", "reactions", "emoji", "language", "enter sends", "sticker", "confirm")
+            matchesSearch(stringResource(R.string.settings_theme_title), "aparência", "cores", "conversas", "theme", "accent", "bubble", "font", "tamanho", "wallpaper", "papel de parede", "language", "idioma", "enter sends", "sticker", "figurinhas")
             )
         val showLooksSection = showCategory(SettingsCategory.APPEARANCE) && (
-            matchesSearch("status", "auto advance", "auto-advance", "vertical", "bio", "classic", "compact", "chat preview", "peek", "long press", "popup", "seconds", "time format", "clock", "camera", "badges", "separate groups", "channels", "local contact names", "fallback", "phonebook", "prefer", "navigation bar", "bottom bar", "tabs", "customize")
+            matchesSearch("contatos", "local contact names", "phonebook", "navigation bar", "bottom bar", "tabs", "navegação", "abas")
             )
         val showAlertsSection = showCategory(SettingsCategory.ALERTS) && (
             matchesSearch("notifications", "dm", "group", "bundle", "stack", "preview", "vibrate", "conversation sounds", "chat sounds", "sound", "sync banner", "battery", "unrestricted", "24/7", "read", "pop-up", "popup", "seen", "position")
@@ -8116,13 +8112,7 @@ private fun ToolsVaultTab(
                             else -> stringResource(R.string.language_system)
                         }
 
-                        ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Tune,
-                            title = appString(R.string.home_home_appearance, HomeAppearanceManager.config.collectAsStateWithLifecycle().value.layoutPreset.label),
-                            position = ExpressiveSegmentPosition.TOP,
-                            onClick = onOpenHomeAppearance
-                        )
-                        ExpressiveSegmentedContainer(position = ExpressiveSegmentPosition.MIDDLE) {
+                        ExpressiveSegmentedContainer(position = ExpressiveSegmentPosition.TOP) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -8132,8 +8122,6 @@ private fun ToolsVaultTab(
                                 ThemeSelectorGrid(
                                     selectedAccent = stealth.accentColor,
                                     onSelectAccent = { viewModel.setAccentColor(it) },
-                                    dynamicMaterialYou = stealth.dynamicMaterialYou,
-                                    onToggleDynamicMaterialYou = { viewModel.setDynamicMaterialYou(it) },
                                     bubbleCornerRadiusDp = stealth.bubbleCornerRadiusDp,
                                     onBubbleCornerRadiusChange = { viewModel.setBubbleCornerRadiusDp(it) },
                                     bubbleTails = stealth.bubbleTails,
@@ -8234,89 +8222,31 @@ private fun ToolsVaultTab(
                         )
                     }
                 }
+                item(key = "cajuz_profile_list_appearance") {
+                    ExpressiveSegmentedGroup(title = stringResource(R.string.cajuz_personalization_list)) {
+                        val cfg by HomeAppearanceManager.config.collectAsStateWithLifecycle()
+                        ExpressiveSegmentedContainer(position = ExpressiveSegmentPosition.SINGLE) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(15.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                HomeListColorControls(cfg)
+                                HomeListTextControls(cfg)
+                            }
+                        }
+                    }
+                }
             }
 
             if (showLooksSection) {
                 item(key = "patch_section_looks") {
-                    ExpressiveSegmentedGroup(title = stringResource(R.string.settings_section_looks)) {
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.StatusHold,
-                            title = stringResource(R.string.settings_status_auto_advance_title),
-                            checked = stealth.statusAutoAdvance,
-                            position = ExpressiveSegmentPosition.TOP,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_status_auto_advance_title) to
-                                    context.getString(R.string.settings_status_auto_advance_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(statusAutoAdvance = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.IdCard,
-                            title = stringResource(R.string.settings_look_always_bio_title),
-                            checked = stealth.alwaysShowContactBio,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_always_bio_title) to
-                                    context.getString(R.string.settings_look_always_bio_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(alwaysShowContactBio = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Gauge,
-                            title = stringResource(R.string.settings_look_smooth_mode_title),
-                            checked = remember(stealth.smoothMode) {
-                                com.wa.beastclient.core.perf.DevicePerformance.smoothModeActive(context, stealth.smoothMode)
-                            },
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_smooth_mode_title) to
-                                    context.getString(R.string.settings_look_smooth_mode_subtitle)
-                            },
-                            onCheckedChange = {
-                                val pref = if (it) {
-                                    com.wa.beastclient.core.perf.DevicePerformance.SMOOTH_ON
-                                } else {
-                                    com.wa.beastclient.core.perf.DevicePerformance.SMOOTH_OFF
-                                }
-                                viewModel.updateGlobalStealth { c -> c.copy(smoothMode = pref) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Rows,
-                            title = stringResource(R.string.settings_look_compact_rows_title),
-                            checked = stealth.compactChatRows,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_compact_rows_title) to
-                                    context.getString(R.string.settings_look_compact_rows_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(compactChatRows = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.RefreshWave,
-                            title = stringResource(R.string.settings_look_refresh_title),
-                            checked = stealth.highRefreshRate,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_refresh_title) to
-                                    context.getString(R.string.settings_look_refresh_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(highRefreshRate = it) }
-                            }
-                        )
+                    ExpressiveSegmentedGroup(title = stringResource(R.string.cajuz_personalization_navigation)) {
                         val fallbackActive = stealth.localContactFallbackEnabled && hasContactsPermission
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.BookRefresh,
                             title = appString(R.string.home_refresh_phonebook_contacts),
                             subtitle = appString(R.string.home_re_scan_your_device_contacts_and),
-                            position = ExpressiveSegmentPosition.MIDDLE,
+                            position = ExpressiveSegmentPosition.TOP,
                             onClick = {
                                 if (!hasContactsPermission) {
                                     contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)

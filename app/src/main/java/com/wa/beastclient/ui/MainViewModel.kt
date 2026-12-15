@@ -1385,10 +1385,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         StealthMatrixManager.updateConfig { it.copy(accentColor = accentColor) }
     }
 
-    fun setDynamicMaterialYou(enabled: Boolean) {
-        StealthMatrixManager.updateConfig { it.copy(dynamicMaterialYou = enabled) }
-    }
-
     fun setAntiCallMode(mode: com.wa.beastclient.domain.stealth.AntiCallMode) {
         val prev = StealthMatrixManager.config.value.antiCallMode
         StealthMatrixManager.updateConfig { it.copy(antiCallMode = mode) }

@@ -200,11 +200,6 @@ data class GlobalStealthConfig(
     /** Messages forwarded from Wupp go out as new messages, without WhatsApp's "Forwarded" label. */
     val hideForwardedFlag: Boolean = false,
     val accentColor: WuppAccentColor = WuppAccentColor.DEFAULT,
-    /** Smooth mode: "auto" (on for lower-end phones), "on" or "off". See DevicePerformance. */
-    val smoothMode: String = "auto",
-    val alwaysShowContactBio: Boolean = true,
-    val compactChatRows: Boolean = false,
-    val highRefreshRate: Boolean = true,
     /** Take photos and videos inside Wupp (CameraX). Off = hand off to the phone's camera app. */
     val useInAppCamera: Boolean = true,
     val offlineMode: Boolean = false,
@@ -245,7 +240,6 @@ data class GlobalStealthConfig(
     val antiCallMode: AntiCallMode = AntiCallMode.OFF,
     // Retain the legacy preference for backups; CajuzWA does not apply this theme override.
     val pureBlackOled: Boolean = false,
-    val dynamicMaterialYou: Boolean = false,
     val customFontPath: String = "",
     val bubbleCornerRadiusDp: Int = 15,
     val bubbleTails: Boolean = true,
@@ -268,8 +262,6 @@ data class GlobalStealthConfig(
     val preferPhonebookContactNames: Boolean = false,
     val hideChatContactNames: Boolean = false,
     val hideChatProfilePictures: Boolean = false,
-    /** Statuses move on by themselves; off = each one stays until you tap (#363). */
-    val statusAutoAdvance: Boolean = true,
     /** Bundle chat notifications under one summary, like the official app (#351). */
     val groupMessageNotifications: Boolean = true,
     /** Shows the Ghost/Visible quick switch on the Chats screen (#315). */
@@ -299,6 +291,12 @@ data class GlobalStealthConfig(
     val composerSwapCameraAndAttach: Boolean get() = false
     val fontStyle: WuppFontStyle get() = WuppFontStyle.ROBO_CLEAN
     val confirmStickerSend: Boolean get() = false
+    val statusAutoAdvance: Boolean get() = true
+    val alwaysShowContactBio: Boolean get() = true
+    val smoothMode: String get() = com.wa.beastclient.core.perf.DevicePerformance.SMOOTH_ON
+    val highRefreshRate: Boolean get() = true
+    val dynamicMaterialYou: Boolean get() = false
+    val compactChatRows: Boolean get() = false
     val themeMode: WuppThemeMode get() = WuppThemeMode.LIGHT
     val clockFormat: WuppClockFormat get() = WuppClockFormat.SYSTEM
     val hideHomeCameraShortcut: Boolean get() = false
@@ -576,10 +574,6 @@ object StealthMatrixManager {
             disappearingImmunity = prefs.getBoolean(KEY_DISAPPEARING_IMMUNITY, true),
             hideForwardedFlag = prefs.getBoolean(KEY_HIDE_FORWARDED_FLAG, false),
             accentColor = WuppAccentColor.fromStorageKey(prefs.getString(KEY_ACCENT_COLOR, null)),
-            smoothMode = prefs.getString(KEY_SMOOTH_MODE, null) ?: "auto",
-            alwaysShowContactBio = prefs.getBoolean(KEY_ALWAYS_SHOW_BIO, true),
-            compactChatRows = prefs.getBoolean(KEY_COMPACT_CHAT_ROWS, false),
-            highRefreshRate = prefs.getBoolean(KEY_HIGH_REFRESH_RATE, true),
             useInAppCamera = prefs.getBoolean(KEY_USE_IN_APP_CAMERA, true),
             offlineMode = prefs.getBoolean(KEY_OFFLINE_MODE, false),
             separateGroupsAndChats = prefs.getBoolean(KEY_SEPARATE_GROUPS_CHATS, false),
@@ -617,7 +611,6 @@ object StealthMatrixManager {
             officialCallMuteConfirmed = prefs.getBoolean(KEY_OFFICIAL_CALL_MUTE_CONFIRMED, false),
             antiCallMode = AntiCallMode.fromStorageKey(prefs.getString(KEY_ANTI_CALL_MODE, null)),
             pureBlackOled = prefs.getBoolean(KEY_PURE_BLACK_OLED, false),
-            dynamicMaterialYou = prefs.getBoolean(KEY_DYNAMIC_MATERIAL_YOU, false),
             customFontPath = prefs.getString(KEY_CUSTOM_FONT_PATH, "") ?: "",
             bubbleCornerRadiusDp = prefs.getInt(KEY_BUBBLE_CORNER_RADIUS_DP, 15).coerceIn(4, 24),
             bubbleTails = prefs.getBoolean(KEY_BUBBLE_TAILS, true),
@@ -636,7 +629,6 @@ object StealthMatrixManager {
             preferPhonebookContactNames = prefs.getBoolean(KEY_PREFER_PHONEBOOK_NAMES, false),
             hideChatContactNames = prefs.getBoolean(KEY_HIDE_CHAT_CONTACT_NAMES, false),
             hideChatProfilePictures = prefs.getBoolean(KEY_HIDE_CHAT_PROFILE_PICTURES, false),
-            statusAutoAdvance = prefs.getBoolean(KEY_STATUS_AUTO_ADVANCE, true),
             groupMessageNotifications = prefs.getBoolean(KEY_GROUP_MESSAGE_NOTIFICATIONS, true),
             ghostProfilesEnabled = prefs.getBoolean(KEY_GHOST_PROFILES_ENABLED, false),
             ghostProfileVisibleActive = prefs.getBoolean(KEY_GHOST_PROFILE_VISIBLE_ACTIVE, false),

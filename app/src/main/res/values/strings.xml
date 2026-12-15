@@ -2273,4 +2273,6 @@
     <string name="call_full_screen_allow">Allow</string>
     <string name="call_full_screen_not_now">Not now</string>
     <string name="call_full_screen_badge_on">On</string>
+    <string name="cajuz_personalization_list">Conversation list</string>
+    <string name="cajuz_personalization_navigation">Navigation and contacts</string>
 </resources>

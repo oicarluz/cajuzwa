@@ -52,7 +52,7 @@ class HomeAppearanceManagerTest {
     }
 
     @Test
-    fun serializeAndDeserializeRoundTripsAllCustomizationFields() {
+    fun upgradesKeepEditablePreferencesAndApplyCajuzDefaults() {
         val custom = HomeAppearanceConfig(
             layoutPreset = HomeLayoutPreset.CLASSIC,
             accentStyle = HomeAccentStyle.VIOLET,
@@ -78,6 +78,19 @@ class HomeAppearanceManagerTest {
             reducedMotion = true
         )
         val restored = deserializeHomeAppearance(serializeHomeAppearance(custom))
-        assertEquals(custom, restored)
+        assertEquals(custom.withCajuzDefaults(), restored)
+        assertEquals(HomeLayoutPreset.IOS_INSPIRED, restored.layoutPreset)
+        assertEquals(HomeRowDensity.COZY, restored.rowDensity)
+        assertEquals(54, restored.avatarSizeDp)
+        assertEquals(2, restored.previewMaxLines)
+        assertFalse(restored.showRowDividers)
+        assertEquals(HomeSectionKind.DEFAULT_ORDER, restored.sectionOrder)
+        assertTrue(restored.showFilterChips)
+        assertEquals(HomeNavStyle.FLOATING_PILL, restored.navBarStyle)
+        assertTrue(restored.showNavLabels)
+        assertEquals(HomeNewChatStyle.TOP_BAR_ONLY, restored.newChatButtonStyle)
+        assertFalse(restored.reducedMotion)
+        assertEquals(restored, homeAppearanceFromMap(homeAppearanceToMap(custom)))
+        assertEquals(HomeAppearanceConfig().withCajuzDefaults(), deserializeHomeAppearance(null))
     }
 }

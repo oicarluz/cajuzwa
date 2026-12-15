@@ -268,6 +268,21 @@ fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (la
     )
 }
 
+// Apply the same visual defaults on fresh installs, upgrades and settings imports.
+internal fun HomeAppearanceConfig.withCajuzDefaults(): HomeAppearanceConfig = copy(
+    layoutPreset = HomeLayoutPreset.IOS_INSPIRED,
+    rowDensity = HomeRowDensity.COZY,
+    avatarSizeDp = 54,
+    previewMaxLines = 2,
+    showRowDividers = false,
+    sectionOrder = HomeSectionKind.DEFAULT_ORDER,
+    showFilterChips = true,
+    navBarStyle = HomeNavStyle.FLOATING_PILL,
+    showNavLabels = true,
+    newChatButtonStyle = HomeNewChatStyle.TOP_BAR_ONLY,
+    reducedMotion = false
+)
+
 internal fun sanitizeSectionOrder(rawOrder: List<HomeSectionKind>): List<HomeSectionKind> {
     val deduped = rawOrder.distinct().toMutableList()
     for (kind in HomeSectionKind.DEFAULT_ORDER) {
@@ -390,7 +405,7 @@ internal fun homeAppearanceFromMap(map: Map<String, String>): HomeAppearanceConf
     )
 
 internal fun deserializeHomeAppearance(raw: String?): HomeAppearanceConfig {
-    if (raw.isNullOrBlank()) return HomeAppearanceConfig()
+    if (raw.isNullOrBlank()) return HomeAppearanceConfig().withCajuzDefaults()
     return runCatching {
         val map = raw.lineSequence()
             .mapNotNull { line ->
@@ -434,7 +449,7 @@ internal fun deserializeHomeAppearance(raw: String?): HomeAppearanceConfig {
             hiddenNavTabs = sanitizeHiddenNavTabs(parsedHiddenTabs),
             navTabOrder = sanitizeNavTabOrder(parsedNavOrder)
         )
-    }.getOrDefault(HomeAppearanceConfig())
+    }.getOrDefault(HomeAppearanceConfig()).withCajuzDefaults()
 }
 
 /**
@@ -448,7 +463,7 @@ object HomeAppearanceManager {
     @Volatile
     private var prefs: SharedPreferences? = null
 
-    private val _config = MutableStateFlow(HomeAppearanceConfig())
+    private val _config = MutableStateFlow(HomeAppearanceConfig().withCajuzDefaults())
     val config: StateFlow<HomeAppearanceConfig> = _config.asStateFlow()
 
     @Synchronized
@@ -473,7 +488,7 @@ object HomeAppearanceManager {
     }
 
     fun update(transform: (HomeAppearanceConfig) -> HomeAppearanceConfig) {
-        val next = transform(_config.value).let {
+        val next = transform(_config.value).withCajuzDefaults().let {
             it.copy(
                 titleScale = it.titleScale.coerceIn(0.85f, 1.20f),
                 subtitleScale = it.subtitleScale.coerceIn(0.85f, 1.15f),

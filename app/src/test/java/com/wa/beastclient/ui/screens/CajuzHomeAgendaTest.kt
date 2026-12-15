@@ -163,6 +163,17 @@ class CajuzHomeAgendaTest {
     }
 
 
+    @Test fun newConversationCanBeOpenedDirectlyWhenAvailable() {
+        var opened = false
+        ui.setContent {
+            CajuzConversationHeader(actions = emptyList(), onNewChat = { opened = true }) { modifier ->
+                Box(modifier)
+            }
+        }
+        ui.onNodeWithTag("cajuz-new-conversation").performClick()
+        assertTrue(opened)
+    }
+
     @Test fun oneFixedMenuAndAllLabelsCanBeReachedWithoutSwipingBottomBar() {
         val labels = (1..18).map { ChatList("label-$it", "Etiqueta $it", emptyList()) }
         var invoked = ""
