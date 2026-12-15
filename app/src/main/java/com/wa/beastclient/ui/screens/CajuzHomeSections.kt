@@ -1,6 +1,14 @@
 package com.wa.beastclient.ui.screens
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -51,17 +59,32 @@ internal fun conversationSwipeTarget(
     includeInstagram: Boolean = false
 ): ConversationDestination? {
     if (step != -1 && step != 1) return null
-    val destinations = listOf(
+    val destinations = conversationDestinations(labelIds, includeInstagram)
+    val index = destinations.indexOf(current)
+    // A deleted label must recover to a real view, never a phantom chip.
+    return if (index < 0) ConversationDestination.Inbox else destinations.getOrNull(index + step)
+}
+
+private fun conversationDestinations(labelIds: List<String>, includeInstagram: Boolean) = listOf(
         ConversationDestination.Inbox,
         ConversationDestination.All,
         ConversationDestination.Communities,
         ConversationDestination.Groups
     ) + (if (includeInstagram) listOf(ConversationDestination.Instagram) else emptyList()) +
         labelIds.distinct().map { ConversationDestination.Label(it) }
-    val index = destinations.indexOf(current)
-    // If a label disappears during sync, recover to a real view, never a phantom chip.
-    return if (index < 0) ConversationDestination.Inbox else destinations.getOrNull(index + step)
+internal fun conversationNavigationStep(
+    current: ConversationDestination?,
+    target: ConversationDestination,
+    labelIds: List<String>,
+    includeInstagram: Boolean,
+): Int? {
+    val destinations = conversationDestinations(labelIds, includeInstagram)
+    return homeNavigationStep(destinations.indexOf(current), destinations.indexOf(target))
 }
+
+internal fun homeNavigationStep(current: Int, target: Int): Int? =
+    if (current < 0 || target < 0 || current == target) null
+    else if (target > current) 1 else -1
 
 // Same spatial spring for bottom-tab taps and an incoming conversation list.
 internal fun homeNavigationSpring() = spring<Float>()
@@ -75,14 +98,15 @@ internal fun conversationSlideSign(step: Int, leftToRight: Boolean): Float {
 internal class ConversationSwipe(val destination: ConversationDestination, val direction: Float)
 
 @Composable
-internal fun conversationSlideModifier(
-    request: ConversationSwipe?,
+internal fun <T : Any> homeSectionSlideModifier(
+    request: T?,
+    direction: (T) -> Float,
     ready: Boolean,
     enabled: Boolean,
-    onFinished: (ConversationSwipe) -> Unit
+    onFinished: (T) -> Unit
 ): Modifier {
     if (request == null || !enabled) return Modifier
-    val slide = remember(request) { Animatable(request.direction) }
+    val slide = remember(request) { Animatable(direction(request)) }
     val latestOnFinished by rememberUpdatedState(onFinished)
     LaunchedEffect(request, ready) {
         if (ready) {
@@ -93,6 +117,42 @@ internal fun conversationSlideModifier(
     return if (ready) Modifier.graphicsLayer {
         translationX = size.width * slide.value
     } else Modifier
+}
+
+@Composable
+internal fun conversationSlideModifier(
+    request: ConversationSwipe?,
+    ready: Boolean,
+    enabled: Boolean,
+    onFinished: (ConversationSwipe) -> Unit,
+): Modifier = homeSectionSlideModifier(request, ConversationSwipe::direction, ready, enabled, onFinished)
+
+/** Animates only the chip chrome: unchanged padding, text size, and touch bounds. */
+@Composable
+internal fun compactTabHighlight(
+    selected: Boolean,
+    accent: Color,
+    outline: Color,
+    reducedMotion: Boolean,
+    squareSelected: Boolean = true,
+): Modifier {
+    val radius by animateDpAsState(
+        if (selected && squareSelected) 12.dp else 20.dp,
+        animationSpec = if (reducedMotion) snap() else spring(),
+        label = "section.tab.radius",
+    )
+    val fill by animateColorAsState(
+        if (selected) accent.copy(alpha = 0.18f) else accent.copy(alpha = 0f),
+        animationSpec = if (reducedMotion) snap() else spring(),
+        label = "section.tab.fill",
+    )
+    val border by animateColorAsState(
+        if (selected) accent.copy(alpha = 0.55f) else outline,
+        animationSpec = if (reducedMotion) snap() else spring(),
+        label = "section.tab.border",
+    )
+    val shape = RoundedCornerShape(radius)
+    return Modifier.clip(shape).background(fill).border(1.dp, border, shape)
 }
 
 /** Scoped to the list body so a drag of the label strip only scrolls that strip. */

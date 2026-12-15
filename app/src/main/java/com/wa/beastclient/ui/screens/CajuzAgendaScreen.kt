@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -85,6 +86,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
 private enum class AgendaSection { CALENDAR, UPCOMING, TASKS, NOTES }
+private class AgendaSectionSlide(val direction: Float)
 private data class AgendaRefresh(val nonce: Int = 0, val onlyCalendar: String? = null)
 private val calendarTints = listOf(0xFF567BB3, 0xFF388271, 0xFFAC6841, 0xFF8863AA, 0xFFB65B79, 0xFF668041, 0xFFAA862F, 0xFF597F8C)
 private const val schoolsCalendarId = "cfs:agenda"
@@ -112,6 +114,7 @@ internal fun CajuzAgendaScreen(
     accountScope: String = "",
     accountGeneration: Long = 0L,
     sourceOverride: CajuzCalendarSource? = null,
+    reducedMotion: Boolean = false,
     today: LocalDate = LocalDate.now(),
     onOpenProfile: () -> Unit = {},
     onOpenTaskProfile: () -> Unit = onOpenProfile,
@@ -139,7 +142,7 @@ internal fun CajuzAgendaScreen(
             reader
         }
         CajuzAgendaContent(bottomPadding, isActive, source, today, accountScope, accountGeneration,
-            onOpenProfile, onOpenTaskProfile, nowOverride, schools, schoolsLinks)
+            onOpenProfile, onOpenTaskProfile, nowOverride, schools, schoolsLinks, reducedMotion)
     }
 }
 
@@ -149,6 +152,7 @@ private fun CajuzAgendaContent(
     accountScope: String, accountGeneration: Long, onOpenProfile: () -> Unit, onOpenTaskProfile: () -> Unit, nowOverride: LocalDateTime?,
     schools: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? = null,
     schoolsLinks: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? = null,
+    reducedMotion: Boolean,
 ) {
     val colors = LocalWaColors.current
     val zone = ZoneId.systemDefault()
@@ -341,150 +345,170 @@ private fun CajuzAgendaContent(
         CalendarImportDetails(groups, dayFormat) { showImportDetails = false }
     }
     LaunchedEffect(isActive, section) { if (!isActive || section >= AgendaSection.TASKS) showImportDetails = false }
+    val leftToRight = LocalLayoutDirection.current == LayoutDirection.Ltr
+    var sectionSlide by remember { mutableStateOf<AgendaSectionSlide?>(null) }
+    val selectSection: (AgendaSection) -> Unit = { target ->
+        val step = homeNavigationStep(section.ordinal, target.ordinal)
+        if (step != null) {
+            sectionSlide = if (reducedMotion) null else
+                AgendaSectionSlide(conversationSlideSign(step, leftToRight))
+            section = target
+        }
+    }
+    LaunchedEffect(isActive, reducedMotion) {
+        if (!isActive || reducedMotion) sectionSlide = null
+    }
+    val bodyMotion = homeSectionSlideModifier(
+        sectionSlide, AgendaSectionSlide::direction, ready = true, enabled = isActive && !reducedMotion,
+    ) { finished -> if (sectionSlide === finished) sectionSlide = null }
     Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).horizontalScroll(rememberScrollState()).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AgendaChip(stringResource(R.string.cajuz_ical_calendar), section == AgendaSection.CALENDAR) {
-                section = AgendaSection.CALENDAR
+            AgendaChip(stringResource(R.string.cajuz_ical_calendar), section == AgendaSection.CALENDAR, reducedMotion) {
+                selectSection(AgendaSection.CALENDAR)
             }
-            AgendaChip(stringResource(R.string.cajuz_ical_upcoming), section == AgendaSection.UPCOMING) {
-                section = AgendaSection.UPCOMING
+            AgendaChip(stringResource(R.string.cajuz_ical_upcoming), section == AgendaSection.UPCOMING, reducedMotion) {
+                selectSection(AgendaSection.UPCOMING)
             }
-            AgendaChip(stringResource(R.string.cajuz_kanban), section == AgendaSection.TASKS) {
-                section = AgendaSection.TASKS
+            AgendaChip(stringResource(R.string.cajuz_kanban), section == AgendaSection.TASKS, reducedMotion) {
+                selectSection(AgendaSection.TASKS)
             }
-            AgendaChip(stringResource(R.string.cajuz_notes), section == AgendaSection.NOTES) {
-                section = AgendaSection.NOTES
+            AgendaChip(stringResource(R.string.cajuz_notes), section == AgendaSection.NOTES, reducedMotion) {
+                selectSection(AgendaSection.NOTES)
             }
         }
-        if (section == AgendaSection.TASKS) {
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                CajuzCfsTasksPane(accountScope = accountScope, accountGeneration = accountGeneration,
-                    isActive = isActive, bottomPadding = bottomPadding, onOpenProfile = onOpenTaskProfile)
-            }
-            return@Column
-        }
-        if (section == AgendaSection.NOTES) {
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                if (isActive) CajuzNotesPane(accountScope, accountGeneration, bottomPadding, onOpenTaskProfile)
-            }
-            return@Column
-        }
-        CajuzPullRefreshBox(
-            refreshing = refreshing || schoolsLoading,
-            canRefresh = isActive && !refreshing && !schoolsLoading && detail == null &&
-                (configured || schools != null || schoolsLinks != null),
-            onRefresh = {
-                refresh = AgendaRefresh(refresh.nonce + 1)
-                if (schools != null || schoolsLinks != null) schoolsRefresh++
-            },
-            modifier = Modifier.fillMaxWidth().weight(1f),
+        Box(
+            Modifier.fillMaxWidth().weight(1f).clipToBounds()
+                .swipeHomeSections(isActive && detail == null && !showImportDetails) { step ->
+                    AgendaSection.entries.getOrNull(section.ordinal + step)?.let(selectSection)
+                }
         ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().testTag("cajuz-agenda-body")
-                .swipeHomeSections(isActive && detail == null) { step ->
-                    AgendaSection.entries.getOrNull(section.ordinal + step)?.let { section = it }
+            if (section == AgendaSection.TASKS) {
+                Box(Modifier.fillMaxSize().then(bodyMotion)) {
+                    CajuzCfsTasksPane(accountScope = accountScope, accountGeneration = accountGeneration,
+                        isActive = isActive, bottomPadding = bottomPadding, onOpenProfile = onOpenTaskProfile)
+                }
+                return@Box
+            }
+            if (section == AgendaSection.NOTES) {
+                Box(Modifier.fillMaxSize().then(bodyMotion)) {
+                    if (isActive) CajuzNotesPane(accountScope, accountGeneration, bottomPadding, onOpenTaskProfile)
+                }
+                return@Box
+            }
+            CajuzPullRefreshBox(
+                refreshing = refreshing || schoolsLoading,
+                canRefresh = isActive && !refreshing && !schoolsLoading && detail == null &&
+                    (configured || schools != null || schoolsLinks != null),
+                onRefresh = {
+                    refresh = AgendaRefresh(refresh.nonce + 1)
+                    if (schools != null || schoolsLinks != null) schoolsRefresh++
                 },
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item(key = "agenda-link-status") {
-                if (!configured && schools == null && schoolsLinks == null && !refreshing) TextButton(onClick = onOpenProfile,
-                    modifier = Modifier.testTag("cajuz-ical-open-profile")) {
-                    Text(stringResource(R.string.cajuz_ical_open_profile))
-                }
-                val status = when {
-                    refreshing -> null
-                    problem != null && outcomes.any { it.feed != null } -> R.string.cajuz_ical_stale
-                    problem != null -> problem?.asIcalMessage()
-                    !configured && schools == null -> R.string.cajuz_ical_empty_source
-                    else -> null
-                }
-                if (status != null) Text(stringResource(status), color = colors.textSecondary)
-                if (schoolsFailure || linkedFailure) Text(stringResource(R.string.cajuz_agenda_schools_failed),
-                    color = colors.textSecondary)
-                if (hasPartialImport) Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.cajuz_ical_partial), Modifier.weight(1f), color = colors.textSecondary)
-                    TextButton(onClick = { showImportDetails = true },
-                        modifier = Modifier.testTag("agenda-import-details")) {
-                        Text(stringResource(R.string.cajuz_import_details))
+                modifier = Modifier.fillMaxSize().then(bodyMotion),
+            ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().testTag("cajuz-agenda-body"),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "agenda-link-status") {
+                    if (!configured && schools == null && schoolsLinks == null && !refreshing) TextButton(onClick = onOpenProfile,
+                        modifier = Modifier.testTag("cajuz-ical-open-profile")) {
+                        Text(stringResource(R.string.cajuz_ical_open_profile))
                     }
-                }
-            }
-            items(outcomes.filter { it.failure != null }, key = { "cajuz-ical-failure-${it.subscription.id}" }) { outcome ->
-                val id = outcome.subscription.id
-                val name = outcome.subscription.name.ifBlank { defaultCalendar }
-                val failure = requireNotNull(outcome.failure)
-                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        CalendarDot(sourceTints[id] ?: colors.accentGreen)
-                        Text(name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        TextButton(enabled = !refreshing, modifier = Modifier.testTag("cajuz-ical-retry-$id"),
-                            onClick = { refresh = AgendaRefresh(refresh.nonce + 1, id) }) {
-                            Text(stringResource(if (retrying == id) R.string.cajuz_ical_loading else R.string.cajuz_ical_retry))
-                        }
+                    val status = when {
+                        refreshing -> null
+                        problem != null && outcomes.any { it.feed != null } -> R.string.cajuz_ical_stale
+                        problem != null -> problem?.asIcalMessage()
+                        !configured && schools == null -> R.string.cajuz_ical_empty_source
+                        else -> null
                     }
-                    Text(stringResource(failure.asIcalMessage()), color = colors.textSecondary)
-                    Text(outcome.lastSuccessfulSync?.let { last ->
-                        stringResource(R.string.cajuz_ical_last_sync, stampFormat.format(last))
-                    } ?: stringResource(R.string.cajuz_ical_never_sync), color = colors.textSecondary,
-                        fontSize = WuppTextSize.BodySmall)
-                    if (outcome.feed != null) Text(stringResource(R.string.cajuz_ical_cached_events),
-                        color = colors.textSecondary, fontSize = WuppTextSize.BodySmall)
-                }
-            }
-            if (section == AgendaSection.CALENDAR && nextToday != null) item(key = "cajuz-ical-next-today") {
-                Card(onClick = { detail = nextToday },
-                    modifier = Modifier.fillMaxWidth().testTag("cajuz-ical-next-today")) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        Text(stringResource(R.string.cajuz_ical_next_today), color = colors.textSecondary,
-                            fontSize = WuppTextSize.Label)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CalendarDot(sourceTints[nextToday.calendarId] ?: colors.accentGreen)
-                            Text(nextToday.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) },
-                                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = colors.textPrimary, fontWeight = FontWeight.Medium)
-                            Text(timeFormat.format(nextToday.start), color = colors.textSecondary, fontSize = WuppTextSize.BodySmall)
+                    if (status != null) Text(stringResource(status), color = colors.textSecondary)
+                    if (schoolsFailure || linkedFailure) Text(stringResource(R.string.cajuz_agenda_schools_failed),
+                        color = colors.textSecondary)
+                    if (hasPartialImport) Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.cajuz_ical_partial), Modifier.weight(1f), color = colors.textSecondary)
+                        TextButton(onClick = { showImportDetails = true },
+                            modifier = Modifier.testTag("agenda-import-details")) {
+                            Text(stringResource(R.string.cajuz_import_details))
                         }
                     }
                 }
-            }
-            if (section == AgendaSection.CALENDAR) item {
-                AgendaMonth(month, selectedDay, today, entries, locale, sourceTints, onMonth = {
-                    monthValue = it.toString()
-                    dayValue = if (YearMonth.from(today) == it) today.toString() else it.atDay(1).toString()
-                }, onDay = { dayValue = it.toString() })
-                Text(dayFormat.format(selectedDay), Modifier.padding(top = 8.dp),
-                    color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
-            }
-            if (!refreshing && !schoolsLoading && visible.isEmpty() &&
-                (outcomes.any { it.feed != null } || schoolsLoaded) &&
-                outcomes.none { it.failure != null } && !schoolsFailure) item {
-                Text(stringResource(R.string.cajuz_agenda_empty), color = colors.textSecondary)
-            }
-            items(visible, key = { it.id }) { event ->
-                Card(modifier = Modifier.fillMaxWidth(), onClick = { detail = event }) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(event.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) }, fontWeight = FontWeight.SemiBold)
-                        Text(eventDate(event), color = colors.textSecondary)
-                        if (sourceTints.size > 1) Row(verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CalendarDot(sourceTints[event.calendarId] ?: colors.accentGreen)
-                            Text(event.calendarName.ifBlank { defaultCalendar }, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, color = colors.textSecondary)
+                items(outcomes.filter { it.failure != null }, key = { "cajuz-ical-failure-${it.subscription.id}" }) { outcome ->
+                    val id = outcome.subscription.id
+                    val name = outcome.subscription.name.ifBlank { defaultCalendar }
+                    val failure = requireNotNull(outcome.failure)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            CalendarDot(sourceTints[id] ?: colors.accentGreen)
+                            Text(name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            TextButton(enabled = !refreshing, modifier = Modifier.testTag("cajuz-ical-retry-$id"),
+                                onClick = { refresh = AgendaRefresh(refresh.nonce + 1, id) }) {
+                                Text(stringResource(if (retrying == id) R.string.cajuz_ical_loading else R.string.cajuz_ical_retry))
+                            }
                         }
-                        if (event.location.isNotBlank()) Text(event.location, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = colors.textSecondary)
+                        Text(stringResource(failure.asIcalMessage()), color = colors.textSecondary)
+                        Text(outcome.lastSuccessfulSync?.let { last ->
+                            stringResource(R.string.cajuz_ical_last_sync, stampFormat.format(last))
+                        } ?: stringResource(R.string.cajuz_ical_never_sync), color = colors.textSecondary,
+                            fontSize = WuppTextSize.BodySmall)
+                        if (outcome.feed != null) Text(stringResource(R.string.cajuz_ical_cached_events),
+                            color = colors.textSecondary, fontSize = WuppTextSize.BodySmall)
+                    }
+                }
+                if (section == AgendaSection.CALENDAR && nextToday != null) item(key = "cajuz-ical-next-today") {
+                    Card(onClick = { detail = nextToday },
+                        modifier = Modifier.fillMaxWidth().testTag("cajuz-ical-next-today")) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Text(stringResource(R.string.cajuz_ical_next_today), color = colors.textSecondary,
+                                fontSize = WuppTextSize.Label)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CalendarDot(sourceTints[nextToday.calendarId] ?: colors.accentGreen)
+                                Text(nextToday.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) },
+                                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = colors.textPrimary, fontWeight = FontWeight.Medium)
+                                Text(timeFormat.format(nextToday.start), color = colors.textSecondary, fontSize = WuppTextSize.BodySmall)
+                            }
+                        }
+                    }
+                }
+                if (section == AgendaSection.CALENDAR) item {
+                    AgendaMonth(month, selectedDay, today, entries, locale, sourceTints, onMonth = {
+                        monthValue = it.toString()
+                        dayValue = if (YearMonth.from(today) == it) today.toString() else it.atDay(1).toString()
+                    }, onDay = { dayValue = it.toString() })
+                    Text(dayFormat.format(selectedDay), Modifier.padding(top = 8.dp),
+                        color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                }
+                if (!refreshing && !schoolsLoading && visible.isEmpty() &&
+                    (outcomes.any { it.feed != null } || schoolsLoaded) &&
+                    outcomes.none { it.failure != null } && !schoolsFailure) item {
+                    Text(stringResource(R.string.cajuz_agenda_empty), color = colors.textSecondary)
+                }
+                items(visible, key = { it.id }) { event ->
+                    Card(modifier = Modifier.fillMaxWidth(), onClick = { detail = event }) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(event.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) }, fontWeight = FontWeight.SemiBold)
+                            Text(eventDate(event), color = colors.textSecondary)
+                            if (sourceTints.size > 1) Row(verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CalendarDot(sourceTints[event.calendarId] ?: colors.accentGreen)
+                                Text(event.calendarName.ifBlank { defaultCalendar }, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, color = colors.textSecondary)
+                            }
+                            if (event.location.isNotBlank()) Text(event.location, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = colors.textSecondary)
+                        }
                     }
                 }
             }
-        }
+            }
         }
     }
 }
@@ -587,13 +611,10 @@ private suspend fun readSchoolFeed(
 }
 
 @Composable
-private fun AgendaChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun AgendaChip(label: String, selected: Boolean, reducedMotion: Boolean, onClick: () -> Unit) {
     val colors = LocalWaColors.current
     val accent = colors.accentGreen
-    val shape = RoundedCornerShape(if (selected) 12.dp else 20.dp)
-    Box(Modifier.clip(shape)
-        .background(if (selected) accent.copy(alpha = 0.18f) else Color.Transparent)
-        .border(1.dp, if (selected) accent.copy(alpha = 0.55f) else colors.textSecondary.copy(alpha = 0.28f), shape)
+    Box(compactTabHighlight(selected, accent, colors.textSecondary.copy(alpha = 0.28f), reducedMotion)
         .selectable(selected = selected, role = Role.Tab, onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 7.dp)) {
         Text(label, color = if (selected) accent else colors.textSecondary,

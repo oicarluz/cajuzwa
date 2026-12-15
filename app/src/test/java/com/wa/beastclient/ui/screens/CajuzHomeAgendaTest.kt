@@ -74,6 +74,20 @@ class CajuzHomeAgendaTest {
 
     @get:Rule val ui = createComposeRule()
 
+    @Test fun chipTapDirectionMatchesSwipeOrderIncludingOptionalTabs() {
+        val group = ConversationDestination.Groups
+        val instagram = ConversationDestination.Instagram
+        val firstLabel = ConversationDestination.Label("a")
+        val ids = listOf("a", "b")
+        assertEquals(1, conversationNavigationStep(group, firstLabel, ids, true))
+        assertEquals(-1, conversationNavigationStep(firstLabel, instagram, ids, true))
+        assertNull(conversationNavigationStep(firstLabel, instagram, ids, false))
+        assertNull(conversationNavigationStep(firstLabel, firstLabel, ids, true))
+        assertNull(conversationNavigationStep(null, firstLabel, ids, true))
+        assertEquals(1, homeNavigationStep(0, 3))
+        assertEquals(-1, homeNavigationStep(3, 1))
+    }
+
     @Test fun conversationSwipeSlideUsesReadingDirection() {
         assertEquals(1f, conversationSlideSign(1, leftToRight = true))
         assertEquals(-1f, conversationSlideSign(-1, leftToRight = true))

@@ -397,7 +397,7 @@ class CajuzIcalAgendaTest {
         UID:weekly
         SUMMARY:Reunião semanal
         DTSTART:20261218T113000Z
-        RRULE:FREQ=WEEKLY;COUNT=10
+        RRULE:FREQ=HOURLY;COUNT=10
         END:VEVENT
         END:VCALENDAR
     """.trimIndent()

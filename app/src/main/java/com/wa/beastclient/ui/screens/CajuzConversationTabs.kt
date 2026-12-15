@@ -1,10 +1,5 @@
 package com.wa.beastclient.ui.screens
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,16 +10,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -41,7 +31,6 @@ import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.LocalWuppClassicUi
 import com.wa.beastclient.ui.theme.WuppTextSize
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CajuzConversationTabs(
     active: ConversationDestination?,
@@ -58,6 +47,7 @@ internal fun CajuzConversationTabs(
 ) {
     val colors = LocalWaColors.current
     val classic = LocalWuppClassicUi.current
+    val outline = colors.textSecondary.copy(alpha = 0.28f)
     val strip = rememberLazyListState()
     val fixed = listOf(
         ConversationDestination.Inbox to R.string.cajuz_inbox,
@@ -89,23 +79,7 @@ internal fun CajuzConversationTabs(
     ) {
         items(fixed, key = { it.second }) { (target, title) ->
             val selected = !lockedSelected && active == target
-            val radius by animateDpAsState(
-                targetValue = if (classic || !selected) 20.dp else 12.dp,
-                animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastSpatialSpec(),
-                label = "fixed_chip_radius"
-            )
-            val bg by animateColorAsState(
-                targetValue = if (selected) accent.copy(alpha = 0.18f) else Color.Transparent,
-                animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "fixed_chip_bg"
-            )
-            val border by animateColorAsState(
-                targetValue = if (selected) accent.copy(alpha = 0.55f) else colors.textSecondary.copy(alpha = 0.28f),
-                animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "fixed_chip_border"
-            )
-            val shape = RoundedCornerShape(radius)
-            Box(Modifier.clip(shape).background(bg).border(1.dp, border, shape)
+            Box(compactTabHighlight(selected, accent, outline, reducedMotion, squareSelected = !classic)
                 .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(target) })
                 .padding(horizontal = 10.dp, vertical = 7.dp)) {
                 Text(stringResource(title), fontSize = WuppTextSize.BodySmall,
@@ -115,12 +89,9 @@ internal fun CajuzConversationTabs(
         }
         if (onOpenLocked != null) {
             item(key = "cajuz-protected-folder") {
-                val shape = RoundedCornerShape(if (lockedSelected && !classic) 12.dp else 20.dp)
                 Box(
                     Modifier.testTag("cajuz-locked-folder")
-                        .clip(shape)
-                        .background(if (lockedSelected) accent.copy(alpha = 0.18f) else Color.Transparent)
-                        .border(1.dp, if (lockedSelected) accent.copy(alpha = 0.55f) else colors.textSecondary.copy(alpha = 0.28f), shape)
+                        .then(compactTabHighlight(lockedSelected, accent, outline, reducedMotion, squareSelected = !classic))
                         .selectable(selected = lockedSelected, role = Role.Tab, onClick = onOpenLocked)
                         .padding(horizontal = 10.dp, vertical = 7.dp)
                 ) {
@@ -134,11 +105,8 @@ internal fun CajuzConversationTabs(
             val target = ConversationDestination.Label(label.id)
             val selected = !lockedSelected && active == target
             val labelAccent = if (label.color == LabelColor.DEFAULT) accent else Color(label.color.argb)
-            val shape = RoundedCornerShape(if (selected) 12.dp else 20.dp)
             val unread = unreadByLabel[label.id] ?: 0
-            Box(Modifier.clip(shape)
-                .background(if (selected) labelAccent.copy(alpha = 0.18f) else Color.Transparent)
-                .border(1.dp, if (selected) labelAccent.copy(alpha = 0.55f) else colors.textSecondary.copy(alpha = 0.28f), shape)
+            Box(compactTabHighlight(selected, labelAccent, outline, reducedMotion)
                 .semantics { this.selected = selected }
                 .combinedClickable(
                     role = Role.Tab,

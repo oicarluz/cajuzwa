@@ -837,6 +837,10 @@ fun HomeScreen(
     val pinAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
     val switchingProfileAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
     val profileNavJid = bridgeStatus.ownJid.takeIf { !switchingProfileAccount && it.isNotBlank() }
+    val cajuzWebProfileAvatar = rememberCajuzWebAvatar(
+        followUpAccount, pinAccountGeneration,
+        profileNavJid != null && !syncedLabelsAppLocked && !stealth.hideChatProfilePictures,
+    )
     val profileNavAvatar = remember(profileNavJid, allChats, pinAccountGeneration) {
         profileNavJid?.substringBefore("@")?.substringBefore(":")?.takeIf { it.isNotBlank() }?.let { user ->
             allChats.firstOrNull { chat ->
@@ -1859,7 +1863,14 @@ fun HomeScreen(
                 callsLabel = stringResource(R.string.nav_calls),
                 profileIcon = if (profileNavJid != null) {
                     { iconModifier: Modifier ->
-                        ContactAvatar(
+                        if (cajuzWebProfileAvatar != null) {
+                            Image(
+                                bitmap = cajuzWebProfileAvatar,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = iconModifier.size(24.dp).clip(CircleShape),
+                            )
+                        } else ContactAvatar(
                             jid = profileNavJid,
                             avatarPath = profileNavAvatar,
                             isGroup = false,
@@ -1929,6 +1940,7 @@ fun HomeScreen(
                 bottomPadding = contentBottomPad,
                 savedHistoryCount = (deletedHistory.asSequence().map { it.id } + editedHistory.asSequence().map { it.id }).toSet().size,
                 customStickerCount = customStickers.size,
+                cajuzWebProfileAvatar = cajuzWebProfileAvatar,
                 editProfileRequestNonce = editProfileRequestNonce,
                 isTabActive = isActive,
                 openAgendaProfileNonce = openAgendaProfileNonce,
@@ -2086,6 +2098,21 @@ fun HomeScreen(
                                         }
                                     }
                                 }
+                                val canSwipe = tabIndex == latestCurrentTab && !isGroupsTab &&
+                                    !chatSelectionState.hasAnySelection && peekChat == null &&
+                                    !archivedScreenOpen && !settingsScreenOpen &&
+                                    !lockedChatsRevealed
+                                val includeInstagram = followUpAccount.isNotBlank() && !syncedLabelsAppLocked
+                                val navigateConversation: (ConversationDestination) -> Unit = { target ->
+                                    val step = conversationNavigationStep(
+                                        conversationTarget, target, chatLists.map { it.id }, includeInstagram,
+                                    )
+                                    if (target != conversationTarget) {
+                                        pendingSwipe = if (canSwipe && !isReducedMotion && step != null)
+                                            ConversationSwipe(target, conversationSlideSign(step, leftToRight)) else null
+                                        selectConversationDestination(target)
+                                    }
+                                }
                                 val editConversationList: (com.wa.beastclient.domain.lists.ChatList?) -> Unit = { list ->
                                     if (remoteLabelsEnabled || list?.id?.startsWith("wa:") == true) openIntegrationProfile(SettingsCategory.WHATSAPP_LABELS)
                                     else chatListEditor = list to isGroupsTab
@@ -2116,7 +2143,7 @@ fun HomeScreen(
                                             unreadByLabel = unreadByLabel,
                                             accent = homeAccent,
                                             reducedMotion = isReducedMotion,
-                                            onSelect = { target -> pendingSwipe = null; selectConversationDestination(target) },
+                                            onSelect = navigateConversation,
                                             onEditLabel = editConversationList,
                                             modifier = modifier,
                                             includeInstagram = followUpAccount.isNotBlank() && !syncedLabelsAppLocked,
@@ -2132,10 +2159,6 @@ fun HomeScreen(
                                     if (communitiesOpen || showInstagram) {
                                         conversationTabs?.invoke(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
                                     }
-                                    val canSwipe = tabIndex == latestCurrentTab && !isGroupsTab &&
-                                        !chatSelectionState.hasAnySelection && peekChat == null &&
-                                        !archivedScreenOpen && !settingsScreenOpen &&
-                                        !lockedChatsRevealed
                                     val swipe = pendingSwipe?.takeIf { canSwipe && !isReducedMotion }
                                     val bodyReady = swipe == null || (swipe.destination == conversationTarget &&
                                         (communitiesOpen || showInstagram || swipe.destination == projectedDestination))
@@ -2152,12 +2175,8 @@ fun HomeScreen(
                                         Modifier.fillMaxWidth().weight(1f).clipToBounds().swipeHomeSections(canSwipe) { step ->
                                             conversationSwipeTarget(
                                                 conversationTarget, chatLists.map { it.id }, step,
-                                                includeInstagram = followUpAccount.isNotBlank() && !syncedLabelsAppLocked
-                                            )?.let { target ->
-                                                pendingSwipe = if (isReducedMotion) null else
-                                                    ConversationSwipe(target, conversationSlideSign(step, leftToRight))
-                                                selectConversationDestination(target)
-                                            }
+                                                includeInstagram = includeInstagram
+                                            )?.let(navigateConversation)
                                         }
                                     ) {
                                         if (showInstagram) {
@@ -2368,6 +2387,7 @@ fun HomeScreen(
                             CAJUZ_AGENDA_TAB_ID -> CajuzAgendaScreen(
                                 bottomPadding = contentBottomPad,
                                 isActive = currentTab == CAJUZ_AGENDA_TAB_ID,
+                                reducedMotion = isReducedMotion,
                                 accountScope = followUpAccount.orEmpty(),
                                 accountGeneration = pinAccountGeneration,
                                 onOpenProfile = { openIntegrationProfile(SettingsCategory.AGENDA) },
@@ -7087,6 +7107,7 @@ private fun ToolsVaultTab(
     bottomPadding: Dp = 96.dp,
     savedHistoryCount: Int = 0,
     customStickerCount: Int = 0,
+    cajuzWebProfileAvatar: ImageBitmap? = null,
     editProfileRequestNonce: Int = 0,
     isTabActive: Boolean = false,
     openAgendaProfileNonce: Int = 0,
@@ -7427,6 +7448,7 @@ private fun ToolsVaultTab(
                         ownJid = bridgeStatus.ownJid,
                         profile = ownProfile,
                         avatarPath = ownAvatarPath,
+                        webAvatar = cajuzWebProfileAvatar,
                         onClick = { showProfileEditorDialog = true }
                     )
                 }

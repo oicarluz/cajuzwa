@@ -118,6 +118,7 @@ fun SettingsProfileHeaderCard(
     ownJid: String,
     profile: OwnProfileUi,
     avatarPath: String?,
+    webAvatar: androidx.compose.ui.graphics.ImageBitmap? = null,
     onClick: () -> Unit
 ) {
     val colors = LocalWaColors.current
@@ -141,7 +142,14 @@ fun SettingsProfileHeaderCard(
                 .border(1.5.dp, colors.accentGreen.copy(alpha = 0.42f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            ContactAvatar(
+            if (webAvatar != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = webAvatar,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(54.dp).clip(CircleShape),
+                )
+            } else ContactAvatar(
                 jid = ownJid.ifBlank { profile.ownJid },
                 avatarPath = avatarPath,
                 isGroup = false,
