@@ -22,4 +22,17 @@
     <string name="cajuz_mail_stale_error">The message or mailbox changed. Go back and refresh the list.</string>
     <string name="cajuz_mail_unknown_sender">Unknown sender</string>
     <string name="cajuz_mail_retry">Try again</string>
+    <string name="cajuz_mail_gmail_password">Google app password</string>
+    <string name="cajuz_mail_reply">Reply</string>
+    <string name="cajuz_mail_reply_from">From: %1$s</string>
+    <string name="cajuz_mail_reply_to">To: %1$s</string>
+    <string name="cajuz_mail_reply_body">Message</string>
+    <string name="cajuz_mail_attach">Attach file</string>
+    <string name="cajuz_mail_attach_large">Choose a file of up to 8 MB.</string>
+    <string name="cajuz_mail_attach_failed">Could not open this file.</string>
+    <string name="cajuz_mail_remove_attachment">Remove</string>
+    <string name="cajuz_mail_reply_unavailable">Could not verify the original message or reply address.</string>
+    <string name="cajuz_mail_send_failed">Could not connect to Gmail to send this reply.</string>
+    <string name="cajuz_mail_send_uncertain">Check Sent in Gmail before trying again. Delivery could not be confirmed.</string>
+    <string name="cajuz_mail_sent">Reply sent via Gmail</string>
 </resources>

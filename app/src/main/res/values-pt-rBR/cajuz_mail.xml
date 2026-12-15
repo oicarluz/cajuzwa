@@ -22,4 +22,17 @@
     <string name="cajuz_mail_stale_error">A mensagem ou a caixa mudou. Volte e atualize a lista.</string>
     <string name="cajuz_mail_unknown_sender">Remetente desconhecido</string>
     <string name="cajuz_mail_retry">Tentar de novo</string>
+    <string name="cajuz_mail_gmail_password">Senha de app do Google</string>
+    <string name="cajuz_mail_reply">Responder</string>
+    <string name="cajuz_mail_reply_from">De: %1$s</string>
+    <string name="cajuz_mail_reply_to">Para: %1$s</string>
+    <string name="cajuz_mail_reply_body">Mensagem</string>
+    <string name="cajuz_mail_attach">Anexar arquivo</string>
+    <string name="cajuz_mail_attach_large">Escolha um arquivo de até 8 MB.</string>
+    <string name="cajuz_mail_attach_failed">Não foi possível abrir o arquivo.</string>
+    <string name="cajuz_mail_remove_attachment">Remover</string>
+    <string name="cajuz_mail_reply_unavailable">Não foi possível verificar a mensagem original ou o endereço de resposta.</string>
+    <string name="cajuz_mail_send_failed">Não foi possível conectar ao Gmail para enviar a resposta.</string>
+    <string name="cajuz_mail_send_uncertain">Confira Enviados no Gmail antes de tentar de novo. Não foi possível confirmar o envio.</string>
+    <string name="cajuz_mail_sent">Resposta enviada pelo Gmail</string>
 </resources>

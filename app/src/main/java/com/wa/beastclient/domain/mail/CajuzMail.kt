@@ -11,6 +11,7 @@ import kotlinx.serialization.json.*
 import okhttp3.Credentials
 import java.util.Properties
 import javax.mail.internet.InternetAddress
+import javax.mail.internet.MimeMessage
 import javax.mail.*
 
 internal class MailHeader(val id: String, val subject: String, val sender: String, val date: String, val seen: Boolean,
@@ -150,6 +151,21 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
         val message = folder.getMessageByUID(uid) ?: throw MailException(MailProblem.STALE)
         if (message.size !in 1..(2 * 1024 * 1024)) throw MailException(MailProblem.TOO_LARGE)
         messageText(message, 0, intArrayOf(48)).orEmpty().take(60_000)
+    }
+
+    val canReply get() = account.canReplyWithGmail
+
+    suspend fun prepareGmailReply(binding: String, id: String): GmailReplyTarget = inboxFolder { folder ->
+        if (!canReply || folder.uidValidity.toString() != binding) throw MailException(MailProblem.STALE)
+        val uid = id.toLongOrNull()?.takeIf { it > 0 } ?: throw MailException(MailProblem.STALE)
+        val original = folder.getMessageByUID(uid) as? MimeMessage ?: throw MailException(MailProblem.STALE)
+        gmailReplyTarget(account, binding, id, original)
+    }
+
+    suspend fun sendGmailReply(target: GmailReplyTarget, body: String, attachment: GmailAttachment?): GmailSendResult {
+        if (target.mailboxId != account.id || target != prepareGmailReply(target.binding, target.messageUid))
+            throw MailException(MailProblem.STALE)
+        return GmailSmtpReplySender.send(account, target, body, attachment)
     }
 
     private fun messageText(part: Part, depth: Int, budget: IntArray): String? {

@@ -128,7 +128,9 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
                     OutlinedTextField(server, { server = it.take(253); addIssue = null }, enabled = !busy,
                         label = { Text(stringResource(R.string.cajuz_mail_server)) }, singleLine = true)
                     OutlinedTextField(password, { password = it.take(256); addIssue = null }, enabled = !busy,
-                        label = { Text(stringResource(R.string.cajuz_mail_app_password)) }, singleLine = true,
+                        label = { Text(stringResource(if (address.trim().substringAfterLast('@').lowercase() in
+                            setOf("gmail.com", "googlemail.com")) R.string.cajuz_mail_gmail_password
+                            else R.string.cajuz_mail_app_password)) }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation())
                     addIssue?.let { Text(stringResource(mailProblemRes(it)), color = MaterialTheme.colorScheme.error) }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -251,6 +253,10 @@ internal fun MailHistory(
     val scroll = rememberLazyListState(initialFirstVisibleItemIndex = chronology.lastIndex.coerceAtLeast(0))
     val cache = remember(binding, thread.key) { mutableStateMapOf<String, String>() }
     val readers = remember(binding, thread.key) { Semaphore(2) }
+    val gmail = (source as? ImapMailSource)?.takeIf { it.canReply }
+    var replyTo by remember(binding, thread.key) { mutableStateOf<MailHeader?>(null) }
+    var sent by remember(binding, thread.key) { mutableStateOf(false) }
+    val uncertain = remember(binding, thread.key) { mutableStateMapOf<String, Boolean>() }
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     val yesterday = stringResource(R.string.chat_yesterday)
@@ -266,6 +272,8 @@ internal fun MailHistory(
                 }
             }
         }
+        if (sent) Text(stringResource(R.string.cajuz_mail_sent), Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
         LazyColumn(
             Modifier.weight(1f).testTag("cajuz-mail-history"),
             state = scroll,
@@ -305,10 +313,23 @@ internal fun MailHistory(
                             }
                             else -> LinearProgressIndicator(Modifier.fillMaxWidth())
                         }
+                        if (gmail != null) {
+                            if (uncertain[message.id] == true) Text(stringResource(R.string.cajuz_mail_send_uncertain),
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            else TextButton(onClick = { sent = false; replyTo = message }) {
+                                Text(stringResource(R.string.cajuz_mail_reply))
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+    val original = replyTo
+    if (original != null && gmail != null) key(binding, original.id) {
+        GmailReplyDialog(gmail, binding, original, onDismiss = { replyTo = null },
+            onAccepted = { sent = true; replyTo = null },
+            onUncertain = { uncertain[original.id] = true; replyTo = null })
     }
 }
 
