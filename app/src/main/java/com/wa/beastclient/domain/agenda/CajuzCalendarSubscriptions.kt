@@ -94,6 +94,27 @@ internal class CajuzCalendarOutcome(
     val lastSuccessfulSync: Instant? = null,
 )
 
+/** Expose already-synced events without first waiting for a network failure. */
+internal suspend fun restoreCajuzCalendarOutcomes(
+    source: CajuzCalendarSource,
+    calendars: List<CajuzCalendarSubscription>,
+    zone: ZoneId,
+    previous: List<CajuzCalendarOutcome>,
+): List<CajuzCalendarOutcome> {
+    val old = previous.associateBy { it.subscription.id }
+    return calendars.map { calendar ->
+        val prior = old[calendar.id]?.takeIf { it.subscription.address == calendar.address && it.feed != null }
+        val saved = if (prior == null) try { source.restoreCalendar(calendar, zone) }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { null }
+        else null
+        val feed = prior?.feed ?: saved?.feed
+        CajuzCalendarOutcome(calendar, feed?.copy(events = feed.events.map { event ->
+            event.copy(calendarName = calendar.name, calendarId = calendar.id)
+        }), prior?.failure, prior?.lastSuccessfulSync ?: saved?.lastSuccessfulSync)
+    }
+}
+
 internal suspend fun readCajuzCalendars(
     source: CajuzCalendarSource,
     calendars: List<CajuzCalendarSubscription>,

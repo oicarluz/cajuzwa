@@ -18,13 +18,22 @@ private fun calendarAddressDigest(address: String) = MessageDigest.getInstance("
 internal fun encodeCalendarSnapshot(
     subscription: CajuzCalendarSubscription, zone: ZoneId, snapshot: CajuzCalendarSnapshot,
 ): ByteArray {
-    val keepSince = snapshot.lastSuccessfulSync.atZone(zone).toLocalDateTime().minusDays(31)
+    val now = snapshot.lastSuccessfulSync.atZone(zone).toLocalDateTime()
+    val keepSince = now.minusDays(31)
     val rows = JSONArray()
-    val ids = mutableSetOf<String>()
     var bytesUsed = 0
-    for (event in snapshot.feed.events.asSequence()
-        .filter { (it.end ?: it.start) >= keepSince && it.id.length <= 512 && ids.add(it.id) }
-        .take(MAX_ICAL_CACHE_EVENTS)) {
+    // Preserve today's events and the nearest future before older items fill the cache.
+    val today = now.toLocalDate()
+    val ordered = snapshot.feed.events.asSequence()
+        .filter { (it.end ?: it.start) >= keepSince && it.id.length <= 512 }
+        .distinctBy { it.id }
+        .sortedWith(compareBy<CajuzCalendarEvent>(
+            { if (it.occursOn(today)) 0 else if (it.start.toLocalDate() > today) 1 else 2 },
+            { if (it.start.toLocalDate() < today && !it.occursOn(today)) it.start.toLocalDate().toEpochDay().unaryMinus()
+              else it.start.toLocalDate().toEpochDay() },
+            { it.start },
+        ))
+    for (event in ordered.take(MAX_ICAL_CACHE_EVENTS)) {
         val row = JSONObject().put("id", event.id).put("title", event.title.take(250)).put("location", event.location.take(240))
             .put("description", event.description.take(100)).put("start", event.start.toString())
             .put("end", event.end?.toString().orEmpty()).put("allDay", event.allDay)

@@ -33,6 +33,8 @@ import com.wa.beastclient.domain.agenda.CajuzCalendarSubscription
 import com.wa.beastclient.domain.agenda.decodeCalendarStore
 import com.wa.beastclient.domain.agenda.encodeCalendarStore
 import com.wa.beastclient.domain.agenda.readCajuzCalendars
+import com.wa.beastclient.domain.agenda.restoreCajuzCalendarOutcomes
+import com.wa.beastclient.domain.agenda.inboxCalendarEvents
 import com.wa.beastclient.domain.agenda.upsertCalendar
 import com.wa.beastclient.domain.agenda.updateCalendarSubscription
 import com.wa.beastclient.domain.cfs.CfsResult
@@ -62,6 +64,34 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR-w360dp-h640dp")
 class CajuzIcalAgendaTest {
     @get:Rule val ui = createComposeRule()
+
+    @Test fun inboxCanUseCachedTodayBeforeTheNetworkAndOlderEventsCannotDisplaceIt() = runBlocking {
+        val now = LocalDateTime.of(2026, 12, 15, 12, 0)
+        val calendar = CajuzCalendarSubscription("legacy", "Calendário", "https://example.org/ical")
+        val event = CajuzCalendarEvent("today", "Compromisso de hoje", "", "", now.plusHours(2), null, false)
+        val old = (1..120).map { i ->
+            event.copy(id = "old-$i", start = now.minusDays(2).plusMinutes(i.toLong()))
+        }
+        val zone = ZoneOffset.UTC
+        val encoded = encodeCalendarSnapshot(calendar, zone, CajuzCalendarSnapshot(
+            CajuzCalendarFeed(old + event), now.toInstant(zone),
+        ))
+        val snapshot = decodeCalendarSnapshot(encoded, calendar, zone)
+        val source = object : CajuzCalendarSource by TestSource(true) {
+            override suspend fun download(address: String, zone: ZoneId): CajuzCalendarFeed =
+                error("Cache restoration must not depend on the network")
+            override suspend fun restoreCalendar(calendar: CajuzCalendarSubscription, zone: ZoneId) =
+                decodeCalendarSnapshot(encoded, calendar, zone)
+        }
+        val restored = restoreCajuzCalendarOutcomes(source, listOf(calendar), zone, emptyList())
+        val todays = inboxCalendarEvents(restored.single().feed!!.events, now)
+        assertEquals(listOf("today"), todays.map { it.id })
+        assertEquals("Calendário", todays.single().calendarName)
+        assertEquals(emptyList<CajuzCalendarEvent>(), inboxCalendarEvents(snapshot!!.feed.events, now.plusDays(1)))
+        val replacement = CajuzCalendarSubscription("legacy", "Novo", "https://other.example/ical")
+        assertNull(restoreCajuzCalendarOutcomes(source, listOf(replacement), zone, restored).single().feed)
+        assertTrue(restoreCajuzCalendarOutcomes(source, emptyList(), zone, restored).isEmpty())
+    }
 
     @Test fun importsTimedAndAllDaySessionsWithoutInventingRecurrences() {
         val zone = ZoneId.of("America/Maceio")

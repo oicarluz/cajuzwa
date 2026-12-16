@@ -41,6 +41,7 @@ import com.wa.beastclient.domain.agenda.CajuzCalendarOutcome
 import com.wa.beastclient.domain.agenda.DeviceCajuzCalendarSource
 import com.wa.beastclient.domain.agenda.inboxCalendarEvents
 import com.wa.beastclient.domain.agenda.readCajuzCalendars
+import com.wa.beastclient.domain.agenda.restoreCajuzCalendarOutcomes
 import com.wa.beastclient.domain.cfs.CfsCalendarClient
 import com.wa.beastclient.domain.cfs.CfsResult
 import com.wa.beastclient.ui.theme.LocalWaColors
@@ -73,7 +74,10 @@ internal fun rememberInboxCalendarEvents(
     LaunchedEffect(active, source, zone, refresh) {
         if (active) {
             feeds = try {
-                readCajuzCalendars(source, source.configuredCalendars(), zone, feeds)
+                val calendars = source.configuredCalendars()
+                val cached = restoreCajuzCalendarOutcomes(source, calendars, zone, feeds)
+                feeds = cached
+                readCajuzCalendars(source, calendars, zone, cached)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
