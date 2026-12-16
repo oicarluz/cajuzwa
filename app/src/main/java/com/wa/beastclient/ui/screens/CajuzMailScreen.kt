@@ -427,7 +427,8 @@ internal fun MailHistory(
     val cache = remember(binding, thread.key) { mutableStateMapOf<String, String>() }
     val readers = remember(binding, thread.key) { Semaphore(2) }
     val latestIncoming = thread.latestIncoming
-    val gmail = ((source as? CachedImapMailSource)?.online ?: source as? ImapMailSource)?.takeIf { it.canReply }
+    val persistedMailbox = source as? CachedImapMailSource
+    val gmail = (persistedMailbox?.online ?: source as? ImapMailSource)?.takeIf { it.canReply }
     var formattedPreview by remember(binding, thread.key) { mutableStateOf<Pair<String, String>?>(null) }
     var replyTo by remember(binding, thread.key) { mutableStateOf<MailHeader?>(null) }
     var sending by remember(binding, thread.key) { mutableStateOf(false) }
@@ -552,7 +553,7 @@ internal fun MailHistory(
         }
         val original = replyTo ?: latestIncoming
         if (original != null && gmail != null && uncertain[original.id] != true) key(binding, original.id) {
-            GmailReplyBar(gmail, binding, original, explicitReply = replyTo != null, onDismiss = { replyTo = null },
+            GmailReplyBar(gmail, binding, original, drafts = persistedMailbox?.replyDrafts, explicitReply = replyTo != null, onDismiss = { replyTo = null },
                 onSendingChanged = { sending = it },
                 onAccepted = { text -> sent.add(text); replyTo = null; onSent() },
                 onUncertain = { uncertain[original.id] = true; replyTo = null })

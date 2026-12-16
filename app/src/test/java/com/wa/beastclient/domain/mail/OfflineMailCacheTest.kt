@@ -125,6 +125,30 @@ class OfflineMailCacheTest {
         assertNull(decodeFormattedMail("Apenas texto").html)
     }
 
+    @Test fun replyDraftSurvivesReopenButNotChangingMailboxOrRemovingIt() {
+        cache().replaceInbox(inbox())
+        cache().saveReplyDraft("17", "99", "Meu rascunho protegido")
+        assertEquals("Meu rascunho protegido", cache().replyDraft("17", "99"))
+        assertNull(cache().replyDraft("17", "100"))
+        assertNull(cache().replyDraft("18", "99"))
+        assertNull(cache("gmail2").replyDraft("17", "99"))
+        File(folder.root, "gmail1").walk().filter(File::isFile).forEach {
+            assertFalse(it.readText().contains("Meu rascunho protegido"))
+        }
+        cache().saveReplyDraft("17", "99", "")
+        assertNull(cache().replyDraft("17", "99"))
+        cache().saveReplyDraft("17", "99", "Outro rascunho")
+        cache().replaceInbox(inbox("18"))
+        cache().saveReplyDraft("17", "99", "Escrita tardia")
+        assertNull(cache().replyDraft("17", "99"))
+        assertNull(cache().replyDraft("18", "99"))
+        val cached = cache()
+        cached.saveReplyDraft("18", "99", "Ainda privado")
+        cached.retire()
+        cached.saveReplyDraft("18", "99", "Não pode voltar")
+        assertNull(cache().replyDraft("18", "99"))
+    }
+
     @Test fun downloadsStayAfterRestartAndDoNotCrossAccountsOrUidValidity() {
         cache().replaceInbox(inbox())
         cache().saveBody("17", "99", "Mensagem privada")

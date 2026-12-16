@@ -29,6 +29,7 @@ import com.wa.beastclient.R
 import com.wa.beastclient.domain.mail.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -66,6 +67,7 @@ internal fun GmailReplyBar(
     source: ImapMailSource,
     binding: String,
     original: MailHeader,
+    drafts: MailReplyDrafts? = null,
     explicitReply: Boolean = false,
     onDismiss: () -> Unit,
     onAccepted: (String) -> Unit,
@@ -75,6 +77,22 @@ internal fun GmailReplyBar(
     val resolver = LocalContext.current.applicationContext.contentResolver
     val scope = rememberCoroutineScope()
     var body by remember { mutableStateOf("") }
+    var edited by remember { mutableStateOf(false) }
+    LaunchedEffect(drafts, binding, original.id) {
+        val previous = drafts?.read(binding, original.id)
+        if (!edited && previous != null) body = previous
+    }
+    LaunchedEffect(body, edited) {
+        if (edited && drafts != null) {
+            delay(300)
+            drafts.enqueue(binding, original.id, body)
+        }
+    }
+    DisposableEffect(drafts, binding, original.id) {
+        onDispose {
+            if (edited) drafts?.enqueue(binding, original.id, body)
+        }
+    }
     var target by remember { mutableStateOf<GmailReplyTarget?>(null) }
     var attachment by remember { mutableStateOf<GmailAttachment?>(null) }
     var issue by remember { mutableStateOf<Int?>(null) }
@@ -147,7 +165,7 @@ internal fun GmailReplyBar(
                     active = true
                     runCatching { pick.launch("*/*") }.onFailure { issue = R.string.cajuz_mail_attach_failed }
                 }) { Icon(Icons.Rounded.Add, stringResource(R.string.cajuz_mail_attach)) }
-                OutlinedTextField(body, { body = it.take(24_000); active = true }, Modifier.weight(1f)
+                OutlinedTextField(body, { edited = true; body = it.take(MAX_MAIL_REPLY_TEXT); active = true }, Modifier.weight(1f)
                     .testTag("cajuz-mail-reply-input").onFocusChanged { if (it.isFocused) active = true },
                     enabled = !sending, placeholder = { Text(stringResource(R.string.cajuz_mail_reply_body)) },
                     shape = CircleShape, maxLines = 4)
@@ -157,16 +175,29 @@ internal fun GmailReplyBar(
                     val safeTarget = resolved ?: return@IconButton
                     val text = body
                     val file = attachment
+                    edited = false
                     sending = true; onSendingChanged(true); issue = null
                     scope.launch {
                         try {
+                            drafts?.persist(binding, original.id, "")
                             when (source.sendGmailReply(safeTarget, text, file)) {
                                 GmailSendResult.ACCEPTED -> { body = ""; attachment = null; onAccepted(text) }
                                 GmailSendResult.UNCERTAIN -> onUncertain()
-                                GmailSendResult.AUTH_FAILED -> issue = R.string.cajuz_mail_auth_error
-                                GmailSendResult.UNAVAILABLE -> issue = R.string.cajuz_mail_send_failed
+                                GmailSendResult.AUTH_FAILED -> {
+                                    drafts?.enqueue(binding, original.id, text)
+                                    issue = R.string.cajuz_mail_auth_error
+                                }
+                                GmailSendResult.UNAVAILABLE -> {
+                                    drafts?.enqueue(binding, original.id, text)
+                                    issue = R.string.cajuz_mail_send_failed
+                                }
                             }
                         } catch (e: CancellationException) { throw e }
+                        catch (_: MailException) {
+                            // The reply target is revalidated before opening the SMTP connection.
+                            drafts?.enqueue(binding, original.id, text)
+                            issue = R.string.cajuz_mail_reply_unavailable
+                        }
                         catch (_: Exception) { issue = R.string.cajuz_mail_reply_unavailable }
                         finally { sending = false; onSendingChanged(false) }
                     }

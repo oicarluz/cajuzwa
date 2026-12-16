@@ -13,6 +13,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
@@ -45,7 +48,7 @@ internal class OfflineMailCache private constructor(
         val keep = snapshot.items.mapNotNull { item -> bodyKey(snapshot.binding, item.id) }.toSet()
         directory.listFiles()?.filter {
             val name = it.name.substringBefore('.')
-            name.startsWith("msg_") && name !in keep
+            (name.startsWith("msg_") || name.startsWith("draft_")) && name.replaceFirst("draft_", "msg_") !in keep
         }?.forEach { it.delete() }
     }
 
@@ -67,6 +70,24 @@ internal class OfflineMailCache private constructor(
             AtomicFile(File(directory, "$name.fmt2")).delete()
             AtomicFile(File(directory, name)).delete()
         }
+    }
+
+    fun replyDraft(binding: String, uid: String): String? = synchronized(lock) {
+        draftKey(binding, uid)?.let(::load)
+    }
+
+    fun saveReplyDraft(binding: String, uid: String, text: String) = synchronized(lock) {
+        val name = draftKey(binding, uid) ?: return@synchronized
+        if (text.isBlank()) AtomicFile(File(directory, name)).delete()
+        else save(name, text.take(MAX_MAIL_REPLY_TEXT))
+    }
+
+    private fun draftKey(binding: String, uid: String): String? {
+        if (retired || !uid.matches(Regex("[0-9]{1,20}"))) return null
+        val name = bodyKey(binding, uid) ?: return null
+        val current = inbox() ?: return null
+        if (current.binding != binding || current.items.none { !it.outgoing && it.id == uid }) return null
+        return name.replaceFirst("msg_", "draft_")
     }
 
     fun retire() = synchronized(lock) {
@@ -156,10 +177,35 @@ internal suspend fun readCachedMailBody(
     return body
 }
 
+internal const val MAX_MAIL_REPLY_TEXT = 24_000
+
+/** Writes can finish after closing a conversation. One lane preserves order with the next reopen. */
+internal class MailReplyDrafts(private val cache: OfflineMailCache) {
+    suspend fun read(binding: String, uid: String): String? = withContext(io) {
+        cache.replyDraft(binding, uid)
+    }
+
+    fun enqueue(binding: String, uid: String, text: String) {
+        scope.launch { runCatching { cache.saveReplyDraft(binding, uid, text) } }
+    }
+
+    suspend fun persist(binding: String, uid: String, text: String) = withContext(io) {
+        runCatching { cache.saveReplyDraft(binding, uid, text) }
+        Unit
+    }
+
+    private companion object {
+        val io = Dispatchers.IO.limitedParallelism(1)
+        val scope = CoroutineScope(SupervisorJob() + io)
+    }
+}
+
 internal class CachedImapMailSource(
     val online: ImapMailSource,
     private val cache: OfflineMailCache,
 ) : MailSource {
+    val replyDrafts = MailReplyDrafts(cache)
+
     suspend fun cachedInbox(): MailInbox? = withContext(Dispatchers.IO) { cache.inbox() }
 
     override suspend fun inbox(refresh: Boolean): MailInbox = try {
