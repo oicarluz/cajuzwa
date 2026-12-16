@@ -71,7 +71,7 @@ class CajuzMessageNoteTest {
                     is CfsResult.Ok -> null
                     is CfsResult.Error -> result.reason
                 }
-            }, onClose = { open.value = false }, onSaved = { confirmed = true }, destinationHost = client.destinationHost)
+            }, onClose = { open.value = false }, onSaved = { confirmed = true }, destinationHost = client.destinationHost, displayInDialog = false)
         }
         ui.onNodeWithText("fixture.example.test").assertIsDisplayed()
         ui.runOnIdle { assertTrue(ids.isEmpty()) }
@@ -99,7 +99,7 @@ class CajuzMessageNoteTest {
     @Test fun disconnectedDraftIsExplicitlyLocal() {
         ui.setContent {
             CajuzNoteSaveDialog("Rascunho", "Assunto", save = { _, _, _ -> null },
-                onClose = {}, onSaved = {}, localOnly = true)
+                onClose = {}, onSaved = {}, localOnly = true, displayInDialog = false)
         }
         ui.onNodeWithText("Salvar no aparelho").assertIsDisplayed()
         ui.onNodeWithText("Salvar no Cajuz").assertDoesNotExist()

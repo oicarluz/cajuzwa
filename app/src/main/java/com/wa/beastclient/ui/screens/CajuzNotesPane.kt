@@ -242,6 +242,7 @@ internal fun CajuzNoteSaveDialog(
     noteId: String? = null,
     localOnly: Boolean = false,
     destinationHost: String? = null,
+    displayInDialog: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
     val limit = if (localOnly) 3800 else 16000
@@ -250,53 +251,62 @@ internal fun CajuzNoteSaveDialog(
     var saving by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<CfsError?>(null) }
     val id = remember(noteId) { noteId ?: UUID.randomUUID().toString() }
-    AlertDialog(
-        onDismissRequest = { if (!saving) onClose() },
-        title = { Text(stringResource(R.string.cajuz_notes_from_message)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (localOnly) Text(stringResource(R.string.cajuz_school_notes_local_notice),
-                    style = MaterialTheme.typography.bodySmall)
-                else if (destinationHost != null) Text(destinationHost, style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(title, { title = it.take(120) }, enabled = !saving,
-                    label = { Text(stringResource(R.string.cajuz_notes_title)) }, singleLine = true)
-                OutlinedTextField(body, { body = it }, enabled = !saving,
-                    label = { Text(stringResource(R.string.cajuz_notes_body)) }, minLines = 3, maxLines = 6,
-                    modifier = Modifier.testTag("cajuz-message-note-body"), isError = body.length > limit)
-                if (body.length > limit) Text(stringResource(R.string.cajuz_school_notes_too_long, limit),
-                    color = MaterialTheme.colorScheme.error)
-                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-                failure?.let { error ->
-                    Text(stringResource(when {
-                        localOnly -> R.string.cajuz_notes_problem
-                        error == CfsError.CONFLICT -> R.string.cajuz_school_notes_conflict
-                        error == CfsError.UNAUTHORIZED || error == CfsError.FORBIDDEN ->
-                            R.string.cajuz_school_notes_access
-                        else -> R.string.cajuz_school_notes_write_failed
-                    }), color = MaterialTheme.colorScheme.error)
+    val fields: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (localOnly) Text(stringResource(R.string.cajuz_school_notes_local_notice),
+                style = MaterialTheme.typography.bodySmall)
+            else if (destinationHost != null) Text(destinationHost, style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(title, { title = it.take(120) }, enabled = !saving,
+                label = { Text(stringResource(R.string.cajuz_notes_title)) }, singleLine = true)
+            OutlinedTextField(body, { body = it }, enabled = !saving,
+                label = { Text(stringResource(R.string.cajuz_notes_body)) }, minLines = 3, maxLines = 6,
+                modifier = Modifier.testTag("cajuz-message-note-body"), isError = body.length > limit)
+            if (body.length > limit) Text(stringResource(R.string.cajuz_school_notes_too_long, limit),
+                color = MaterialTheme.colorScheme.error)
+            if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+            failure?.let { error ->
+                Text(stringResource(when {
+                    localOnly -> R.string.cajuz_notes_problem
+                    error == CfsError.CONFLICT -> R.string.cajuz_school_notes_conflict
+                    error == CfsError.UNAUTHORIZED || error == CfsError.FORBIDDEN ->
+                        R.string.cajuz_school_notes_access
+                    else -> R.string.cajuz_school_notes_write_failed
+                }), color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+    val submit: @Composable () -> Unit = {
+        TextButton(enabled = !saving && body.length <= limit && (title.isNotBlank() || body.isNotBlank()), onClick = {
+            if (!saving) {
+                val subject = title.trim()
+                val content = body.trim()
+                saving = true
+                failure = null
+                scope.launch {
+                    val error = save(id, subject, content)
+                    saving = false
+                    if (error == null) {
+                        onClose()
+                        onSaved()
+                    } else failure = error
                 }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = !saving && body.length <= limit && (title.isNotBlank() || body.isNotBlank()), onClick = {
-                if (!saving) {
-                    val subject = title.trim()
-                    val content = body.trim()
-                    saving = true
-                    failure = null
-                    scope.launch {
-                        val error = save(id, subject, content)
-                        saving = false
-                        if (error == null) {
-                            onClose()
-                            onSaved()
-                        } else failure = error
-                    }
-                }
-            }) {
-                Text(stringResource(if (localOnly) R.string.cajuz_school_notes_save_local else R.string.cajuz_school_notes_save_online))
-            }
-        },
-        dismissButton = { TextButton(enabled = !saving, onClick = onClose) { Text(stringResource(R.string.common_cancel)) } },
-    )
+        }) {
+            Text(stringResource(if (localOnly) R.string.cajuz_school_notes_save_local else R.string.cajuz_school_notes_save_online))
+        }
+    }
+    val heading: @Composable () -> Unit = { Text(stringResource(R.string.cajuz_notes_from_message)) }
+    val cancel: @Composable () -> Unit = {
+        TextButton(enabled = !saving, onClick = onClose) { Text(stringResource(R.string.common_cancel)) }
+    }
+    if (displayInDialog) {
+        AlertDialog(onDismissRequest = { if (!saving) onClose() },
+            title = heading, text = fields, confirmButton = submit, dismissButton = cancel)
+    } else {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            heading()
+            fields()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { cancel(); submit() }
+        }
+    }
 }
