@@ -21,7 +21,7 @@ internal class MailHeader(val id: String, val subject: String, val sender: Strin
     val timestampMillis: Long? = null, val senderAddress: String? = null, val outgoing: Boolean = false)
 @Serializable
 internal class MailInbox(val binding: String, val address: String, val items: List<MailHeader>)
-internal enum class MailProblem { AUTH, ACCESS, CONFIG, NETWORK, TOO_LARGE, STALE, FOLDER }
+internal enum class MailProblem { AUTH, ACCESS, CONFIG, NETWORK, TOO_LARGE, STALE, FOLDER, BODY_NOT_DOWNLOADED }
 internal class MailException(val problem: MailProblem) : Exception()
 
 @Serializable

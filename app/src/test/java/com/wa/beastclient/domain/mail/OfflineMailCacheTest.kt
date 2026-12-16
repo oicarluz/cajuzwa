@@ -19,6 +19,23 @@ class OfflineMailCacheTest {
     private fun inbox(binding: String = "17", uid: String = "99") = MailInbox(binding, "test@example.com",
         listOf(MailHeader(uid, "Assunto privado", "Remetente", "", false)))
 
+    @Test fun offlineBodyDistinguishesSavedContentFromHeadersOnly() = kotlinx.coroutines.runBlocking {
+        val storage = cache()
+        storage.replaceInbox(inbox())
+        val missing = runCatching {
+            readCachedMailBody(storage, "17", "99") { throw MailException(MailProblem.NETWORK) }
+        }.exceptionOrNull() as MailException
+        assertEquals(MailProblem.BODY_NOT_DOWNLOADED, missing.problem)
+
+        val stale = runCatching {
+            readCachedMailBody(storage, "17", "99") { throw MailException(MailProblem.STALE) }
+        }.exceptionOrNull() as MailException
+        assertEquals(MailProblem.STALE, stale.problem)
+
+        assertEquals("Salvo", readCachedMailBody(storage, "17", "99") { "Salvo" })
+        assertEquals("Salvo", readCachedMailBody(cache(), "17", "99") { error("unexpected network read") })
+    }
+
     @Test fun contactAvatarsAreLocalAndUseTheExactEmailIdentity() {
         assertEquals("name@gmail.com", mailContactKey("Name@GMAIL.COM"))
         assertEquals("Name@example.org", mailContactKey("Name@EXAMPLE.ORG"))

@@ -137,6 +137,24 @@ internal class OfflineMailCache private constructor(
     }
 }
 
+internal suspend fun readCachedMailBody(
+    cache: OfflineMailCache,
+    binding: String,
+    id: String,
+    readOnline: suspend () -> String,
+): String {
+    withContext(Dispatchers.IO) { cache.body(binding, id) }?.let { return it }
+    val body = try { readOnline() }
+    catch (e: MailException) {
+        if (e.problem != MailProblem.NETWORK) throw e
+        // Prefetch may have finished while the manual request was in flight.
+        return withContext(Dispatchers.IO) { cache.body(binding, id) }
+            ?: throw MailException(MailProblem.BODY_NOT_DOWNLOADED)
+    }
+    withContext(Dispatchers.IO) { runCatching { cache.saveBody(binding, id, body) } }
+    return body
+}
+
 internal class CachedImapMailSource(
     val online: ImapMailSource,
     private val cache: OfflineMailCache,
@@ -154,12 +172,8 @@ internal class CachedImapMailSource(
         throw e
     }
 
-    override suspend fun read(binding: String, id: String): String {
-        withContext(Dispatchers.IO) { cache.body(binding, id) }?.let { return it }
-        val body = online.read(binding, id)
-        withContext(Dispatchers.IO) { runCatching { cache.saveBody(binding, id, body) } }
-        return body
-    }
+    override suspend fun read(binding: String, id: String): String =
+        readCachedMailBody(cache, binding, id) { online.read(binding, id) }
 
     suspend fun downloadRecent(inbox: MailInbox) {
         val missing = withContext(Dispatchers.IO) {

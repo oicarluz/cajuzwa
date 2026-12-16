@@ -597,6 +597,7 @@ private fun mailProblemRes(problem: MailProblem): Int = when (problem) {
     MailProblem.TOO_LARGE -> R.string.cajuz_mail_large_error
     MailProblem.STALE -> R.string.cajuz_mail_stale_error
     MailProblem.FOLDER -> R.string.cajuz_mail_folder_unavailable
+    MailProblem.BODY_NOT_DOWNLOADED -> R.string.cajuz_mail_body_not_downloaded
 }
 
 private val mailUrlToken = Regex("""https?://[^\s<>]{1,3000}""", RegexOption.IGNORE_CASE)
