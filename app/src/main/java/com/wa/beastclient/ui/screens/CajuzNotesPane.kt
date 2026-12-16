@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import android.widget.Toast
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -18,6 +20,10 @@ import com.wa.beastclient.R
 import com.wa.beastclient.domain.cfs.CajuzNote
 import com.wa.beastclient.domain.cfs.CajuzNotesStore
 import com.wa.beastclient.domain.cfs.CfsTasksClient
+import com.wa.beastclient.domain.cfs.CfsConnection
+import com.wa.beastclient.domain.cfs.CfsNotesClient
+import com.wa.beastclient.domain.cfs.CfsError
+import com.wa.beastclient.domain.cfs.CfsResult
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -61,6 +67,8 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
         var attempt by remember { mutableIntStateOf(0) }
         var editor by remember { mutableStateOf<CajuzNote?>(null) }
         var conversion by remember { mutableStateOf<CajuzNote?>(null) }
+        val notesClient = remember(connection) { connection?.let { CfsNotesClient(it) } }
+        var publish by remember(connection) { mutableStateOf<CajuzNote?>(null) }
         var delete by remember { mutableStateOf<CajuzNote?>(null) }
 
         LaunchedEffect(attempt) {
@@ -103,6 +111,10 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                                 TextButton(enabled = !busy, onClick = { delete = note; editor = null }) {
                                     Text(stringResource(R.string.cajuz_notes_delete))
                                 }
+                                if (notesClient != null) TextButton(enabled = !busy && (note.title.isNotBlank() || note.body.isNotBlank()), onClick = {
+                                    editor = null
+                                    publish = note
+                                }) { Text(stringResource(R.string.cajuz_school_notes_save_online)) }
                                 if (client != null) TextButton(enabled = !busy, onClick = {
                                     editor = null
                                     conversion = note
@@ -119,6 +131,15 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                     dismissButton = { TextButton(enabled = !busy, onClick = { editor = null }) { Text(stringResource(R.string.common_cancel)) } },
                 )
             }
+        }
+        publish?.let { note ->
+            if (notesClient != null) CajuzNoteSaveDialog(
+                initialBody = note.body, initialTitle = note.title, noteId = note.id,
+                destinationHost = notesClient.destinationHost,
+                save = { id, title, body -> notesClient.createTextNote(id, title, body).noteSaveFailure() },
+                onClose = { publish = null },
+                onSaved = { Toast.makeText(context, R.string.cajuz_school_notes_saved_online, Toast.LENGTH_SHORT).show() },
+            )
         }
         delete?.let { note ->
             AlertDialog(
@@ -176,42 +197,106 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
     }
 }
 
+private fun CfsResult<*>.noteSaveFailure(): CfsError? = when (this) {
+    is CfsResult.Ok -> null
+    is CfsResult.Error -> reason
+}
+
 @Composable
-internal fun CajuzNoteFromMessageDialog(account: String, message: String, onClose: () -> Unit) {
-    key(account, message) {
-        val context = LocalContext.current.applicationContext
-        val store = remember(context) { CajuzNotesStore(context) }
-        val scope = rememberCoroutineScope()
-        var body by remember { mutableStateOf(message.take(3800)) }
-        var saving by remember { mutableStateOf(false) }
-        var failed by remember { mutableStateOf(false) }
-        val id = remember { UUID.randomUUID().toString() }
-        AlertDialog(
-            onDismissRequest = { if (!saving) onClose() },
-            title = { Text(stringResource(R.string.cajuz_notes_from_message)) },
-            text = {
-                Column {
-                    OutlinedTextField(body, { body = it.take(3800) }, enabled = !saving,
-                        label = { Text(stringResource(R.string.cajuz_notes_body)) }, minLines = 3, maxLines = 8)
-                    if (failed) Text(stringResource(R.string.cajuz_notes_problem), color = MaterialTheme.colorScheme.error)
+internal fun CajuzNoteFromMessageDialog(
+    account: String, connection: CfsConnection?, message: String, onClose: () -> Unit,
+) {
+    key(account, connection, message) {
+        val app = LocalContext.current.applicationContext
+        val store = remember(app) { CajuzNotesStore(app) }
+        val client = remember(connection) { connection?.let { CfsNotesClient(it) } }
+        CajuzNoteSaveDialog(
+            initialBody = message,
+            initialTitle = message.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(65),
+            localOnly = client == null,
+            destinationHost = client?.destinationHost,
+            onClose = onClose,
+            onSaved = {
+                Toast.makeText(app, if (client == null) R.string.cajuz_school_notes_saved_local
+                    else R.string.cajuz_school_notes_saved_online, Toast.LENGTH_SHORT).show()
+            },
+            save = { id, title, body ->
+                if (client != null) client.createTextNote(id, title, body).noteSaveFailure()
+                else withContext(Dispatchers.IO) {
+                    store.update(account) { old ->
+                        listOf(CajuzNote(id, title, body, false, System.currentTimeMillis())) + old.filterNot { it.id == id }
+                    }.exceptionOrNull()?.let { CfsError.REJECTED }
                 }
             },
-            confirmButton = {
-                TextButton(enabled = !saving && body.isNotBlank(), onClick = {
-                    val value = body.trim()
-                    saving = true
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            store.update(account) { old ->
-                                listOf(CajuzNote(id, "", value, false, System.currentTimeMillis())) + old.filterNot { it.id == id }
-                            }
-                        }
-                        saving = false
-                        result.onSuccess { onClose() }.onFailure { failed = true }
-                    }
-                }) { Text(stringResource(R.string.cajuz_school_notes_save_local)) }
-            },
-            dismissButton = { TextButton(enabled = !saving, onClick = onClose) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
+}
+
+@Composable
+internal fun CajuzNoteSaveDialog(
+    initialBody: String,
+    initialTitle: String,
+    save: suspend (id: String, title: String, body: String) -> CfsError?,
+    onClose: () -> Unit,
+    onSaved: () -> Unit,
+    noteId: String? = null,
+    localOnly: Boolean = false,
+    destinationHost: String? = null,
+) {
+    val scope = rememberCoroutineScope()
+    val limit = if (localOnly) 3800 else 16000
+    var title by remember { mutableStateOf(initialTitle.take(120)) }
+    var body by remember { mutableStateOf(initialBody) }
+    var saving by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<CfsError?>(null) }
+    val id = remember(noteId) { noteId ?: UUID.randomUUID().toString() }
+    AlertDialog(
+        onDismissRequest = { if (!saving) onClose() },
+        title = { Text(stringResource(R.string.cajuz_notes_from_message)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (localOnly) Text(stringResource(R.string.cajuz_school_notes_local_notice),
+                    style = MaterialTheme.typography.bodySmall)
+                else if (destinationHost != null) Text(destinationHost, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(title, { title = it.take(120) }, enabled = !saving,
+                    label = { Text(stringResource(R.string.cajuz_notes_title)) }, singleLine = true)
+                OutlinedTextField(body, { body = it }, enabled = !saving,
+                    label = { Text(stringResource(R.string.cajuz_notes_body)) }, minLines = 3, maxLines = 6,
+                    modifier = Modifier.testTag("cajuz-message-note-body"), isError = body.length > limit)
+                if (body.length > limit) Text(stringResource(R.string.cajuz_school_notes_too_long, limit),
+                    color = MaterialTheme.colorScheme.error)
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                failure?.let { error ->
+                    Text(stringResource(when {
+                        localOnly -> R.string.cajuz_notes_problem
+                        error == CfsError.CONFLICT -> R.string.cajuz_school_notes_conflict
+                        error == CfsError.UNAUTHORIZED || error == CfsError.FORBIDDEN ->
+                            R.string.cajuz_school_notes_access
+                        else -> R.string.cajuz_school_notes_write_failed
+                    }), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !saving && body.length <= limit && (title.isNotBlank() || body.isNotBlank()), onClick = {
+                if (!saving) {
+                    val subject = title.trim()
+                    val content = body.trim()
+                    saving = true
+                    failure = null
+                    scope.launch {
+                        val error = save(id, subject, content)
+                        saving = false
+                        if (error == null) {
+                            onClose()
+                            onSaved()
+                        } else failure = error
+                    }
+                }
+            }) {
+                Text(stringResource(if (localOnly) R.string.cajuz_school_notes_save_local else R.string.cajuz_school_notes_save_online))
+            }
+        },
+        dismissButton = { TextButton(enabled = !saving, onClick = onClose) { Text(stringResource(R.string.common_cancel)) } },
+    )
 }

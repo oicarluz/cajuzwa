@@ -1677,7 +1677,8 @@ fun ChatScreen(
     }
 
     cfsNoteTarget?.takeIf { cfsChatIsPublic && !isChannel && productivityAccount.isNotBlank() }?.let { target ->
-        CajuzNoteFromMessageDialog(account = productivityAccount, message = target.body, onClose = { cfsNoteTarget = null })
+        CajuzNoteFromMessageDialog(account = productivityAccount, connection = cfsConnection,
+            message = target.body, onClose = { cfsNoteTarget = null })
     }
 
     val triggerSingleMessageAction: (MessageEntity, Boolean, SelectionBarAction) -> Unit = { selectedMsg, isSelectedDoc, action ->

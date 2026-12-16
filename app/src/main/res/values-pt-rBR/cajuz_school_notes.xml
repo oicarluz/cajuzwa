@@ -11,4 +11,10 @@
     <string name="cajuz_school_notes_write_failed">Não foi possível confirmar o salvamento no site. Seu texto continua aqui.</string>
     <string name="cajuz_school_notes_connect">Conectar anotações do site</string>
     <string name="cajuz_school_notes_save_local">Salvar no aparelho</string>
+    <string name="cajuz_school_notes_save_online">Salvar no Cajuz</string>
+    <string name="cajuz_school_notes_saved_online">Salva em Anotações do Cajuz</string>
+    <string name="cajuz_school_notes_saved_local">Salva só no aparelho</string>
+    <string name="cajuz_school_notes_local_notice">Conecte o Cajuz no Perfil para sincronizar. Este rascunho ficará só no aparelho.</string>
+    <string name="cajuz_school_notes_too_long">Reduza a anotação a %1$d caracteres.</string>
+    <string name="cajuz_school_notes_access">Confira a conexão com o Cajuz no Perfil. O salvamento não foi confirmado.</string>
 </resources>

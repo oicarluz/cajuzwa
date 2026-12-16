@@ -66,6 +66,7 @@ internal class CfsNotesClient(
     private val transport: CfsNotesTransport = CfsNotesOkHttpTransport,
 ) {
     private val connection = normalizedCfsConnection(connection)
+    val destinationHost: String? get() = connection?.let { validCfsBaseUrl(it.baseUrl)?.host }
 
     suspend fun listNotes(page: Int = 1, archived: Boolean = false): CfsResult<CfsNotesPage> {
         if (page !in 1..10_000) return invalidDraft()
@@ -108,6 +109,9 @@ internal class CfsNotesClient(
             }
         } ?: CfsResult.Error(CfsError.NETWORK)
     }
+
+    suspend fun createTextNote(id: String, title: String, text: String): CfsResult<CfsNote> =
+        createNote(id, title.trim(), cfsPlainNoteHtml(text))
 
     suspend fun saveNote(id: String, revision: Long, title: String, body: String): CfsResult<CfsNote> {
         if (!NOTE_UUID.matches(id) || revision !in 1L until MAX_NOTE_REVISION || !validNoteDraft(title, body)) {
@@ -177,6 +181,10 @@ internal class CfsNotesClient(
         return CfsNote(summary, body)
     }
 }
+
+internal fun cfsPlainNoteHtml(text: String): String =
+    "<p>" + android.text.TextUtils.htmlEncode(text.trim().replace("\r\n", "\n").replace('\r', '\n'))
+        .replace("\n", "<br>") + "</p>"
 
 private const val MAX_LIST_BYTES = 256 * 1024
 // Wire JSON may expand escaped UTF-8 text; keep an independent limit from the 5 MiB HTML body.
