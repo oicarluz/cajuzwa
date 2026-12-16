@@ -45,4 +45,9 @@
     <string name="cajuz_ical_never_sync">Nenhuma sincronização concluída.</string>
     <string name="cajuz_ical_cached_events">Mostrando os últimos eventos carregados.</string>
     <string name="cajuz_ical_next_today">Próximo hoje</string>
+    <string name="cajuz_ical_inbox_sync_status">iCal na Entrada</string>
+    <string name="cajuz_ical_inbox_none_today">Nenhum evento hoje.</string>
+    <string name="cajuz_ical_inbox_no_imported_today">Nenhum evento de hoje foi importado.</string>
+    <string name="cajuz_ical_inbox_ended">Os eventos importados de hoje já terminaram.</string>
+    <string name="cajuz_ical_inbox_count">Eventos elegíveis para a Entrada agora: %1$d</string>
 </resources>

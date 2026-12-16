@@ -64,6 +64,7 @@ import com.wa.beastclient.domain.agenda.CajuzCalendarSource
 import com.wa.beastclient.domain.agenda.DeviceCajuzCalendarSource
 import com.wa.beastclient.domain.agenda.IcalProblem
 import com.wa.beastclient.domain.agenda.icalProblem
+import com.wa.beastclient.domain.agenda.inboxCalendarEvents
 import com.wa.beastclient.domain.agenda.nextCalendarEventToday
 import com.wa.beastclient.domain.agenda.upcomingCalendarEvents
 import com.wa.beastclient.domain.agenda.readCajuzCalendars
@@ -177,6 +178,7 @@ private fun CajuzAgendaContent(
     var linkedIssues by remember(schoolsLinks) { mutableStateOf<List<CalendarImportIssue>>(emptyList()) }
     var schoolsIssues by remember(schools) { mutableStateOf<List<CalendarImportIssue>>(emptyList()) }
     var showImportDetails by remember { mutableStateOf(false) }
+    var showSyncStatus by remember(source) { mutableStateOf(false) }
     var linkedPartial by remember(schoolsLinks) { mutableStateOf(false) }
     var schoolsLoading by remember(schools) { mutableStateOf(false) }
     var schoolsFailure by remember(schools) { mutableStateOf(false) }
@@ -353,7 +355,15 @@ private fun CajuzAgendaContent(
         }
         CalendarImportDetails(groups, dayFormat) { showImportDetails = false }
     }
-    LaunchedEffect(isActive, section) { if (!isActive || section >= AgendaSection.TASKS) showImportDetails = false }
+    if (isActive && showSyncStatus && section < AgendaSection.TASKS && outcomes.isNotEmpty()) {
+        CalendarInboxSyncStatus(outcomes, now, stampFormat, refreshing) { showSyncStatus = false }
+    }
+    LaunchedEffect(isActive, section) {
+        if (!isActive || section >= AgendaSection.TASKS) {
+            showImportDetails = false
+            showSyncStatus = false
+        }
+    }
     val leftToRight = LocalLayoutDirection.current == LayoutDirection.Ltr
     var sectionSlide by remember { mutableStateOf<AgendaSectionSlide?>(null) }
     val selectSection: (AgendaSection) -> Unit = { target ->
@@ -399,7 +409,7 @@ private fun CajuzAgendaContent(
         }
         Box(
             Modifier.fillMaxWidth().weight(1f).clipToBounds()
-                .swipeHomeSections(isActive && detail == null && !showImportDetails) { step ->
+                .swipeHomeSections(isActive && detail == null && !showImportDetails && !showSyncStatus) { step ->
                     AgendaSection.entries.getOrNull(section.ordinal + step)?.let(selectSection)
                 }
         ) {
@@ -446,6 +456,10 @@ private fun CajuzAgendaContent(
                     if (status != null) Text(stringResource(status), color = colors.textSecondary)
                     if (schoolsFailure || linkedFailure) Text(stringResource(R.string.cajuz_agenda_schools_failed),
                         color = colors.textSecondary)
+                    if (outcomes.isNotEmpty()) TextButton(
+                        onClick = { showSyncStatus = true },
+                        modifier = Modifier.testTag("agenda-inbox-sync-status"),
+                    ) { Text(stringResource(R.string.cajuz_ical_inbox_sync_status), fontSize = WuppTextSize.BodySmall) }
                     if (hasPartialImport) Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -537,6 +551,63 @@ private fun CajuzAgendaContent(
             }
         }
     }
+}
+
+@Composable
+private fun CalendarInboxSyncStatus(
+    outcomes: List<CajuzCalendarOutcome>,
+    now: LocalDateTime,
+    stampFormat: DateTimeFormatter,
+    refreshing: Boolean,
+    onClose: () -> Unit,
+) {
+    val colors = LocalWaColors.current
+    val defaultCalendar = stringResource(R.string.cajuz_ical_legacy_name)
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.cajuz_ical_inbox_sync_status)) },
+        text = {
+            LazyColumn(
+                Modifier.fillMaxWidth().heightIn(max = 400.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(outcomes, key = { it.subscription.id }) { outcome ->
+                    val events = outcome.feed?.events.orEmpty()
+                    val todayEvents = events.filter { it.occursOn(now.toLocalDate()) }
+                    val inboxCount = inboxCalendarEvents(todayEvents, now).size
+                    val availability = when {
+                        outcome.feed == null -> null
+                        todayEvents.isEmpty() && outcome.feed.incomplete -> R.string.cajuz_ical_inbox_no_imported_today
+                        todayEvents.isEmpty() -> R.string.cajuz_ical_inbox_none_today
+                        inboxCount == 0 -> R.string.cajuz_ical_inbox_ended
+                        else -> R.string.cajuz_ical_inbox_count
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().testTag("agenda-inbox-sync-${outcome.subscription.id}"),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(outcome.subscription.name.ifBlank { defaultCalendar },
+                            color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                        outcome.failure?.let { Text(stringResource(it.asIcalMessage()), color = colors.textSecondary) }
+                        if (outcome.feed == null && refreshing && outcome.failure == null)
+                            Text(stringResource(R.string.cajuz_ical_loading), color = colors.textSecondary)
+                        if (outcome.feed?.incomplete == true)
+                            Text(stringResource(R.string.cajuz_ical_partial), color = colors.textSecondary)
+                        if (availability != null) {
+                            val line = if (availability == R.string.cajuz_ical_inbox_count)
+                                stringResource(availability, inboxCount) else stringResource(availability)
+                            Text(line, color = colors.textSecondary)
+                        }
+                        Text(outcome.lastSuccessfulSync?.let { last ->
+                            stringResource(R.string.cajuz_ical_last_sync, stampFormat.format(last))
+                        } ?: stringResource(R.string.cajuz_ical_never_sync), color = colors.textSecondary,
+                            fontSize = WuppTextSize.BodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.common_close)) } },
+    )
 }
 
 @Composable

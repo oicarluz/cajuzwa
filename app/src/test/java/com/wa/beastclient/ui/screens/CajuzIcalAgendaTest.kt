@@ -66,6 +66,38 @@ import org.robolectric.annotation.Config
 class CajuzIcalAgendaTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun inboxSyncStatusSeparatesExpiredEventsFromAnEmptyCalendar() {
+        val base = TestSource(true)
+        val empty = CajuzCalendarSubscription("empty", "Agenda vazia", "https://example.invalid/empty.ics")
+        val finished = CajuzCalendarSubscription("finished", "Agenda encerrada", "https://example.invalid/finished.ics")
+        base.calendars = listOf(empty, finished)
+        val now = LocalDateTime.of(2026, 12, 12, 12, 0)
+        val source = object : CajuzCalendarSource by base {
+            override suspend fun download(address: String, zone: ZoneId): CajuzCalendarFeed =
+                CajuzCalendarFeed(if (address == empty.address) emptyList() else
+                    listOf(todayEvent("ended", "Evento encerrado", 8, finished).copy(end = now)))
+        }
+        ui.setContent {
+            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
+                today = now.toLocalDate(), nowOverride = now)
+        }
+        ui.onNodeWithTag("agenda-inbox-sync-status").performClick()
+        ui.onNodeWithText("Nenhum evento hoje.").assertIsDisplayed()
+        ui.onNodeWithText("Os eventos importados de hoje já terminaram.").assertIsDisplayed()
+    }
+
+    @Test fun inboxSyncShowsNetworkFailureWithoutClaimingTheCalendarIsEmpty() {
+        val source = TestSource(true).also { it.problem = IcalProblem.NETWORK }
+        val now = LocalDateTime.of(2026, 12, 12, 12, 0)
+        ui.setContent {
+            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
+                today = now.toLocalDate(), nowOverride = now)
+        }
+        ui.onNodeWithTag("agenda-inbox-sync-status").performClick()
+        ui.onNodeWithText("Nenhuma sincronização concluída.").assertIsDisplayed()
+        ui.onNodeWithText("Nenhum evento hoje.").assertDoesNotExist()
+    }
+
     @Test fun returnsToTodaysEventsAfterBrowsingAnotherMonth() {
         val source = TestSource(true)
         ui.setContent {
