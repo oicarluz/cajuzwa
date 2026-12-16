@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import okhttp3.Credentials
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.Properties
 import javax.mail.internet.InternetAddress
 import javax.mail.internet.MimeMessage
@@ -247,8 +248,11 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
         if (part.isMimeType("multipart/*")) {
             val parts = part.content as? Multipart ?: return null
             val candidates = (0 until minOf(parts.count, 24)).map(parts::getBodyPart)
-                .sortedBy { if (it.isMimeType("text/plain")) 0 else 1 }
-            return candidates.firstNotNullOfOrNull { messageText(it, depth + 1, budget)?.takeIf(String::isNotBlank) }
+            // In multipart/alternative these are versions of the same body; the sanitized HTML
+            // keeps real paragraphs and links instead of the hard-wrapped plain-text copy.
+            val ordered = if (part.isMimeType("multipart/alternative"))
+                candidates.sortedBy { if (it.isMimeType("text/html")) 0 else 1 } else candidates
+            return ordered.firstNotNullOfOrNull { messageText(it, depth + 1, budget)?.takeIf(String::isNotBlank) }
         }
         return null
     }
@@ -266,7 +270,18 @@ internal fun emailHtmlText(html: String): String {
             declaration == "display:none" || declaration == "visibility:hidden"
         }
     }.toList().forEach { it.remove() }
-    body.select("p, div, h1, h2, h3, h4, h5, h6, li, tr, blockquote, section").forEach { it.after(TextNode("\n")) }
+    body.getAllElements().forEach { element ->
+        if (element.closest("pre") == null) element.textNodes().forEach {
+            it.text(it.wholeText.replace(Regex("\\s+"), " "))
+        }
+    }
+    body.select("a[href]").asSequence().take(80).toList().forEach { anchor ->
+        val url = mailWebLink(anchor.attr("href"))
+        if (url != null && anchor.text() != url) anchor.after(TextNode(" <$url>"))
+    }
+    body.select("li").forEach { it.prependChild(TextNode("• ")) }
+    body.select("p, h1, h2, h3, h4, h5, h6, blockquote").forEach { it.after(TextNode("\n\n")) }
+    body.select("div, li, tr, section").forEach { it.after(TextNode("\n")) }
     body.select("td, th").forEach { it.after(TextNode(" ")) }
     return body.wholeText().replace(Regex("[^\\S\\n]+"), " ")
         .replace(Regex(" *\n *"), "\n").replace(Regex("\n{3,}"), "\n\n").trim().take(60_000)
@@ -285,3 +300,19 @@ internal fun sentMailPeer(message: Message): InternetAddress? {
     return (message.getRecipients(Message.RecipientType.TO)?.singleOrNull() as? InternetAddress)
         ?.takeUnless { it.isGroup }
 }
+
+/** HTTP links are only opened by an explicit tap, never while rendering or syncing mail. */
+internal fun mailWebLink(value: String): String? {
+    val raw = value.trim().takeIf { it.length in 9..3000 && it.none { ch -> ch.isWhitespace() || ch.isISOControl() } }
+        ?: return null
+    val url = raw.toHttpUrlOrNull() ?: return null
+    if (url.username.isNotEmpty() || url.password.isNotEmpty()) return null
+    return url.toString()
+}
+
+internal fun unwrapMailLinks(body: String): String =
+    Regex("""<{1,2}(https?://[^<>]{1,3000})>{1,2}""", RegexOption.IGNORE_CASE).replace(body) { match ->
+        val candidate = match.groupValues[1]
+        val joined = if (candidate.any { it == '\n' || it == '\r' }) candidate.filterNot(Char::isWhitespace) else candidate
+        mailWebLink(joined) ?: match.value
+    }

@@ -50,7 +50,11 @@ internal class OfflineMailCache private constructor(
     }
 
     fun body(binding: String, uid: String): String? = synchronized(lock) {
-        if (retired) null else bodyKey(binding, uid)?.let(::load)
+        if (retired) null else bodyKey(binding, uid)?.let { load("$it.fmt2") ?: load(it) }
+    }
+
+    fun hasCurrentBody(binding: String, uid: String): Boolean = synchronized(lock) {
+        !retired && bodyKey(binding, uid)?.let { load("$it.fmt2") != null } == true
     }
 
     fun saveBody(binding: String, uid: String, body: String) = synchronized(lock) {
@@ -58,7 +62,10 @@ internal class OfflineMailCache private constructor(
         val name = bodyKey(binding, uid) ?: return@synchronized
         // Do not revive rows from an old UIDVALIDITY or a concurrently replaced inbox.
         val current = inbox() ?: return@synchronized
-        if (current.binding == binding && current.items.any { it.id == uid }) save(name, body.take(60_000))
+        if (current.binding == binding && current.items.any { it.id == uid }) {
+            save("$name.fmt2", body.take(60_000))
+            AtomicFile(File(directory, name)).delete()
+        }
     }
 
     fun retire() = synchronized(lock) {
@@ -156,7 +163,7 @@ internal class CachedImapMailSource(
 
     suspend fun downloadRecent(inbox: MailInbox) {
         val missing = withContext(Dispatchers.IO) {
-            inbox.items.map { it.id }.filter { cache.body(inbox.binding, it) == null }
+            inbox.items.map { it.id }.filterNot { cache.hasCurrentBody(inbox.binding, it) }
         }
         if (missing.isEmpty()) return
         try {

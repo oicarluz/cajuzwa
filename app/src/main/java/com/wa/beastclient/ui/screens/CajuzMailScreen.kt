@@ -25,8 +25,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.LinkInteractionListener
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -428,8 +435,7 @@ internal fun MailHistory(
                             Text(message.subject.ifBlank { stringResource(R.string.cajuz_mail_no_subject) },
                                 style = MaterialTheme.typography.titleSmall, color = colors.accentGreen)
                             when {
-                                body != null -> Text(body.ifBlank { stringResource(R.string.cajuz_mail_no_text) },
-                                    style = MaterialTheme.typography.bodyMedium)
+                                body != null -> MailBodyText(body.ifBlank { stringResource(R.string.cajuz_mail_no_text) })
                                 issue != null -> {
                                     Text(stringResource(mailProblemRes(issue!!)), color = MaterialTheme.colorScheme.error,
                                         style = MaterialTheme.typography.bodySmall)
@@ -526,4 +532,32 @@ private fun mailProblemRes(problem: MailProblem): Int = when (problem) {
     MailProblem.NETWORK -> R.string.cajuz_mail_network_error
     MailProblem.TOO_LARGE -> R.string.cajuz_mail_large_error
     MailProblem.STALE -> R.string.cajuz_mail_stale_error
+}
+
+private val mailUrlToken = Regex("""https?://[^\s<>]{1,3000}""", RegexOption.IGNORE_CASE)
+
+@Composable
+private fun MailBodyText(body: String) {
+    val uriHandler = LocalUriHandler.current
+    val linkColor = LocalWaColors.current.accentGreen
+    val rendered = remember(body, linkColor, uriHandler) {
+        val text = unwrapMailLinks(body)
+        buildAnnotatedString {
+            var cursor = 0
+            mailUrlToken.findAll(text).take(80).forEach { match ->
+                val raw = match.value.trimEnd('.', ',', ';', ')', ']', '!', '?')
+                val url = mailWebLink(raw) ?: return@forEach
+                val host = runCatching { java.net.URI(url).host }.getOrNull() ?: return@forEach
+                append(text.substring(cursor, match.range.first))
+                val start = length
+                append(if (raw.length > 50) "$host/…" else raw)
+                addLink(LinkAnnotation.Url(url, TextLinkStyles(style = SpanStyle(
+                    color = linkColor, textDecoration = TextDecoration.Underline,
+                )), LinkInteractionListener { runCatching { uriHandler.openUri(url) } }), start, length)
+                cursor = match.range.first + raw.length
+            }
+            append(text.substring(cursor))
+        }
+    }
+    Text(rendered, style = MaterialTheme.typography.bodyMedium)
 }

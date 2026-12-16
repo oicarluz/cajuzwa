@@ -32,6 +32,22 @@ class OfflineMailCacheTest {
         assertEquals(listOf("Olá & bem-vindo!", "Seu pedido foi concluído."), text.lines().filter { it.isNotBlank() })
     }
 
+    @Test fun newsletterKeepsParagraphsAndRestoresWrappedLinks() {
+        val body = emailHtmlText("""
+            <p>Uma frase que continua
+            na mesma linha de leitura.</p><p>Outro assunto.</p>
+            <a href="https://example.org/updates?id=123">Ver detalhes</a>
+            <a href="javascript:alert(1)">Não executar</a>
+        """.trimIndent())
+        assertTrue(body.contains("Uma frase que continua na mesma linha de leitura."))
+        assertTrue(body.contains("leitura.\n\nOutro assunto."))
+        assertTrue(body.contains("Ver detalhes <https://example.org/updates?id=123>"))
+        assertFalse(body.contains("javascript:"))
+        assertEquals("https://example.org/abcdef", unwrapMailLinks("<<https://example.org/abc\ndef>>"))
+        assertNull(mailWebLink("https://real.example@unexpected.example/path"))
+        assertNull(mailWebLink("intent://example.org"))
+    }
+
     @Test fun downloadsStayAfterRestartAndDoNotCrossAccountsOrUidValidity() {
         cache().replaceInbox(inbox())
         cache().saveBody("17", "99", "Mensagem privada")
@@ -74,7 +90,7 @@ class OfflineMailCacheTest {
     @Test fun aChangedRecordIsNotReadAsVerifiedContent() {
         cache().replaceInbox(inbox())
         cache().saveBody("17", "99", "Original")
-        val file = File(folder.root, "gmail1/msg_17_99")
+        val file = File(folder.root, "gmail1/msg_17_99.fmt2")
         file.writeBytes(file.readBytes().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() })
         assertNull(cache().body("17", "99"))
     }
