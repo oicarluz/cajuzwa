@@ -295,23 +295,34 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
         return GmailSmtpReplySender.send(account, target, body, attachment)
     }
 
-    private fun messageText(part: Part, depth: Int, budget: IntArray): String? {
-        if (depth > 5 || budget[0]-- <= 0 || Part.ATTACHMENT.equals(part.disposition, true) || !part.fileName.isNullOrBlank()) return null
-        if (part.isMimeType("text/plain")) return (part.content as? String)?.take(60_000)
-        if (part.isMimeType("text/html")) return (part.content as? String)?.let(::emailHtmlText)
-        if (part.isMimeType("multipart/*")) {
-            val parts = part.content as? Multipart ?: return null
-            val candidates = (0 until minOf(parts.count, 24)).map(parts::getBodyPart)
-            // In multipart/alternative these are versions of the same body; the sanitized HTML
-            // keeps real paragraphs and links instead of the hard-wrapped plain-text copy.
-            val ordered = if (part.isMimeType("multipart/alternative"))
-                candidates.sortedBy { if (it.isMimeType("text/html")) 0 else 1 } else candidates
-            return ordered.firstNotNullOfOrNull { messageText(it, depth + 1, budget)?.takeIf(String::isNotBlank) }
-        }
-        return null
-    }
 }
 
+internal fun messageText(part: Part, depth: Int = 0, budget: IntArray = intArrayOf(48)): String? {
+    if (depth > 5 || budget[0]-- <= 0 || Part.ATTACHMENT.equals(part.disposition, true) ||
+        !part.fileName.isNullOrBlank()) return null
+    if (part.isMimeType("text/plain")) return (part.content as? String)?.take(60_000)
+    if (part.isMimeType("text/html")) return (part.content as? String)?.let(::emailHtmlText)
+    if (!part.isMimeType("multipart/*")) return null
+    val parts = part.content as? Multipart ?: return null
+    val candidates = (0 until minOf(parts.count, 24)).map(parts::getBodyPart)
+    if (!part.isMimeType("multipart/alternative")) return candidates.firstNotNullOfOrNull {
+        messageText(it, depth + 1, budget)?.takeIf(String::isNotBlank)
+    }
+    // Versions of the same body: start with sanitized HTML, but do not discard
+    // an otherwise readable message solely because one version is broken.
+    var firstFailure: Exception? = null
+    for (candidate in candidates.sortedBy { if (it.isMimeType("text/html")) 0 else 1 }) {
+        try {
+            messageText(candidate, depth + 1, budget)?.takeIf(String::isNotBlank)?.let { return it }
+        } catch (error: MessagingException) {
+            if (firstFailure == null) firstFailure = error
+        } catch (error: java.io.IOException) {
+            if (firstFailure == null) firstFailure = error
+        }
+    }
+    firstFailure?.let { throw it }
+    return null
+}
 
 /** Render only visible text. No browser, scripts, image requests, or tracking pixels. */
 internal fun emailHtmlText(html: String): String {

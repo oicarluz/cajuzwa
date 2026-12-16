@@ -19,6 +19,26 @@ class OfflineMailCacheTest {
     private fun inbox(binding: String = "17", uid: String = "99") = MailInbox(binding, "test@example.com",
         listOf(MailHeader(uid, "Assunto privado", "Remetente", "", false)))
 
+    @Test fun malformedHtmlAlternativeFallsBackToReadablePlainText() {
+        val brokenHtml = object : javax.mail.internet.MimeBodyPart() {
+            override fun getContentType() = "text/html"
+            override fun getContent(): Any = throw java.io.IOException("Invalid HTML part")
+        }
+        val plain = javax.mail.internet.MimeBodyPart().apply { setText("Mensagem legível", "UTF-8") }
+        val message = javax.mail.internet.MimeMessage(javax.mail.Session.getInstance(java.util.Properties()))
+        val alternatives = javax.mail.internet.MimeMultipart("alternative").apply {
+            addBodyPart(brokenHtml)
+            addBodyPart(plain)
+        }
+        message.setContent(alternatives)
+        message.setHeader("Content-Type", alternatives.contentType)
+        assertEquals("Mensagem legível", messageText(message))
+
+        alternatives.removeBodyPart(plain)
+        val problem = runCatching { messageText(message) }.exceptionOrNull()
+        assertTrue(problem is java.io.IOException)
+    }
+
     @Test fun offlineBodyDistinguishesSavedContentFromHeadersOnly() = kotlinx.coroutines.runBlocking {
         val storage = cache()
         storage.replaceInbox(inbox())
