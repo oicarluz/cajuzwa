@@ -29,11 +29,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import coil3.compose.AsyncImage
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -289,6 +292,9 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
     }
     val inboxScroll = rememberLazyListState()
     var searching by remember { mutableStateOf(false) }
+    var focusSearchOnOpen by remember { mutableStateOf(false) }
+    val searchFocus = remember { FocusRequester() }
+    val searchKeyboard = LocalSoftwareKeyboardController.current
     var query by remember { mutableStateOf("") }
     LaunchedEffect(searching) { if (searching) inboxScroll.scrollToItem(0) }
     val offline = source as? CachedImapMailSource
@@ -345,12 +351,20 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
             LazyColumn(Modifier.fillMaxSize().testTag("cajuz-mail-inbox"), state = inboxScroll,
                 contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 72.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (searching) item {
-                    OutlinedTextField(query, { query = it.take(200) }, Modifier.fillMaxWidth().testTag("cajuz-mail-search-field"),
+                if (searching) item(key = "mail-search") {
+                    OutlinedTextField(query, { query = it.take(200) },
+                        Modifier.fillMaxWidth().focusRequester(searchFocus).testTag("cajuz-mail-search-field"),
                         placeholder = { Text(stringResource(R.string.cajuz_mail_search)) },
                         trailingIcon = { IconButton(onClick = { searching = false; query = "" }) {
                             Icon(Icons.Rounded.Close, stringResource(R.string.common_cancel))
                         } }, shape = CircleShape, singleLine = true)
+                    LaunchedEffect(focusSearchOnOpen) {
+                        if (focusSearchOnOpen) {
+                            searchFocus.requestFocus()
+                            searchKeyboard?.show()
+                            focusSearchOnOpen = false
+                        }
+                    }
                 }
                 issue?.let { p -> item {
                     val offlineCopy = p == MailProblem.NETWORK && snapshot != null && offline != null
@@ -377,7 +391,7 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
         }
         if (!searching && groups.isNotEmpty()) {
             val colors = LocalWaColors.current
-            FloatingActionButton(onClick = { searching = true; query = "" },
+            FloatingActionButton(onClick = { searching = true; query = ""; focusSearchOnOpen = true },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottomPadding + 12.dp)
                     .testTag("cajuz-mail-search-fab"),
                 containerColor = colors.accentGreen, contentColor = colors.appSurface,

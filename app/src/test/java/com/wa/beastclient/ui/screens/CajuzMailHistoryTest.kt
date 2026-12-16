@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -44,7 +45,7 @@ class CajuzMailHistoryTest {
         }
         ui.onAllNodesWithTag("cajuz-mail-conversation-card").assertCountEquals(2)
         ui.onNodeWithTag("cajuz-mail-search-fab").performClick()
-        ui.onNodeWithTag("cajuz-mail-search-field").performTextInput("antigo")
+        ui.onNodeWithTag("cajuz-mail-search-field").assertIsFocused().performTextInput("antigo")
         ui.onAllNodesWithTag("cajuz-mail-conversation-card").assertCountEquals(1)
         ui.onNodeWithText("one@example.org").assertIsDisplayed()
     }
