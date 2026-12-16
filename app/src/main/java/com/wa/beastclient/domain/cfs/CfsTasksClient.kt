@@ -93,6 +93,11 @@ internal fun validCfsBaseUrl(input: String): HttpUrl? {
 
 internal fun normalizedCfsConnection(connection: CfsConnection): CfsConnection? {
     val url = validCfsBaseUrl(connection.baseUrl) ?: return null
+    // Do not reuse a school connection after switching to the personal edition.
+    val host = url.host.trimEnd('.')
+    if (host == "cajuz.gt.tc" || host == "evo.cajuz.tech" ||
+        host == "schools.cajuz.tech" || host.endsWith(".schools.cajuz.tech")
+    ) return null
     val username = connection.username.trim()
     val password = connection.applicationPassword.filterNot { it.isWhitespace() && !it.isISOControl() }
     if (username.length !in 1..256 || username.any { it == ':' || it.isISOControl() } ||

@@ -30,6 +30,17 @@ class CfsTasksClientTest {
         assertFalse(connection.toString().contains("example.invalid"))
     }
 
+    @Test fun personalEditionRejectsSchoolDestinations() {
+        for (host in listOf("schools.cajuz.tech", "SCHOOLS.CAJUZ.TECH.", "lab.schools.cajuz.tech",
+            "cajuz.gt.tc", "evo.cajuz.tech")
+        ) {
+            val school = CfsConnection("https://$host/wp/", "fixture", "demo")
+            assertNull(host, normalizedCfsConnection(school))
+            assertNull(host, CfsTasksClient(school).destinationHost)
+        }
+        assertTrue(normalizedCfsConnection(CfsConnection("https://work.example.invalid", "fixture", "demo")) != null)
+    }
+
     @Test fun confirmationDestinationDoesNotShowCredentialsOrInstallationPath() {
         assertEquals("wp.example.invalid", CfsTasksClient(connection).destinationHost)
         val alternate = CfsConnection("https://wp.example.invalid:8443/tenant-private/", "fixture-role", "demo")

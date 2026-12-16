@@ -12,7 +12,7 @@
     <string name="cajuz_notes_unpin">Desafixar nota</string>
     <string name="cajuz_notes_convert">Criar tarefa com esta nota</string>
     <string name="cajuz_notes_problem">Não foi possível abrir ou salvar as notas. Tente novamente.</string>
-    <string name="cajuz_notes_no_account">Abra uma conta no CAJUZ WA para usar notas privadas.</string>
+    <string name="cajuz_notes_no_account">Abra uma conta no Carluz WA para usar notas privadas.</string>
     <string name="cajuz_notes_pinned">Fixada</string>
     <string name="cajuz_notes_from_message">Salvar como nota</string>
     <string name="cajuz_notes_delete">Excluir nota</string>

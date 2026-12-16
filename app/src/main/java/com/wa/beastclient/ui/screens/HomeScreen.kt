@@ -8532,7 +8532,7 @@ private fun ToolsVaultTab(
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         TextButton(onClick = { openCajuzProfileLink(context, "https://instagram.com/icarluz") }) {
                             Text(
-                                text = "CajuzWA ${BuildConfig.VERSION_NAME}",
+                                text = "${context.getString(R.string.app_name)} ${BuildConfig.VERSION_NAME}",
                                 color = colors.textSecondary,
                                 fontSize = WuppTextSize.BodySmall
                             )

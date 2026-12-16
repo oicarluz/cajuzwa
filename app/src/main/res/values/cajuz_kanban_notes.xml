@@ -12,7 +12,7 @@
     <string name="cajuz_notes_unpin">Unpin note</string>
     <string name="cajuz_notes_convert">Create a task from this note</string>
     <string name="cajuz_notes_problem">Could not open or save your notes. Try again.</string>
-    <string name="cajuz_notes_no_account">Open a CAJUZ WA account to use private notes.</string>
+    <string name="cajuz_notes_no_account">Open a Carluz WA account to use private notes.</string>
     <string name="cajuz_notes_pinned">Pinned</string>
     <string name="cajuz_notes_from_message">Save as note</string>
     <string name="cajuz_notes_delete">Delete note</string>

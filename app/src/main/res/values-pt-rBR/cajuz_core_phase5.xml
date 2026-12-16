@@ -120,7 +120,7 @@
     <string name="call_state_connecting_to_whatsapp">Conectando ao WhatsApp…</string>
     <string name="call_state_connect_to_whatsapp_before_placing_calls">Conecte-se ao WhatsApp antes de realizar chamadas</string>
     <string name="call_foreground_end_call">Encerrar chamada</string>
-    <string name="call_foreground_incoming_and_ongoing_wupp_voice_video">Chamadas de voz e vídeo recebidas e em andamento no CAJUZ WA</string>
+    <string name="call_foreground_incoming_and_ongoing_wupp_voice_video">Chamadas de voz e vídeo recebidas e em andamento no Carluz WA</string>
     <string name="call_foreground_voice_amp_video_calls">Chamadas de voz e vídeo</string>
     <string name="scheduled_repeat_type_once_label">Uma vez</string>
     <string name="scheduled_repeat_type_daily_label">Diariamente</string>
@@ -129,9 +129,9 @@
     <string name="call_backend_mode_off_title">WhatsApp oficial</string>
     <string name="call_backend_mode_off_subtitle">Encaminhar chamadas recebidas e efetuadas ao WhatsApp oficial</string>
     <string name="call_backend_mode_smart_warm_title">VoIP nativo no aplicativo (bateria equilibrada)</string>
-    <string name="call_backend_mode_smart_warm_subtitle">Atender e realizar chamadas de voz e vídeo com criptografia de ponta a ponta no CAJUZ WA</string>
+    <string name="call_backend_mode_smart_warm_subtitle">Atender e realizar chamadas de voz e vídeo com criptografia de ponta a ponta no Carluz WA</string>
     <string name="call_backend_mode_always_ready_title">VoIP nativo no aplicativo (recomendado)</string>
-    <string name="call_backend_mode_always_ready_subtitle">Chamadas de voz e vídeo instantâneas com Rust nativo no dispositivo vinculado ao CAJUZ WA</string>
+    <string name="call_backend_mode_always_ready_subtitle">Chamadas de voz e vídeo instantâneas com Rust nativo no dispositivo vinculado ao Carluz WA</string>
     <string name="call_pip_tap_action_swap_layout_title">Alternar layout de vídeo</string>
     <string name="call_pip_tap_action_swap_layout_subtitle">Alternar entre a tela principal e a janela de prévia pessoal, como no WhatsApp</string>
     <string name="call_pip_tap_action_flip_camera_title">Inverter câmera</string>
@@ -213,7 +213,7 @@
     <string name="camera_error_start">Não foi possível iniciar a câmera.</string>
     <string name="camera_error_in_use">A câmera está sendo usada por outro aplicativo ou chamada.</string>
     <string name="camera_error_disabled">A câmera está desativada neste celular.</string>
-    <string name="camera_error_no_camera">O CAJUZ WA não encontrou uma câmera neste celular.</string>
+    <string name="camera_error_no_camera">O Carluz WA não encontrou uma câmera neste celular.</string>
     <string name="camera_retry">Tentar novamente</string>
     <string name="camera_use_phone_camera">Usar aplicativo de câmera do celular</string>
     <string name="camera_photo_failed">Não foi possível tirar a foto. Tente novamente.</string>
@@ -238,6 +238,6 @@
     <string name="poll_allow_multiple">Permitir várias respostas</string>
     <string name="poll_send">Enviar enquete</string>
     <string name="poll_error_first_message">Envie uma primeira mensagem pelo celular antes de enviar uma enquete nesta conversa</string>
-    <string name="poll_error_cannot_vote_here">Não é possível votar nesta enquete pelo CAJUZ WA. Vote pelo celular.</string>
+    <string name="poll_error_cannot_vote_here">Não é possível votar nesta enquete pelo Carluz WA. Vote pelo celular.</string>
     <string name="poll_error_generic">Não foi possível enviar. Verifique a conexão e tente novamente.</string>
 </resources>

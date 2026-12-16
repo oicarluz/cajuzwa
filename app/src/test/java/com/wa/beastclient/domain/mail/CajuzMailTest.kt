@@ -120,7 +120,7 @@ class CajuzMailTest {
         val transport = CfsTransport { url, auth, body ->
             val route = url.queryParameter("rest_route")
             routes += route
-            assertEquals("schools.cajuz.tech", url.host)
+            assertEquals("work.example.invalid", url.host)
             assertTrue(auth.startsWith("Basic "))
             assertNull(body)
             val json = if (route == "/cfs/v1/email") {
@@ -132,7 +132,7 @@ class CajuzMailTest {
             }
             CfsResult.Ok(CfsHttpResponse(200, json))
         }
-        val client = SchoolMailSource(CfsConnection("https://schools.cajuz.tech", "test", "password"), transport)
+        val client = SchoolMailSource(CfsConnection("https://work.example.invalid", "test", "password"), transport)
         val list = client.inbox(false)
         assertEquals("Example", list.items.single().subject)
         assertEquals(1700000000000L, list.items.single().timestampMillis)
@@ -152,7 +152,7 @@ class CajuzMailTest {
                 CfsResult.Ok(CfsHttpResponse(200, """{"account":"$binding","address":"test@example.org","items":[],"imap_available":true}"""))
             }
         }
-        SchoolMailSource(CfsConnection("https://schools.cajuz.tech", "test", "password"), transport).inbox(true)
+        SchoolMailSource(CfsConnection("https://work.example.invalid", "test", "password"), transport).inbox(true)
         assertEquals(3, calls)
     }
 }
