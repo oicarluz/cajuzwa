@@ -2,6 +2,7 @@ package com.wa.beastclient.domain.mail
 
 import org.json.JSONObject
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
 import org.jsoup.safety.Cleaner
 import org.jsoup.safety.Safelist
 
@@ -39,11 +40,26 @@ private val mailTags = Safelist.relaxed()
     .addProtocols("a", "href", "http", "https")
     .removeProtocols("a", "href", "ftp", "mailto")
 
+private val cssWhitespace = Regex("\\s+")
+
+/** Preview and conversation must agree on which inline preheaders are visible. */
+internal fun removeHiddenMailContent(body: Element) {
+    body.select("[style]").asSequence().filter { node ->
+        node.attr("style").split(';').any { rule ->
+            val declaration = rule.lowercase(java.util.Locale.ROOT).replace(cssWhitespace, "")
+                .removeSuffix("!important")
+            declaration == "display:none" || declaration == "visibility:hidden" ||
+                declaration == "mso-hide:all"
+        }
+    }.toList().forEach { it.remove() }
+}
+
 /** Self-contained markup only: no scripts, forms, embedded media, or remote resources. */
 internal fun sanitizeMailMarkup(raw: String): String? {
     if (raw.length > maxHtml) return null
     val input = Jsoup.parse(raw)
     input.select("head, script, style, noscript, template, iframe, object, svg, form, [hidden]").remove()
+    removeHiddenMailContent(input.body())
     val body = Cleaner(mailTags).clean(input).body()
     body.select("[style]").forEach { el ->
         val style = mailInlineStyle(el.attr("style"))

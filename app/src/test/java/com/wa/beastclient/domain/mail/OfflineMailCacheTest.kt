@@ -138,6 +138,21 @@ class OfflineMailCacheTest {
         assertNull(decodeFormattedMail("Apenas texto").html)
     }
 
+    @Test fun formattedPreviewAndChatBothOmitHiddenNewsletterPreheaders() {
+        val message = decodeFormattedMail(encodeFormattedMail("""
+            <div style="display: NONE ! important">preheader oculto</div>
+            <table style="visibility:hidden"><tr><td>horário antigo</td></tr></table>
+            <p style="mso-hide: all">chamada duplicada</p>
+            <h2>Horário confirmado</h2>
+        """.trimIndent()))
+        assertEquals("Horário confirmado", message.plain)
+        val html = requireNotNull(message.html)
+        assertTrue(html.contains("<h2>Horário confirmado</h2>"))
+        for (hidden in listOf("preheader oculto", "horário antigo", "chamada duplicada")) {
+            assertFalse(html.contains(hidden))
+        }
+    }
+
     @Test fun replyDraftSurvivesReopenButNotChangingMailboxOrRemovingIt() {
         cache().replaceInbox(inbox())
         cache().saveReplyDraft("17", "99", "Meu rascunho protegido")

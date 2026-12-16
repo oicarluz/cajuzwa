@@ -331,12 +331,7 @@ internal fun emailHtmlText(html: String): String {
     val document = Jsoup.parse(html.take(2 * 1024 * 1024))
     val body = document.body()
     body.select("head, title, style, script, noscript, template, iframe, object, svg, form, [hidden]").remove()
-    body.select("[style]").asSequence().filter { node ->
-        node.attr("style").split(';').any {
-            val declaration = it.lowercase().replace(Regex("\\s+"), "").substringBefore("!important")
-            declaration == "display:none" || declaration == "visibility:hidden"
-        }
-    }.toList().forEach { it.remove() }
+    removeHiddenMailContent(body)
     body.getAllElements().forEach { element ->
         if (element.closest("pre") == null) element.textNodes().forEach {
             it.text(it.wholeText.replace(Regex("\\s+"), " "))
