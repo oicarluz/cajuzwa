@@ -34,7 +34,7 @@ private fun mailSender(header: MailHeader): MailSender {
 }
 
 /** Group a single mailbox only. Display names never determine sender identity. */
-internal fun mailConversations(items: List<MailHeader>): List<MailConversation> =
+internal fun mailConversations(items: List<MailHeader>, showSentOnly: Boolean = false): List<MailConversation> =
     items.distinctBy { it.id }
         .sortedByDescending { it.timestampMillis ?: Long.MIN_VALUE }
         .map { it to mailSender(it) }
@@ -47,7 +47,7 @@ internal fun mailConversations(items: List<MailHeader>): List<MailConversation> 
             } ?: "message:${header.id}"
         }
         .mapNotNull { (key, rows) ->
-            val sender = rows.firstOrNull { !it.first.outgoing }?.second ?: return@mapNotNull null
+            val sender = rows.firstOrNull { !it.first.outgoing }?.second ?: if (showSentOnly) rows.first().second else return@mapNotNull null
             MailConversation(key, sender.name, sender.address, rows.map { it.first })
         }
 

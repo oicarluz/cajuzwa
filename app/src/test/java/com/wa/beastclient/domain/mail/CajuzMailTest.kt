@@ -14,6 +14,31 @@ import org.junit.Test
 class CajuzMailTest {
     private val binding = "a".repeat(64)
 
+    @Test fun folderDiscoveryUsesServerFlagsNotTranslatedNames() {
+        assertEquals(MailFolder.SENT, mailFolderFromAttributes(arrayOf("\\HasNoChildren", "\\sEnT")))
+        assertEquals(MailFolder.SPAM, mailFolderFromAttributes(arrayOf("\\Junk")))
+        assertEquals(MailFolder.TRASH, mailFolderFromAttributes(arrayOf("\\Trash")))
+        assertNull(mailFolderFromAttributes(arrayOf("\\Archive", "Enviados")))
+    }
+
+    @Test fun folderReadsBindAccountKindPathAndUidValidity() {
+        val original = imapFolderBinding("host:one", MailFolder.SPAM, "Junk", 4)
+        assertEquals(original, imapFolderBinding("host:one", MailFolder.SPAM, "Junk", 4))
+        assertEquals(5, setOf(original, imapFolderBinding("host:two", MailFolder.SPAM, "Junk", 4),
+            imapFolderBinding("host:one", MailFolder.TRASH, "Junk", 4),
+            imapFolderBinding("host:one", MailFolder.SPAM, "Trash", 4),
+            imapFolderBinding("host:one", MailFolder.SPAM, "Junk", 5)).size)
+    }
+
+    @Test fun sentOnlyHistoryIsVisibleInSentButNotInInbox() {
+        val outgoing = MailHeader("23", "Enviado", "Contato <peer@example.org>", "", true, 10, outgoing = true)
+        assertTrue(mailConversations(listOf(outgoing)).isEmpty())
+        val folder = mailConversations(listOf(outgoing), showSentOnly = true).single()
+        assertEquals("peer@example.org", folder.address)
+        assertEquals(0, folder.unreadCount)
+        assertEquals(outgoing, folder.latest)
+    }
+
     @Test fun sentMailAppearsInSameTimelineButDoesNotAddUnreadOrCreateInboxCards() {
         val received = MailHeader("5", "Chegou", "Pessoa <peer@example.org>", "", false, 10)
         val sent = MailHeader("s_0123456789abcdef01234567_1_5", "Enviei", "Outro nome <peer@example.org>",

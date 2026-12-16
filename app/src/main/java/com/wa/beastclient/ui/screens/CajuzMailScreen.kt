@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Close
@@ -116,12 +117,50 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
             CachedImapMailSource(ImapMailSource(it), offlineCaches.getOrPut(it.id) { OfflineMailCache(context, accountScope, it) })
         }
     }
+    val imap = (source as? CachedImapMailSource)?.online
+    var folderChoices by remember(source) { mutableStateOf(listOf(MailFolder.INBOX)) }
+    var selectedFolder by remember(source) { mutableStateOf(MailFolder.INBOX) }
+    var foldersOpen by remember(source) { mutableStateOf(false) }
+    var folderLoading by remember(source) { mutableStateOf(false) }
+    var folderError by remember(source) { mutableStateOf<MailProblem?>(null) }
+    val mailbox = remember(source, selectedFolder) {
+        if (selectedFolder == MailFolder.INBOX) source else imap?.sourceFor(selectedFolder)
+    }
+    LaunchedEffect(imap, foldersOpen) {
+        if (imap != null && foldersOpen) {
+            folderLoading = true
+            folderError = null
+            try {
+                folderChoices = imap.availableFolders()
+                if (selectedFolder !in folderChoices) selectedFolder = MailFolder.INBOX
+            } catch (e: CancellationException) { throw e }
+            catch (e: MailException) { folderError = e.problem }
+            finally { folderLoading = false }
+        }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MailAccountPill(stringResource(R.string.cajuz_mail_cfs), selected == CFS_MAILBOX) { selected = CFS_MAILBOX }
                 accounts.forEach { item ->
                     MailAccountPill(item.address, selected == item.id) { selected = item.id }
+                }
+            }
+            if (imap != null) Box {
+                TextButton(onClick = { foldersOpen = true }, modifier = Modifier.testTag("cajuz-mail-folder-selector"),
+                    contentPadding = PaddingValues(horizontal = 5.dp)) {
+                    Text(stringResource(mailFolderRes(selectedFolder)), maxLines = 1)
+                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+                }
+                DropdownMenu(expanded = foldersOpen, onDismissRequest = { foldersOpen = false }) {
+                    folderChoices.forEach { folder ->
+                        DropdownMenuItem(text = { Text(stringResource(mailFolderRes(folder))) },
+                            onClick = { selectedFolder = folder; foldersOpen = false })
+                    }
+                    if (folderLoading) LinearProgressIndicator(Modifier.padding(8.dp))
+                    folderError?.let { problem ->
+                        Text(stringResource(mailProblemRes(problem)), Modifier.widthIn(max = 220.dp).padding(12.dp))
+                    }
                 }
             }
             Box {
@@ -148,7 +187,9 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
                 Text(stringResource(R.string.cajuz_mail_link_cfs))
                 TextButton(onClick = onConnectCfs) { Text(stringResource(R.string.cajuz_cfs_connection_title)) }
             }
-        } else if (source != null) key(source) { InboxPane(source, bottomPadding, contactsPermission) }
+        } else if (mailbox != null) key(mailbox) {
+            InboxPane(mailbox, bottomPadding, contactsPermission, selectedFolder == MailFolder.SENT)
+        }
     }
     if (addAccount) {
         var address by remember { mutableStateOf("") }
@@ -233,7 +274,7 @@ private fun MailAccountPill(label: String, selected: Boolean, onClick: () -> Uni
 }
 
 @Composable
-internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos: Boolean = false) {
+internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos: Boolean = false, showSentOnly: Boolean = false) {
     var inbox by remember { mutableStateOf<MailInbox?>(null) }
     var issue by remember { mutableStateOf<MailProblem?>(null) }
     var load by remember { mutableIntStateOf(0) }
@@ -275,7 +316,7 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
         finally { refreshing = false }
     }
     val snapshot = inbox
-    val groups = remember(snapshot) { mailConversations(snapshot?.items.orEmpty()) }
+    val groups = remember(snapshot, showSentOnly) { mailConversations(snapshot?.items.orEmpty(), showSentOnly) }
     val thread = groups.firstOrNull { it.key == openedSender }
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -541,6 +582,13 @@ private fun MailListRow(
     }
 }
 
+private fun mailFolderRes(folder: MailFolder): Int = when (folder) {
+    MailFolder.INBOX -> R.string.cajuz_mail_folder_inbox
+    MailFolder.SENT -> R.string.cajuz_mail_folder_sent
+    MailFolder.SPAM -> R.string.cajuz_mail_folder_spam
+    MailFolder.TRASH -> R.string.cajuz_mail_folder_trash
+}
+
 private fun mailProblemRes(problem: MailProblem): Int = when (problem) {
     MailProblem.AUTH -> R.string.cajuz_mail_auth_error
     MailProblem.ACCESS -> R.string.cajuz_mail_access_error
@@ -548,6 +596,7 @@ private fun mailProblemRes(problem: MailProblem): Int = when (problem) {
     MailProblem.NETWORK -> R.string.cajuz_mail_network_error
     MailProblem.TOO_LARGE -> R.string.cajuz_mail_large_error
     MailProblem.STALE -> R.string.cajuz_mail_stale_error
+    MailProblem.FOLDER -> R.string.cajuz_mail_folder_unavailable
 }
 
 private val mailUrlToken = Regex("""https?://[^\s<>]{1,3000}""", RegexOption.IGNORE_CASE)

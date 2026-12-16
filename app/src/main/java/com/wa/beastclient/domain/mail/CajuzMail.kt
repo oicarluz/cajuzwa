@@ -21,7 +21,7 @@ internal class MailHeader(val id: String, val subject: String, val sender: Strin
     val timestampMillis: Long? = null, val senderAddress: String? = null, val outgoing: Boolean = false)
 @Serializable
 internal class MailInbox(val binding: String, val address: String, val items: List<MailHeader>)
-internal enum class MailProblem { AUTH, ACCESS, CONFIG, NETWORK, TOO_LARGE, STALE }
+internal enum class MailProblem { AUTH, ACCESS, CONFIG, NETWORK, TOO_LARGE, STALE, FOLDER }
 internal class MailException(val problem: MailProblem) : Exception()
 
 @Serializable
@@ -41,6 +41,21 @@ internal fun mailAccount(address: String, host: String, secret: String): ImapAcc
     val password = if (mx == "imap.gmail.com") secret.filterNot(Char::isWhitespace) else secret
     if (password.length !in 1..256 || password.any(Char::isISOControl)) return null
     return ImapAccount(email, mx, password)
+}
+
+internal enum class MailFolder(val specialUse: String) {
+    INBOX(""), SENT("\\Sent"), SPAM("\\Junk"), TRASH("\\Trash");
+}
+
+internal fun mailFolderFromAttributes(attributes: Array<String>): MailFolder? =
+    MailFolder.entries.firstOrNull { folder ->
+        folder != MailFolder.INBOX && attributes.any { it.equals(folder.specialUse, ignoreCase = true) }
+    }
+
+internal fun imapFolderBinding(accountId: String, kind: MailFolder, path: String, validity: Long): String {
+    val scope = listOf(accountId, kind.name, path).joinToString("") { "${it.length}:$it" }
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(scope.encodeToByteArray())
+    return digest.joinToString("") { "%02x".format(it.toInt() and 255) } + ":" + validity
 }
 
 internal interface MailSource {
@@ -104,7 +119,7 @@ internal class SchoolMailSource(
 }
 
 internal class ImapMailSource(private val account: ImapAccount) : MailSource {
-    private suspend fun <T> inboxFolder(block: (IMAPFolder, Store) -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> connectedStore(block: (Store) -> T): T = withContext(Dispatchers.IO) {
         val props = Properties().apply {
             setProperty("mail.imaps.ssl.enable", "true")
             setProperty("mail.imaps.ssl.checkserveridentity", "true")
@@ -115,42 +130,81 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
             setProperty("mail.imaps.peek", "true")
         }
         val store = Session.getInstance(props).getStore("imaps")
-        var inbox: IMAPFolder? = null
         try {
             store.connect(account.host, 993, account.address, account.secret)
-            val opened = store.getFolder("INBOX") as IMAPFolder
-            inbox = opened
-            opened.open(Folder.READ_ONLY)
-            block(opened, store)
+            block(store)
         } catch (e: MailException) { throw e }
         catch (e: CancellationException) { throw e }
         catch (_: AuthenticationFailedException) { throw MailException(MailProblem.AUTH) }
         catch (_: Exception) { throw MailException(MailProblem.NETWORK) }
-        finally {
-            runCatching { inbox?.let { if (it.isOpen) it.close(false) } }
-            runCatching { store.close() }
-        }
+        finally { runCatching { store.close() } }
     }
 
-    @Volatile private var sentPath: String? = null
-
-    private fun sentFolder(store: Store): IMAPFolder? {
-        val known = sentPath
-        val found = if (known != null) store.getFolder(known) as? IMAPFolder else {
-            (store.defaultFolder.list("*").asSequence().filterIsInstance<IMAPFolder>().take(500)
-                .firstOrNull { folder -> folder.attributes.any { it.equals("\\Sent", ignoreCase = true) } })
-                ?.also { sentPath = it.fullName }
-        }
-        return found?.takeIf { it.exists() && (it.type and Folder.HOLDS_MESSAGES) != 0 }
-    }
-
-    private fun <T> withSentFolder(store: Store, block: (IMAPFolder) -> T): T? {
-        val folder = sentFolder(store) ?: return null
+    private fun <T> withReadFolder(folder: IMAPFolder, block: (IMAPFolder) -> T): T {
         folder.open(Folder.READ_ONLY)
         try { return block(folder) } finally { runCatching { folder.close(false) } }
     }
 
-    private fun recent(folder: IMAPFolder, outgoing: Boolean): List<MailHeader> {
+    private suspend fun <T> inboxFolder(block: (IMAPFolder, Store) -> T): T = connectedStore { store ->
+        withReadFolder(store.getFolder("INBOX") as IMAPFolder) { block(it, store) }
+    }
+
+    @Volatile private var folderPaths: Map<MailFolder, String>? = null
+
+    private fun discoverFolders(store: Store, refresh: Boolean = false): Map<MailFolder, String> {
+        if (!refresh) folderPaths?.let { return it }
+        return buildMap {
+            for (folder in store.defaultFolder.list("*").asSequence().filterIsInstance<IMAPFolder>().take(500)) {
+                val kind = mailFolderFromAttributes(folder.attributes) ?: continue
+                if ((folder.type and Folder.HOLDS_MESSAGES) != 0 && kind !in this) put(kind, folder.fullName)
+            }
+        }.also { folderPaths = it }
+    }
+
+    suspend fun availableFolders(): List<MailFolder> = connectedStore { store ->
+        val paths = discoverFolders(store, refresh = true)
+        MailFolder.entries.filter { it == MailFolder.INBOX || it in paths }
+    }
+
+    private fun findFolder(store: Store, kind: MailFolder, refresh: Boolean = false): IMAPFolder? {
+        val name = discoverFolders(store, refresh)[kind] ?: return null
+        return (store.getFolder(name) as? IMAPFolder)?.takeIf { it.exists() && (it.type and Folder.HOLDS_MESSAGES) != 0 }
+    }
+
+    fun sourceFor(kind: MailFolder): MailSource {
+        if (kind == MailFolder.INBOX) return this
+        return object : MailSource {
+            override suspend fun inbox(refresh: Boolean): MailInbox = connectedStore { store ->
+                val selected = findFolder(store, kind, refresh) ?: throw MailException(MailProblem.FOLDER)
+                withReadFolder(selected) { folder ->
+                    MailInbox(imapFolderBinding(account.id, kind, folder.fullName, folder.uidValidity), account.address,
+                        recent(folder, outgoing = kind == MailFolder.SENT, folderOnly = true))
+                }
+            }
+
+            override suspend fun read(binding: String, id: String): String = connectedStore { store ->
+                val selected = findFolder(store, kind) ?: throw MailException(MailProblem.FOLDER)
+                withReadFolder(selected) { folder ->
+                    if (imapFolderBinding(account.id, kind, folder.fullName, folder.uidValidity) != binding)
+                        throw MailException(MailProblem.STALE)
+                    readBody(folder, id.toLongOrNull()?.takeIf { it > 0 } ?: throw MailException(MailProblem.STALE))
+                }
+            }
+        }
+    }
+
+    private fun readBody(folder: IMAPFolder, uid: Long): String {
+        val message = folder.getMessageByUID(uid) ?: throw MailException(MailProblem.STALE)
+        if (message.size !in 1..(2 * 1024 * 1024)) throw MailException(MailProblem.TOO_LARGE)
+        return messageText(message, 0, intArrayOf(48)).orEmpty().take(60_000)
+    }
+
+    private fun <T> withSentFolder(store: Store, block: (IMAPFolder) -> T): T? {
+        val folder = findFolder(store, MailFolder.SENT) ?: return null
+        return withReadFolder(folder, block)
+    }
+
+    private fun recent(folder: IMAPFolder, outgoing: Boolean, folderOnly: Boolean = false): List<MailHeader> {
         val n = folder.messageCount
         val messages = if (n > 0) folder.getMessages((n - 39).coerceAtLeast(1), n) else emptyArray()
         if (messages.isNotEmpty()) folder.fetch(messages, FetchProfile().apply {
@@ -159,10 +213,15 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
         return messages.reversed().mapNotNull { message ->
             val uid = folder.getUID(message)
             if (uid <= 0L) return@mapNotNull null
-            val peer = if (outgoing) sentMailPeer(message) ?: return@mapNotNull null else message.from?.firstOrNull()
+            val peer = when {
+                !outgoing -> message.from?.firstOrNull()
+                folderOnly -> message.allRecipients?.singleOrNull()
+                else -> sentMailPeer(message) ?: return@mapNotNull null
+            }
             val date = message.sentDate ?: message.receivedDate
-            val id = if (outgoing) sentId(folder, uid) else uid.toString()
-            MailHeader(id, message.subject.orEmpty().take(1000), peer?.toString().orEmpty().take(1000),
+            val id = if (outgoing && !folderOnly) sentId(folder, uid) else uid.toString()
+            MailHeader(id, message.subject.orEmpty().take(1000), (peer?.toString() ?: if (outgoing && folderOnly)
+                    message.allRecipients?.joinToString(", ").orEmpty() else "").take(1000),
                 date?.toString().orEmpty(), outgoing || message.isSet(Flags.Flag.SEEN), date?.time,
                 (peer as? InternetAddress)?.address?.take(254), outgoing)
         }
@@ -178,11 +237,6 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
 
     override suspend fun read(binding: String, id: String): String = inboxFolder { inbox, store ->
         if (inbox.uidValidity.toString() != binding) throw MailException(MailProblem.STALE)
-        fun readBody(folder: IMAPFolder, uid: Long): String {
-            val message = folder.getMessageByUID(uid) ?: throw MailException(MailProblem.STALE)
-            if (message.size !in 1..(2 * 1024 * 1024)) throw MailException(MailProblem.TOO_LARGE)
-            return messageText(message, 0, intArrayOf(48)).orEmpty().take(60_000)
-        }
         val sent = parseSentMailId(id)
         if (sent != null) withSentFolder(store) { folder ->
             if (sentId(folder, sent) != id) throw MailException(MailProblem.STALE)

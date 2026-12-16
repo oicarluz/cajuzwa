@@ -39,4 +39,9 @@
     <string name="cajuz_mail_no_matches">Nenhum resultado nesta caixa.</string>
     <string name="cajuz_mail_cached_only">Mostrando e-mails salvos. Puxe para baixo para sincronizar.</string>
     <string name="cajuz_mail_contact_photos">Usar fotos dos contatos</string>
+    <string name="cajuz_mail_folder_inbox">Entrada</string>
+    <string name="cajuz_mail_folder_sent">Enviados</string>
+    <string name="cajuz_mail_folder_spam">Spam</string>
+    <string name="cajuz_mail_folder_trash">Lixeira</string>
+    <string name="cajuz_mail_folder_unavailable">Esta pasta não está mais disponível nesta conta.</string>
 </resources>

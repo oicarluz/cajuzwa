@@ -39,4 +39,9 @@
     <string name="cajuz_mail_no_matches">No results in this inbox.</string>
     <string name="cajuz_mail_cached_only">Showing saved emails. Pull down to sync.</string>
     <string name="cajuz_mail_contact_photos">Use contact photos</string>
+    <string name="cajuz_mail_folder_inbox">Inbox</string>
+    <string name="cajuz_mail_folder_sent">Sent</string>
+    <string name="cajuz_mail_folder_spam">Spam</string>
+    <string name="cajuz_mail_folder_trash">Trash</string>
+    <string name="cajuz_mail_folder_unavailable">This folder is no longer available for this account.</string>
 </resources>
