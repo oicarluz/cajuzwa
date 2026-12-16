@@ -500,8 +500,17 @@ private fun CajuzAgendaContent(
                         monthValue = it.toString()
                         dayValue = if (YearMonth.from(today) == it) today.toString() else it.atDay(1).toString()
                     }, onDay = { dayValue = it.toString() })
-                    Text(dayFormat.format(selectedDay), Modifier.padding(top = 8.dp),
-                        color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(dayFormat.format(selectedDay), Modifier.weight(1f).padding(top = 8.dp),
+                            color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                        if (selectedDay != today) TextButton(
+                            onClick = {
+                                monthValue = YearMonth.from(today).toString()
+                                dayValue = today.toString()
+                            },
+                            modifier = Modifier.testTag("cajuz-agenda-back-today"),
+                        ) { Text(stringResource(R.string.cajuz_agenda_today)) }
+                    }
                 }
                 if (!refreshing && !schoolsLoading && visible.isEmpty() &&
                     (outcomes.any { it.feed != null } || schoolsLoaded) &&

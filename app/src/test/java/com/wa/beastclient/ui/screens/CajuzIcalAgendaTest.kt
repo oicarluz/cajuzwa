@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -64,6 +65,21 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR-w360dp-h640dp")
 class CajuzIcalAgendaTest {
     @get:Rule val ui = createComposeRule()
+
+    @Test fun returnsToTodaysEventsAfterBrowsingAnotherMonth() {
+        val source = TestSource(true)
+        ui.setContent {
+            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
+                today = LocalDate.of(2026, 12, 12), nowOverride = LocalDateTime.of(2026, 12, 12, 8, 0))
+        }
+        ui.onNodeWithTag("cajuz-agenda-back-today").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Mês anterior").performClick()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasTestTag("cajuz-agenda-back-today"))
+        ui.onNodeWithTag("cajuz-agenda-back-today").performClick()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Feira, leitura"))
+        ui.onNodeWithText("Feira, leitura").assertIsDisplayed()
+        ui.onNodeWithTag("cajuz-agenda-back-today").assertDoesNotExist()
+    }
 
     @Test fun inboxCanUseCachedTodayBeforeTheNetworkAndOlderEventsCannotDisplaceIt() = runBlocking {
         val now = LocalDateTime.of(2026, 12, 15, 12, 0)
