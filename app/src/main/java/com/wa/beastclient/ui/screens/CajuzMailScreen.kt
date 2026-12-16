@@ -1,6 +1,10 @@
 package com.wa.beastclient.ui.screens
 
+import android.Manifest
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +28,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -76,6 +85,12 @@ internal fun CajuzMailScreen(
 @Composable
 private fun MailboxContent(accountScope: String, generation: Long, bottomPadding: Dp, onConnectCfs: () -> Unit) {
     val context = LocalContext.current.applicationContext
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    var contactsPermission by remember { mutableStateOf(hasMailContactPermission(context)) }
+    LaunchedEffect(lifecycle) {
+        if (lifecycle.isAtLeast(Lifecycle.State.RESUMED)) contactsPermission = hasMailContactPermission(context)
+    }
+    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { contactsPermission = it }
     val vault = remember(context, accountScope) { MailAccountVault(context, accountScope) }
     val school = rememberCfsConnection(accountScope, generation)
     var accounts by remember { mutableStateOf<List<ImapAccount>>(emptyList()) }
@@ -117,6 +132,8 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
                     DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_mail_add)) },
                         enabled = vaultReady && !busy && accounts.size < 16,
                         onClick = { menuOpen = false; addIssue = null; addAccount = true })
+                    if (!contactsPermission) DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_mail_contact_photos)) },
+                        onClick = { menuOpen = false; askContacts.launch(Manifest.permission.READ_CONTACTS) })
                     if (manual != null) DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_mail_remove)) },
                         enabled = !busy,
                         onClick = { menuOpen = false; removing = true })
@@ -131,7 +148,7 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
                 Text(stringResource(R.string.cajuz_mail_link_cfs))
                 TextButton(onClick = onConnectCfs) { Text(stringResource(R.string.cajuz_cfs_connection_title)) }
             }
-        } else if (source != null) key(source) { InboxPane(source, bottomPadding) }
+        } else if (source != null) key(source) { InboxPane(source, bottomPadding, contactsPermission) }
     }
     if (addAccount) {
         var address by remember { mutableStateOf("") }
@@ -216,7 +233,7 @@ private fun MailAccountPill(label: String, selected: Boolean, onClick: () -> Uni
 }
 
 @Composable
-internal fun InboxPane(source: MailSource, bottomPadding: Dp) {
+internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos: Boolean = false) {
     var inbox by remember { mutableStateOf<MailInbox?>(null) }
     var issue by remember { mutableStateOf<MailProblem?>(null) }
     var load by remember { mutableIntStateOf(0) }
@@ -273,7 +290,7 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp) {
                 DoodleBackground(modifier = Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                         MailHistory(thread, snapshot.binding, source, 0.dp, onBack = { openedSender = null },
-                            onSent = { refreshMailOnReturn = true })
+                            onSent = { refreshMailOnReturn = true }, showContactPhotos = showContactPhotos)
                     }
                 }
             }
@@ -319,6 +336,7 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp) {
                         group.latest.subject.ifBlank { stringResource(R.string.cajuz_mail_no_subject) },
                         mailShortDate(group.latest.timestampMillis, zone, today, yesterday), group.unreadCount,
                         address = group.address?.takeIf { it != name },
+                        contactAddress = group.address, showContactPhotos = showContactPhotos,
                         onClick = { openedSender = group.key })
                 }
             }
@@ -348,6 +366,7 @@ internal fun MailHistory(
     bottomPadding: Dp,
     onBack: () -> Unit,
     onSent: () -> Unit = {},
+    showContactPhotos: Boolean = false,
 ) {
     val chronology = remember(thread.messages) { thread.messages.asReversed() }
     // Start on the newest item, using ordinary chronological layout so long messages
@@ -377,10 +396,7 @@ internal fun MailHistory(
             IconButton(onClick = { closeHistory() }, enabled = !sending) {
                 Icon(Icons.Rounded.ArrowBack, stringResource(R.string.cajuz_mail_back), tint = colors.textPrimary)
             }
-            Box(Modifier.size(38.dp).background(colors.pillActiveBg, CircleShape), contentAlignment = Alignment.Center) {
-                Text(mailInitials(thread.name).ifBlank { "?" }, color = colors.pillActiveText,
-                    style = MaterialTheme.typography.titleSmall)
-            }
+            MailContactAvatar(thread.address, mailInitials(thread.name), showContactPhotos, 38.dp)
             Column(Modifier.weight(1f).padding(start = 10.dp, end = 12.dp)) {
                 Text(thread.name.ifBlank { stringResource(R.string.cajuz_mail_unknown_sender) },
                     style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -487,6 +503,8 @@ private fun MailListRow(
     time: String,
     unreadCount: Int,
     address: String?,
+    contactAddress: String?,
+    showContactPhotos: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = LocalWaColors.current
@@ -494,9 +512,7 @@ private fun MailListRow(
         .clickable(onClick = onClick).testTag("cajuz-mail-conversation-card").padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (initials != null) {
-            Box(Modifier.size(54.dp).background(colors.pillActiveBg, CircleShape), contentAlignment = Alignment.Center) {
-                Text(initials, color = colors.pillActiveText, style = MaterialTheme.typography.titleMedium)
-            }
+            MailContactAvatar(contactAddress, initials, showContactPhotos, 54.dp)
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -560,4 +576,24 @@ private fun MailBodyText(body: String) {
         }
     }
     Text(rendered, style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+private fun MailContactAvatar(address: String?, initials: String, allowed: Boolean, size: Dp) {
+    val context = LocalContext.current.applicationContext
+    val colors = LocalWaColors.current
+    var photo by remember(context, address, allowed) { mutableStateOf<Uri?>(null) }
+    LaunchedEffect(context, address, allowed) {
+        if (allowed && address != null) {
+            photo = withContext(Dispatchers.IO) { findMailContactPhoto(context, address) }
+        }
+    }
+    Box(Modifier.size(size).clip(CircleShape).background(colors.pillActiveBg), contentAlignment = Alignment.Center) {
+        Text(initials.ifBlank { "?" }, color = colors.pillActiveText,
+            style = if (size < 45.dp) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium)
+        photo?.let {
+            AsyncImage(model = it, contentDescription = null, modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop)
+        }
+    }
 }

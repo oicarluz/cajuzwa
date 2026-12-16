@@ -38,4 +38,5 @@
     <string name="cajuz_mail_search">Buscar e-mail</string>
     <string name="cajuz_mail_no_matches">Nenhum resultado nesta caixa.</string>
     <string name="cajuz_mail_cached_only">Mostrando e-mails salvos. Puxe para baixo para sincronizar.</string>
+    <string name="cajuz_mail_contact_photos">Usar fotos dos contatos</string>
 </resources>

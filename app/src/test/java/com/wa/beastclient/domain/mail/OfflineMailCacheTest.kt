@@ -19,6 +19,16 @@ class OfflineMailCacheTest {
     private fun inbox(binding: String = "17", uid: String = "99") = MailInbox(binding, "test@example.com",
         listOf(MailHeader(uid, "Assunto privado", "Remetente", "", false)))
 
+    @Test fun contactAvatarsAreLocalAndUseTheExactEmailIdentity() {
+        assertEquals("name@gmail.com", mailContactKey("Name@GMAIL.COM"))
+        assertEquals("Name@example.org", mailContactKey("Name@EXAMPLE.ORG"))
+        assertNull(mailContactKey("Name <name@example.org>"))
+        assertNotNull(mailContactPhotoUri("content://com.android.contacts/contacts/7/photo"))
+        assertNull(mailContactPhotoUri("https://example.org/avatar.png"))
+        assertNull(mailContactPhotoUri("content://other.example/contacts/7/photo"))
+        assertNull(mailContactPhotoUri("file:///tmp/photo"))
+    }
+
     @Test fun extractsReadableContentWithoutCssScriptsOrTracking() {
         val text = emailHtmlText("""
             <!doctype html><html><head><title>Hidden title</title>
