@@ -339,14 +339,7 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
         return
     }
     BackHandler(enabled = searching) { searching = false; query = "" }
-    val visible = remember(groups, query) {
-        val term = query.trim()
-        if (term.isEmpty()) groups else groups.filter { group ->
-            group.name.contains(term, ignoreCase = true) ||
-                group.address?.contains(term, ignoreCase = true) == true ||
-                group.messages.any { it.subject.contains(term, ignoreCase = true) }
-        }
-    }
+    val visible = remember(groups, query) { filterMailConversations(groups, query) }
     Box(Modifier.fillMaxSize()) {
         CajuzPullRefreshBox(refreshing, !refreshing, { load++ }, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().testTag("cajuz-mail-inbox"), state = inboxScroll,

@@ -1,5 +1,6 @@
 package com.wa.beastclient.domain.mail
 
+import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -50,6 +51,26 @@ internal fun mailConversations(items: List<MailHeader>, showSentOnly: Boolean = 
             val sender = rows.firstOrNull { !it.first.outgoing }?.second ?: if (showSentOnly) rows.first().second else return@mapNotNull null
             MailConversation(key, sender.name, sender.address, rows.map { it.first })
         }
+
+private val mailSearchMarks = Regex("\\p{M}+")
+private val mailSearchSpaces = Regex("\\s+")
+
+private fun normalizeMailSearch(text: String): String =
+    Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(mailSearchMarks, "")
+
+/** Search the displayed mailbox, including its local copy, without contacting the provider. */
+internal fun filterMailConversations(groups: List<MailConversation>, query: String): List<MailConversation> {
+    val terms = normalizeMailSearch(query).trim().split(mailSearchSpaces).filter(String::isNotBlank)
+    if (terms.isEmpty()) return groups
+    return groups.filter { group ->
+        val contact = normalizeMailSearch("${group.name} ${group.address.orEmpty()}")
+        val remaining = terms.filterNot { it in contact }
+        remaining.isEmpty() || group.messages.any { message ->
+            val subject = normalizeMailSearch(message.subject)
+            remaining.all { it in subject }
+        }
+    }
+}
 
 internal fun mailShortDate(
     timestampMillis: Long?,

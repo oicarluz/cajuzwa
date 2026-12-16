@@ -14,6 +14,18 @@ import org.junit.Test
 class CajuzMailTest {
     private val binding = "a".repeat(64)
 
+    @Test fun searchFindsAccentedNamesAndSubjectsInTheDisplayedMailbox() {
+        val groups = mailConversations(listOf(
+            MailHeader("21", "Reunião escolar", "João <joao@example.org>", "", true, 20),
+            MailHeader("22", "Cronograma do mês", "João <joao@example.org>", "", true, 10),
+            MailHeader("23", "Cronograma de obra", "Ana <ana@example.org>", "", true, 30),
+        ))
+        assertEquals(listOf("joao@example.org"), filterMailConversations(groups, "ESColar joao").map { it.address })
+        assertEquals(listOf("joao@example.org"), filterMailConversations(groups, "  joao@example.org    mes ").map { it.address })
+        assertTrue(filterMailConversations(groups, "escolar mês").isEmpty())
+        assertEquals(groups, filterMailConversations(groups, "   "))
+    }
+
     @Test fun folderDiscoveryUsesServerFlagsNotTranslatedNames() {
         assertEquals(MailFolder.SENT, mailFolderFromAttributes(arrayOf("\\HasNoChildren", "\\sEnT")))
         assertEquals(MailFolder.SPAM, mailFolderFromAttributes(arrayOf("\\Junk")))
