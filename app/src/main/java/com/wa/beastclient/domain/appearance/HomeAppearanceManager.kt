@@ -132,8 +132,8 @@ enum class HomeNewChatStyle(val key: String, @androidx.annotation.StringRes val 
 data class HomeAppearanceConfig(
     val layoutPreset: HomeLayoutPreset = HomeLayoutPreset.IOS_INSPIRED,
     val accentStyle: HomeAccentStyle = HomeAccentStyle.EMERALD,
-    val unreadBadgeStyle: HomeBadgeStyle = HomeBadgeStyle.SOLID_PILL,
-    val surfaceTone: HomeSurfaceTone = HomeSurfaceTone.ADAPTIVE,
+    val unreadBadgeStyle: HomeBadgeStyle = HomeBadgeStyle.SOFT_TINT,
+    val surfaceTone: HomeSurfaceTone = HomeSurfaceTone.ELEVATED_CARDS,
     val titleScale: Float = 1.0f,
     val subtitleScale: Float = 1.0f,
     val boldUnreadTitles: Boolean = true,
@@ -270,6 +270,9 @@ fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (la
 
 // Apply the same visual defaults on fresh installs, upgrades and settings imports.
 internal fun HomeAppearanceConfig.withCajuzDefaults(): HomeAppearanceConfig = copy(
+    unreadBadgeStyle = HomeBadgeStyle.SOFT_TINT,
+    surfaceTone = HomeSurfaceTone.ELEVATED_CARDS,
+    boldUnreadTitles = true,
     layoutPreset = HomeLayoutPreset.IOS_INSPIRED,
     rowDensity = HomeRowDensity.COZY,
     avatarSizeDp = 54,

@@ -1,6 +1,5 @@
 package com.wa.beastclient.ui.components
 
-import com.wa.beastclient.core.i18n.appString
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -25,8 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import com.wa.beastclient.ui.icons.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,8 +46,6 @@ import androidx.compose.ui.unit.sp
 import com.wa.beastclient.domain.appearance.HomeAccentStyle
 import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
-import com.wa.beastclient.domain.appearance.HomeBadgeStyle
-import com.wa.beastclient.domain.appearance.HomeSurfaceTone
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.contrastingContentColor
 import com.wa.beastclient.ui.theme.WuppTextSize
@@ -140,22 +135,6 @@ internal fun HomeListColorControls(cfg: HomeAppearanceConfig) {
             }
         }
     }
-
-    Text(stringResource(R.string.ui_home_appearance_unread_badge), color = colors.textPrimary, fontSize = WuppTextSize.Body, fontWeight = FontWeight.SemiBold)
-    ChoiceChipRow(
-        options = HomeBadgeStyle.entries.map { it to it.label },
-        selected = cfg.unreadBadgeStyle,
-        accent = activeAccent,
-        onSelect = { style -> HomeAppearanceManager.update { it.copy(unreadBadgeStyle = style) } }
-    )
-
-    Text(stringResource(R.string.ui_home_appearance_surface_tone), color = colors.textPrimary, fontSize = WuppTextSize.Body, fontWeight = FontWeight.SemiBold)
-    ChoiceChipRow(
-        options = HomeSurfaceTone.entries.map { it to it.label },
-        selected = cfg.surfaceTone,
-        accent = activeAccent,
-        onSelect = { tone -> HomeAppearanceManager.update { it.copy(surfaceTone = tone) } }
-    )
 }
 
 @Composable
@@ -190,77 +169,4 @@ internal fun HomeListTextControls(cfg: HomeAppearanceConfig) {
         valueRange = 0.85f..1.15f,
         colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent)
     )
-
-    ToggleRow(
-        title = appString(R.string.home_appearance_bold_unread_chat_names),
-        subtitle = appString(R.string.home_appearance_makes_unread_chats_stand_out_faster),
-        checked = cfg.boldUnreadTitles,
-        accent = accent,
-        onCheckedChange = { checked -> HomeAppearanceManager.update { it.copy(boldUnreadTitles = checked) } }
-    )
-}
-
-@Composable
-private fun <T> ChoiceChipRow(
-    options: List<Pair<T, String>>,
-    selected: T,
-    accent: Color,
-    onSelect: (T) -> Unit
-) {
-    val colors = LocalWaColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        options.forEach { (value, label) ->
-            val isSelected = value == selected
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(WuppRadius.Large))
-                    .background(if (isSelected) accent.copy(alpha = 0.18f) else colors.elevatedBar)
-                    .border(
-                        1.dp,
-                        if (isSelected) accent else colors.divider,
-                        RoundedCornerShape(WuppRadius.Large)
-                    )
-                    .clickable { onSelect(value) }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Text(
-                    text = label,
-                    color = if (isSelected) accent else colors.textSecondary,
-                    fontSize = WuppTextSize.Label,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    accent: Color,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    val colors = LocalWaColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(text = title, color = colors.textPrimary, fontSize = WuppTextSize.Body, fontWeight = FontWeight.Medium)
-            Text(text = subtitle, color = colors.textSecondary, fontSize = WuppTextSize.Label)
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = accent.contrastingContentColor(), checkedTrackColor = accent)
-        )
-    }
 }

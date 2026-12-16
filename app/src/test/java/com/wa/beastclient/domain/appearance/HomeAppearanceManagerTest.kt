@@ -56,8 +56,8 @@ class HomeAppearanceManagerTest {
         val custom = HomeAppearanceConfig(
             layoutPreset = HomeLayoutPreset.CLASSIC,
             accentStyle = HomeAccentStyle.VIOLET,
-            unreadBadgeStyle = HomeBadgeStyle.SOFT_TINT,
-            surfaceTone = HomeSurfaceTone.ELEVATED_CARDS,
+            unreadBadgeStyle = HomeBadgeStyle.MINIMAL_DOT,
+            surfaceTone = HomeSurfaceTone.ADAPTIVE,
             titleScale = 1.12f,
             subtitleScale = 0.95f,
             boldUnreadTitles = false,
@@ -80,6 +80,11 @@ class HomeAppearanceManagerTest {
         val restored = deserializeHomeAppearance(serializeHomeAppearance(custom))
         assertEquals(custom.withCajuzDefaults(), restored)
         assertEquals(HomeLayoutPreset.IOS_INSPIRED, restored.layoutPreset)
+        assertEquals(HomeBadgeStyle.SOFT_TINT, restored.unreadBadgeStyle)
+        assertEquals(HomeSurfaceTone.ELEVATED_CARDS, restored.surfaceTone)
+        assertTrue(restored.boldUnreadTitles)
+        assertEquals(custom.titleScale, restored.titleScale)
+        assertEquals(custom.subtitleScale, restored.subtitleScale)
         assertEquals(HomeRowDensity.COZY, restored.rowDensity)
         assertEquals(54, restored.avatarSizeDp)
         assertEquals(2, restored.previewMaxLines)
