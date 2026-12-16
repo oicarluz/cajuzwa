@@ -19,6 +19,7 @@ import com.wa.beastclient.domain.mail.MailConversation
 import com.wa.beastclient.domain.mail.MailHeader
 import com.wa.beastclient.domain.mail.MailInbox
 import com.wa.beastclient.domain.mail.MailSource
+import com.wa.beastclient.domain.mail.encodeFormattedMail
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -65,6 +66,24 @@ class CajuzMailHistoryTest {
         }
         ui.onNodeWithTag("cajuz-mail-outgoing-bubble").assertIsDisplayed()
         ui.onNodeWithText("Texto enviado").assertIsDisplayed()
+    }
+
+    @Test fun formattedEmailKeepsTheConversationAndOffersItsFormattedView() {
+        val header = MailHeader("1", "Boletim semanal", "Equipe <equipe@example.org>", "", false)
+        val source = object : MailSource {
+            override suspend fun inbox(refresh: Boolean) = error("Unexpected inbox")
+            override suspend fun read(binding: String, id: String) =
+                encodeFormattedMail("<h2>Programação</h2><p>Evento às 8h.</p>")
+        }
+        ui.setContent {
+            Box(Modifier.size(330.dp, 400.dp)) {
+                MailHistory(MailConversation("sender", "Equipe", "equipe@example.org", listOf(header)),
+                    "mailbox", source, 0.dp, onBack = {})
+            }
+        }
+        ui.onNodeWithTag("cajuz-mail-chat-header").assertIsDisplayed()
+        ui.onNodeWithText("Programação", substring = true).assertIsDisplayed()
+        ui.onNodeWithTag("cajuz-mail-open-formatting").assertIsDisplayed()
     }
 
     @Test fun newestBodyOpensDirectlyAndOlderItemsAreAboveIt() {

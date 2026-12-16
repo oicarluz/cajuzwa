@@ -45,4 +45,5 @@
     <string name="cajuz_mail_folder_trash">Lixeira</string>
     <string name="cajuz_mail_folder_unavailable">Esta pasta não está mais disponível nesta conta.</string>
     <string name="cajuz_mail_body_not_downloaded">Este e-mail ainda não foi baixado. Conecte-se à internet e tente de novo.</string>
+    <string name="cajuz_mail_formatted_view">Ver formatado</string>
 </resources>

@@ -45,4 +45,5 @@
     <string name="cajuz_mail_folder_trash">Trash</string>
     <string name="cajuz_mail_folder_unavailable">This folder is no longer available for this account.</string>
     <string name="cajuz_mail_body_not_downloaded">This email has not been downloaded. Connect to the internet and try again.</string>
+    <string name="cajuz_mail_formatted_view">View formatting</string>
 </resources>

@@ -95,6 +95,36 @@ class OfflineMailCacheTest {
         assertNull(mailWebLink("intent://example.org"))
     }
 
+    @Test fun preservesNewsletterStructureWithoutScriptsFormsOrRemoteAssets() {
+        val wire = encodeFormattedMail("""
+            <body style="background-color:#202124;color:#fff">
+            <h2>Boletim da escola</h2>
+            <table><tr><td>Horários</td><td>8h</td></tr></table>
+            <a style="background-color:#1a73e8;border-radius:12px;padding:8px"
+                onclick="steal()" href="https://example.org/boletim">Ver detalhes</a>
+            <img src="https://tracker.example/pixel" alt="rastreio">
+            <form action="https://tracker.example/submit"><input autofocus></form>
+            <div style="color:#aaa;background-image:url(https://tracker.example/css)">Rodapé</div>
+            <a href="javascript:steal()">Inseguro</a><script>steal()</script>
+            </body>
+        """.trimIndent())
+        val formatted = decodeFormattedMail(wire)
+        val html = requireNotNull(formatted.html)
+        assertTrue(formatted.plain.contains("Boletim da escola"))
+        assertTrue(html.contains("<h2>"))
+        assertTrue(html.contains("<table>"))
+        assertTrue(html.contains("background-color:#202124"))
+        assertTrue(html.contains("background-color:#1a73e8"))
+        assertTrue(html.contains("https://example.org/boletim"))
+        for (unsafe in listOf("tracker.example", "onclick", "javascript:", "<form", "<script", "<img")) {
+            assertFalse(unsafe, html.contains(unsafe))
+        }
+        cache().replaceInbox(inbox())
+        cache().saveBody("17", "99", wire)
+        assertEquals(formatted, decodeFormattedMail(requireNotNull(cache().body("17", "99"))))
+        assertNull(decodeFormattedMail("Apenas texto").html)
+    }
+
     @Test fun downloadsStayAfterRestartAndDoNotCrossAccountsOrUidValidity() {
         cache().replaceInbox(inbox())
         cache().saveBody("17", "99", "Mensagem privada")
@@ -137,7 +167,7 @@ class OfflineMailCacheTest {
     @Test fun aChangedRecordIsNotReadAsVerifiedContent() {
         cache().replaceInbox(inbox())
         cache().saveBody("17", "99", "Original")
-        val file = File(folder.root, "gmail1/msg_17_99.fmt2")
+        val file = File(folder.root, "gmail1/msg_17_99.fmt3")
         file.writeBytes(file.readBytes().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() })
         assertNull(cache().body("17", "99"))
     }

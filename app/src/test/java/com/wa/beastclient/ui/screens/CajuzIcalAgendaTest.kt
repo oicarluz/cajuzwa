@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -94,7 +95,8 @@ class CajuzIcalAgendaTest {
                 today = now.toLocalDate(), nowOverride = now)
         }
         ui.onNodeWithTag("agenda-inbox-sync-status").performClick()
-        ui.onNodeWithText("Nenhuma sincronização concluída.").assertIsDisplayed()
+        ui.onNode(hasText("Nenhuma sincronização concluída.") and
+            hasAnyAncestor(hasTestTag("agenda-inbox-sync-legacy"))).assertIsDisplayed()
         ui.onNodeWithText("Nenhum evento hoje.").assertDoesNotExist()
     }
 

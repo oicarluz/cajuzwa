@@ -2,6 +2,9 @@ package com.wa.beastclient.ui.screens
 
 import android.Manifest
 import android.net.Uri
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
 import com.wa.beastclient.ui.components.DoodleBackground
 import com.wa.beastclient.ui.theme.LocalWaColors
@@ -424,6 +428,7 @@ internal fun MailHistory(
     val readers = remember(binding, thread.key) { Semaphore(2) }
     val latestIncoming = thread.latestIncoming
     val gmail = ((source as? CachedImapMailSource)?.online ?: source as? ImapMailSource)?.takeIf { it.canReply }
+    var formattedPreview by remember(binding, thread.key) { mutableStateOf<Pair<String, String>?>(null) }
     var replyTo by remember(binding, thread.key) { mutableStateOf<MailHeader?>(null) }
     var sending by remember(binding, thread.key) { mutableStateOf(false) }
     val sent = remember(binding, thread.key) { mutableStateListOf<String>() }
@@ -435,6 +440,9 @@ internal fun MailHistory(
     val todayLabel = stringResource(R.string.chat_today)
     fun closeHistory() { if (!sending) { if (replyTo != null) replyTo = null else onBack() } }
     BackHandler { closeHistory() }
+    formattedPreview?.let { (subject, html) ->
+        FormattedMailDialog(subject, html) { formattedPreview = null }
+    }
     LaunchedEffect(sent.size) {
         if (sent.isNotEmpty()) scroll.scrollToItem(chronology.size + sent.lastIndex)
     }
@@ -471,7 +479,8 @@ internal fun MailHistory(
                     catch (e: MailException) { issue = e.problem }
                     catch (_: Exception) { issue = MailProblem.NETWORK }
                 }
-                val body = cache[message.id]
+                val wire = cache[message.id]
+                val body = remember(wire) { wire?.let(::decodeFormattedMail) }
                 val dateTime = message.timestampMillis?.let { Instant.ofEpochMilli(it).atZone(zone) }
                 val date = dateTime?.toLocalDate()
                 val prior = chronology.getOrNull(index - 1)?.timestampMillis?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
@@ -499,7 +508,15 @@ internal fun MailHistory(
                             Text(message.subject.ifBlank { stringResource(R.string.cajuz_mail_no_subject) },
                                 style = MaterialTheme.typography.titleSmall, color = colors.accentGreen)
                             when {
-                                body != null -> MailBodyText(body.ifBlank { stringResource(R.string.cajuz_mail_no_text) })
+                                body != null -> {
+                                    body.html?.let { html ->
+                                        TextButton(
+                                            onClick = { formattedPreview = message.subject to html },
+                                            modifier = Modifier.testTag("cajuz-mail-open-formatting"),
+                                        ) { Text(stringResource(R.string.cajuz_mail_formatted_view)) }
+                                    }
+                                    MailBodyText(body.plain.ifBlank { stringResource(R.string.cajuz_mail_no_text) })
+                                }
                                 issue != null -> {
                                     Text(stringResource(mailProblemRes(issue!!)), color = MaterialTheme.colorScheme.error,
                                         style = MaterialTheme.typography.bodySmall)
@@ -633,6 +650,61 @@ private fun MailBodyText(body: String) {
         }
     }
     Text(rendered, style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+private fun FormattedMailDialog(subject: String, html: String, onClose: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    val colors = LocalWaColors.current
+    // The input has been sanitized again after reading storage. No base origin or remote assets.
+    val document = remember(html) {
+        """<!doctype html><html><head><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+            <style>body{background:white;color:#202124;margin:0;padding:12px;font:16px/1.45 sans-serif;overflow-wrap:anywhere}
+            table{max-width:100%!important}pre{white-space:pre-wrap}a{color:#1659a8}*{box-sizing:border-box}</style>
+            </head><body>$html</body></html>""".trimIndent()
+    }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(colors.appSurface)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Rounded.ArrowBack, stringResource(R.string.cajuz_mail_back), tint = colors.textPrimary)
+                }
+                Text(subject.ifBlank { stringResource(R.string.cajuz_mail_no_subject) }, Modifier.weight(1f).padding(end = 12.dp),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.textPrimary,
+                    style = MaterialTheme.typography.titleSmall)
+            }
+            key(document) {
+                AndroidView(
+                    factory = { context ->
+                        WebView(context).apply {
+                            settings.javaScriptEnabled = false
+                            settings.domStorageEnabled = false
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            settings.blockNetworkLoads = true
+                            settings.loadsImagesAutomatically = false
+                            settings.setSupportMultipleWindows(false)
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                    if (request.isForMainFrame && request.hasGesture()) {
+                                        mailWebLink(request.url.toString())?.let { url ->
+                                            runCatching { uriHandler.openUri(url) }
+                                        }
+                                    }
+                                    return true
+                                }
+                            }
+                            loadDataWithBaseURL(null, document, "text/html", "UTF-8", null)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().weight(1f).testTag("cajuz-mail-html-content"),
+                    onRelease = { view -> view.stopLoading(); view.destroy() },
+                )
+            }
+        }
+    }
 }
 
 @Composable

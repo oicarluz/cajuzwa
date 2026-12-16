@@ -196,7 +196,7 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
     private fun readBody(folder: IMAPFolder, uid: Long): String {
         val message = folder.getMessageByUID(uid) ?: throw MailException(MailProblem.STALE)
         if (message.size !in 1..(2 * 1024 * 1024)) throw MailException(MailProblem.TOO_LARGE)
-        return messageText(message, 0, intArrayOf(48)).orEmpty().take(60_000)
+        return messageText(message, formatted = true).orEmpty()
     }
 
     private fun <T> withSentFolder(store: Store, block: (IMAPFolder) -> T): T? {
@@ -259,7 +259,7 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
                     val size = message.size
                     if (size !in 1..minOf(remaining, 2 * 1024 * 1024)) continue
                     remaining -= size
-                    val body = try { messageText(message, 0, intArrayOf(48)).orEmpty() }
+                    val body = try { messageText(message, formatted = true).orEmpty() }
                     catch (e: CancellationException) { throw e }
                     catch (_: MessagingException) { continue }
                     catch (_: java.io.IOException) { continue }
@@ -297,23 +297,25 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
 
 }
 
-internal fun messageText(part: Part, depth: Int = 0, budget: IntArray = intArrayOf(48)): String? {
+internal fun messageText(part: Part, depth: Int = 0, budget: IntArray = intArrayOf(48), formatted: Boolean = false): String? {
     if (depth > 5 || budget[0]-- <= 0 || Part.ATTACHMENT.equals(part.disposition, true) ||
         !part.fileName.isNullOrBlank()) return null
     if (part.isMimeType("text/plain")) return (part.content as? String)?.take(60_000)
-    if (part.isMimeType("text/html")) return (part.content as? String)?.let(::emailHtmlText)
+    if (part.isMimeType("text/html")) return (part.content as? String)?.let {
+        if (formatted) encodeFormattedMail(it) else emailHtmlText(it)
+    }
     if (!part.isMimeType("multipart/*")) return null
     val parts = part.content as? Multipart ?: return null
     val candidates = (0 until minOf(parts.count, 24)).map(parts::getBodyPart)
     if (!part.isMimeType("multipart/alternative")) return candidates.firstNotNullOfOrNull {
-        messageText(it, depth + 1, budget)?.takeIf(String::isNotBlank)
+        messageText(it, depth + 1, budget, formatted)?.takeIf(String::isNotBlank)
     }
     // Versions of the same body: start with sanitized HTML, but do not discard
     // an otherwise readable message solely because one version is broken.
     var firstFailure: Exception? = null
     for (candidate in candidates.sortedBy { if (it.isMimeType("text/html")) 0 else 1 }) {
         try {
-            messageText(candidate, depth + 1, budget)?.takeIf(String::isNotBlank)?.let { return it }
+            messageText(candidate, depth + 1, budget, formatted)?.takeIf(String::isNotBlank)?.let { return it }
         } catch (error: MessagingException) {
             if (firstFailure == null) firstFailure = error
         } catch (error: java.io.IOException) {

@@ -50,11 +50,11 @@ internal class OfflineMailCache private constructor(
     }
 
     fun body(binding: String, uid: String): String? = synchronized(lock) {
-        if (retired) null else bodyKey(binding, uid)?.let { load("$it.fmt2") ?: load(it) }
+        if (retired) null else bodyKey(binding, uid)?.let { load("$it.fmt3") ?: load("$it.fmt2") ?: load(it) }
     }
 
     fun hasCurrentBody(binding: String, uid: String): Boolean = synchronized(lock) {
-        !retired && bodyKey(binding, uid)?.let { load("$it.fmt2") != null } == true
+        !retired && bodyKey(binding, uid)?.let { load("$it.fmt3") != null } == true
     }
 
     fun saveBody(binding: String, uid: String, body: String) = synchronized(lock) {
@@ -63,7 +63,8 @@ internal class OfflineMailCache private constructor(
         // Do not revive rows from an old UIDVALIDITY or a concurrently replaced inbox.
         val current = inbox() ?: return@synchronized
         if (current.binding == binding && current.items.any { it.id == uid }) {
-            save("$name.fmt2", body.take(60_000))
+            save("$name.fmt3", body.take(MAX_FORMATTED_MAIL_WIRE))
+            AtomicFile(File(directory, "$name.fmt2")).delete()
             AtomicFile(File(directory, name)).delete()
         }
     }
