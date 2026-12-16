@@ -75,6 +75,7 @@ import com.wa.beastclient.domain.cfs.CfsError
 import com.wa.beastclient.domain.cfs.CfsResult
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTextSize
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -119,7 +120,7 @@ internal fun CajuzAgendaScreen(
     accountGeneration: Long = 0L,
     sourceOverride: CajuzCalendarSource? = null,
     reducedMotion: Boolean = false,
-    today: LocalDate = LocalDate.now(),
+    today: LocalDate? = null,
     onOpenProfile: () -> Unit = {},
     onOpenTaskProfile: () -> Unit = onOpenProfile,
     nowOverride: LocalDateTime? = null,
@@ -152,7 +153,7 @@ internal fun CajuzAgendaScreen(
 
 @Composable
 private fun CajuzAgendaContent(
-    bottomPadding: Dp, isActive: Boolean, source: CajuzCalendarSource, today: LocalDate,
+    bottomPadding: Dp, isActive: Boolean, source: CajuzCalendarSource, fixedDay: LocalDate?,
     accountScope: String, accountGeneration: Long, onOpenProfile: () -> Unit, onOpenTaskProfile: () -> Unit, nowOverride: LocalDateTime?,
     schools: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? = null,
     schoolsLinks: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? = null,
@@ -162,10 +163,22 @@ private fun CajuzAgendaContent(
     val zone = ZoneId.systemDefault()
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     var section by rememberSaveable { mutableStateOf(AgendaSection.CALENDAR) }
-    var monthValue by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
-    var dayValue by rememberSaveable { mutableStateOf(today.toString()) }
-    val month = YearMonth.parse(monthValue)
-    val selectedDay = LocalDate.parse(dayValue)
+    val visibleClock = isActive && section < AgendaSection.TASKS
+    val now by produceState(nowOverride ?: LocalDateTime.now(zone), visibleClock, zone, nowOverride) {
+        if (nowOverride != null) value = nowOverride
+        else if (visibleClock) {
+            while (true) {
+                value = LocalDateTime.now(zone)
+                val nextDay = value.toLocalDate().plusDays(1).atStartOfDay()
+                delay(Duration.between(value, nextDay).toMillis().coerceIn(1L, 30_000L))
+            }
+        }
+    }
+    val today = fixedDay ?: now.toLocalDate()
+    // A null selection follows the live day; a date chosen by hand remains fixed.
+    var browsingDay by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedDay = browsingDay?.let(LocalDate::parse) ?: today
+    val month = YearMonth.from(selectedDay)
     var configured by remember(source) { mutableStateOf(false) }
     var outcomes by remember(source, zone) { mutableStateOf<List<CajuzCalendarOutcome>>(emptyList()) }
     var refreshing by remember(source) { mutableStateOf(false) }
@@ -294,16 +307,6 @@ private fun CajuzAgendaContent(
     val entries = remember(outcomes, schoolsEvents, linkedEvents) {
         (outcomes.flatMap { it.feed?.events.orEmpty() } + schoolsEvents + linkedEvents)
             .sortedWith(compareBy({ it.start }, { it.title }, { it.id }))
-    }
-    val visibleClock = isActive && section < AgendaSection.TASKS
-    val now by produceState(nowOverride ?: LocalDateTime.now(zone), visibleClock, zone, nowOverride) {
-        if (nowOverride != null) value = nowOverride
-        else if (visibleClock) {
-            while (true) {
-                value = LocalDateTime.now(zone)
-                delay(30_000L)
-            }
-        }
     }
     val nextToday = remember(entries, now) { nextCalendarEventToday(entries, now) }
     val linkedIds = remember(linkedEvents) { linkedEvents.map { it.calendarId }.distinct().sorted() }
@@ -511,17 +514,13 @@ private fun CajuzAgendaContent(
                 }
                 if (section == AgendaSection.CALENDAR) item {
                     AgendaMonth(month, selectedDay, today, entries, locale, sourceTints, onMonth = {
-                        monthValue = it.toString()
-                        dayValue = if (YearMonth.from(today) == it) today.toString() else it.atDay(1).toString()
-                    }, onDay = { dayValue = it.toString() })
+                        browsingDay = if (YearMonth.from(today) == it) null else it.atDay(1).toString()
+                    }, onDay = { day -> browsingDay = day.takeUnless { it == today }?.toString() })
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(dayFormat.format(selectedDay), Modifier.weight(1f).padding(top = 8.dp),
                             color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
                         if (selectedDay != today) TextButton(
-                            onClick = {
-                                monthValue = YearMonth.from(today).toString()
-                                dayValue = today.toString()
-                            },
+                            onClick = { browsingDay = null },
                             modifier = Modifier.testTag("cajuz-agenda-back-today"),
                         ) { Text(stringResource(R.string.cajuz_agenda_today)) }
                     }

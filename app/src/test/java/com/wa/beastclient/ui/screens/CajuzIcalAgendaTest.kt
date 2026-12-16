@@ -100,6 +100,30 @@ class CajuzIcalAgendaTest {
         ui.onNodeWithText("Nenhum evento hoje.").assertDoesNotExist()
     }
 
+    @Test fun calendarFollowsMidnightButDoesNotInterruptBrowsingAnOlderMonth() {
+        val source = TestSource(true)
+        val calendar = source.calendars.single()
+        var now by mutableStateOf(LocalDateTime.of(2026, 12, 31, 23, 59))
+        source.overrideFeed = CajuzCalendarFeed(listOf(
+            todayEvent("before", "Último dia do ano", 8, calendar).copy(start = LocalDateTime.of(2026, 12, 31, 8, 0)),
+            todayEvent("after", "Primeiro dia do ano", 8, calendar).copy(start = LocalDateTime.of(2027, 1, 1, 8, 0)),
+            todayEvent("later", "Segundo dia do ano", 8, calendar).copy(start = LocalDateTime.of(2027, 1, 2, 8, 0)),
+        ))
+        ui.setContent {
+            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source, nowOverride = now)
+        }
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Último dia do ano"))
+        ui.runOnIdle { now = now.plusMinutes(1) }
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Primeiro dia do ano"))
+        ui.onNodeWithTag("cajuz-agenda-body")
+            .performScrollToNode(androidx.compose.ui.test.hasContentDescription("Mês anterior"))
+        ui.onNodeWithContentDescription("Mês anterior").performClick()
+        ui.runOnIdle { now = now.plusDays(1) }
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasTestTag("cajuz-agenda-back-today"))
+        ui.onNodeWithTag("cajuz-agenda-back-today").performClick()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Segundo dia do ano"))
+    }
+
     @Test fun returnsToTodaysEventsAfterBrowsingAnotherMonth() {
         val source = TestSource(true)
         ui.setContent {
