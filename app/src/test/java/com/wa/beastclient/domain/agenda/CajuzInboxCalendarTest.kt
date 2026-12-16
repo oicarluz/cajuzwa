@@ -1,11 +1,27 @@
 package com.wa.beastclient.domain.agenda
 
+import com.wa.beastclient.domain.cfs.CfsError
+import com.wa.beastclient.domain.cfs.CfsResult
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CajuzInboxCalendarTest {
     private val day = LocalDateTime.parse("2026-12-15T00:00:00")
+
+    @Test fun temporarySiteOutageRetainsEventsButRevokedAccessAndEmptyRefreshClearThem() {
+        val events = listOf(item("site", 8, 10))
+        assertEquals(events, updateInboxSiteEvents(events, CfsResult.Error(CfsError.NETWORK)))
+        assertEquals(events, updateInboxSiteEvents(events, CfsResult.Error(CfsError.SERVER)))
+        for (error in listOf(CfsError.UNAUTHORIZED, CfsError.FORBIDDEN, CfsError.NOT_FOUND,
+            CfsError.INVALID_CONNECTION, CfsError.REDIRECT)) {
+            assertEquals(emptyList<CajuzCalendarEvent>(), updateInboxSiteEvents(events, CfsResult.Error(error)))
+        }
+        assertEquals(emptyList<CajuzCalendarEvent>(), updateInboxSiteEvents(events, CfsResult.Ok(CajuzCalendarFeed(emptyList()))))
+        val replacement = listOf(item("new", 10, 12))
+        assertEquals(replacement, updateInboxSiteEvents(events, CfsResult.Ok(CajuzCalendarFeed(replacement))))
+        assertEquals(emptyList<CajuzCalendarEvent>(), inboxCalendarEvents(events, day.plusHours(10)))
+    }
 
     @Test fun showsTodaysUpcomingAndOngoingEventsButNotPastOrTomorrow() {
         val events = listOf(item("tomorrow", 24, 25), item("ongoing", 7, 10),

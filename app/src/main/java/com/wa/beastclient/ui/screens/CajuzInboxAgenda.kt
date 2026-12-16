@@ -43,7 +43,7 @@ import com.wa.beastclient.domain.agenda.inboxCalendarEvents
 import com.wa.beastclient.domain.agenda.readCajuzCalendars
 import com.wa.beastclient.domain.agenda.restoreCajuzCalendarOutcomes
 import com.wa.beastclient.domain.cfs.CfsCalendarClient
-import com.wa.beastclient.domain.cfs.CfsResult
+import com.wa.beastclient.domain.agenda.updateInboxSiteEvents
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTextSize
 import java.time.Duration
@@ -87,12 +87,12 @@ internal fun rememberInboxCalendarEvents(
     }
     LaunchedEffect(active, source, client, zone, schoolsName, refresh) {
         if (active && client != null) {
-            site = (client.listEvents(zone, schoolsName) as? CfsResult.Ok)?.value?.events.orEmpty()
+            site = updateInboxSiteEvents(site, client.listEvents(zone, schoolsName))
         }
     }
     LaunchedEffect(active, source, client, zone, refresh) {
         if (active && client != null) {
-            linked = (client.listLinkedFeeds(zone) as? CfsResult.Ok)?.value?.events.orEmpty()
+            linked = updateInboxSiteEvents(linked, client.listLinkedFeeds(zone))
         }
     }
 
