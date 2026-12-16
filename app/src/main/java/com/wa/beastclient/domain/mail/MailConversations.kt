@@ -55,11 +55,13 @@ internal fun mailConversations(items: List<MailHeader>, showSentOnly: Boolean = 
 private val mailSearchMarks = Regex("\\p{M}+")
 private val mailSearchSpaces = Regex("\\s+")
 
-private fun normalizeMailSearch(text: String): String =
+internal fun normalizeMailSearch(text: String): String =
     Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(mailSearchMarks, "")
 
 /** Search the displayed mailbox, including its local copy, without contacting the provider. */
-internal fun filterMailConversations(groups: List<MailConversation>, query: String): List<MailConversation> {
+internal fun filterMailConversations(
+    groups: List<MailConversation>, query: String, indexedBodies: Map<String, String> = emptyMap(),
+): List<MailConversation> {
     val terms = normalizeMailSearch(query).trim().split(mailSearchSpaces).filter(String::isNotBlank)
     if (terms.isEmpty()) return groups
     return groups.filter { group ->
@@ -67,7 +69,7 @@ internal fun filterMailConversations(groups: List<MailConversation>, query: Stri
         val remaining = terms.filterNot { it in contact }
         remaining.isEmpty() || group.messages.any { message ->
             val subject = normalizeMailSearch(message.subject)
-            remaining.all { it in subject }
+            remaining.all { it in subject || indexedBodies[message.id]?.contains(it) == true }
         }
     }
 }

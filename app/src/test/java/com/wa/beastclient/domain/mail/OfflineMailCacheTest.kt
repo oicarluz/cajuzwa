@@ -19,6 +19,19 @@ class OfflineMailCacheTest {
     private fun inbox(binding: String = "17", uid: String = "99") = MailInbox(binding, "test@example.com",
         listOf(MailHeader(uid, "Assunto privado", "Remetente", "", false)))
 
+    @Test fun offlineBodySearchKeepsWordsInOneMessageAndDoesNotIndexMarkup() {
+        val groups = mailConversations(listOf(
+            MailHeader("1", "Aviso escolar", "João <joao@example.org>", "", false),
+            MailHeader("2", "Outro aviso", "João <joao@example.org>", "", true),
+        ))
+        val formatted = encodeFormattedMail("<p style='color:rebeccapurple'>Reunião às 8h</p>")
+        val bodies = mapOf("1" to normalizeMailSearch(plainMailForSearch(formatted)), "2" to "prova")
+        assertEquals(groups, filterMailConversations(groups, "joao escolar reuniao", bodies))
+        assertTrue(filterMailConversations(groups, "reuniao prova", bodies).isEmpty())
+        assertTrue(filterMailConversations(groups, "rebeccapurple", bodies).isEmpty())
+        assertTrue(filterMailConversations(groups, "reuniao").isEmpty())
+    }
+
     @Test fun malformedHtmlAlternativeFallsBackToReadablePlainText() {
         val brokenHtml = object : javax.mail.internet.MimeBodyPart() {
             override fun getContentType() = "text/html"

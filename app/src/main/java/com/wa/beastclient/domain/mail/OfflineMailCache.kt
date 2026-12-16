@@ -12,6 +12,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -205,6 +206,16 @@ internal class CachedImapMailSource(
     private val cache: OfflineMailCache,
 ) : MailSource {
     val replyDrafts = MailReplyDrafts(cache)
+
+    suspend fun localSearchBodies(binding: String, ids: List<String>): Map<String, String> = withContext(Dispatchers.IO) {
+        buildMap {
+            for (id in ids.take(80)) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val wire = cache.body(binding, id) ?: continue
+                put(id, normalizeMailSearch(plainMailForSearch(wire)))
+            }
+        }
+    }
 
     suspend fun cachedInbox(): MailInbox? = withContext(Dispatchers.IO) { cache.inbox() }
 

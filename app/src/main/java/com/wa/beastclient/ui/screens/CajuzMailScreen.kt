@@ -349,7 +349,15 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
         return
     }
     BackHandler(enabled = searching) { searching = false; query = "" }
-    val visible = remember(groups, query) { filterMailConversations(groups, query) }
+    var indexedBodies by remember(source, snapshot, searching) { mutableStateOf<Map<String, String>?>(null) }
+    LaunchedEffect(source, snapshot, searching) {
+        indexedBodies = if (searching && snapshot != null && offline != null)
+            offline.localSearchBodies(snapshot.binding, snapshot.items.map { it.id }) else emptyMap()
+    }
+    // A previous account / inbox's body index is released together with this keyed mailbox.
+    val visible = remember(groups, query, indexedBodies) {
+        filterMailConversations(groups, query, indexedBodies.orEmpty())
+    }
     Box(Modifier.fillMaxSize()) {
         CajuzPullRefreshBox(refreshing, !refreshing, { load++ }, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().testTag("cajuz-mail-inbox"), state = inboxScroll,
@@ -379,7 +387,7 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
                 if (snapshot?.items.isNullOrEmpty() && !refreshing && issue == null) item {
                     Text(stringResource(R.string.cajuz_mail_empty), modifier = Modifier.padding(12.dp))
                 }
-                if (searching && query.isNotBlank() && visible.isEmpty() && !refreshing && issue == null) item {
+                if (searching && query.isNotBlank() && visible.isEmpty() && indexedBodies != null && !refreshing && snapshot != null) item {
                     Text(stringResource(R.string.cajuz_mail_no_matches), Modifier.padding(12.dp))
                 }
                 items(visible, key = { it.key }) { group ->

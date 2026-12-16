@@ -68,6 +68,12 @@ internal fun encodeFormattedMail(raw: String): String {
     return wire.takeIf { it.length <= MAX_FORMATTED_MAIL_WIRE } ?: plain
 }
 
+/** Search already-downloaded text, without parsing or rendering markup. */
+internal fun plainMailForSearch(wire: String): String =
+    if (!wire.startsWith(mailMarkupPrefix)) wire.take(60_000) else runCatching {
+        JSONObject(wire.removePrefix(mailMarkupPrefix)).getString("plain").take(60_000)
+    }.getOrDefault("")
+
 internal fun decodeFormattedMail(wire: String): FormattedMail {
     if (!wire.startsWith(mailMarkupPrefix) || wire.length > MAX_FORMATTED_MAIL_WIRE) return FormattedMail(wire)
     return runCatching {
