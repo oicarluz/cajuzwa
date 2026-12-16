@@ -215,6 +215,13 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp) {
     var load by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(true) }
     var openedSender by remember { mutableStateOf<String?>(null) }
+    var refreshMailOnReturn by remember { mutableStateOf(false) }
+    LaunchedEffect(openedSender, refreshMailOnReturn) {
+        if (openedSender == null && refreshMailOnReturn) {
+            refreshMailOnReturn = false
+            load++
+        }
+    }
     val inboxScroll = rememberLazyListState()
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -258,7 +265,8 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp) {
             )) {
                 DoodleBackground(modifier = Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
-                        MailHistory(thread, snapshot.binding, source, 0.dp, onBack = { openedSender = null })
+                        MailHistory(thread, snapshot.binding, source, 0.dp, onBack = { openedSender = null },
+                            onSent = { refreshMailOnReturn = true })
                     }
                 }
             }
@@ -332,6 +340,7 @@ internal fun MailHistory(
     source: MailSource,
     bottomPadding: Dp,
     onBack: () -> Unit,
+    onSent: () -> Unit = {},
 ) {
     val chronology = remember(thread.messages) { thread.messages.asReversed() }
     // Start on the newest item, using ordinary chronological layout so long messages
@@ -339,6 +348,7 @@ internal fun MailHistory(
     val scroll = rememberLazyListState(initialFirstVisibleItemIndex = chronology.lastIndex.coerceAtLeast(0))
     val cache = remember(binding, thread.key) { mutableStateMapOf<String, String>() }
     val readers = remember(binding, thread.key) { Semaphore(2) }
+    val latestIncoming = thread.latestIncoming
     val gmail = ((source as? CachedImapMailSource)?.online ?: source as? ImapMailSource)?.takeIf { it.canReply }
     var replyTo by remember(binding, thread.key) { mutableStateOf<MailHeader?>(null) }
     var sending by remember(binding, thread.key) { mutableStateOf(false) }
@@ -405,34 +415,38 @@ internal fun MailHistory(
                             style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
                     }
                 }
-                Surface(
-                    Modifier.fillMaxWidth(0.88f).padding(start = 6.dp).heightIn(min = if (body == null) 108.dp else 52.dp)
-                        .testTag("cajuz-mail-incoming-bubble"),
-                    shape = RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp),
-                    color = colors.incomingBubble, contentColor = colors.textPrimary,
-                ) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(message.subject.ifBlank { stringResource(R.string.cajuz_mail_no_subject) },
-                            style = MaterialTheme.typography.titleSmall, color = colors.accentGreen)
-                        when {
-                            body != null -> Text(body.ifBlank { stringResource(R.string.cajuz_mail_no_text) },
-                                style = MaterialTheme.typography.bodyMedium)
-                            issue != null -> {
-                                Text(stringResource(mailProblemRes(issue!!)), color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.cajuz_mail_retry)) }
+                Box(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp),
+                    contentAlignment = if (message.outgoing) Alignment.CenterEnd else Alignment.CenterStart) {
+                    Surface(
+                        Modifier.fillMaxWidth(0.88f).heightIn(min = if (body == null) 108.dp else 52.dp)
+                            .testTag(if (message.outgoing) "cajuz-mail-outgoing-bubble" else "cajuz-mail-incoming-bubble"),
+                        shape = if (message.outgoing) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
+                            else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp),
+                        color = if (message.outgoing) colors.outgoingBubble else colors.incomingBubble, contentColor = colors.textPrimary,
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(message.subject.ifBlank { stringResource(R.string.cajuz_mail_no_subject) },
+                                style = MaterialTheme.typography.titleSmall, color = colors.accentGreen)
+                            when {
+                                body != null -> Text(body.ifBlank { stringResource(R.string.cajuz_mail_no_text) },
+                                    style = MaterialTheme.typography.bodyMedium)
+                                issue != null -> {
+                                    Text(stringResource(mailProblemRes(issue!!)), color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.cajuz_mail_retry)) }
+                                }
+                                else -> LinearProgressIndicator(Modifier.fillMaxWidth())
                             }
-                            else -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                            if (gmail != null && message.id != thread.latest.id && !sending && uncertain[message.id] != true) {
-                                TextButton(onClick = { replyTo = message }) { Text(stringResource(R.string.cajuz_mail_reply)) }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                                if (!message.outgoing && gmail != null && message.id != latestIncoming?.id && !sending && uncertain[message.id] != true) {
+                                    TextButton(onClick = { replyTo = message }) { Text(stringResource(R.string.cajuz_mail_reply)) }
+                                }
+                                if (dateTime != null) Text(dateTime.format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)),
+                                    style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
                             }
-                            if (dateTime != null) Text(dateTime.format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)),
-                                style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                            if (uncertain[message.id] == true) Text(stringResource(R.string.cajuz_mail_send_uncertain),
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
-                        if (uncertain[message.id] == true) Text(stringResource(R.string.cajuz_mail_send_uncertain),
-                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -449,19 +463,12 @@ internal fun MailHistory(
                 }
             }
         }
-        val original = replyTo
-        if (original != null && gmail != null) key(binding, original.id) {
-            GmailReplyBar(gmail, binding, original, onDismiss = { replyTo = null }, onSendingChanged = { sending = it },
-                onAccepted = { text -> sent.add(text); replyTo = null },
+        val original = replyTo ?: latestIncoming
+        if (original != null && gmail != null && uncertain[original.id] != true) key(binding, original.id) {
+            GmailReplyBar(gmail, binding, original, explicitReply = replyTo != null, onDismiss = { replyTo = null },
+                onSendingChanged = { sending = it },
+                onAccepted = { text -> sent.add(text); replyTo = null; onSent() },
                 onUncertain = { uncertain[original.id] = true; replyTo = null })
-        } else if (gmail != null && uncertain[thread.latest.id] != true) {
-            Surface(color = colors.appSurface, modifier = Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).clip(CircleShape)
-                    .background(colors.elevatedBar).heightIn(min = 48.dp).clickable { replyTo = thread.latest }
-                    .padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(stringResource(R.string.cajuz_mail_reply), color = colors.textSecondary)
-                }
-            }
         }
     }
 }

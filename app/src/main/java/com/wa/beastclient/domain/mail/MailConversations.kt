@@ -14,7 +14,8 @@ internal data class MailConversation(
     val messages: List<MailHeader>,
 ) {
     val latest get() = messages.first()
-    val unreadCount get() = messages.count { !it.seen }
+    val latestIncoming get() = messages.firstOrNull { !it.outgoing }
+    val unreadCount get() = messages.count { !it.outgoing && !it.seen }
 }
 
 private data class MailSender(val name: String, val address: String?)
@@ -45,8 +46,8 @@ internal fun mailConversations(items: List<MailHeader>): List<MailConversation> 
                 "address:$stableLocal@$domain"
             } ?: "message:${header.id}"
         }
-        .map { (key, rows) ->
-            val sender = rows.first().second
+        .mapNotNull { (key, rows) ->
+            val sender = rows.firstOrNull { !it.first.outgoing }?.second ?: return@mapNotNull null
             MailConversation(key, sender.name, sender.address, rows.map { it.first })
         }
 

@@ -49,6 +49,23 @@ class CajuzMailHistoryTest {
         ui.onNodeWithText("one@example.org").assertIsDisplayed()
     }
 
+    @Test fun serverSentMessageUsesOutgoingBubbleAndOpensNewest() {
+        val outgoing = MailHeader("s_0123456789abcdef01234567_1_4", "Já mandei", "person@example.org", "", true, outgoing = true)
+        val incoming = MailHeader("4", "Recebi", "person@example.org", "", false)
+        val source = object : MailSource {
+            override suspend fun inbox(refresh: Boolean) = error("Unexpected inbox")
+            override suspend fun read(binding: String, id: String) = if (id == outgoing.id) "Texto enviado" else "Texto recebido"
+        }
+        ui.setContent {
+            Box(Modifier.size(330.dp, 350.dp)) {
+                MailHistory(MailConversation("sender", "Pessoa", "person@example.org", listOf(outgoing, incoming)),
+                    "mailbox", source, 0.dp, onBack = {})
+            }
+        }
+        ui.onNodeWithTag("cajuz-mail-outgoing-bubble").assertIsDisplayed()
+        ui.onNodeWithText("Texto enviado").assertIsDisplayed()
+    }
+
     @Test fun newestBodyOpensDirectlyAndOlderItemsAreAboveIt() {
         val messages = (1..10).reversed().map { number ->
             MailHeader(number.toString(), "Assunto $number", "Contato <school@example.org>", "", false)

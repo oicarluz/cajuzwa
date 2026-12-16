@@ -14,6 +14,33 @@ import org.junit.Test
 class CajuzMailTest {
     private val binding = "a".repeat(64)
 
+    @Test fun sentMailAppearsInSameTimelineButDoesNotAddUnreadOrCreateInboxCards() {
+        val received = MailHeader("5", "Chegou", "Pessoa <peer@example.org>", "", false, 10)
+        val sent = MailHeader("s_0123456789abcdef01234567_1_5", "Enviei", "Outro nome <peer@example.org>",
+            "", false, 20, outgoing = true)
+        val other = MailHeader("s_0123456789abcdef01234567_1_6", "Outro", "other@example.org",
+            "", true, 30, outgoing = true)
+        val group = mailConversations(listOf(received, sent, other)).single()
+        assertEquals("Pessoa", group.name)
+        assertEquals(listOf(sent, received), group.messages)
+        assertEquals(received, group.latestIncoming)
+        assertEquals(1, group.unreadCount)
+        assertEquals(5L, parseSentMailId(sent.id))
+        assertNull(parseSentMailId(received.id))
+    }
+
+    @Test fun sentMailWithMultipleRecipientsIsNotGroupedAsPrivateConversation() {
+        val message = javax.mail.internet.MimeMessage(javax.mail.Session.getInstance(java.util.Properties()))
+        val to = javax.mail.Message.RecipientType.TO
+        message.setRecipients(to, "one@example.org")
+        assertEquals("one@example.org", sentMailPeer(message)?.address)
+        message.setRecipients(to, "one@example.org,two@example.org")
+        assertNull(sentMailPeer(message))
+        message.setRecipients(to, "one@example.org")
+        message.setRecipients(javax.mail.Message.RecipientType.CC, "two@example.org")
+        assertNull(sentMailPeer(message))
+    }
+
     @Test fun groupsByAddressNotSubjectOrDisplayNameAndKeepsNewestFirst() {
         fun header(id: String, from: String, time: Long, seen: Boolean = false) =
             MailHeader(id, "Assunto diferente " + id, from, "", seen, time)

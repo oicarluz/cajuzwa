@@ -19,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +66,7 @@ internal fun GmailReplyBar(
     source: ImapMailSource,
     binding: String,
     original: MailHeader,
+    explicitReply: Boolean = false,
     onDismiss: () -> Unit,
     onAccepted: (String) -> Unit,
     onSendingChanged: (Boolean) -> Unit,
@@ -75,10 +78,15 @@ internal fun GmailReplyBar(
     var target by remember { mutableStateOf<GmailReplyTarget?>(null) }
     var attachment by remember { mutableStateOf<GmailAttachment?>(null) }
     var issue by remember { mutableStateOf<Int?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    var active by remember { mutableStateOf(explicitReply) }
+    var loading by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
     var picking by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
-    LaunchedEffect(binding, original.id) {
+    LaunchedEffect(binding, original.id, active, retry) {
+        if (!active || target != null) return@LaunchedEffect
+        loading = true
+        issue = null
         try { target = source.prepareGmailReply(binding, original.id) }
         catch (e: CancellationException) { throw e }
         catch (e: MailException) {
@@ -100,11 +108,11 @@ internal fun GmailReplyBar(
     }
     val resolved = target
     val colors = LocalWaColors.current
-    BackHandler { if (!sending && !picking) onDismiss() }
+    BackHandler(enabled = explicitReply) { if (!sending && !picking) onDismiss() }
     Surface(color = colors.appSurface, contentColor = colors.textPrimary) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (active) Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     if (resolved != null) {
                         Text(resolved.subject, style = MaterialTheme.typography.titleSmall,
@@ -115,7 +123,7 @@ internal fun GmailReplyBar(
                             style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     } else Text(stringResource(R.string.cajuz_mail_reply))
                 }
-                IconButton(onClick = onDismiss, enabled = !sending && !picking) {
+                if (explicitReply) IconButton(onClick = onDismiss, enabled = !sending && !picking) {
                     Icon(Icons.Rounded.Close, stringResource(R.string.common_cancel))
                 }
             }
@@ -131,23 +139,29 @@ internal fun GmailReplyBar(
                 }
             }
             if (loading || picking || sending) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (resolved != null) Row(verticalAlignment = Alignment.Bottom) {
+            if (active && resolved == null && !loading && issue != null) {
+                TextButton(onClick = { retry++ }) { Text(stringResource(R.string.cajuz_mail_retry)) }
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
                 IconButton(enabled = !sending && !picking, onClick = {
+                    active = true
                     runCatching { pick.launch("*/*") }.onFailure { issue = R.string.cajuz_mail_attach_failed }
                 }) { Icon(Icons.Rounded.Add, stringResource(R.string.cajuz_mail_attach)) }
-                OutlinedTextField(body, { body = it.take(24_000) }, Modifier.weight(1f),
+                OutlinedTextField(body, { body = it.take(24_000); active = true }, Modifier.weight(1f)
+                    .testTag("cajuz-mail-reply-input").onFocusChanged { if (it.isFocused) active = true },
                     enabled = !sending, placeholder = { Text(stringResource(R.string.cajuz_mail_reply_body)) },
                     shape = CircleShape, maxLines = 4)
-                IconButton(enabled = body.isNotBlank() && issue != R.string.cajuz_mail_attach_large &&
+                IconButton(enabled = resolved != null && body.isNotBlank() && issue != R.string.cajuz_mail_attach_large &&
                     issue != R.string.cajuz_mail_attach_failed && !sending && !picking, onClick = {
                     if (sending || picking) return@IconButton
+                    val safeTarget = resolved ?: return@IconButton
                     val text = body
                     val file = attachment
                     sending = true; onSendingChanged(true); issue = null
                     scope.launch {
                         try {
-                            when (source.sendGmailReply(resolved, text, file)) {
-                                GmailSendResult.ACCEPTED -> onAccepted(text)
+                            when (source.sendGmailReply(safeTarget, text, file)) {
+                                GmailSendResult.ACCEPTED -> { body = ""; attachment = null; onAccepted(text) }
                                 GmailSendResult.UNCERTAIN -> onUncertain()
                                 GmailSendResult.AUTH_FAILED -> issue = R.string.cajuz_mail_auth_error
                                 GmailSendResult.UNAVAILABLE -> issue = R.string.cajuz_mail_send_failed

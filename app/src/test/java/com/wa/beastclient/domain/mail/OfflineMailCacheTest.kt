@@ -48,6 +48,18 @@ class OfflineMailCacheTest {
         assertNull(cache().body("18", "99"))
     }
 
+    @Test fun sentAndInboxWithSameUidAreSeparateAcrossRestart() {
+        val outgoing = "s_0123456789abcdef01234567_18_99"
+        cache().replaceInbox(MailInbox("17", "test@example.com", inbox().items + MailHeader(
+            outgoing, "Enviado", "person@example.org", "", true, outgoing = true,
+        )))
+        cache().saveBody("17", "99", "Recebido")
+        cache().saveBody("17", outgoing, "Enviado")
+        assertEquals("Recebido", cache().body("17", "99"))
+        assertEquals("Enviado", cache().body("17", outgoing))
+        assertTrue(cache().inbox()!!.items.last().outgoing)
+    }
+
     @Test fun removingMailboxClearsCopiesAndCannotReviveThemFromOldRefresh() {
         val open = cache()
         open.replaceInbox(inbox())

@@ -40,7 +40,7 @@ internal class OfflineMailCache private constructor(
 
     fun replaceInbox(inbox: MailInbox) = synchronized(lock) {
         if (retired) return@synchronized
-        val snapshot = MailInbox(inbox.binding, inbox.address, inbox.items.take(40))
+        val snapshot = MailInbox(inbox.binding, inbox.address, inbox.items.filterNot { it.outgoing }.take(40) + inbox.items.filter { it.outgoing }.take(40))
         save("inbox", Json.encodeToString(snapshot))
         val keep = snapshot.items.mapNotNull { item -> bodyKey(snapshot.binding, item.id) }.toSet()
         directory.listFiles()?.filter {
@@ -73,7 +73,7 @@ internal class OfflineMailCache private constructor(
     }
 
     private fun bodyKey(binding: String, uid: String): String? =
-        if (binding.matches(Regex("[0-9]{1,20}")) && uid.matches(Regex("[0-9]{1,20}"))) "msg_${binding}_$uid" else null
+        if (binding.matches(Regex("[0-9]{1,20}")) && (uid.matches(Regex("[0-9]{1,20}")) || parseSentMailId(uid) != null)) "msg_${binding}_$uid" else null
 
     private fun aad(name: String) = "$keyAlias:$name".encodeToByteArray()
 

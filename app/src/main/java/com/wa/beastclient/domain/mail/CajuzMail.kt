@@ -17,7 +17,7 @@ import javax.mail.*
 
 @Serializable
 internal class MailHeader(val id: String, val subject: String, val sender: String, val date: String, val seen: Boolean,
-    val timestampMillis: Long? = null, val senderAddress: String? = null)
+    val timestampMillis: Long? = null, val senderAddress: String? = null, val outgoing: Boolean = false)
 @Serializable
 internal class MailInbox(val binding: String, val address: String, val items: List<MailHeader>)
 internal enum class MailProblem { AUTH, ACCESS, CONFIG, NETWORK, TOO_LARGE, STALE }
@@ -103,7 +103,7 @@ internal class SchoolMailSource(
 }
 
 internal class ImapMailSource(private val account: ImapAccount) : MailSource {
-    private suspend fun <T> inboxFolder(block: (IMAPFolder) -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> inboxFolder(block: (IMAPFolder, Store) -> T): T = withContext(Dispatchers.IO) {
         val props = Properties().apply {
             setProperty("mail.imaps.ssl.enable", "true")
             setProperty("mail.imaps.ssl.checkserveridentity", "true")
@@ -120,7 +120,7 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
             val opened = store.getFolder("INBOX") as IMAPFolder
             inbox = opened
             opened.open(Folder.READ_ONLY)
-            block(opened)
+            block(opened, store)
         } catch (e: MailException) { throw e }
         catch (e: CancellationException) { throw e }
         catch (_: AuthenticationFailedException) { throw MailException(MailProblem.AUTH) }
@@ -131,58 +131,103 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
         }
     }
 
-    override suspend fun inbox(refresh: Boolean): MailInbox = inboxFolder { folder ->
+    @Volatile private var sentPath: String? = null
+
+    private fun sentFolder(store: Store): IMAPFolder? {
+        val known = sentPath
+        val found = if (known != null) store.getFolder(known) as? IMAPFolder else {
+            (store.defaultFolder.list("*").asSequence().filterIsInstance<IMAPFolder>().take(500)
+                .firstOrNull { folder -> folder.attributes.any { it.equals("\\Sent", ignoreCase = true) } })
+                ?.also { sentPath = it.fullName }
+        }
+        return found?.takeIf { it.exists() && (it.type and Folder.HOLDS_MESSAGES) != 0 }
+    }
+
+    private fun <T> withSentFolder(store: Store, block: (IMAPFolder) -> T): T? {
+        val folder = sentFolder(store) ?: return null
+        folder.open(Folder.READ_ONLY)
+        try { return block(folder) } finally { runCatching { folder.close(false) } }
+    }
+
+    private fun recent(folder: IMAPFolder, outgoing: Boolean): List<MailHeader> {
         val n = folder.messageCount
         val messages = if (n > 0) folder.getMessages((n - 39).coerceAtLeast(1), n) else emptyArray()
         if (messages.isNotEmpty()) folder.fetch(messages, FetchProfile().apply {
             add(FetchProfile.Item.ENVELOPE); add(FetchProfile.Item.FLAGS); add(UIDFolder.FetchProfileItem.UID)
         })
-        val headers = messages.reversed().mapNotNull { message ->
+        return messages.reversed().mapNotNull { message ->
             val uid = folder.getUID(message)
-            val from = message.from?.firstOrNull()
+            if (uid <= 0L) return@mapNotNull null
+            val peer = if (outgoing) sentMailPeer(message) ?: return@mapNotNull null else message.from?.firstOrNull()
             val date = message.sentDate ?: message.receivedDate
-            if (uid <= 0L) null else MailHeader(uid.toString(), message.subject.orEmpty().take(1000),
-                from?.toString().orEmpty().take(1000), date?.toString().orEmpty(),
-                message.isSet(Flags.Flag.SEEN), date?.time, (from as? InternetAddress)?.address?.take(254))
+            val id = if (outgoing) sentId(folder, uid) else uid.toString()
+            MailHeader(id, message.subject.orEmpty().take(1000), peer?.toString().orEmpty().take(1000),
+                date?.toString().orEmpty(), outgoing || message.isSet(Flags.Flag.SEEN), date?.time,
+                (peer as? InternetAddress)?.address?.take(254), outgoing)
         }
-        MailInbox(folder.uidValidity.toString(), account.address, headers)
     }
 
-    override suspend fun read(binding: String, id: String): String = inboxFolder { folder ->
-        val uid = id.toLongOrNull()?.takeIf { it > 0 } ?: throw MailException(MailProblem.STALE)
-        if (folder.uidValidity.toString() != binding) throw MailException(MailProblem.STALE)
-        val message = folder.getMessageByUID(uid) ?: throw MailException(MailProblem.STALE)
-        if (message.size !in 1..(2 * 1024 * 1024)) throw MailException(MailProblem.TOO_LARGE)
-        messageText(message, 0, intArrayOf(48)).orEmpty().take(60_000)
+    override suspend fun inbox(refresh: Boolean): MailInbox = inboxFolder { folder, store ->
+        val received = recent(folder, outgoing = false)
+        val outgoing = try { withSentFolder(store) { recent(it, outgoing = true) }.orEmpty() }
+        catch (e: CancellationException) { throw e }
+        catch (_: MessagingException) { emptyList() }
+        MailInbox(folder.uidValidity.toString(), account.address, received + outgoing)
     }
 
-    suspend fun downloadRecent(
-        binding: String,
-        ids: List<String>,
-        onBody: (String, String) -> Unit,
-    ) = inboxFolder { folder ->
-        if (folder.uidValidity.toString() != binding) throw MailException(MailProblem.STALE)
-        val messages = folder.getMessagesByUID(ids.mapNotNull(String::toLongOrNull).toLongArray())
-        val active = messages.filterNotNull().toTypedArray()
-        if (active.isNotEmpty()) folder.fetch(active, FetchProfile().apply {
-            add(UIDFolder.FetchProfileItem.UID); add(IMAPFolder.FetchProfileItem.SIZE)
-        })
-        var remaining = 12 * 1024 * 1024
-        for (message in active) {
-            val size = message.size
-            if (size !in 1..minOf(remaining, 2 * 1024 * 1024)) continue
-            remaining -= size
-            val body = try { messageText(message, 0, intArrayOf(48)).orEmpty() }
-            catch (e: CancellationException) { throw e }
-            catch (_: MessagingException) { continue }
-            catch (_: java.io.IOException) { continue }
-            onBody(folder.getUID(message).toString(), body)
+    override suspend fun read(binding: String, id: String): String = inboxFolder { inbox, store ->
+        if (inbox.uidValidity.toString() != binding) throw MailException(MailProblem.STALE)
+        fun readBody(folder: IMAPFolder, uid: Long): String {
+            val message = folder.getMessageByUID(uid) ?: throw MailException(MailProblem.STALE)
+            if (message.size !in 1..(2 * 1024 * 1024)) throw MailException(MailProblem.TOO_LARGE)
+            return messageText(message, 0, intArrayOf(48)).orEmpty().take(60_000)
         }
+        val sent = parseSentMailId(id)
+        if (sent != null) withSentFolder(store) { folder ->
+            if (sentId(folder, sent) != id) throw MailException(MailProblem.STALE)
+            readBody(folder, sent)
+        } ?: throw MailException(MailProblem.STALE)
+        else readBody(inbox, id.toLongOrNull()?.takeIf { it > 0 } ?: throw MailException(MailProblem.STALE))
+    }
+
+    suspend fun downloadRecent(binding: String, ids: List<String>, onBody: (String, String) -> Unit): Unit =
+        inboxFolder { inbox, store ->
+            if (inbox.uidValidity.toString() != binding) throw MailException(MailProblem.STALE)
+            var remaining = 12 * 1024 * 1024
+            fun download(folder: IMAPFolder, requested: List<Long>, outgoing: Boolean) {
+                if (requested.isEmpty() || remaining <= 0) return
+                val active = folder.getMessagesByUID(requested.toLongArray()).filterNotNull().toTypedArray()
+                if (active.isNotEmpty()) folder.fetch(active, FetchProfile().apply {
+                    add(UIDFolder.FetchProfileItem.UID); add(IMAPFolder.FetchProfileItem.SIZE)
+                })
+                for (message in active) {
+                    val size = message.size
+                    if (size !in 1..minOf(remaining, 2 * 1024 * 1024)) continue
+                    remaining -= size
+                    val body = try { messageText(message, 0, intArrayOf(48)).orEmpty() }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: MessagingException) { continue }
+                    catch (_: java.io.IOException) { continue }
+                    val uid = folder.getUID(message)
+                    val id = if (outgoing) sentId(folder, uid) else uid.toString()
+                    if (id in ids) onBody(id, body)
+                }
+            }
+            download(inbox, ids.mapNotNull(String::toLongOrNull), false)
+            if (ids.any { parseSentMailId(it) != null }) withSentFolder(store) { folder ->
+                download(folder, ids.mapNotNull { id -> parseSentMailId(id)?.takeIf { sentId(folder, it) == id } }, true)
+            }
+        }
+
+    private fun sentId(folder: IMAPFolder, uid: Long): String {
+        val namespace = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(folder.fullName.encodeToByteArray()).take(12).joinToString("") { "%02x".format(it.toInt() and 255) }
+        return "s_${namespace}_${folder.uidValidity}_$uid"
     }
 
     val canReply get() = account.canReplyWithGmail
 
-    suspend fun prepareGmailReply(binding: String, id: String): GmailReplyTarget = inboxFolder { folder ->
+    suspend fun prepareGmailReply(binding: String, id: String): GmailReplyTarget = inboxFolder { folder, _ ->
         if (!canReply || folder.uidValidity.toString() != binding) throw MailException(MailProblem.STALE)
         val uid = id.toLongOrNull()?.takeIf { it > 0 } ?: throw MailException(MailProblem.STALE)
         val original = folder.getMessageByUID(uid) as? MimeMessage ?: throw MailException(MailProblem.STALE)
@@ -225,4 +270,18 @@ internal fun emailHtmlText(html: String): String {
     body.select("td, th").forEach { it.after(TextNode(" ")) }
     return body.wholeText().replace(Regex("[^\\S\\n]+"), " ")
         .replace(Regex(" *\n *"), "\n").replace(Regex("\n{3,}"), "\n\n").trim().take(60_000)
+}
+
+
+private val sentMailIdPattern = Regex("s_[a-f0-9]{24}_[0-9]{1,20}_[0-9]{1,20}")
+internal fun parseSentMailId(id: String): Long? =
+    id.takeIf(sentMailIdPattern::matches)?.substringAfterLast('_')?.toLongOrNull()?.takeIf { it > 0 }
+
+
+// Don't place a group mailing or BCC in somebody's one-to-one timeline.
+internal fun sentMailPeer(message: Message): InternetAddress? {
+    if (!message.getRecipients(Message.RecipientType.CC).isNullOrEmpty() ||
+        !message.getRecipients(Message.RecipientType.BCC).isNullOrEmpty()) return null
+    return (message.getRecipients(Message.RecipientType.TO)?.singleOrNull() as? InternetAddress)
+        ?.takeUnless { it.isGroup }
 }
