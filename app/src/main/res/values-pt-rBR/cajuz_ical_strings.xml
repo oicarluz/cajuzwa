@@ -50,4 +50,5 @@
     <string name="cajuz_ical_inbox_no_imported_today">Nenhum evento de hoje foi importado.</string>
     <string name="cajuz_ical_inbox_ended">Os eventos importados de hoje já terminaram.</string>
     <string name="cajuz_ical_inbox_count">Eventos elegíveis para a Entrada agora: %1$d</string>
+    <string name="cajuz_calendar_filter_all">Todos os calendários</string>
 </resources>

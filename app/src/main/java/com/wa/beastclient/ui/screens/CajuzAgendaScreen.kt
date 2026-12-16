@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -304,8 +306,24 @@ private fun CajuzAgendaContent(
         }
     }
 
-    val entries = remember(outcomes, schoolsEvents, linkedEvents) {
+    val defaultCalendar = stringResource(R.string.cajuz_ical_legacy_name)
+    val calendarChoices = remember(outcomes, schools, linkedEvents, defaultCalendar, schoolsName) {
+        buildMap {
+            outcomes.forEach { put(it.subscription.id, it.subscription.name.ifBlank { defaultCalendar }) }
+            if (schools != null) put(schoolsCalendarId, schoolsName)
+            linkedEvents.forEach { put(it.calendarId, it.calendarName.ifBlank { defaultCalendar }) }
+        }
+    }
+    var chosenCalendar by remember(source, schools, schoolsLinks) { mutableStateOf<String?>(null) }
+    val calendarFilter = chosenCalendar?.takeIf { calendarChoices.size > 1 && it in calendarChoices }
+    var calendarMenuOpen by remember(source, schools, schoolsLinks) { mutableStateOf(false) }
+    LaunchedEffect(isActive, chosenCalendar, calendarChoices, refreshing, schoolsLoading) {
+        if (!isActive) calendarMenuOpen = false
+        if (isActive && !refreshing && !schoolsLoading && chosenCalendar?.let { it !in calendarChoices } == true) chosenCalendar = null
+    }
+    val entries = remember(outcomes, schoolsEvents, linkedEvents, calendarFilter) {
         (outcomes.flatMap { it.feed?.events.orEmpty() } + schoolsEvents + linkedEvents)
+            .filter { calendarFilter == null || it.calendarId == calendarFilter }
             .sortedWith(compareBy({ it.start }, { it.title }, { it.id }))
     }
     val nextToday = remember(entries, now) { nextCalendarEventToday(entries, now) }
@@ -336,7 +354,6 @@ private fun CajuzAgendaContent(
     val dayFormat = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
     val timeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
     val stampFormat = remember(locale, zone) { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(locale).withZone(zone) }
-    val defaultCalendar = stringResource(R.string.cajuz_ical_legacy_name)
     @Composable fun eventDate(event: CajuzCalendarEvent): String {
         val day = dayFormat.format(event.start)
         return stringResource(R.string.cajuz_agenda_date_time, day,
@@ -459,10 +476,37 @@ private fun CajuzAgendaContent(
                     if (status != null) Text(stringResource(status), color = colors.textSecondary)
                     if (schoolsFailure || linkedFailure) Text(stringResource(R.string.cajuz_agenda_schools_failed),
                         color = colors.textSecondary)
-                    if (outcomes.isNotEmpty()) TextButton(
-                        onClick = { showSyncStatus = true },
-                        modifier = Modifier.testTag("agenda-inbox-sync-status"),
-                    ) { Text(stringResource(R.string.cajuz_ical_inbox_sync_status), fontSize = WuppTextSize.BodySmall) }
+                    if (outcomes.isNotEmpty() || calendarChoices.size > 1) Row(
+                        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f)) {
+                            if (outcomes.isNotEmpty()) TextButton(
+                                onClick = { showSyncStatus = true },
+                                modifier = Modifier.testTag("agenda-inbox-sync-status"),
+                            ) { Text(stringResource(R.string.cajuz_ical_inbox_sync_status), fontSize = WuppTextSize.BodySmall) }
+                        }
+                        if (calendarChoices.size > 1) Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                            val allLabel = stringResource(R.string.cajuz_calendar_filter_all)
+                            TextButton(onClick = { calendarMenuOpen = true },
+                                modifier = Modifier.testTag("agenda-calendar-filter")) {
+                                Text(calendarFilter?.let(calendarChoices::get) ?: allLabel, fontSize = WuppTextSize.BodySmall,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            DropdownMenu(expanded = calendarMenuOpen, onDismissRequest = { calendarMenuOpen = false }) {
+                                DropdownMenuItem(text = { Text(allLabel) }, modifier = Modifier.testTag("agenda-calendar-all"),
+                                    onClick = { chosenCalendar = null; calendarMenuOpen = false })
+                                calendarChoices.forEach { (id, name) ->
+                                    DropdownMenuItem(
+                                        text = { Text(name, fontWeight = if (calendarFilter == id) FontWeight.Bold else FontWeight.Normal) },
+                                        leadingIcon = { CalendarDot(sourceTints[id] ?: colors.accentGreen) },
+                                        modifier = Modifier.testTag("agenda-calendar-choice-$id"),
+                                        onClick = { chosenCalendar = id; calendarMenuOpen = false },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (hasPartialImport) Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

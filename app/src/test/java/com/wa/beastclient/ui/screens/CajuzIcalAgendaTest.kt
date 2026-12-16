@@ -67,6 +67,32 @@ import org.robolectric.annotation.Config
 class CajuzIcalAgendaTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun calendarCanShowJustOneSourceAndRestoreAllSources() {
+        val base = TestSource(true)
+        val school = CajuzCalendarSubscription("school", "Escola", "https://example.invalid/school.ics")
+        val personal = CajuzCalendarSubscription("personal", "Pessoal", "https://example.invalid/personal.ics")
+        base.calendars = listOf(school, personal)
+        val now = LocalDateTime.of(2026, 12, 12, 12, 0)
+        val source = object : CajuzCalendarSource by base {
+            override suspend fun download(address: String, zone: ZoneId): CajuzCalendarFeed =
+                CajuzCalendarFeed(listOf(if (address == school.address) todayEvent("school", "Reunião", 7, school)
+                    else todayEvent("personal", "Caminhada", 8, personal)))
+        }
+        ui.setContent {
+            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source, nowOverride = now)
+        }
+        ui.onNodeWithTag("agenda-calendar-filter").performClick()
+        ui.onNodeWithTag("agenda-calendar-choice-personal").performClick()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Caminhada"))
+        ui.onNodeWithText("Caminhada").assertIsDisplayed()
+        ui.onNodeWithText("Reunião").assertDoesNotExist()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasTestTag("agenda-calendar-filter"))
+        ui.onNodeWithTag("agenda-calendar-filter").performClick()
+        ui.onNodeWithTag("agenda-calendar-all").performClick()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Reunião"))
+        ui.onNodeWithText("Reunião").assertIsDisplayed()
+    }
+
     @Test fun inboxSyncStatusSeparatesExpiredEventsFromAnEmptyCalendar() {
         val base = TestSource(true)
         val empty = CajuzCalendarSubscription("empty", "Agenda vazia", "https://example.invalid/empty.ics")
