@@ -93,6 +93,29 @@ class CajuzIcalAgendaTest {
         assertTrue(restoreCajuzCalendarOutcomes(source, emptyList(), zone, restored).isEmpty())
     }
 
+    @Test fun agendaShowsSavedEventsWithoutWaitingForDownload() {
+        val base = TestSource(true)
+        val calendar = base.calendars.single()
+        val cached = todayEvent("cached", "Compromisso salvo", 8, calendar)
+        base.feedSnapshots[calendar.id] = CajuzCalendarSnapshot(CajuzCalendarFeed(listOf(cached)),
+            Instant.parse("2026-12-12T06:30:00Z"))
+        val download = kotlinx.coroutines.CompletableDeferred<CajuzCalendarFeed>()
+        val source = object : CajuzCalendarSource by base {
+            override suspend fun download(address: String, zone: ZoneId) = download.await()
+        }
+        try {
+            ui.setContent {
+                CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
+                    today = LocalDate.of(2026, 12, 12))
+            }
+            ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Compromisso salvo"))
+            ui.onNodeWithText("Compromisso salvo").assertIsDisplayed()
+            assertFalse(download.isCompleted)
+        } finally {
+            download.complete(CajuzCalendarFeed(emptyList()))
+        }
+    }
+
     @Test fun importsTimedAndAllDaySessionsWithoutInventingRecurrences() {
         val zone = ZoneId.of("America/Maceio")
         val parsed = CajuzCalendarParser.parse(fixture, zone)

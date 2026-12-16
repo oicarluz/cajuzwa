@@ -66,6 +66,7 @@ import com.wa.beastclient.domain.agenda.IcalProblem
 import com.wa.beastclient.domain.agenda.icalProblem
 import com.wa.beastclient.domain.agenda.nextCalendarEventToday
 import com.wa.beastclient.domain.agenda.readCajuzCalendars
+import com.wa.beastclient.domain.agenda.restoreCajuzCalendarOutcomes
 import com.wa.beastclient.domain.cfs.CFS_SITE_CALENDAR_ID
 import com.wa.beastclient.domain.cfs.CfsCalendarClient
 import com.wa.beastclient.domain.cfs.CfsError
@@ -164,7 +165,7 @@ private fun CajuzAgendaContent(
     val month = YearMonth.parse(monthValue)
     val selectedDay = LocalDate.parse(dayValue)
     var configured by remember(source) { mutableStateOf(false) }
-    var outcomes by remember(source) { mutableStateOf<List<CajuzCalendarOutcome>>(emptyList()) }
+    var outcomes by remember(source, zone) { mutableStateOf<List<CajuzCalendarOutcome>>(emptyList()) }
     var refreshing by remember(source) { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(AgendaRefresh()) }
     var handledRefresh by remember { mutableStateOf(0) }
@@ -198,7 +199,13 @@ private fun CajuzAgendaContent(
         try {
             val calendars = source.configuredCalendars()
             configured = calendars.isNotEmpty()
-            outcomes = readCajuzCalendars(source, calendars, zone, outcomes, retryOnly = selectedRetry)
+            val restored = restoreCajuzCalendarOutcomes(source, calendars, zone, outcomes)
+            outcomes = restored
+            detail?.let { event ->
+                if (event.calendarId?.startsWith("cfs:") != true &&
+                    restored.none { it.subscription.id == event.calendarId }) detail = null
+            }
+            outcomes = readCajuzCalendars(source, calendars, zone, restored, retryOnly = selectedRetry)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
