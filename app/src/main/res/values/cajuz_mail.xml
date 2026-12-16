@@ -37,4 +37,5 @@
     <string name="cajuz_mail_sent">Reply sent via Gmail</string>
     <string name="cajuz_mail_search">Search email</string>
     <string name="cajuz_mail_no_matches">No results in this inbox.</string>
+    <string name="cajuz_mail_cached_only">Showing saved emails. Pull down to sync.</string>
 </resources>

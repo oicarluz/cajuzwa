@@ -1,6 +1,7 @@
 package com.wa.beastclient.domain.mail
 
-import androidx.core.text.HtmlCompat
+import org.jsoup.Jsoup
+import org.jsoup.nodes.TextNode
 import com.sun.mail.imap.IMAPFolder
 import com.wa.beastclient.domain.cfs.*
 import kotlinx.coroutines.Dispatchers
@@ -14,8 +15,10 @@ import javax.mail.internet.InternetAddress
 import javax.mail.internet.MimeMessage
 import javax.mail.*
 
+@Serializable
 internal class MailHeader(val id: String, val subject: String, val sender: String, val date: String, val seen: Boolean,
     val timestampMillis: Long? = null, val senderAddress: String? = null)
+@Serializable
 internal class MailInbox(val binding: String, val address: String, val items: List<MailHeader>)
 internal enum class MailProblem { AUTH, ACCESS, CONFIG, NETWORK, TOO_LARGE, STALE }
 internal class MailException(val problem: MailProblem) : Exception()
@@ -153,6 +156,30 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
         messageText(message, 0, intArrayOf(48)).orEmpty().take(60_000)
     }
 
+    suspend fun downloadRecent(
+        binding: String,
+        ids: List<String>,
+        onBody: (String, String) -> Unit,
+    ) = inboxFolder { folder ->
+        if (folder.uidValidity.toString() != binding) throw MailException(MailProblem.STALE)
+        val messages = folder.getMessagesByUID(ids.mapNotNull(String::toLongOrNull).toLongArray())
+        val active = messages.filterNotNull().toTypedArray()
+        if (active.isNotEmpty()) folder.fetch(active, FetchProfile().apply {
+            add(UIDFolder.FetchProfileItem.UID); add(IMAPFolder.FetchProfileItem.SIZE)
+        })
+        var remaining = 12 * 1024 * 1024
+        for (message in active) {
+            val size = message.size
+            if (size !in 1..minOf(remaining, 2 * 1024 * 1024)) continue
+            remaining -= size
+            val body = try { messageText(message, 0, intArrayOf(48)).orEmpty() }
+            catch (e: CancellationException) { throw e }
+            catch (_: MessagingException) { continue }
+            catch (_: java.io.IOException) { continue }
+            onBody(folder.getUID(message).toString(), body)
+        }
+    }
+
     val canReply get() = account.canReplyWithGmail
 
     suspend fun prepareGmailReply(binding: String, id: String): GmailReplyTarget = inboxFolder { folder ->
@@ -171,9 +198,7 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
     private fun messageText(part: Part, depth: Int, budget: IntArray): String? {
         if (depth > 5 || budget[0]-- <= 0 || Part.ATTACHMENT.equals(part.disposition, true) || !part.fileName.isNullOrBlank()) return null
         if (part.isMimeType("text/plain")) return (part.content as? String)?.take(60_000)
-        if (part.isMimeType("text/html")) return (part.content as? String)?.take(80_000)?.let {
-            HtmlCompat.fromHtml(it, HtmlCompat.FROM_HTML_MODE_COMPACT).toString().take(60_000)
-        }
+        if (part.isMimeType("text/html")) return (part.content as? String)?.let(::emailHtmlText)
         if (part.isMimeType("multipart/*")) {
             val parts = part.content as? Multipart ?: return null
             val candidates = (0 until minOf(parts.count, 24)).map(parts::getBodyPart)
@@ -182,4 +207,22 @@ internal class ImapMailSource(private val account: ImapAccount) : MailSource {
         }
         return null
     }
+}
+
+
+/** Render only visible text. No browser, scripts, image requests, or tracking pixels. */
+internal fun emailHtmlText(html: String): String {
+    val document = Jsoup.parse(html.take(2 * 1024 * 1024))
+    val body = document.body()
+    body.select("head, title, style, script, noscript, template, iframe, object, svg, form, [hidden]").remove()
+    body.select("[style]").asSequence().filter { node ->
+        node.attr("style").split(';').any {
+            val declaration = it.lowercase().replace(Regex("\\s+"), "").substringBefore("!important")
+            declaration == "display:none" || declaration == "visibility:hidden"
+        }
+    }.toList().forEach { it.remove() }
+    body.select("p, div, h1, h2, h3, h4, h5, h6, li, tr, blockquote, section").forEach { it.after(TextNode("\n")) }
+    body.select("td, th").forEach { it.after(TextNode(" ")) }
+    return body.wholeText().replace(Regex("[^\\S\\n]+"), " ")
+        .replace(Regex(" *\n *"), "\n").replace(Regex("\n{3,}"), "\n\n").trim().take(60_000)
 }

@@ -87,8 +87,12 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
         catch (_: Exception) { storageError = true }
     }
     val manual = accounts.firstOrNull { it.id == selected }
+    val offlineCaches = remember(accountScope) { mutableMapOf<String, OfflineMailCache>() }
     val source = remember(selected, school, manual) {
-        if (selected == CFS_MAILBOX) school?.let { SchoolMailSource(it) } else manual?.let { ImapMailSource(it) }
+        if (selected == CFS_MAILBOX) school?.let { SchoolMailSource(it) }
+        else manual?.let {
+            CachedImapMailSource(ImapMailSource(it), offlineCaches.getOrPut(it.id) { OfflineMailCache(context, accountScope, it) })
+        }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -179,7 +183,11 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
             scope.launch {
                 try {
                     val list = accounts.filterNot { it.id == manual.id }
-                    withContext(Dispatchers.IO) { vault.save(list) }
+                    withContext(Dispatchers.IO) {
+                        offlineCaches.getValue(manual.id).retire()
+                        vault.save(list)
+                    }
+                    offlineCaches.remove(manual.id)
                     accounts = list; selected = CFS_MAILBOX; removing = false
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { storageError = true; removing = false }
@@ -211,15 +219,27 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp) {
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     LaunchedEffect(searching) { if (searching) inboxScroll.scrollToItem(0) }
+    val offline = source as? CachedImapMailSource
+    var onlineSnapshot by remember { mutableStateOf<MailInbox?>(null) }
+    LaunchedEffect(onlineSnapshot) {
+        onlineSnapshot?.let { offline?.downloadRecent(it) }
+    }
     LaunchedEffect(load) {
         refreshing = true; issue = null
         try {
+            if (inbox == null) inbox = offline?.cachedInbox()
             val fresh = source.inbox(load > 0)
             if (inbox?.binding != fresh.binding) { openedSender = null; searching = false; query = "" }
             inbox = fresh
+            onlineSnapshot = fresh
         }
         catch (e: CancellationException) { throw e }
-        catch (e: MailException) { issue = e.problem }
+        catch (e: MailException) {
+            if (e.problem == MailProblem.AUTH || e.problem == MailProblem.ACCESS) {
+                inbox = null; openedSender = null; onlineSnapshot = null
+            }
+            issue = e.problem
+        }
         catch (_: Exception) { issue = MailProblem.NETWORK }
         finally { refreshing = false }
     }
@@ -267,7 +287,10 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp) {
                         } }, shape = CircleShape, singleLine = true)
                 }
                 issue?.let { p -> item {
-                    Text(stringResource(mailProblemRes(p)), modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
+                    val offlineCopy = p == MailProblem.NETWORK && snapshot != null && offline != null
+                    Text(stringResource(if (offlineCopy) R.string.cajuz_mail_cached_only else mailProblemRes(p)),
+                        modifier = Modifier.padding(12.dp), color = if (offlineCopy)
+                            MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
                 } }
                 if (snapshot?.items.isNullOrEmpty() && !refreshing && issue == null) item {
                     Text(stringResource(R.string.cajuz_mail_empty), modifier = Modifier.padding(12.dp))
@@ -316,7 +339,7 @@ internal fun MailHistory(
     val scroll = rememberLazyListState(initialFirstVisibleItemIndex = chronology.lastIndex.coerceAtLeast(0))
     val cache = remember(binding, thread.key) { mutableStateMapOf<String, String>() }
     val readers = remember(binding, thread.key) { Semaphore(2) }
-    val gmail = (source as? ImapMailSource)?.takeIf { it.canReply }
+    val gmail = ((source as? CachedImapMailSource)?.online ?: source as? ImapMailSource)?.takeIf { it.canReply }
     var replyTo by remember(binding, thread.key) { mutableStateOf<MailHeader?>(null) }
     var sending by remember(binding, thread.key) { mutableStateOf(false) }
     val sent = remember(binding, thread.key) { mutableStateListOf<String>() }

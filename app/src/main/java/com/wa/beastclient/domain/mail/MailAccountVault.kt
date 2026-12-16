@@ -13,7 +13,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.serialization.json.Json
 
-/** Each active CajuzWA account has a separate encrypted mailbox list. No message cache. */
+/** Each active CajuzWA account has a separate encrypted list of mailbox credentials. */
 internal class MailAccountVault(context: Context, accountScope: String) {
     private val scope = MessageDigest.getInstance("SHA-256").digest(accountScope.encodeToByteArray())
         .joinToString("") { "%02x".format(it.toInt() and 255) }
