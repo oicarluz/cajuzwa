@@ -159,7 +159,7 @@ class CajuzIcalAgendaTest {
         val source = TestSource(true)
         ui.setContent {
             CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
-                today = LocalDate.of(2026, 12, 12))
+                today = LocalDate.of(2026, 12, 12), nowOverride = LocalDateTime.of(2026, 12, 12, 8, 0))
         }
         ui.onNodeWithText("Calendário").assertIsSelected()
         ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Feira, leitura"))
@@ -319,7 +319,7 @@ class CajuzIcalAgendaTest {
         var account by mutableStateOf("old")
         ui.setContent {
             CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, accountScope = account,
-                sourceOverride = if (account == "old") old else next, today = LocalDate.of(2026, 12, 12))
+                sourceOverride = if (account == "old") old else next, today = LocalDate.of(2026, 12, 12), nowOverride = LocalDateTime.of(2026, 12, 12, 8, 0))
         }
         ui.onNodeWithText("Próximos eventos").performClick()
         ui.onNodeWithText("Reunião com a equipe").assertIsDisplayed()

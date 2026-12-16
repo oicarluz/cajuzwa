@@ -48,6 +48,13 @@ internal fun updateInboxSiteEvents(
     }
 }
 
+/** Keep ongoing and future events; a missing end does not expire today's event early. */
+internal fun upcomingCalendarEvents(events: List<CajuzCalendarEvent>, now: LocalDateTime): List<CajuzCalendarEvent> =
+    events.filter { event ->
+        (event.start.toLocalDate() > now.toLocalDate() || event.occursOn(now.toLocalDate())) &&
+            (event.end == null || now < event.end)
+    }
+
 internal fun nextCalendarEventToday(events: List<CajuzCalendarEvent>, now: LocalDateTime): CajuzCalendarEvent? =
     events.asSequence()
         .filter { !it.allDay && it.start.toLocalDate() == now.toLocalDate() && it.start >= now }

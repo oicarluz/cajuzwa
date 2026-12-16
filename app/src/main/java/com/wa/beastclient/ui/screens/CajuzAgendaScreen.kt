@@ -65,6 +65,7 @@ import com.wa.beastclient.domain.agenda.DeviceCajuzCalendarSource
 import com.wa.beastclient.domain.agenda.IcalProblem
 import com.wa.beastclient.domain.agenda.icalProblem
 import com.wa.beastclient.domain.agenda.nextCalendarEventToday
+import com.wa.beastclient.domain.agenda.upcomingCalendarEvents
 import com.wa.beastclient.domain.agenda.readCajuzCalendars
 import com.wa.beastclient.domain.agenda.restoreCajuzCalendarOutcomes
 import com.wa.beastclient.domain.cfs.CFS_SITE_CALENDAR_ID
@@ -292,7 +293,7 @@ private fun CajuzAgendaContent(
         (outcomes.flatMap { it.feed?.events.orEmpty() } + schoolsEvents + linkedEvents)
             .sortedWith(compareBy({ it.start }, { it.title }, { it.id }))
     }
-    val visibleClock = isActive && section == AgendaSection.CALENDAR
+    val visibleClock = isActive && section < AgendaSection.TASKS
     val now by produceState(nowOverride ?: LocalDateTime.now(zone), visibleClock, zone, nowOverride) {
         if (nowOverride != null) value = nowOverride
         else if (visibleClock) {
@@ -320,10 +321,10 @@ private fun CajuzAgendaContent(
         }
         ical + native + links
     }
-    val visible = remember(entries, section, selectedDay, today) {
+    val visible = remember(entries, section, selectedDay, now) {
         when (section) {
             AgendaSection.CALENDAR -> entries.filter { it.occursOn(selectedDay) }
-            AgendaSection.UPCOMING -> entries.filter { it.start.toLocalDate() >= today || it.occursOn(today) }
+            AgendaSection.UPCOMING -> upcomingCalendarEvents(entries, now)
             AgendaSection.TASKS, AgendaSection.NOTES -> emptyList()
         }
     }

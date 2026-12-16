@@ -9,6 +9,17 @@ import org.junit.Test
 class CajuzInboxCalendarTest {
     private val day = LocalDateTime.parse("2026-12-15T00:00:00")
 
+    @Test fun upcomingSkipsEndedEventsButKeepsNoEndAndFutureEvents() {
+        val ended = item("ended", 8, 10)
+        val ongoing = item("ongoing", -1, 11)
+        val noEnd = item("no-end", 8, null)
+        val future = item("future", 25, 26)
+        val oldNoEnd = item("old", -4, null)
+        val events = listOf(ended, ongoing, noEnd, future, oldNoEnd)
+        assertEquals(listOf(ongoing, noEnd, future), upcomingCalendarEvents(events, day.plusHours(10)))
+        assertEquals(listOf(future), upcomingCalendarEvents(events, day.plusDays(1)))
+    }
+
     @Test fun temporarySiteOutageRetainsEventsButRevokedAccessAndEmptyRefreshClearThem() {
         val events = listOf(item("site", 8, 10))
         assertEquals(events, updateInboxSiteEvents(events, CfsResult.Error(CfsError.NETWORK)))
