@@ -33,26 +33,7 @@ import kotlinx.coroutines.withContext
 internal fun CajuzNotesPane(account: String, generation: Long, bottomPadding: Dp, onOpenProfile: () -> Unit,
     onOpenGoogleProfile: () -> Unit = onOpenProfile) {
     GoogleDriveEntry(account, generation, notes = true, bottom = bottomPadding, onOpenSettings = onOpenGoogleProfile) {
-        CajuzNotesPreviousPane(account, generation, bottomPadding, onOpenProfile)
-    }
-}
-
-@Composable
-private fun CajuzNotesPreviousPane(account: String, generation: Long, bottomPadding: Dp, onOpenProfile: () -> Unit) {
-    if (account.isBlank()) {
-        Text(stringResource(R.string.cajuz_notes_no_account), Modifier.padding(16.dp))
-        return
-    }
-    key(account, generation) {
-        val connection = rememberCfsConnection(account, generation)
-        if (connection == null) {
-            Column(Modifier.fillMaxSize()) {
-                TextButton(onClick = onOpenProfile) { Text(stringResource(R.string.cajuz_school_notes_connect)) }
-                Box(Modifier.weight(1f)) { CajuzLocalNotesPane(account, generation, bottomPadding) }
-            }
-        } else {
-            CajuzSyncedNotesPane(account, connection, bottomPadding)
-        }
+        CajuzLocalNotesPane(account, generation, bottomPadding)
     }
 }
 
@@ -66,17 +47,12 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
         val context = LocalContext.current.applicationContext
         val store = remember(context) { CajuzNotesStore(context) }
         val scope = rememberCoroutineScope()
-        val connection = rememberCfsConnection(account, generation)
-        val client = remember(connection) { connection?.let { CfsTasksClient(it) } }
         var notes by remember { mutableStateOf<List<CajuzNote>>(emptyList()) }
         var loaded by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         var attempt by remember { mutableIntStateOf(0) }
         var editor by remember { mutableStateOf<CajuzNote?>(null) }
-        var conversion by remember { mutableStateOf<CajuzNote?>(null) }
-        val notesClient = remember(connection) { connection?.let { CfsNotesClient(it) } }
-        var publish by remember(connection) { mutableStateOf<CajuzNote?>(null) }
         var delete by remember { mutableStateOf<CajuzNote?>(null) }
 
         LaunchedEffect(attempt) {
@@ -119,14 +95,6 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                                 TextButton(enabled = !busy, onClick = { delete = note; editor = null }) {
                                     Text(stringResource(R.string.cajuz_notes_delete))
                                 }
-                                if (notesClient != null) TextButton(enabled = !busy && (note.title.isNotBlank() || note.body.isNotBlank()), onClick = {
-                                    editor = null
-                                    publish = note
-                                }) { Text(stringResource(R.string.cajuz_school_notes_save_online)) }
-                                if (client != null) TextButton(enabled = !busy, onClick = {
-                                    editor = null
-                                    conversion = note
-                                }) { Text(stringResource(R.string.cajuz_notes_convert)) }
                             }
                         }
                     },
@@ -139,15 +107,6 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                     dismissButton = { TextButton(enabled = !busy, onClick = { editor = null }) { Text(stringResource(R.string.common_cancel)) } },
                 )
             }
-        }
-        publish?.let { note ->
-            if (notesClient != null) CajuzNoteSaveDialog(
-                initialBody = note.body, initialTitle = note.title, noteId = note.id,
-                destinationHost = notesClient.destinationHost,
-                save = { id, title, body -> notesClient.createTextNote(id, title, body).noteSaveFailure() },
-                onClose = { publish = null },
-                onSaved = { Toast.makeText(context, R.string.cajuz_school_notes_saved_online, Toast.LENGTH_SHORT).show() },
-            )
         }
         delete?.let { note ->
             AlertDialog(
@@ -162,10 +121,6 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                 dismissButton = { TextButton(onClick = { delete = null }) { Text(stringResource(R.string.common_cancel)) } },
             )
         }
-        if (client != null) conversion?.let { note ->
-            CajuzCfsTaskEditor(client, listOf(note.title, note.body).filter { it.isNotBlank() }.joinToString("\n"),
-                onDismiss = { conversion = null }, onCreated = { conversion = null })
-        }
         Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -177,7 +132,7 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
             if (failed && editor == null) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
                     Text(stringResource(R.string.cajuz_notes_problem))
-                    TextButton(onClick = { failed = false; attempt++ }, enabled = !busy) { Text(stringResource(R.string.cajuz_cfs_retry)) }
+                    TextButton(onClick = { failed = false; attempt++ }, enabled = !busy) { Text(stringResource(R.string.cajuz_mail_retry)) }
                 }
             }
             if (loaded && notes.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -214,23 +169,19 @@ private fun CfsResult<*>.noteSaveFailure(): CfsError? = when (this) {
 internal fun CajuzNoteFromMessageDialog(
     account: String, connection: CfsConnection?, message: String, onClose: () -> Unit,
 ) {
-    key(account, connection, message) {
+    key(account, message) {
         val app = LocalContext.current.applicationContext
         val store = remember(app) { CajuzNotesStore(app) }
-        val client = remember(connection) { connection?.let { CfsNotesClient(it) } }
         CajuzNoteSaveDialog(
             initialBody = message,
             initialTitle = message.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(65),
-            localOnly = client == null,
-            destinationHost = client?.destinationHost,
+            localOnly = true,
             onClose = onClose,
             onSaved = {
-                Toast.makeText(app, if (client == null) R.string.cajuz_school_notes_saved_local
-                    else R.string.cajuz_school_notes_saved_online, Toast.LENGTH_SHORT).show()
+                Toast.makeText(app, R.string.cajuz_school_notes_saved_local, Toast.LENGTH_SHORT).show()
             },
             save = { id, title, body ->
-                if (client != null) client.createTextNote(id, title, body).noteSaveFailure()
-                else withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO) {
                     store.update(account) { old ->
                         listOf(CajuzNote(id, title, body, false, System.currentTimeMillis())) + old.filterNot { it.id == id }
                     }.exceptionOrNull()?.let { CfsError.REJECTED }

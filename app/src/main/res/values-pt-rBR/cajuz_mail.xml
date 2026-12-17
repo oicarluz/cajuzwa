@@ -14,9 +14,9 @@
     <string name="cajuz_mail_no_subject">Sem assunto</string>
     <string name="cajuz_mail_no_text">Não há texto disponível para leitura.</string>
     <string name="cajuz_mail_empty">Caixa de entrada vazia. Puxe para atualizar.</string>
-    <string name="cajuz_mail_auth_error">A conexão não foi autorizada. Confira o acesso do CFS ou a senha da caixa postal.</string>
-    <string name="cajuz_mail_access_error">Este perfil não tem permissão para acessar a caixa do CFS.</string>
-    <string name="cajuz_mail_config_error">A caixa postal não está disponível. Confira a configuração de e-mail no CFS ou no provedor.</string>
+    <string name="cajuz_mail_auth_error">Conexão não autorizada. Confira a conta no Perfil.</string>
+    <string name="cajuz_mail_access_error">Este perfil não tem permissão para acessar a caixa postal.</string>
+    <string name="cajuz_mail_config_error">Caixa postal indisponível. Confira as configurações no Perfil ou no provedor.</string>
     <string name="cajuz_mail_network_error">Não foi possível acessar a caixa postal. Confira a conexão e tente novamente.</string>
     <string name="cajuz_mail_large_error">A mensagem é grande demais para abrir no app.</string>
     <string name="cajuz_mail_stale_error">A mensagem ou a caixa mudou. Volte e atualize a lista.</string>

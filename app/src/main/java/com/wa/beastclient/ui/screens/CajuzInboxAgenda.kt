@@ -42,8 +42,6 @@ import com.wa.beastclient.domain.agenda.DeviceCajuzCalendarSource
 import com.wa.beastclient.domain.agenda.inboxCalendarEvents
 import com.wa.beastclient.domain.agenda.readCajuzCalendars
 import com.wa.beastclient.domain.agenda.restoreCajuzCalendarOutcomes
-import com.wa.beastclient.domain.cfs.CfsCalendarClient
-import com.wa.beastclient.domain.agenda.updateInboxSiteEvents
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTextSize
 import java.time.Duration
@@ -63,12 +61,7 @@ internal fun rememberInboxCalendarEvents(
     val foreground = lifecycle.isAtLeast(Lifecycle.State.STARTED)
     val zone = ZoneId.systemDefault()
     val source = remember(context, account, generation) { DeviceCajuzCalendarSource(context, account) }
-    val connection = rememberCfsConnection(account, generation, refresh)
-    val client = remember(connection) { connection?.let { CfsCalendarClient(it) } }
     var feeds by remember(source, zone) { mutableStateOf<List<CajuzCalendarOutcome>>(emptyList()) }
-    var site by remember(source, client, zone) { mutableStateOf<List<CajuzCalendarEvent>>(emptyList()) }
-    var linked by remember(source, client, zone) { mutableStateOf<List<CajuzCalendarEvent>>(emptyList()) }
-    val schoolsName = stringResource(R.string.cajuz_agenda_schools_source)
 
     // The normal Conversas tab controls downloads; swiping labels does not refetch.
     LaunchedEffect(active, source, zone, refresh) {
@@ -85,18 +78,7 @@ internal fun rememberInboxCalendarEvents(
             }
         }
     }
-    LaunchedEffect(active, source, client, zone, schoolsName, refresh) {
-        if (active && client != null) {
-            site = updateInboxSiteEvents(site, client.listEvents(zone, schoolsName))
-        }
-    }
-    LaunchedEffect(active, source, client, zone, refresh) {
-        if (active && client != null) {
-            linked = updateInboxSiteEvents(linked, client.listLinkedFeeds(zone))
-        }
-    }
-
-    val entries = remember(feeds, site, linked) { feeds.flatMap { it.feed?.events.orEmpty() } + site + linked }
+    val entries = remember(feeds) { feeds.flatMap { it.feed?.events.orEmpty() } }
     val entriesSet = remember(entries) { entries.toHashSet() }
     val visible by produceState(emptyList<CajuzCalendarEvent>(), entries, source, zone, active, foreground) {
         if (!active || !foreground) {

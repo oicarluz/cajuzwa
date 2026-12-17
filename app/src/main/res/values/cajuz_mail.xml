@@ -14,9 +14,9 @@
     <string name="cajuz_mail_no_subject">No subject</string>
     <string name="cajuz_mail_no_text">There is no text available to read.</string>
     <string name="cajuz_mail_empty">Inbox empty. Pull to refresh.</string>
-    <string name="cajuz_mail_auth_error">Connection not authorized. Check CFS access or the mailbox password.</string>
-    <string name="cajuz_mail_access_error">This profile does not have access to the CFS mailbox.</string>
-    <string name="cajuz_mail_config_error">Mailbox unavailable. Check email settings in CFS or with the provider.</string>
+    <string name="cajuz_mail_auth_error">Connection not authorized. Check the account in Profile.</string>
+    <string name="cajuz_mail_access_error">This profile does not have access to the mailbox.</string>
+    <string name="cajuz_mail_config_error">Mailbox unavailable. Check email settings in Profile or with the provider.</string>
     <string name="cajuz_mail_network_error">Could not access the mailbox. Check the connection and try again.</string>
     <string name="cajuz_mail_large_error">This message is too large to open in the app.</string>
     <string name="cajuz_mail_stale_error">The message or mailbox changed. Go back and refresh the list.</string>

@@ -104,7 +104,7 @@ private fun CajuzGoogleIntegrationContent(profile: String, activity: Activity) {
                     }
                 }
                 TextButton(enabled = !busy, onClick = { connect(module) }) {
-                    Text(stringResource(if (enabled) R.string.cajuz_google_manage else R.string.cajuz_cfs_connect))
+                    Text(stringResource(if (enabled) R.string.cajuz_google_manage else R.string.cajuz_personal_connect))
                 }
             }
             if (enabled) TextButton(enabled = !busy, onClick = {

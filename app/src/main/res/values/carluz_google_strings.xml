@@ -35,4 +35,7 @@
     <string name="cajuz_google_draft_subject">Subject</string>
     <string name="cajuz_google_draft_uncertain">Draft could not be confirmed. Check Drafts in Gmail before creating another one.</string>
     <string name="cajuz_google_action_error">Could not confirm the change. Refresh before trying again.</string>
+    <string name="cajuz_personal_mail_empty">No email account configured. Connect an account in Profile.</string>
+    <string name="cajuz_personal_kanban_empty">Enable Google Drive in Profile to use your personal boards.</string>
+    <string name="cajuz_personal_connect">Connect</string>
 </resources>

@@ -833,11 +833,6 @@ fun HomeScreen(
     val hostActivity = remember(context) { context.findFragmentActivity() }
     val pinAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
     val switchingProfileAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
-    KeepCfsProfilePhotoSynced(
-        viewModel, followUpAccount, pinAccountGeneration, bridgeStatus.ownJid,
-        canSync = bridgeStatus.isLoggedIn && !switchingProfileAccount && !syncedLabelsAppLocked &&
-            !stealth.hideChatProfilePictures && !stealth.offlineMode,
-    )
     val profileNavJid = bridgeStatus.ownJid.takeIf { !switchingProfileAccount && it.isNotBlank() }
     val profileNavAvatar = remember(profileNavJid, allChats, pinAccountGeneration) {
         profileNavJid?.substringBefore("@")?.substringBefore(":")?.takeIf { it.isNotBlank() }?.let { user ->
@@ -2294,7 +2289,7 @@ fun HomeScreen(
                                 accountScope = followUpAccount.orEmpty(),
                                 accountGeneration = pinAccountGeneration,
                                 onOpenProfile = { openIntegrationProfile(SettingsCategory.AGENDA) },
-                                onOpenTaskProfile = { openIntegrationProfile(SettingsCategory.TASKS) },
+                                onOpenTaskProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                                 onOpenGoogleProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                             )
 
@@ -2304,7 +2299,7 @@ fun HomeScreen(
                                 enabled = pagerState.settledPage == pageIndex && currentTab == CAJUZ_MAIL_TAB_ID &&
                                     !syncedLabelsAppLocked && !switchingProfileAccount && !stealth.offlineMode,
                                 bottomPadding = contentBottomPad,
-                                onConnectCfs = { openIntegrationProfile(SettingsCategory.TASKS) },
+                                onConnectCfs = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                                 onOpenMailSettings = { openIntegrationProfile(SettingsCategory.MAIL) },
                                 onOpenGoogleSettings = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                             )
@@ -6961,7 +6956,7 @@ private enum class SettingsCategory(
     TOOLS(R.string.cajuz_profile_tools, R.string.cajuz_profile_tools, WuppGlyphs.QuickHistory),
     UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4)),
     AGENDA(R.string.cajuz_nav_agenda, R.string.cajuz_profile_agenda_subtitle, Icons.Rounded.DateRange),
-    TASKS(R.string.cajuz_cfs_tasks, R.string.cajuz_profile_tasks_subtitle, Icons.Rounded.TaskAlt),
+    TASKS(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.TaskAlt),
     GOOGLE(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.Settings),
     MAIL(R.string.cajuz_mail_accounts, R.string.cajuz_mail_accounts, Icons.Rounded.Settings);
 
@@ -7330,8 +7325,7 @@ private fun ToolsVaultTab(
         val integrationLinksVisible = !isSwitchingAccount && (selectedCategory == SettingsCategory.ALL || isSearching)
         val showAgendaLink = integrationLinksVisible &&
             matchesSearch(SettingsCategory.AGENDA.label, SettingsCategory.AGENDA.subtitle)
-        val showTasksLink = integrationLinksVisible &&
-            matchesSearch(SettingsCategory.TASKS.label, SettingsCategory.TASKS.subtitle)
+        val showTasksLink = false // Retired WordPress integration; keep saved category compatibility.
         val showIntegrationSettings = integrationLinksVisible && matchesSearch("Google", "Gmail", "Drive", "Calendar", "IMAP", SettingsCategory.GOOGLE.label, SettingsCategory.MAIL.label)
         val hasAnyVisibleSection = showIntegrationSettings || showAgendaLink || showTasksLink || showAccountSection || showPrivacySection || showCallingSection ||
             showVaultsSection || showMediaSection || showAppearanceSection ||
@@ -7392,36 +7386,8 @@ private fun ToolsVaultTab(
                             CajuzIcalProfileSettings(activeAccountId, agendaAccountGeneration, embedded = true)
                         }
                     }
-                    SettingsCategory.TASKS -> item(key = "cajuz_profile_cfs_details") {
-                        CajuzProfileSubmenuCard {
-                            val linkedJid = bridgeStatus.ownJid
-                            val canSendPhoto = bridgeStatus.isLoggedIn && linkedJid.isNotBlank() &&
-                                !labelsAppLocked && !stealth.hideChatProfilePictures
-                            CajuzCfsProfileSettings(
-                                activeAccountId, agendaAccountGeneration, embedded = true,
-                                syncWaPhoto = if (!canSendPhoto) null else { connection ->
-                                    val account = activeAccountId
-                                    val generation = agendaAccountGeneration
-                                    val app = context.applicationContext
-                                    val isCurrent = {
-                                        viewModel.activeAccountId.value == account &&
-                                            viewModel.accountGeneration.value == generation &&
-                                            viewModel.bridgeStatus.value.ownJid == linkedJid &&
-                                            viewModel.bridgeStatus.value.isLoggedIn &&
-                                            !viewModel.isSwitchingAccount.value && !viewModel.isAppLocked.value &&
-                                            !viewModel.stealthConfig.value.hideChatProfilePictures
-                                    }
-                                    val photo = currentWaPhotoBase64(app, account, linkedJid, isCurrent)
-                                    if (photo == null || !isCurrent()) R.string.cajuz_cfs_photo_unavailable
-                                    else when (val result = com.wa.beastclient.domain.cfs.CfsProfileAvatarClient(connection).sync(photo)) {
-                                        is com.wa.beastclient.domain.cfs.CfsResult.Ok -> R.string.cajuz_cfs_photo_synced
-                                        is com.wa.beastclient.domain.cfs.CfsResult.Error ->
-                                            if (result.reason == com.wa.beastclient.domain.cfs.CfsError.NOT_FOUND)
-                                                R.string.cajuz_cfs_photo_update_site else R.string.cajuz_cfs_photo_error
-                                    }
-                                },
-                            )
-                        }
+                    SettingsCategory.TASKS -> item(key = "cajuz_profile_google_legacy_route") {
+                        CajuzProfileSubmenuCard { CajuzGoogleIntegrationSettings(activeAccountId, agendaAccountGeneration) }
                     }
                     else -> Unit
                 }

@@ -35,4 +35,7 @@
     <string name="cajuz_google_draft_subject">Assunto</string>
     <string name="cajuz_google_draft_uncertain">Não foi possível confirmar o rascunho. Confira os Rascunhos no Gmail antes de criar outro.</string>
     <string name="cajuz_google_action_error">Não foi possível confirmar a alteração. Atualize antes de tentar novamente.</string>
+    <string name="cajuz_personal_mail_empty">Nenhuma conta de e-mail configurada. Vincule uma conta no Perfil.</string>
+    <string name="cajuz_personal_kanban_empty">Ative o Google Drive no Perfil para usar seus quadros pessoais.</string>
+    <string name="cajuz_personal_connect">Conectar</string>
 </resources>

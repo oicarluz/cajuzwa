@@ -93,16 +93,7 @@ internal fun rememberCfsConnection(
     accountScope: String,
     accountGeneration: Long,
     refresh: Int = 0,
-): CfsConnection? {
-    val context = LocalContext.current.applicationContext
-    var connection by remember(accountScope, accountGeneration) { mutableStateOf<CfsConnection?>(null) }
-    LaunchedEffect(context, accountScope, accountGeneration, refresh) {
-        connection = if (accountScope.isBlank()) null else withContext(Dispatchers.IO) {
-            CfsConnectionStore(context).load(accountScope)
-        }
-    }
-    return connection
-}
+): CfsConnection? = null // Retired integration: never read the old connection.
 
 @Composable
 internal fun CajuzCfsTaskEditor(

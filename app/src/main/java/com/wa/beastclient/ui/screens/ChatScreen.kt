@@ -471,13 +471,8 @@ fun ChatScreen(
         .collectAsStateWithLifecycle(initialValue = remember(chatJid) { viewModel.cachedChat(chatJid) })
     val cfsGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
     val cfsHiddenChats by viewModel.hiddenLockedJids.collectAsStateWithLifecycle()
-    val cfsConnection = rememberCfsConnection(productivityAccount, cfsGeneration)
     val cfsChatIsPublic = chat?.isLocked == false && !isAppLocked &&
         chatJid !in cfsHiddenChats && chatJid.substringBefore('@').substringBefore(':') !in cfsHiddenChats
-    val cfsClient = remember(cfsConnection) { cfsConnection?.let { com.wa.beastclient.domain.cfs.CfsTasksClient(it) } }
-    var cfsTaskTarget by remember(chatJid, productivityAccount, cfsGeneration, cfsClient, cfsChatIsPublic) {
-        mutableStateOf<MessageEntity?>(null)
-    }
     var cfsNoteTarget by remember(chatJid, productivityAccount, cfsGeneration, cfsChatIsPublic) {
         mutableStateOf<MessageEntity?>(null)
     }
@@ -1662,22 +1657,8 @@ fun ChatScreen(
         )
     }
 
-    if (cfsChatIsPublic && cfsClient != null && !isChannel) {
-        cfsTaskTarget?.let { target ->
-            CajuzCfsTaskEditor(
-                client = cfsClient,
-                initialBody = target.body,
-                onDismiss = { cfsTaskTarget = null },
-                onCreated = {
-                    cfsTaskTarget = null
-                    Toast.makeText(context, appString(R.string.cajuz_cfs_created), Toast.LENGTH_SHORT).show()
-                },
-            )
-        }
-    }
-
     cfsNoteTarget?.takeIf { cfsChatIsPublic && !isChannel && productivityAccount.isNotBlank() }?.let { target ->
-        CajuzNoteFromMessageDialog(account = productivityAccount, connection = cfsConnection,
+        CajuzNoteFromMessageDialog(account = productivityAccount, connection = null,
             message = target.body, onClose = { cfsNoteTarget = null })
     }
 
@@ -1736,13 +1717,7 @@ fun ChatScreen(
                 actionMenuTarget = null
                 showMoreReactionEmojis = false
             }
-            SelectionBarAction.CREATE_CFS_TASK -> {
-                if (cfsClient != null && cfsChatIsPublic && canDraftCfsTaskFromMessage(selectedMsg, isChannel)) {
-                    cfsTaskTarget = selectedMsg
-                }
-                actionMenuTarget = null
-                showMoreReactionEmojis = false
-            }
+            SelectionBarAction.CREATE_CFS_TASK -> Unit // retired integration
             SelectionBarAction.SAVE_MEDIA -> {
                 val mediaPath = selectedMsg.localMediaPath
                 if (!mediaPath.isNullOrBlank()) {
@@ -3535,7 +3510,7 @@ fun ChatScreen(
                                     isChannel,
                                     isGroupAnnounceLocked,
                                     isTargetDoc,
-                                    cfsClient != null && cfsChatIsPublic,
+                                    false,
                                     reminderAllowed,
                                     cfsChatIsPublic && productivityAccount.isNotBlank(),
                                     target.isViewOnce,
@@ -3547,7 +3522,7 @@ fun ChatScreen(
                                         isChannel = isChannel,
                                         isGroupAnnounceLocked = isGroupComposerBlocked,
                                         isDocument = isTargetDoc,
-                                        allowCfsTask = cfsClient != null && cfsChatIsPublic,
+                                        allowCfsTask = false,
                                         allowReminder = reminderAllowed,
                                         allowNote = cfsChatIsPublic && productivityAccount.isNotBlank(),
                                     )

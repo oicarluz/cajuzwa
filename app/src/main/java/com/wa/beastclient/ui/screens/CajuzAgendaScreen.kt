@@ -72,7 +72,6 @@ import com.wa.beastclient.domain.agenda.upcomingCalendarEvents
 import com.wa.beastclient.domain.agenda.readCajuzCalendars
 import com.wa.beastclient.domain.agenda.restoreCajuzCalendarOutcomes
 import com.wa.beastclient.domain.cfs.CFS_SITE_CALENDAR_ID
-import com.wa.beastclient.domain.cfs.CfsCalendarClient
 import com.wa.beastclient.domain.cfs.CfsError
 import com.wa.beastclient.domain.cfs.CfsResult
 import com.wa.beastclient.ui.theme.LocalWaColors
@@ -137,20 +136,8 @@ internal fun CajuzAgendaScreen(
         val source = remember(context, sourceOverride) {
             sourceOverride ?: DeviceCajuzCalendarSource(context, accountScope)
         }
-        val connection = if (sourceOverride == null) rememberCfsConnection(accountScope, accountGeneration) else null
-        val client = remember(connection) { connection?.let { CfsCalendarClient(it) } }
-        val schools = remember(client, schoolsOverride) {
-            val reader: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? =
-                schoolsOverride ?: if (client == null) null else { zone -> client.listEvents(zone) }
-            reader
-        }
-        val schoolsLinks = remember(client, schoolsLinksOverride) {
-            val reader: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? =
-                schoolsLinksOverride ?: if (client == null) null else { zone -> client.listLinkedFeeds(zone) }
-            reader
-        }
         CajuzAgendaContent(bottomPadding, isActive, source, today, accountScope, accountGeneration,
-            onOpenProfile, onOpenTaskProfile, onOpenGoogleProfile, nowOverride, schools, schoolsLinks, reducedMotion)
+            onOpenProfile, onOpenTaskProfile, onOpenGoogleProfile, nowOverride, schoolsOverride, schoolsLinksOverride, reducedMotion)
     }
 }
 
@@ -457,7 +444,7 @@ private fun CajuzAgendaContent(
             CajuzPullRefreshBox(
                 refreshing = refreshing || schoolsLoading,
                 canRefresh = isActive && !refreshing && !schoolsLoading && detail == null &&
-                    (configured || schools != null || schoolsLinks != null),
+                    (configured || googleEvents.isNotEmpty() || schools != null || schoolsLinks != null),
                 onRefresh = {
                     refresh = AgendaRefresh(refresh.nonce + 1)
                     if (schools != null || schoolsLinks != null) schoolsRefresh++
@@ -470,7 +457,7 @@ private fun CajuzAgendaContent(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item(key = "agenda-link-status") {
-                    if (!configured && schools == null && schoolsLinks == null && !refreshing) TextButton(onClick = onOpenProfile,
+                    if (!configured && googleEvents.isEmpty() && schools == null && schoolsLinks == null && !refreshing) TextButton(onClick = onOpenProfile,
                         modifier = Modifier.testTag("cajuz-ical-open-profile")) {
                         Text(stringResource(R.string.cajuz_ical_open_profile))
                     }
@@ -478,7 +465,7 @@ private fun CajuzAgendaContent(
                         refreshing -> null
                         problem != null && outcomes.any { it.feed != null } -> R.string.cajuz_ical_stale
                         problem != null -> problem?.asIcalMessage()
-                        !configured && schools == null -> R.string.cajuz_ical_empty_source
+                        !configured && googleEvents.isEmpty() && schools == null -> R.string.cajuz_ical_empty_source
                         else -> null
                     }
                     if (status != null) Text(stringResource(status), color = colors.textSecondary)

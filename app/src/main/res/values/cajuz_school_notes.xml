@@ -14,7 +14,7 @@
     <string name="cajuz_school_notes_save_online">Save in Cajuz</string>
     <string name="cajuz_school_notes_saved_online">Saved in Cajuz Notes</string>
     <string name="cajuz_school_notes_saved_local">Saved only on this device</string>
-    <string name="cajuz_school_notes_local_notice">Cajuz is not connected. This draft will stay on the device.</string>
+    <string name="cajuz_school_notes_local_notice">This note is saved only on this device.</string>
     <string name="cajuz_school_notes_too_long">Shorten the note to %1$d characters.</string>
     <string name="cajuz_school_notes_access">Check your Cajuz connection in Profile. The note was not confirmed.</string>
 </resources>

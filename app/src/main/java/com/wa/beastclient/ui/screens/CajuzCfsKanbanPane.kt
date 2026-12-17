@@ -80,7 +80,9 @@ internal fun CajuzCfsTasksPane(
 ) {
     if (!isActive) return
     GoogleDriveEntry(accountScope, accountGeneration, notes = false, bottom = bottomPadding, onOpenSettings = onOpenGoogleProfile) {
-        CajuzCfsTasksPreviousPane(accountScope, accountGeneration, bottomPadding, onOpenProfile)
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Text(stringResource(R.string.cajuz_personal_kanban_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

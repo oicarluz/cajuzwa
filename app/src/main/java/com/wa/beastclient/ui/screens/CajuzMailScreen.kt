@@ -79,7 +79,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
-private const val CFS_MAILBOX = "cfs"
+private const val NO_MAILBOX = ""
 
 @Composable
 internal fun CajuzMailScreen(
@@ -108,10 +108,9 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
     }
     val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { contactsPermission = it }
     val vault = remember(context, accountScope) { MailAccountVault(context, accountScope) }
-    val school = rememberCfsConnection(accountScope, generation)
     var accounts by remember { mutableStateOf<List<ImapAccount>>(emptyList()) }
     var vaultReady by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf(CFS_MAILBOX) }
+    var selected by remember { mutableStateOf(NO_MAILBOX) }
     var addAccount by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
@@ -120,7 +119,11 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
     var addIssue by remember { mutableStateOf<MailProblem?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(vault) {
-        try { accounts = withContext(Dispatchers.IO) { vault.load() }; vaultReady = true }
+        try {
+            accounts = withContext(Dispatchers.IO) { vault.load() }
+            vaultReady = true
+            if (selected == NO_MAILBOX && !settingsOnly) selected = accounts.firstOrNull()?.id ?: NO_MAILBOX
+        }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { storageError = true }
     }
@@ -155,9 +158,8 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
     }
     val manual = accounts.firstOrNull { it.id == selected }
     val offlineCaches = remember(accountScope) { mutableMapOf<String, OfflineMailCache>() }
-    val source = remember(selected, school, manual, gmailSource) {
+    val source = remember(selected, manual, gmailSource) {
         if (selected == "google-gmail") gmailSource
-        else if (selected == CFS_MAILBOX) school?.let { SchoolMailSource(it) }
         else manual?.let {
             CachedImapMailSource(ImapMailSource(it), offlineCaches.getOrPut(it.id) { OfflineMailCache(context, accountScope, it) })
         }
@@ -203,7 +205,6 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
     } else Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MailAccountPill(stringResource(R.string.cajuz_mail_cfs), selected == CFS_MAILBOX) { selected = CFS_MAILBOX }
                 gmail?.let { MailAccountPill(it.email, selected == "google-gmail") { selected = "google-gmail" } }
                 accounts.forEach { item ->
                     MailAccountPill(item.address, selected == item.id) { selected = item.id }
@@ -237,12 +238,11 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
         if (storageError) {
             Text(stringResource(R.string.cajuz_mail_storage_error), color = MaterialTheme.colorScheme.error)
         }
-        if (source == null && selected == CFS_MAILBOX) {
+        if (source == null) {
             Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(R.string.cajuz_mail_link_cfs))
+                Text(stringResource(R.string.cajuz_personal_mail_empty))
                 TextButton(onClick = onOpenGoogleSettings) { Text(stringResource(R.string.cajuz_google_integrations)) }
                 TextButton(onClick = onOpenMailSettings) { Text(stringResource(R.string.cajuz_mail_accounts)) }
-                TextButton(onClick = onConnectCfs) { Text(stringResource(R.string.cajuz_cfs_connection_title)) }
             }
         } else if (mailbox != null) key(mailbox) {
             InboxPane(mailbox, bottomPadding, contactsPermission, selectedFolder == MailFolder.SENT)
@@ -288,7 +288,7 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
                         catch (_: Exception) { addIssue = MailProblem.CONFIG }
                         finally { busy = false }
                     }
-                }) { Text(stringResource(R.string.cajuz_cfs_connect)) }
+                }) { Text(stringResource(R.string.cajuz_personal_connect)) }
             },
             dismissButton = {
                 TextButton(onClick = { addAccount = false }, enabled = !busy) { Text(stringResource(R.string.common_cancel)) }
@@ -310,7 +310,7 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
                         vault.save(list)
                     }
                     offlineCaches.remove(manual.id)
-                    accounts = list; selected = CFS_MAILBOX; removing = false
+                    accounts = list; selected = list.firstOrNull()?.id ?: NO_MAILBOX; removing = false
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { storageError = true; removing = false }
                 finally { busy = false }
