@@ -38,4 +38,8 @@
     <string name="cajuz_personal_mail_empty">Connect Gmail in Profile to access your email.</string>
     <string name="cajuz_personal_kanban_empty">Enable Google Drive in Profile to use your personal boards.</string>
     <string name="cajuz_personal_connect">Connect</string>
+    <string name="cajuz_google_trash">Move to trash</string>
+    <string name="cajuz_google_trash_confirm">Move this conversation to trash?</string>
+    <string name="cajuz_google_forward_draft">Forward as a draft (text only)</string>
+    <string name="cajuz_google_show_images">Show external images (may reveal your IP)</string>
 </resources>

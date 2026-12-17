@@ -7,6 +7,7 @@ import com.wa.beastclient.domain.mail.MailInbox
 import com.wa.beastclient.domain.mail.MailProblem
 import com.wa.beastclient.domain.mail.MailSource
 import com.wa.beastclient.domain.mail.encodeFormattedMail
+import com.wa.beastclient.domain.mail.OfflineMailCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -31,6 +32,7 @@ internal class GoogleGmailSource(
     private val folder: MailFolder = MailFolder.INBOX,
     private val testRequest: (suspend (List<String>, Map<String, String>) -> JSONObject)? = null,
     private val testWrite: (suspend (List<String>, JSONObject) -> JSONObject)? = null,
+    private val diskFor: ((MailFolder) -> OfflineMailCache)? = null,
 ) : MailSource {
     private val binding = "google:${owner.subject}:${folder.name}"
     private val mutex = Mutex()
@@ -39,9 +41,31 @@ internal class GoogleGmailSource(
     private var threads = emptyMap<String, List<MailHeader>>()
     private var snapshot: MailInbox? = null
 
-    fun sourceFor(target: MailFolder) = GoogleGmailSource(owner, access, target, testRequest, testWrite)
+    private val disk = diskFor?.invoke(folder)
+    private var restored = false
+    fun sourceFor(target: MailFolder) = GoogleGmailSource(owner, access, target, testRequest, testWrite, diskFor)
+
+    private suspend fun restore() {
+        if (restored) return
+        restored = true
+        val record = withContext(Dispatchers.IO) { disk?.gmailSnapshot() } ?: return
+        if (!validCursor(record.first) || record.second.binding != binding || record.second.address != owner.email ||
+            record.second.items.any { !validId(it.id) || it.threadId?.let(::validId) != true }) return
+        cursor = record.first
+        snapshot = record.second
+        threads = record.second.items.groupBy { requireNotNull(it.threadId) }
+    }
+
+    suspend fun cachedInbox(): MailInbox? = mutex.withLock { restore(); snapshot }
+
+    private suspend fun persist() {
+        val value = snapshot ?: return
+        val mark = cursor ?: return
+        withContext(Dispatchers.IO) { runCatching { disk?.saveGmailSnapshot(mark, value) } }
+    }
 
     override suspend fun inbox(refresh: Boolean): MailInbox = mutex.withLock {
+        restore()
         val verified = access()
         if (verified.owner.subject != owner.subject) throw MailException(MailProblem.AUTH)
         val previous = cursor
@@ -50,7 +74,10 @@ internal class GoogleGmailSource(
         catch (e: MailException) { if (e.problem == MailProblem.STALE) null else throw e }
         if (delta == null) return@withLock fullSync(verified)
         if (delta.changed.isEmpty()) {
-            cursor = delta.cursor
+            if (cursor != delta.cursor) {
+                cursor = delta.cursor
+                persist()
+            }
             return@withLock requireNotNull(snapshot)
         }
         // A light list request updates membership/order. Only changed or newly visible
@@ -68,13 +95,14 @@ internal class GoogleGmailSource(
         return commit(next, watermark)
     }
 
-    private fun commit(next: Map<String, List<MailHeader>>, nextCursor: String): MailInbox {
+    private suspend fun commit(next: Map<String, List<MailHeader>>, nextCursor: String): MailInbox {
         val items = next.values.flatten().distinctBy { it.id }.sortedByDescending { it.timestampMillis }
-        return MailInbox(binding, owner.email, items).also {
-            threads = next
-            cursor = nextCursor
-            snapshot = it
-        }
+        val result = MailInbox(binding, owner.email, items)
+        threads = next
+        cursor = nextCursor
+        snapshot = result
+        persist()
+        return result
     }
 
     private suspend fun listedThreads(verified: VerifiedGoogleAccess): List<String> {
@@ -137,16 +165,22 @@ internal class GoogleGmailSource(
 
     override suspend fun read(binding: String, id: String): String {
         if (binding != this.binding || !validId(id)) throw MailException(MailProblem.STALE)
+        if (folder != MailFolder.DRAFT) withContext(Dispatchers.IO) { disk?.body(binding, id) }?.let { return it }
         val payload = call(access(), listOf("messages", id), mapOf("format" to "full"))
         if (payload.optString("id") != id) throw MailException(MailProblem.STALE)
         val part = payload.optJSONObject("payload")
         val html = bodyPart(part, "text/html")
         if (!html.isNullOrBlank()) {
             val formatted = encodeFormattedMail(html)
-            if (formatted.isNotBlank()) return formatted
+            if (formatted.isNotBlank()) {
+                if (folder != MailFolder.DRAFT) withContext(Dispatchers.IO) { runCatching { disk?.saveBody(binding, id, formatted) } }
+                return formatted
+            }
         }
         val plain = bodyPart(part, "text/plain")
-        return (plain?.takeIf(String::isNotBlank) ?: payload.optString("snippet")).take(60_000)
+        val text = (plain?.takeIf(String::isNotBlank) ?: payload.optString("snippet")).take(60_000)
+        if (folder != MailFolder.DRAFT) withContext(Dispatchers.IO) { runCatching { disk?.saveBody(binding, id, text) } }
+        return text
     }
 
     private suspend fun readThread(access: VerifiedGoogleAccess, id: String): List<MailHeader> {
@@ -216,6 +250,16 @@ internal class GoogleGmailSource(
         val result = call(verified, listOf("threads", threadId, "modify"), emptyMap(), body)
         if (result.optString("id") != threadId) throw MailException(MailProblem.STALE)
         // Gmail is authoritative; do not advance historyId for a local mutation.
+        commit(threads - threadId, requireNotNull(cursor))
+        Unit
+    }
+
+    val canTrash get() = folder != MailFolder.TRASH && folder != MailFolder.DRAFT
+    suspend fun trash(expectedBinding: String, threadId: String) = mutex.withLock {
+        if (!canTrash || expectedBinding != binding || !validId(threadId) || threads[threadId].isNullOrEmpty())
+            throw MailException(MailProblem.STALE)
+        val result = call(access(), listOf("threads", threadId, "trash"), emptyMap(), JSONObject())
+        if (result.optString("id") != threadId) throw MailException(MailProblem.STALE)
         commit(threads - threadId, requireNotNull(cursor))
         Unit
     }

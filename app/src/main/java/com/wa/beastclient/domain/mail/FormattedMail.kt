@@ -33,7 +33,8 @@ private fun mailInlineStyle(source: String): String = source.take(2500).split(';
 
 private val mailTags = Safelist.relaxed()
     .addTags("section", "article", "header", "footer", "center", "hr")
-    .removeTags("img")
+    .addAttributes("img", "src", "alt", "width", "height", "data-mail-image")
+    .addProtocols("img", "src", "https")
     .addAttributes(":all", "style", "dir")
     .addAttributes("td", "bgcolor", "valign")
     .addAttributes("table", "bgcolor", "cellpadding", "cellspacing")
@@ -60,10 +61,29 @@ internal fun sanitizeMailMarkup(raw: String): String? {
     val input = Jsoup.parse(raw)
     input.select("head, script, style, noscript, template, iframe, object, svg, form, [hidden]").remove()
     removeHiddenMailContent(input.body())
+    // Preserve references inertly; rendering controls network access.
+    input.body().select("img").forEach { image ->
+        val src = image.attr("src").ifBlank { image.attr("data-mail-image") }
+        val parsed = runCatching { java.net.URI(src) }.getOrNull()
+        val tiny = listOf("width", "height").any { image.attr(it).removeSuffix("px").toIntOrNull()?.let { n -> n <= 2 } == true }
+        if (tiny || src.length > 3000 || parsed == null || parsed.scheme != "https" ||
+            parsed.host.isNullOrBlank() || parsed.userInfo != null) image.remove()
+        else image.removeAttr("src").attr("data-mail-image", src)
+    }
     val body = Cleaner(mailTags).clean(input).body()
     body.select("[style]").forEach { el ->
         val style = mailInlineStyle(el.attr("style"))
         if (style.isEmpty()) el.removeAttr("style") else el.attr("style", style)
+    }
+    body.select("table, td, th, div, section, img").forEach { el ->
+        val style = el.attr("style").split(';').filterNot { declaration ->
+            val key = declaration.substringBefore(':').trim()
+            val value = declaration.substringAfter(':').trim()
+            (key == "width" || key == "max-width") && value.matches(Regex("[0-9.]+(?:px|pt|em|rem)?", RegexOption.IGNORE_CASE))
+        }.joinToString(";")
+        if (style.isBlank()) el.removeAttr("style") else el.attr("style", style)
+        if (el.tagName() != "img" && el.attr("width").matches(Regex("[0-9.]+(?:px|pt)?", RegexOption.IGNORE_CASE))) el.removeAttr("width")
+        if (el.tagName() == "img") el.removeAttr("height")
     }
     body.select("a[href]").forEach { el ->
         val href = mailWebLink(el.attr("href"))
@@ -72,9 +92,11 @@ internal fun sanitizeMailMarkup(raw: String): String? {
     val bodyStyle = mailInlineStyle(input.body().attr("style"))
     val container = body.appendElement("section")
     body.childNodes().filter { it !== container }.forEach { container.appendChild(it) }
-    if (bodyStyle.isNotEmpty()) container.attr("style", bodyStyle)
+    if (bodyStyle.isNotEmpty()) container.attr("style", bodyStyle.split(';').filterNot {
+        it.substringBefore(':') in setOf("width", "max-width", "height")
+    }.joinToString(";"))
     body.ownerDocument()?.outputSettings()?.prettyPrint(false)
-    return body.html().takeIf { body.text().isNotBlank() && it.length <= maxHtml }
+    return body.html().takeIf { (body.text().isNotBlank() || body.select("img[data-mail-image]").isNotEmpty()) && it.length <= maxHtml }
 }
 
 internal fun encodeFormattedMail(raw: String): String {
@@ -98,18 +120,29 @@ internal fun decodeFormattedMail(wire: String): FormattedMail {
     }.getOrElse { FormattedMail(wire) }
 }
 
-/** Wrap already sanitized mail in a mobile viewport, without enabling any remote fetch. */
-internal fun mobileMailDocument(markup: String): String =
-    """<!doctype html><html><head><meta charset="utf-8">
+/** External images remain inert unless explicitly enabled for this message. */
+internal fun mobileMailDocument(markup: String, showImages: Boolean = false): String {
+    val body = Jsoup.parseBodyFragment(markup).body()
+    body.select("img[data-mail-image]").forEach { image ->
+        if (showImages) image.attr("src", image.attr("data-mail-image"))
+        else image.removeAttr("src")
+        image.removeAttr("data-mail-image")
+    }
+    val imagePolicy = if (showImages) "; img-src https:" else ""
+    return """<!doctype html><html><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'${imagePolicy}">
     <style>
     html,body{margin:0;padding:0;width:100%}
     body{background:#fff;color:#202124;font:16px/1.45 sans-serif}
-    .mail-content{box-sizing:border-box;width:100%;max-width:100%;overflow-x:auto;padding:6px 8px}
-    .mail-content > section{max-width:100%}
-    table{max-width:100%}
-    p,li,blockquote,pre,code{overflow-wrap:break-word}
+    *,*::before,*::after{box-sizing:border-box;max-width:100%}
+    .mail-content{width:100%;padding:6px 8px;overflow-wrap:anywhere}
+    table{max-width:100%!important;table-layout:auto}
+    td,th{min-width:0!important;overflow-wrap:anywhere;white-space:normal!important}
+    img{max-width:100%!important;height:auto!important;object-fit:contain}
+    p,li,blockquote,pre,code,a{overflow-wrap:anywhere}
     pre,code{white-space:pre-wrap}
+    section,div{max-width:100%!important}
     a{color:#1659a8}
-    </style></head><body><main class="mail-content">$markup</main></body></html>""".trimIndent()
+    </style></head><body><main class="mail-content">${body.html()}</main></body></html>""".trimIndent()
+}

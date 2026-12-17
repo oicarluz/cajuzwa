@@ -15,11 +15,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun GoogleNewDraftDialog(source: GoogleGmailSource, onClose: () -> Unit, onSaved: () -> Unit) {
+internal fun GoogleNewDraftDialog(source: GoogleGmailSource, onClose: () -> Unit, onSaved: () -> Unit,
+    initialSubject: String = "", initialBody: String = "") {
     val scope = rememberCoroutineScope()
     var to by remember(source) { mutableStateOf("") }
-    var subject by remember(source) { mutableStateOf("") }
-    var body by remember(source) { mutableStateOf("") }
+    var subject by remember(source, initialSubject) { mutableStateOf(initialSubject) }
+    var body by remember(source, initialBody) { mutableStateOf(initialBody) }
     var busy by remember(source) { mutableStateOf(false) }
     var uncertain by remember(source) { mutableStateOf(false) }
     val valid = draftRecipient(to) != null && subject.none(Char::isISOControl)

@@ -38,4 +38,8 @@
     <string name="cajuz_personal_mail_empty">Vincule o Gmail no Perfil para acessar seus e-mails.</string>
     <string name="cajuz_personal_kanban_empty">Ative o Google Drive no Perfil para usar seus quadros pessoais.</string>
     <string name="cajuz_personal_connect">Conectar</string>
+    <string name="cajuz_google_trash">Mover para lixeira</string>
+    <string name="cajuz_google_trash_confirm">Mover esta conversa para a lixeira?</string>
+    <string name="cajuz_google_forward_draft">Encaminhar como rascunho (somente texto)</string>
+    <string name="cajuz_google_show_images">Mostrar imagens externas (podem revelar seu IP)</string>
 </resources>

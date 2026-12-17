@@ -129,9 +129,11 @@ class OfflineMailCacheTest {
         assertTrue(html.contains("background-color:#202124"))
         assertTrue(html.contains("background-color:#1a73e8"))
         assertTrue(html.contains("https://example.org/boletim"))
-        for (unsafe in listOf("tracker.example", "onclick", "javascript:", "<form", "<script", "<img")) {
-            assertFalse(unsafe, html.contains(unsafe))
+        val defaultDocument = mobileMailDocument(html)
+        for (unsafe in listOf("tracker.example", "onclick", "javascript:", "<form", "<script")) {
+            assertFalse(unsafe, defaultDocument.contains(unsafe))
         }
+        assertTrue(mobileMailDocument(html, true).contains("https://tracker.example/pixel"))
         cache().replaceInbox(inbox())
         cache().saveBody("17", "99", wire)
         assertEquals(formatted, decodeFormattedMail(requireNotNull(cache().body("17", "99"))))
@@ -151,10 +153,11 @@ class OfflineMailCacheTest {
         assertEquals("24%", html.select("main td[width]").single().attr("width"))
         assertEquals(listOf("Menu", "Academias", "Planos", "Produtos e Serviços"),
             html.select("main table table td").map { it.text() })
-        assertTrue(document.contains("overflow-x:auto"))
+        assertTrue(html.select("table[width=600]").isEmpty())
+        assertTrue(document.contains("max-width:100%"))
         assertTrue(document.contains("default-src 'none'"))
         assertFalse(document.contains("table-layout:fixed"))
-        assertFalse(document.contains("overflow-wrap:anywhere"))
+        assertTrue(document.contains("overflow-wrap:anywhere"))
     }
 
     @Test fun formattedPreviewAndChatBothOmitHiddenNewsletterPreheaders() {
@@ -170,6 +173,21 @@ class OfflineMailCacheTest {
         for (hidden in listOf("preheader oculto", "horário antigo", "chamada duplicada")) {
             assertFalse(html.contains(hidden))
         }
+    }
+
+    @Test fun gmailCachePersistsCursorHeadersAndOpenedBodyByOwner() {
+        val binding = "google:owner-a:INBOX"
+        val header = MailHeader("m1", "Assunto salvo", "sender@example.invalid", "", true, threadId = "t1")
+        cache("gmail-owner-a").saveGmailSnapshot("123", MailInbox(binding, "test@example.invalid", listOf(header)))
+        cache("gmail-owner-a").saveBody(binding, "m1", "Corpo privado")
+        val reopened = cache("gmail-owner-a")
+        assertEquals("123", reopened.gmailSnapshot()?.first)
+        assertEquals("Assunto salvo", reopened.gmailSnapshot()?.second?.items?.single()?.subject)
+        assertEquals("Corpo privado", reopened.body(binding, "m1"))
+        assertNull(cache("gmail-owner-b").gmailSnapshot())
+        assertNull(reopened.body("google:owner-b:INBOX", "m1"))
+        reopened.saveGmailSnapshot("124", MailInbox(binding, "test@example.invalid", emptyList()))
+        assertNull(reopened.body(binding, "m1"))
     }
 
     @Test fun replyDraftSurvivesReopenButNotChangingMailboxOrRemovingIt() {

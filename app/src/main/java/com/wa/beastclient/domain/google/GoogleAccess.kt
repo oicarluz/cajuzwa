@@ -26,6 +26,8 @@ internal enum class GoogleModule(val scopes: List<String>) {
 
 internal data class GoogleOwner(val subject: String, val email: String)
 
+internal class GoogleIdentityException(message: String) : IOException(message)
+
 internal class GoogleAccess(private val activity: Activity) {
     private val client get() = Identity.getAuthorizationClient(activity)
     suspend fun request(module: GoogleModule, owner: GoogleOwner? = null): AuthorizationResult {
@@ -40,18 +42,21 @@ internal class GoogleAccess(private val activity: Activity) {
     fun resolve(data: Intent): AuthorizationResult = client.getAuthorizationResultFromIntent(data)
 
     suspend fun verified(result: AuthorizationResult, expected: GoogleOwner?): VerifiedGoogleAccess {
-        val token = result.accessToken?.takeIf(String::isNotBlank) ?: throw IOException("Google authorization unavailable")
+        val token = result.accessToken?.takeIf(String::isNotBlank) ?: throw GoogleIdentityException("Google authorization unavailable")
         val body = withContext(Dispatchers.IO) {
             http.newCall(Request.Builder().url("https://openidconnect.googleapis.com/v1/userinfo")
                 .header("Authorization", "Bearer $token").build()).execute().use { response ->
-                if (!response.isSuccessful) throw IOException("Google identity verification failed (${response.code})")
+                if (!response.isSuccessful) {
+                    if (response.code in 500..599 || response.code == 429) throw IOException("Google identity service unavailable")
+                    throw GoogleIdentityException("Google identity verification failed")
+                }
                 JSONObject(response.peekBody(16_384).string())
             }
         }
-        val sub = body.optString("sub").takeIf(String::isNotBlank) ?: throw IOException("Google account ID absent")
-        val email = body.optString("email").takeIf(String::isNotBlank) ?: throw IOException("Google account email absent")
+        val sub = body.optString("sub").takeIf(String::isNotBlank) ?: throw GoogleIdentityException("Google account ID absent")
+        val email = body.optString("email").takeIf(String::isNotBlank) ?: throw GoogleIdentityException("Google account email absent")
         if (!body.optBoolean("email_verified") || expected != null && expected.subject != sub) {
-            throw IOException("Google account mismatch")
+            throw GoogleIdentityException("Google account mismatch")
         }
         return VerifiedGoogleAccess(GoogleOwner(sub, email), token)
     }

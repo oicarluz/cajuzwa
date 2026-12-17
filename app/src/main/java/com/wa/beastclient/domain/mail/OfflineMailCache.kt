@@ -31,6 +31,10 @@ internal class OfflineMailCache private constructor(
         context.applicationContext.noBackupFilesDir, "cajuz_mail_offline_v1_" + digest("$scope\u0000${account.id}"),
     )
 
+    constructor(context: Context, scope: String, subject: String, folder: MailFolder) : this(
+        context.applicationContext.noBackupFilesDir, "cajuz_gmail_offline_v1_" + digest("$scope\u0000$subject\u0000${folder.name}"),
+    )
+
     private constructor(parent: File, alias: String) : this(
         File(parent, alias), alias, { create -> androidKey(alias, create) }, { store().deleteEntry(alias) },
     )
@@ -40,6 +44,23 @@ internal class OfflineMailCache private constructor(
     fun inbox(): MailInbox? = synchronized(lock) {
         if (retired) return@synchronized null
         load("inbox")?.let { runCatching { Json.decodeFromString<MailInbox>(it) }.getOrNull() }
+    }
+
+    fun gmailSnapshot(): Pair<String, MailInbox>? = synchronized(lock) {
+        if (retired) return@synchronized null
+        load("gmail_snapshot")?.let { raw -> runCatching {
+            val json = org.json.JSONObject(raw)
+            json.getString("cursor") to Json.decodeFromString<MailInbox>(json.getString("inbox"))
+        }.getOrNull() }
+    }
+
+    fun saveGmailSnapshot(cursor: String, inbox: MailInbox) = synchronized(lock) {
+        if (retired) return@synchronized
+        save("gmail_snapshot", org.json.JSONObject().put("cursor", cursor)
+            .put("inbox", Json.encodeToString(inbox)).toString())
+        val keep = inbox.items.mapNotNull { bodyKey(inbox.binding, it.id) }.toSet()
+        directory.listFiles()?.filter { it.name.startsWith("msg_") && it.name.substringBefore('.') !in keep }
+            ?.forEach { it.delete() }
     }
 
     fun replaceInbox(inbox: MailInbox) = synchronized(lock) {
@@ -65,7 +86,7 @@ internal class OfflineMailCache private constructor(
         if (retired) return@synchronized
         val name = bodyKey(binding, uid) ?: return@synchronized
         // Do not revive rows from an old UIDVALIDITY or a concurrently replaced inbox.
-        val current = inbox() ?: return@synchronized
+        val current = (if (binding.startsWith("google:")) gmailSnapshot()?.second else inbox()) ?: return@synchronized
         if (current.binding == binding && current.items.any { it.id == uid }) {
             save("$name.fmt3", body.take(MAX_FORMATTED_MAIL_WIRE))
             AtomicFile(File(directory, "$name.fmt2")).delete()
@@ -103,7 +124,9 @@ internal class OfflineMailCache private constructor(
     }
 
     private fun bodyKey(binding: String, uid: String): String? =
-        if (binding.matches(Regex("[0-9]{1,20}")) && (uid.matches(Regex("[0-9]{1,20}")) || parseSentMailId(uid) != null)) "msg_${binding}_$uid" else null
+        if (binding.startsWith("google:") && uid.matches(Regex("[A-Za-z0-9_-]{1,128}")))
+            "msg_" + digest("$binding\u0000$uid")
+        else if (binding.matches(Regex("[0-9]{1,20}")) && (uid.matches(Regex("[0-9]{1,20}")) || parseSentMailId(uid) != null)) "msg_${binding}_$uid" else null
 
     private fun aad(name: String) = "$keyAlias:$name".encodeToByteArray()
 

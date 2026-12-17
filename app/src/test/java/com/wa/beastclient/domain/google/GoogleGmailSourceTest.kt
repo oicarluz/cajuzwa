@@ -94,6 +94,25 @@ class GoogleGmailSourceTest {
         assertTrue(source.inbox(true).items.isEmpty())
     }
 
+    @Test fun trashMovesOnlyTheSelectedThreadWithoutPermanentDelete() = runBlocking {
+        val source = GoogleGmailSource(owner, { VerifiedGoogleAccess(owner, "fake") }, testRequest = { path, _ ->
+            when (path.first()) {
+                "profile" -> JSONObject("""{"historyId":"100"}""")
+                "threads" -> if (path.size == 1) JSONObject("""{"threads":[{"id":"t1"}]}""")
+                    else JSONObject("""{"id":"t1","messages":[{"id":"m1","threadId":"t1","labelIds":["INBOX"]}]}""")
+                else -> error("Unexpected path")
+            }
+        }, testWrite = { path, _ ->
+            assertEquals(listOf("threads", "t1", "trash"), path)
+            JSONObject("""{"id":"t1"}""")
+        })
+        val inbox = source.inbox(false)
+        assertTrue(runCatching { source.trash("foreign", "t1") }.isFailure)
+        assertTrue(runCatching { source.trash(inbox.binding, "t2") }.isFailure)
+        source.trash(inbox.binding, "t1")
+        assertTrue(source.cachedInbox()?.items?.isEmpty() == true)
+    }
+
     @Test fun newDraftUsesMimeAndDoesNotSend() = runBlocking {
         var count = 0
         val source = GoogleGmailSource(owner, { VerifiedGoogleAccess(owner, "fake") },
@@ -123,7 +142,8 @@ class GoogleGmailSourceTest {
         val formatted = decodeFormattedMail(source.read("google:owner-a:INBOX", "m1"))
         assertTrue(formatted.plain.contains("Exemplo"))
         assertNotNull(formatted.html)
-        assertFalse(formatted.html!!.contains("example.invalid"))
+        assertFalse(mobileMailDocument(formatted.html!!).contains("example.invalid"))
+        assertTrue(mobileMailDocument(formatted.html!!, true).contains("example.invalid"))
         assertFalse(formatted.html!!.contains("bad()"))
     }
 }
