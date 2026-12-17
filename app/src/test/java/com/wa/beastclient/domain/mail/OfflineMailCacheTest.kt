@@ -138,6 +138,25 @@ class OfflineMailCacheTest {
         assertNull(decodeFormattedMail("Apenas texto").html)
     }
 
+    @Test fun mobileMailKeepsNestedTableColumnsAndContainsWideContent() {
+        val wire = encodeFormattedMail("""
+            <table width="600" cellpadding="4"><tr><td>
+              <table width="100%"><tr><td width="24%">Menu</td><td>Academias</td>
+                <td>Planos</td><td>Produtos e Serviços</td></tr></table>
+            </td></tr></table>
+        """.trimIndent())
+        val document = mobileMailDocument(requireNotNull(decodeFormattedMail(wire).html))
+        val html = org.jsoup.Jsoup.parse(document)
+        assertEquals(2, html.select("main.mail-content table").size)
+        assertEquals("24%", html.select("main td[width]").single().attr("width"))
+        assertEquals(listOf("Menu", "Academias", "Planos", "Produtos e Serviços"),
+            html.select("main table table td").map { it.text() })
+        assertTrue(document.contains("overflow-x:auto"))
+        assertTrue(document.contains("default-src 'none'"))
+        assertFalse(document.contains("table-layout:fixed"))
+        assertFalse(document.contains("overflow-wrap:anywhere"))
+    }
+
     @Test fun formattedPreviewAndChatBothOmitHiddenNewsletterPreheaders() {
         val message = decodeFormattedMail(encodeFormattedMail("""
             <div style="display: NONE ! important">preheader oculto</div>

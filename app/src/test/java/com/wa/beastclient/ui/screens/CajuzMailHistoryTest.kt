@@ -51,7 +51,7 @@ class CajuzMailHistoryTest {
         ui.onNodeWithText("one@example.org").assertIsDisplayed()
     }
 
-    @Test fun serverSentMessageUsesOutgoingBubbleAndOpensNewest() {
+    @Test fun serverSentMessageStaysCollapsedUntilSelected() {
         val outgoing = MailHeader("s_0123456789abcdef01234567_1_4", "Já mandei", "person@example.org", "", true, outgoing = true)
         val incoming = MailHeader("4", "Recebi", "person@example.org", "", false)
         val source = object : MailSource {
@@ -64,7 +64,10 @@ class CajuzMailHistoryTest {
                     "mailbox", source, 0.dp, onBack = {})
             }
         }
-        ui.onNodeWithTag("cajuz-mail-outgoing-bubble").assertIsDisplayed()
+        ui.onNodeWithText("Texto enviado").assertDoesNotExist()
+        ui.onNodeWithText("Já mandei").performClick()
+        ui.onNodeWithTag("cajuz-mail-expanded-message").assertIsDisplayed()
+        ui.onNodeWithTag("cajuz-mail-outgoing-bubble").assertDoesNotExist()
         ui.onNodeWithText("Texto enviado").assertIsDisplayed()
     }
 
@@ -82,19 +85,23 @@ class CajuzMailHistoryTest {
             }
         }
         ui.onNodeWithTag("cajuz-mail-chat-header").assertIsDisplayed()
+        ui.onNodeWithTag("cajuz-mail-html-content").assertDoesNotExist()
+        ui.onNodeWithText("Boletim semanal").performClick()
         ui.onNodeWithText("Programação", substring = true).assertDoesNotExist()
         ui.onNodeWithTag("cajuz-mail-open-formatting").assertDoesNotExist()
         ui.onNodeWithTag("cajuz-mail-html-content").assertIsDisplayed()
     }
 
-    @Test fun newestBodyOpensDirectlyAndOlderItemsAreAboveIt() {
+    @Test fun senderOpensCollapsedAndExpandsOnlyTheSelectedMessage() {
         val messages = (1..10).reversed().map { number ->
             MailHeader(number.toString(), "Assunto $number", "Contato <school@example.org>", "", false)
         }
+        val opened = mutableListOf<String>()
         val source = object : MailSource {
             override suspend fun inbox(refresh: Boolean) = error("History does not fetch any other mailbox")
             override suspend fun read(binding: String, id: String): String {
                 assertEquals("mailbox", binding)
+                opened += id
                 return "Mensagem $id"
             }
         }
@@ -106,9 +113,15 @@ class CajuzMailHistoryTest {
         }
         ui.onNodeWithTag("cajuz-mail-chat-header").assertIsDisplayed()
         ui.onNodeWithText("school@example.org").assertIsDisplayed()
+        ui.onNodeWithText("Assunto 10").assertIsDisplayed()
+        ui.onNodeWithTag("cajuz-mail-expanded-message").assertDoesNotExist()
+        ui.runOnIdle { assertEquals(emptyList<String>(), opened) }
+        ui.onNodeWithText("Assunto 10").performClick()
         ui.onNodeWithText("Mensagem 10").assertIsDisplayed()
-        ui.onNodeWithText("Assunto 1").assertDoesNotExist()
-        ui.onNodeWithTag("cajuz-mail-history").performScrollToIndex(0)
+        ui.onNodeWithTag("cajuz-mail-history").performScrollToIndex(9)
+        ui.onNodeWithText("Assunto 1").performClick()
         ui.onNodeWithText("Mensagem 1").assertIsDisplayed()
+        ui.onNodeWithText("Mensagem 10").assertDoesNotExist()
+        ui.runOnIdle { assertEquals(listOf("10", "1"), opened) }
     }
 }

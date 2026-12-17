@@ -104,16 +104,12 @@ internal fun mobileMailDocument(markup: String): String =
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <style>
-    html,body{margin:0;padding:0;width:100%;max-width:100%}
-    body{background:#fff;color:#202124;font:16px/1.45 sans-serif;padding:8px}
-    *,*::before,*::after{box-sizing:border-box;min-width:0!important;max-width:100%!important;overflow-wrap:anywhere!important}
-    table{width:100%!important;table-layout:fixed!important}
-    td,th{width:auto!important}
-    [nowrap], [style*="white-space"], a{white-space:normal!important}
-    pre,code{white-space:pre-wrap!important}
+    html,body{margin:0;padding:0;width:100%}
+    body{background:#fff;color:#202124;font:16px/1.45 sans-serif}
+    .mail-content{box-sizing:border-box;width:100%;max-width:100%;overflow-x:auto;padding:6px 8px}
+    .mail-content > section{max-width:100%}
+    table{max-width:100%}
+    p,li,blockquote,pre,code{overflow-wrap:break-word}
+    pre,code{white-space:pre-wrap}
     a{color:#1659a8}
-    @media(max-width:480px){
-      [style*="padding"],td,th{padding-inline-start:min(3vw,12px)!important;padding-inline-end:min(3vw,12px)!important}
-      [style*="margin"],blockquote,ul,ol{margin-inline-start:0!important;margin-inline-end:0!important}
-    }
-    </style></head><body>$markup</body></html>""".trimIndent()
+    </style></head><body><main class="mail-content">$markup</main></body></html>""".trimIndent()

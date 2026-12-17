@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
-import com.wa.beastclient.ui.components.DoodleBackground
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.mail.*
@@ -66,13 +65,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 private const val CFS_MAILBOX = "cfs"
 
@@ -338,11 +332,10 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
             Dialog(onDismissRequest = {}, properties = DialogProperties(
                 usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = false,
             )) {
-                DoodleBackground(modifier = Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
-                        MailHistory(thread, snapshot.binding, source, 0.dp, onBack = { openedSender = null },
-                            onSent = { refreshMailOnReturn = true }, showContactPhotos = showContactPhotos)
-                    }
+                Box(Modifier.fillMaxSize().background(LocalWaColors.current.appSurface)
+                    .windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
+                    MailHistory(thread, snapshot.binding, source, 0.dp, onBack = { openedSender = null },
+                        onSent = { refreshMailOnReturn = true }, showContactPhotos = showContactPhotos)
                 }
             }
         }
@@ -428,15 +421,12 @@ internal fun MailHistory(
     onSent: () -> Unit = {},
     showContactPhotos: Boolean = false,
 ) {
-    val chronology = remember(thread.messages) { thread.messages.asReversed() }
-    // Start on the newest item, using ordinary chronological layout so long messages
-    // open at their beginning, not at the bottom of their body.
-    val scroll = rememberLazyListState(initialFirstVisibleItemIndex = chronology.lastIndex.coerceAtLeast(0))
+    val messages = thread.messages
+    val scroll = rememberLazyListState()
     val cache = remember(binding, thread.key) { mutableStateMapOf<String, String>() }
-    val readers = remember(binding, thread.key) { Semaphore(2) }
-    val latestIncoming = thread.latestIncoming
     val persistedMailbox = source as? CachedImapMailSource
     val gmail = (persistedMailbox?.online ?: source as? ImapMailSource)?.takeIf { it.canReply }
+    var expandedId by remember(binding, thread.key) { mutableStateOf<String?>(null) }
     var replyTo by remember(binding, thread.key) { mutableStateOf<MailHeader?>(null) }
     var sending by remember(binding, thread.key) { mutableStateOf(false) }
     val sent = remember(binding, thread.key) { mutableStateListOf<String>() }
@@ -445,11 +435,20 @@ internal fun MailHistory(
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     val yesterday = stringResource(R.string.chat_yesterday)
-    val todayLabel = stringResource(R.string.chat_today)
-    fun closeHistory() { if (!sending) { if (replyTo != null) replyTo = null else onBack() } }
+    fun closeHistory() {
+        if (!sending) when {
+            replyTo != null -> replyTo = null
+            expandedId != null -> expandedId = null
+            else -> onBack()
+        }
+    }
     BackHandler { closeHistory() }
+    LaunchedEffect(expandedId) {
+        val index = messages.indexOfFirst { it.id == expandedId }
+        if (index >= 0) scroll.scrollToItem(index + sent.size)
+    }
     LaunchedEffect(sent.size) {
-        if (sent.isNotEmpty()) scroll.scrollToItem(chronology.size + sent.lastIndex)
+        if (sent.isNotEmpty()) scroll.scrollToItem(0)
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(colors.appSurface).padding(vertical = 4.dp).testTag("cajuz-mail-chat-header"),
@@ -468,97 +467,87 @@ internal fun MailHistory(
             }
         }
         LazyColumn(
-            Modifier.weight(1f).testTag("cajuz-mail-history"),
+            Modifier.fillMaxWidth().weight(1f).testTag("cajuz-mail-history"),
             state = scroll,
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
-            contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = bottomPadding + 12.dp),
+            contentPadding = PaddingValues(bottom = bottomPadding + 12.dp),
         ) {
-            itemsIndexed(chronology, key = { _, message -> "in:${message.id}" }) { index, message ->
-                var issue by remember { mutableStateOf<MailProblem?>(null) }
-                var attempt by remember { mutableIntStateOf(0) }
-                LaunchedEffect(binding, message.id, attempt) {
-                    if (cache.containsKey(message.id)) return@LaunchedEffect
-                    issue = null
-                    try { cache[message.id] = readers.withPermit { source.read(binding, message.id) } }
-                    catch (e: CancellationException) { throw e }
-                    catch (e: MailException) { issue = e.problem }
-                    catch (_: Exception) { issue = MailProblem.NETWORK }
+            itemsIndexed(sent.asReversed(), key = { index, _ -> "out:${sent.lastIndex - index}" }) { _, text ->
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(stringResource(R.string.cajuz_mail_sent), style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary)
+                    MailBodyText(text)
                 }
-                val wire = cache[message.id]
-                val body = remember(wire) { wire?.let(::decodeFormattedMail) }
-                val dateTime = message.timestampMillis?.let { Instant.ofEpochMilli(it).atZone(zone) }
-                val date = dateTime?.toLocalDate()
-                val prior = chronology.getOrNull(index - 1)?.timestampMillis?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
-                if (date != null && date != prior) {
-                    val day = when (date) {
-                        today -> todayLabel
-                        today.minusDays(1) -> yesterday
-                        else -> date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ROOT))
-                    }
-                    Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
-                        Text(day, Modifier.background(colors.elevatedBar, CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
+                HorizontalDivider(color = colors.textSecondary.copy(alpha = 0.15f))
+            }
+            items(messages, key = { "in:${it.id}" }) { message ->
+                val expanded = expandedId == message.id
+                val date = mailShortDate(message.timestampMillis, zone, today, yesterday)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                        .clickable(enabled = !sending) {
+                            expandedId = if (expanded) null else message.id
+                            replyTo = null
+                        }.testTag("cajuz-mail-message-row").padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(message.subject.ifBlank { stringResource(R.string.cajuz_mail_no_subject) },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (message.seen) FontWeight.Medium else FontWeight.Bold,
+                            color = if (expanded) colors.accentGreen else colors.textPrimary,
+                            maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                        if (message.outgoing) Text(stringResource(R.string.cajuz_mail_folder_sent),
                             style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
                     }
+                    if (date.isNotEmpty()) Text(date, Modifier.padding(start = 8.dp),
+                        style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                    if (!expanded) Icon(Icons.Rounded.ArrowDropDown, null, tint = colors.textSecondary)
                 }
-                Box(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp),
-                    contentAlignment = if (message.outgoing) Alignment.CenterEnd else Alignment.CenterStart) {
-                    Surface(
-                        Modifier.fillMaxWidth(0.88f).heightIn(min = if (body == null) 108.dp else 52.dp)
-                            .testTag(if (message.outgoing) "cajuz-mail-outgoing-bubble" else "cajuz-mail-incoming-bubble"),
-                        shape = if (message.outgoing) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
-                            else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp),
-                        color = if (message.outgoing) colors.outgoingBubble else colors.incomingBubble, contentColor = colors.textPrimary,
-                    ) {
-                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(message.subject.ifBlank { stringResource(R.string.cajuz_mail_no_subject) },
-                                style = MaterialTheme.typography.titleSmall, color = colors.accentGreen)
-                            when {
-                                body != null -> {
-                                    val html = body.html
-                                    if (html != null) {
-                                        FormattedMailBody(html)
-                                    } else {
-                                        MailBodyText(body.plain.ifBlank { stringResource(R.string.cajuz_mail_no_text) })
-                                    }
-                                }
-                                issue != null -> {
-                                    Text(stringResource(mailProblemRes(issue!!)), color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.bodySmall)
-                                    TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.cajuz_mail_retry)) }
-                                }
-                                else -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (expanded) {
+                    var issue by remember { mutableStateOf<MailProblem?>(null) }
+                    var attempt by remember { mutableIntStateOf(0) }
+                    LaunchedEffect(binding, message.id, attempt) {
+                        if (cache.containsKey(message.id)) return@LaunchedEffect
+                        issue = null
+                        try { cache[message.id] = source.read(binding, message.id) }
+                        catch (e: CancellationException) { throw e }
+                        catch (e: MailException) { issue = e.problem }
+                        catch (_: Exception) { issue = MailProblem.NETWORK }
+                    }
+                    val wire = cache[message.id]
+                    val body = remember(wire) { wire?.let(::decodeFormattedMail) }
+                    Column(Modifier.fillMaxWidth().testTag("cajuz-mail-expanded-message")) {
+                        when {
+                            body?.html != null -> FormattedMailBody(body.html)
+                            body != null -> Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                MailBodyText(body.plain.ifBlank { stringResource(R.string.cajuz_mail_no_text) })
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                                if (!message.outgoing && gmail != null && message.id != latestIncoming?.id && !sending && uncertain[message.id] != true) {
-                                    TextButton(onClick = { replyTo = message }) { Text(stringResource(R.string.cajuz_mail_reply)) }
-                                }
-                                if (dateTime != null) Text(dateTime.format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)),
-                                    style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                            issue != null -> Column(Modifier.padding(horizontal = 16.dp)) {
+                                Text(stringResource(mailProblemRes(issue!!)), color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.cajuz_mail_retry)) }
                             }
-                            if (uncertain[message.id] == true) Text(stringResource(R.string.cajuz_mail_send_uncertain),
-                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            else -> LinearProgressIndicator(Modifier.fillMaxWidth())
                         }
+                        if (!message.outgoing && gmail != null && replyTo == null && uncertain[message.id] != true) {
+                            TextButton(onClick = { replyTo = message }, enabled = !sending,
+                                modifier = Modifier.align(Alignment.End).padding(end = 8.dp)) {
+                                Text(stringResource(R.string.cajuz_mail_reply))
+                            }
+                        }
+                        if (uncertain[message.id] == true) Text(stringResource(R.string.cajuz_mail_send_uncertain),
+                            Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall)
                     }
                 }
-            }
-            itemsIndexed(sent, key = { index, _ -> "out:$index" }) { _, text ->
-                Box(Modifier.fillMaxWidth().padding(end = 6.dp), contentAlignment = Alignment.CenterEnd) {
-                    Surface(Modifier.fillMaxWidth(0.88f), shape = RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp),
-                        color = colors.outgoingBubble, contentColor = colors.textPrimary) {
-                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                            Text(text, style = MaterialTheme.typography.bodyMedium)
-                            Text(stringResource(R.string.cajuz_mail_sent), Modifier.align(Alignment.End),
-                                style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
-                        }
-                    }
-                }
+                HorizontalDivider(color = colors.textSecondary.copy(alpha = 0.15f))
             }
         }
-        val original = replyTo ?: latestIncoming
+        val original = replyTo
         if (original != null && gmail != null && uncertain[original.id] != true) key(binding, original.id) {
             GmailReplyBar(gmail, binding, original, drafts = persistedMailbox?.replyDrafts, explicitReply = replyTo != null, onDismiss = { replyTo = null },
                 onSendingChanged = { sending = it },
-                onAccepted = { text -> sent.add(text); replyTo = null; onSent() },
+                onAccepted = { text -> sent.add(text); replyTo = null; expandedId = null; onSent() },
                 onUncertain = { uncertain[original.id] = true; replyTo = null })
         }
     }
