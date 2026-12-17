@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,11 +40,17 @@ internal fun GoogleDriveEntry(
             finally { ready = true }
         }
         val selected = config
+        var showLocal by remember { mutableStateOf(false) }
+        BackHandler(enabled = showLocal) { showLocal = false }
         Column(Modifier.fillMaxSize()) {
             if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
             else if (selected != null && GoogleModule.DRIVE in selected.modules) {
                 if (error) Text(stringResource(R.string.carluz_drive_error))
-                Box(Modifier.weight(1f)) {
+                if (notes) TextButton(onClick = { showLocal = !showLocal }) {
+                    Text(stringResource(if (showLocal) R.string.carluz_notes_show_drive else R.string.carluz_notes_show_local))
+                }
+                if (showLocal && notes) Box(Modifier.weight(1f)) { legacy() }
+                else Box(Modifier.weight(1f)) {
                     GoogleDrivePane(account, selected.owner, notes, bottom, onOpenSettings, token) { expected ->
                         val latest = binding.settings()
                         latest?.owner?.subject == expected.subject && GoogleModule.DRIVE in latest.modules

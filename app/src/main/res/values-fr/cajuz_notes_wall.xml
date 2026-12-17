@@ -1,0 +1,20 @@
+<resources>
+    <string name="cajuz_wall_search">Rechercher des notes</string>
+    <string name="cajuz_wall_layout">Alterner entre grille et liste</string>
+    <string name="cajuz_wall_capture">Écrire une note…</string>
+    <string name="cajuz_wall_new_list">Nouvelle liste</string>
+    <string name="cajuz_wall_no_results">Aucune note trouvée.</string>
+    <string name="cajuz_wall_title">Notes</string>
+    <string name="cajuz_wall_pinned">Épinglées</string>
+    <string name="cajuz_wall_empty">Vos notes apparaîtront ici.</string>
+    <string name="cajuz_wall_untitled">Sans titre</string>
+    <string name="cajuz_wall_item">Élément de liste</string>
+    <string name="cajuz_wall_add_item">Ajouter un élément</string>
+    <string name="cajuz_wall_remove_item">Supprimer un élément</string>
+    <string name="cajuz_wall_make_list">Convertir en liste</string>
+    <string name="cajuz_wall_plain">Par défaut</string>
+    <string name="cajuz_wall_rose">Rose</string>
+    <string name="cajuz_wall_lilac">Lilas</string>
+    <string name="cajuz_wall_mint">Menthe</string>
+    <string name="cajuz_wall_sand">Sable</string>
+</resources>

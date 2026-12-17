@@ -1,0 +1,278 @@
+package com.wa.beastclient.ui.screens
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.staggeredgrid.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.wa.beastclient.R
+import com.wa.beastclient.domain.google.DriveNoteStyle
+import java.text.Normalizer
+import java.util.Locale
+
+@Composable
+internal fun CajuzFullNoteEditor(
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: @Composable () -> Unit,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = containerColor) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { title() }
+                    dismissButton()
+                    confirmButton()
+                }
+                Box(Modifier.fillMaxWidth().weight(1f)) { text() }
+            }
+        }
+    }
+}
+
+internal val noteTask = Regex("""^- \[([ xX])](?: (.*))?$""")
+private val noteMarks = Regex("\\p{M}+")
+private fun String.noteSearchKey() = Normalizer.normalize(this, Normalizer.Form.NFD)
+    .replace(noteMarks, "").lowercase(Locale.ROOT)
+
+internal data class CajuzWallNote(
+    val id: String,
+    val title: String,
+    val body: String,
+    val style: DriveNoteStyle = DriveNoteStyle(),
+)
+
+internal val cajuzNoteShape = RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp)
+
+@StringRes
+internal fun noteToneLabel(tone: String): Int = when (tone) {
+    "rose" -> R.string.cajuz_wall_rose
+    "lilac" -> R.string.cajuz_wall_lilac
+    "mint" -> R.string.cajuz_wall_mint
+    "sand" -> R.string.cajuz_wall_sand
+    else -> R.string.cajuz_wall_plain
+}
+
+@Composable
+internal fun noteToneColor(tone: String): Color {
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.surface.luminance() < .35f
+    return when (tone) {
+        "rose" -> if (dark) Color(0xFF392331) else Color(0xFFFBE9EE)
+        "lilac" -> if (dark) Color(0xFF302843) else Color(0xFFEEE9FB)
+        "mint" -> if (dark) Color(0xFF213930) else Color(0xFFE7F2ED)
+        "sand" -> if (dark) Color(0xFF392F25) else Color(0xFFF8EEDF)
+        else -> colors.surface
+    }
+}
+
+internal fun cleanNoteBody(body: String): String = body.lineSequence().filter { line ->
+    val item = noteTask.matchEntire(line)
+    item == null || item.groupValues[2].isNotBlank()
+}.joinToString("\n").trimEnd()
+
+@Composable
+internal fun CajuzNotesWall(
+    notes: List<CajuzWallNote>,
+    bottom: Dp,
+    ready: Boolean,
+    busy: Boolean,
+    onNew: (Boolean) -> Unit,
+    onOpen: (CajuzWallNote) -> Unit,
+    onPin: ((CajuzWallNote) -> Unit)? = null,
+    onToggle: ((CajuzWallNote, String) -> Unit)? = null,
+    above: LazyStaggeredGridScope.() -> Unit = {},
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var list by rememberSaveable { mutableStateOf(false) }
+    val searchKey = query.trim().noteSearchKey()
+    val results = remember(notes, searchKey) {
+        notes.filter { searchKey in (it.title + " " + it.body).noteSearchKey() }
+    }
+    val pinned = results.filter { it.style.pinned }
+    val others = results.filterNot { it.style.pinned }
+    val card: @Composable (CajuzWallNote) -> Unit = { note ->
+        OutlinedCard(
+            onClick = { onOpen(note) },
+            enabled = !busy,
+            shape = cajuzNoteShape,
+            colors = CardDefaults.outlinedCardColors(containerColor = noteToneColor(note.style.tone)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(start = 12.dp, top = 6.dp, end = 8.dp, bottom = 12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(note.title.ifBlank {
+                        note.body.lineSequence().firstOrNull { it.isNotBlank() }?.let { line ->
+                            noteTask.matchEntire(line)?.groupValues?.get(2) ?: line
+                        }.orEmpty().ifBlank { stringResource(R.string.cajuz_wall_untitled) }
+                    },
+                        Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    if (onPin != null) IconToggleButton(note.style.pinned, { onPin(note) }, enabled = !busy) {
+                        Icon(Icons.Rounded.PushPin,
+                            stringResource(if (note.style.pinned) R.string.cajuz_notes_unpin else R.string.cajuz_notes_pin),
+                            tint = if (note.style.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp))
+                    }
+                }
+                CajuzNotePreview(note.body, if (!busy && onToggle != null) ({ newBody -> onToggle(note, newBody) }) else null)
+            }
+        }
+    }
+    LazyVerticalStaggeredGrid(
+        columns = if (list) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(146.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = bottom + 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        verticalItemSpacing = 10.dp,
+    ) {
+        item("search", span = StaggeredGridItemSpan.FullLine) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true,
+                    shape = RoundedCornerShape(14.dp), placeholder = { Text(stringResource(R.string.cajuz_wall_search)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) })
+                IconToggleButton(list, { list = it }) {
+                    Icon(if (list) Icons.Rounded.ViewList else Icons.Rounded.GridView,
+                        stringResource(R.string.cajuz_wall_layout))
+                }
+            }
+        }
+        above()
+        if (ready) item("capture", span = StaggeredGridItemSpan.FullLine) {
+            Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 2.dp, color = MaterialTheme.colorScheme.surfaceContainer) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton({ onNew(false) }, Modifier.weight(1f), enabled = !busy) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.Add, contentDescription = null)
+                            Text(stringResource(R.string.cajuz_wall_capture))
+                        }
+                    }
+                    IconButton({ onNew(true) }, enabled = !busy) {
+                        Icon(Icons.Rounded.Checklist, stringResource(R.string.cajuz_wall_new_list))
+                    }
+                }
+            }
+        }
+        if (pinned.isNotEmpty()) {
+            item("pinned", span = StaggeredGridItemSpan.FullLine) {
+                Text(stringResource(R.string.cajuz_wall_pinned), style = MaterialTheme.typography.labelLarge)
+            }
+            items(pinned, key = { it.id }, itemContent = { card(it) })
+        }
+        if (pinned.isNotEmpty() && others.isNotEmpty()) {
+            item("notes", span = StaggeredGridItemSpan.FullLine) {
+                Text(stringResource(R.string.cajuz_wall_title), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        items(others, key = { it.id }, itemContent = { card(it) })
+        if (ready && results.isEmpty()) item("empty", span = StaggeredGridItemSpan.FullLine) {
+            Text(stringResource(if (searchKey.isBlank()) R.string.cajuz_wall_empty else R.string.cajuz_wall_no_results),
+                Modifier.padding(10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+internal fun CajuzNotePreview(body: String, onToggle: ((String) -> Unit)? = null) {
+    val lines = remember(body) { body.split('\n') }
+    for ((index, line) in lines.take(9).withIndex()) {
+        val item = noteTask.matchEntire(line)
+        if (item == null) {
+            if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall,
+                maxLines = 4, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            val checked = item.groupValues[1] != " "
+            val value = item.groupValues[2].ifBlank { stringResource(R.string.cajuz_wall_item) }
+            val toggle = if (onToggle == null) Modifier else Modifier.toggleable(checked, role = Role.Checkbox) { newValue ->
+                val next = lines.toMutableList()
+                next[index] = "- [" + (if (newValue) "x" else " ") + "] " + item.groupValues[2]
+                onToggle(next.joinToString("\n"))
+            }.heightIn(min = 40.dp)
+            Row(toggle.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked, onCheckedChange = null, modifier = Modifier.padding(end = 6.dp))
+                Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (checked) TextDecoration.LineThrough else TextDecoration.None)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CajuzNoteBodyField(body: String, onChange: (String) -> Unit, maxLength: Int, enabled: Boolean) {
+    val currentLines = remember(body) { body.split('\n') }
+    var checklist by rememberSaveable { mutableStateOf(body.isNotEmpty() && currentLines.all(noteTask::matches)) }
+
+    if (!checklist) {
+        OutlinedTextField(body, { onChange(it.take(maxLength)) }, Modifier.fillMaxWidth(), enabled = enabled,
+            label = { Text(stringResource(R.string.cajuz_notes_body)) }, minLines = 3, maxLines = 8)
+        TextButton(onClick = {
+            val next = currentLines.filter { it.isNotBlank() }.map { line ->
+                if (noteTask.matches(line)) line else "- [ ] $line"
+            }.ifEmpty { listOf("- [ ] ") }.joinToString("\n")
+            if (next.length <= maxLength) {
+                checklist = true
+                onChange(next)
+            }
+        }, enabled = enabled) {
+            Icon(Icons.Rounded.Checklist, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.cajuz_wall_make_list))
+        }
+        return
+    }
+
+    val lines = currentLines.filter(noteTask::matches).ifEmpty { listOf("- [ ] ") }
+    fun update(index: Int, replacement: String?) {
+        val next = lines.toMutableList()
+        if (replacement == null) next.removeAt(index) else next[index] = replacement
+        val value = next.joinToString("\n")
+        if (value.length <= maxLength) onChange(value)
+    }
+    for ((index, line) in lines.withIndex()) {
+        val item = noteTask.matchEntire(line) ?: continue
+        val checked = item.groupValues[1] != " "
+        val value = item.groupValues[2]
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked, onCheckedChange = { update(index, if (it) "- [x] $value" else "- [ ] $value") }, enabled = enabled)
+            OutlinedTextField(value,
+                { update(index, if (checked) "- [x] ${it.replace("\n", " ")}" else "- [ ] ${it.replace("\n", " ")}") },
+                Modifier.weight(1f), enabled = enabled, singleLine = true,
+                placeholder = { Text(stringResource(R.string.cajuz_wall_item)) })
+            IconButton({ update(index, null) }, enabled = enabled) {
+                Icon(Icons.Rounded.Close, stringResource(R.string.cajuz_wall_remove_item))
+            }
+        }
+    }
+    TextButton(onClick = {
+        val next = lines.joinToString("\n", postfix = "\n- [ ] ")
+        if (next.length <= maxLength) onChange(next)
+    }, enabled = enabled) { Text(stringResource(R.string.cajuz_wall_add_item)) }
+}

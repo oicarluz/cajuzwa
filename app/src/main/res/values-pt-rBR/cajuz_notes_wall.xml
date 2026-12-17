@@ -1,0 +1,26 @@
+<resources>
+    <string name="cajuz_wall_search">Buscar nas anotações</string>
+    <string name="cajuz_wall_layout">Alternar entre mural e lista</string>
+    <string name="cajuz_wall_capture">Escreva uma anotação…</string>
+    <string name="cajuz_wall_new_list">Nova lista</string>
+    <string name="cajuz_wall_no_results">Nenhuma anotação encontrada.</string>
+    <string name="cajuz_wall_title">Anotações</string>
+    <string name="cajuz_wall_pinned">Fixadas</string>
+    <string name="cajuz_wall_empty">Suas anotações aparecem aqui.</string>
+    <string name="cajuz_wall_untitled">Sem título</string>
+    <string name="cajuz_wall_item">Item da lista</string>
+    <string name="cajuz_wall_add_item">Adicionar item</string>
+    <string name="cajuz_wall_remove_item">Remover item</string>
+    <string name="cajuz_wall_make_list">Transformar em lista</string>
+    <string name="cajuz_wall_plain">Padrão</string>
+    <string name="cajuz_wall_rose">Rosa</string>
+    <string name="cajuz_wall_lilac">Lilás</string>
+    <string name="cajuz_wall_mint">Menta</string>
+    <string name="cajuz_wall_sand">Areia</string>
+    <string name="carluz_notes_copy_local">Copiar anotações deste aparelho</string>
+    <string name="carluz_notes_copy_explain">Copia só as anotações ainda não registradas nesta conta Google. Os originais ficam no aparelho.</string>
+    <string name="carluz_notes_copy_action">Copiar</string>
+    <string name="carluz_notes_copy_result">Anotações copiadas: %1$d</string>
+    <string name="carluz_notes_show_local">Neste aparelho</string>
+    <string name="carluz_notes_show_drive">Voltar ao Google Drive</string>
+</resources>

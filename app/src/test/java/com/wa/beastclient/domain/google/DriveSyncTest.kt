@@ -49,6 +49,23 @@ class DriveSyncTest {
         assertThrows(DriveIntegrityException::class.java) { DriveOp.read(raw) }
     }
 
+    @Test fun noteStyleRoundTripsAndKeepsChecklistTextCompatible() {
+        val previous = note("Anotação anterior")
+        assertNull(previous.noteStyle)
+        val style = DriveNoteStyle(pinned = true, tone = "lilac")
+        val revision = DriveOp.create(
+            "note", previous.entityId, listOf(previous.opId), mapOf("title" to "Hoje", "body" to "- [x] Conferir"), style,
+        )
+        val copy = DriveOp.read(revision.json())
+        assertEquals(style, copy.noteStyle)
+        assertEquals("- [x] Conferir", copy.data?.get("body"))
+        assertTrue(revision.sameContent(copy))
+        assertEquals(revision.opId, driveHeads(listOf(previous, copy)).single().single().opId)
+        val malformed = revision.json()
+        malformed.getJSONObject("noteStyle").put("tone", "unknown")
+        assertThrows(DriveIntegrityException::class.java) { DriveOp.read(malformed) }
+    }
+
     @Test fun delayedParentAndConcurrentDeleteDoNotLoseEdit() {
         val base = note("Raiz")
         val edit = note("Edição", base)

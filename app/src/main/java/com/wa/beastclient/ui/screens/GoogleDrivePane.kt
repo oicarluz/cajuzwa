@@ -5,12 +5,14 @@ import com.wa.beastclient.ui.components.cajuzFabInset
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,13 +23,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.google.*
+import com.wa.beastclient.domain.notes.CajuzNotesStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class DriveEdit(val kind: String, val data: Map<String, Any>, val basis: List<DriveOp> = emptyList())
+private data class DriveEdit(
+    val kind: String,
+    val data: Map<String, Any>,
+    val basis: List<DriveOp> = emptyList(),
+    val noteStyle: DriveNoteStyle = DriveNoteStyle(),
+)
 private fun DriveOp.field(key: String) = data?.get(key) as? String ?: ""
 private fun drivePosition(op: DriveOp) = (op.data?.get("position") as? Number)?.toDouble() ?: 0.0
 
@@ -52,6 +60,9 @@ internal fun GoogleDrivePane(
     var board by remember(journal) { mutableStateOf<String?>(null) }
     var edit by remember(journal) { mutableStateOf<DriveEdit?>(null) }
     var deletion by remember(journal) { mutableStateOf<DriveEdit?>(null) }
+    var copyLocal by remember(journal) { mutableStateOf(false) }
+    var copiedCount by remember(journal) { mutableStateOf<Int?>(null) }
+    val localStore = remember(context) { CajuzNotesStore(context) }
     var conflict by remember(journal) { mutableStateOf<List<DriveOp>?>(null) }
     suspend fun guard() { check(currentAccount(owner)) }
     suspend fun update(access: VerifiedGoogleAccess?) {
@@ -96,15 +107,15 @@ internal fun GoogleDrivePane(
     val disputes = heads.filter { it.size > 1 && if (notes) it.first().kind == "note" else it.first().kind != "note" }
     val pending = records?.any { it.pending } == true
 
-    fun commit(draft: DriveEdit, data: Map<String, Any>?) {
+    fun commit(draft: DriveEdit, data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null) {
         scope.launch {
             if (busy) return@launch
             busy = true
             error = false
             try {
                 val op = draft.basis.firstOrNull()?.let { base ->
-                    DriveOp.create(draft.kind, base.entityId, draft.basis.map(DriveOp::opId), data)
-                } ?: DriveOp.create(draft.kind, data = data)
+                    DriveOp.create(draft.kind, base.entityId, draft.basis.map(DriveOp::opId), data, noteStyle)
+                } ?: DriveOp.create(draft.kind, data = data, noteStyle = noteStyle)
                 withContext(Dispatchers.IO) { guard(); sync.enqueue(op) }
                 edit = null
                 deletion = null
@@ -117,100 +128,198 @@ internal fun GoogleDrivePane(
             finally { busy = false }
         }
     }
-    fun revise(op: DriveOp) { edit = DriveEdit(op.kind, op.data.orEmpty(), listOf(op)) }
+    fun draftFor(op: DriveOp) = DriveEdit(op.kind, op.data.orEmpty(), listOf(op), op.noteStyle ?: DriveNoteStyle())
+    fun importLocalNotes() {
+        if (busy || verified == null) return
+        busy = true
+        copyLocal = false
+        copiedCount = null
+        scope.launch {
+            try {
+                // Pull first so an edit, conflict or tombstone already in Drive prevents a duplicate copy.
+                update(verified)
+                copiedCount = withContext(Dispatchers.IO) {
+                    guard()
+                    val local = localStore.load(accountScope).getOrThrow()
+                    val known = journal.records().map { it.op.entityId }.toMutableSet()
+                    var queued = 0
+                    for (note in local) {
+                        guard()
+                        val stableId = runCatching { java.util.UUID.fromString(note.id).toString() }.getOrNull()
+                            ?.takeIf { it == note.id } ?: continue
+                        if (note.title.isBlank() && note.body.isBlank() || !known.add(stableId)) continue
+                        val operation = DriveOp.create("note", entityId = stableId, data = mapOf(
+                            "title" to note.title, "body" to note.body), noteStyle = DriveNoteStyle(pinned = note.pinned))
+                        sync.enqueue(operation)
+                        queued++
+                    }
+                    queued
+                }
+                reload()
+                update(verified)
+                reload()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { error = true }
+            finally { busy = false }
+        }
+    }
+    fun revise(op: DriveOp) { edit = draftFor(op) }
+    val refreshFromScreen = {
+        if (verified == null || error) onConnect() else scope.launch { refresh(verified) }
+        Unit
+    }
 
     Box(Modifier.fillMaxSize()) {
-        CajuzPullRefreshBox(busy, !busy, {
-            if (verified == null || error) onConnect() else scope.launch { refresh(verified) }
-        }, Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 76.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (busy) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            if (error || pending || verified == null) item("state") {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(if (error) R.string.carluz_drive_error else R.string.carluz_drive_pending),
-                        Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = {
-                        if (verified == null || error) onConnect() else scope.launch { refresh(verified) }
-                    }, enabled = !busy) {
-                        Text(stringResource(if (verified == null || error) R.string.carluz_drive_connect else R.string.carluz_drive_sync))
+        CajuzPullRefreshBox(busy, !busy, refreshFromScreen, Modifier.fillMaxSize()) {
+            if (notes) {
+                val byId = activeNotes.associateBy { it.entityId }
+                CajuzNotesWall(
+                    notes = activeNotes.map { CajuzWallNote(it.entityId, it.field("title"), it.field("body"), it.noteStyle ?: DriveNoteStyle()) },
+                    bottom = bottomPadding, ready = records != null, busy = busy,
+                    onNew = { checklist -> edit = DriveEdit("note", mapOf("title" to "", "body" to if (checklist) "- [ ] " else "")) },
+                    onOpen = { revise(byId.getValue(it.id)) },
+                    onPin = {
+                        val note = byId.getValue(it.id)
+                        commit(draftFor(note), note.data, it.style.copy(pinned = !it.style.pinned))
+                    },
+                    onToggle = { item, body ->
+                        val note = byId.getValue(item.id)
+                        commit(draftFor(note), note.data.orEmpty() + ("body" to body), item.style)
+                    },
+                ) {
+                    item(span = StaggeredGridItemSpan.FullLine) {
+                    Column {
+                        if (verified != null) TextButton(onClick = { copyLocal = true }, enabled = !busy) {
+                            Text(stringResource(R.string.carluz_notes_copy_local))
+                        }
+                        copiedCount?.takeUnless { error }?.let { count ->
+                            Text(stringResource(R.string.carluz_notes_copy_result, count))
+                        }
                     }
                 }
-            }
-            items(disputes, key = { "versions:${it.first().entityId}" }) { versions ->
-                OutlinedCard(onClick = { conflict = versions }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.carluz_drive_conflict), Modifier.padding(12.dp))
-                }
-            }
-            if (notes) {
-                items(activeNotes, key = { it.entityId }) { note ->
-                    OutlinedCard(onClick = { revise(note) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp)) {
-                            if (note.field("title").isNotBlank()) Text(note.field("title"), style = MaterialTheme.typography.titleMedium)
-                            Text(note.field("body"), maxLines = 6)
+                if (busy) item("note-loading", span = StaggeredGridItemSpan.FullLine) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    if (error || pending || verified == null) item("note-state", span = StaggeredGridItemSpan.FullLine) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(if (error) R.string.carluz_drive_error else R.string.carluz_drive_pending),
+                                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = refreshFromScreen, enabled = !busy) {
+                                Text(stringResource(if (verified == null || error) R.string.carluz_drive_connect else R.string.carluz_drive_sync))
+                            }
+                        }
+                    }
+                    disputes.forEach { versions ->
+                        item("versions:" + versions.first().entityId, span = StaggeredGridItemSpan.FullLine) {
+                            OutlinedCard(onClick = { conflict = versions }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.carluz_drive_conflict), Modifier.padding(12.dp))
+                            }
                         }
                     }
                 }
             } else {
-                item("boards") {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        boards.forEach { entry ->
-                            FilterChip(selectedBoard?.entityId == entry.entityId, onClick = { board = entry.entityId },
-                                label = { Text(entry.field("title")) })
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 76.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (busy) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    if (error || pending || verified == null) item("state") {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(if (error) R.string.carluz_drive_error else R.string.carluz_drive_pending),
+                                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                if (verified == null || error) onConnect() else scope.launch { refresh(verified) }
+                            }, enabled = !busy) {
+                                Text(stringResource(if (verified == null || error) R.string.carluz_drive_connect else R.string.carluz_drive_sync))
+                            }
                         }
                     }
-                    if (selectedBoard != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(onClick = { revise(selectedBoard) }, enabled = !busy) { Text(stringResource(R.string.carluz_drive_edit_board)) }
-                        TextButton(onClick = {
-                            edit = DriveEdit("column", mapOf("boardId" to selectedBoard.entityId, "title" to "",
-                                "position" to ((columns.maxOfOrNull(::drivePosition) ?: 0.0) + 1024)))
-                        }, enabled = !busy) { Text(stringResource(R.string.carluz_drive_new_column)) }
+                    items(disputes, key = { "versions:${it.first().entityId}" }) { versions ->
+                        OutlinedCard(onClick = { conflict = versions }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.carluz_drive_conflict), Modifier.padding(12.dp))
+                        }
                     }
-                }
-                items(columns, key = { it.entityId }) { column ->
-                    OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            TextButton(onClick = { revise(column) }, enabled = !busy) {
-                                Text(column.field("title"), style = MaterialTheme.typography.titleMedium)
+                    item("boards") {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            boards.forEach { entry ->
+                                FilterChip(selectedBoard?.entityId == entry.entityId, onClick = { board = entry.entityId },
+                                    label = { Text(entry.field("title")) })
                             }
-                            val cards = allCards.filter { it.field("columnId") == column.entityId }
-                                .sortedWith(compareBy(::drivePosition, DriveOp::entityId))
-                            cards.forEach { card ->
-                                Card(onClick = { revise(card) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                                    Text(card.field("title").ifBlank { card.field("body") }, Modifier.padding(10.dp), maxLines = 3)
-                                }
-                            }
+                        }
+                        if (selectedBoard != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(onClick = { revise(selectedBoard) }, enabled = !busy) { Text(stringResource(R.string.carluz_drive_edit_board)) }
                             TextButton(onClick = {
-                                edit = DriveEdit("card", mapOf("boardId" to column.field("boardId"),
-                                    "columnId" to column.entityId, "title" to "", "body" to "",
-                                    "position" to ((cards.maxOfOrNull(::drivePosition) ?: 0.0) + 1024)))
-                            }, enabled = !busy) { Text(stringResource(R.string.carluz_drive_new_card)) }
+                                edit = DriveEdit("column", mapOf("boardId" to selectedBoard.entityId, "title" to "",
+                                    "position" to ((columns.maxOfOrNull(::drivePosition) ?: 0.0) + 1024)))
+                            }, enabled = !busy) { Text(stringResource(R.string.carluz_drive_new_column)) }
+                        }
+                    }
+                    items(columns, key = { it.entityId }) { column ->
+                        OutlinedCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                TextButton(onClick = { revise(column) }, enabled = !busy) {
+                                    Text(column.field("title"), style = MaterialTheme.typography.titleMedium)
+                                }
+                                val cards = allCards.filter { it.field("columnId") == column.entityId }
+                                    .sortedWith(compareBy(::drivePosition, DriveOp::entityId))
+                                cards.forEach { card ->
+                                    Card(onClick = { revise(card) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                                        Text(card.field("title").ifBlank { card.field("body") }, Modifier.padding(10.dp), maxLines = 3)
+                                    }
+                                }
+                                TextButton(onClick = {
+                                    edit = DriveEdit("card", mapOf("boardId" to column.field("boardId"),
+                                        "columnId" to column.entityId, "title" to "", "body" to "",
+                                        "position" to ((cards.maxOfOrNull(::drivePosition) ?: 0.0) + 1024)))
+                                }, enabled = !busy) { Text(stringResource(R.string.carluz_drive_new_card)) }
+                            }
                         }
                     }
                 }
             }
         }
         }
-        CajuzFab(onClick = {
-            val kind = if (notes) "note" else "board"
-            edit = DriveEdit(kind, if (notes) mapOf("title" to "", "body" to "") else mapOf("title" to ""))
+        if (!notes) CajuzFab(onClick = {
+            edit = DriveEdit("board", mapOf("title" to ""))
         }, modifier = Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottomPadding)) {
-            Icon(Icons.Rounded.Add, stringResource(if (notes) R.string.carluz_drive_new_note else R.string.carluz_drive_new_board))
+            Icon(Icons.Rounded.Add, stringResource(R.string.carluz_drive_new_board))
         }
     }
     edit?.let { draft ->
         key(draft) {
             var title by remember { mutableStateOf(draft.data["title"] as? String ?: "") }
             var body by remember { mutableStateOf(draft.data["body"] as? String ?: "") }
+            var style by remember { mutableStateOf(draft.noteStyle) }
+            val isNote = draft.kind == "note"
             var column by remember { mutableStateOf(draft.data["columnId"] as? String ?: "") }
             val canDelete = draft.basis.size == 1 || draft.basis.any { it.deleted }
-            AlertDialog(onDismissRequest = { if (!busy) edit = null },
-                title = { Text(stringResource(if (draft.basis.isEmpty()) R.string.carluz_drive_new else R.string.carluz_drive_edit)) },
+            val noteEditor = draft.kind == "note"
+            CajuzDriveEditor(noteEditor, onDismissRequest = { if (!busy) edit = null },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(if (isNote && draft.basis.isEmpty()) R.string.carluz_drive_new_note
+                            else if (draft.basis.isEmpty()) R.string.carluz_drive_new else R.string.carluz_drive_edit),
+                            Modifier.weight(1f))
+                        if (isNote) IconToggleButton(style.pinned, { style = style.copy(pinned = it) }, enabled = !busy) {
+                            Icon(Icons.Rounded.PushPin, stringResource(if (style.pinned) R.string.cajuz_notes_unpin else R.string.cajuz_notes_pin))
+                        }
+                    }
+                },
+                shape = if (isNote) cajuzNoteShape else AlertDialogDefaults.shape,
+                containerColor = if (isNote) noteToneColor(style.tone) else AlertDialogDefaults.containerColor,
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(title, { title = it.take(300) }, label = { Text(stringResource(R.string.carluz_drive_title)) }, singleLine = true)
+                        OutlinedTextField(title, { title = it.take(300) }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text(stringResource(R.string.carluz_drive_title)) }, singleLine = true)
                         if (draft.data.containsKey("body")) {
-                            OutlinedTextField(body, { body = it.take(100_000) }, label = { Text(stringResource(R.string.carluz_drive_body)) }, minLines = 3)
+                            if (isNote) CajuzNoteBodyField(body, { body = it }, 100_000, !busy)
+                            else OutlinedTextField(body, { body = it.take(100_000) }, Modifier.fillMaxWidth(),
+                                enabled = !busy, label = { Text(stringResource(R.string.carluz_drive_body)) }, minLines = 3, maxLines = 9)
+                        }
+                        if (isNote) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                DriveNoteStyle.tones.forEach { tone ->
+                                    FilterChip(style.tone == tone, { style = style.copy(tone = tone) },
+                                        label = { Text(stringResource(noteToneLabel(tone))) }, enabled = !busy)
+                                }
+                            }
                         }
                         if (draft.kind == "card" && columns.isNotEmpty()) {
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -228,17 +337,24 @@ internal fun GoogleDrivePane(
                     TextButton(onClick = {
                         val data = draft.data.toMutableMap()
                         data["title"] = title
-                        if ("body" in data) data["body"] = body
+                        if ("body" in data) data["body"] = if (isNote) cleanNoteBody(body) else body
                         if (draft.kind == "card" && column != draft.data["columnId"]) {
                             data["columnId"] = column
                             data["position"] = (allCards.filter { it.field("columnId") == column }.maxOfOrNull(::drivePosition) ?: 0.0) + 1024
                         }
-                        commit(draft, data)
-                    }, enabled = !busy && (title.isNotBlank() || body.isNotBlank())) { Text(stringResource(R.string.carluz_drive_save)) }
+                        commit(draft, data, style.takeIf { isNote })
+                    }, enabled = !busy && (title.isNotBlank() || (if (isNote) cleanNoteBody(body) else body).isNotBlank())) { Text(stringResource(R.string.carluz_drive_save)) }
                 },
                 dismissButton = { TextButton(onClick = { edit = null }, enabled = !busy) { Text(stringResource(R.string.common_cancel)) } })
         }
     }
+    if (copyLocal) AlertDialog(
+        onDismissRequest = { copyLocal = false },
+        title = { Text(stringResource(R.string.carluz_notes_copy_local)) },
+        text = { Text(stringResource(R.string.carluz_notes_copy_explain)) },
+        confirmButton = { TextButton(onClick = ::importLocalNotes) { Text(stringResource(R.string.carluz_notes_copy_action)) } },
+        dismissButton = { TextButton(onClick = { copyLocal = false }) { Text(stringResource(R.string.common_cancel)) } },
+    )
     deletion?.let { draft ->
         AlertDialog(onDismissRequest = { if (!busy) deletion = null },
             title = { Text(stringResource(R.string.carluz_drive_delete_question)) },
@@ -253,12 +369,31 @@ internal fun GoogleDrivePane(
                     versions.forEach { selected ->
                         TextButton(onClick = {
                             conflict = null
-                            val draft = DriveEdit(selected.kind, selected.data.orEmpty(), versions)
+                            val draft = DriveEdit(selected.kind, selected.data.orEmpty(), versions, selected.noteStyle ?: DriveNoteStyle())
                             if (selected.deleted) deletion = draft else edit = draft
-                        }) { Text(if (selected.deleted) stringResource(R.string.carluz_drive_delete)
-                        else listOf(selected.field("title"), selected.field("body")).filter(String::isNotBlank).joinToString("\n")) }
+                        }) {
+                            if (selected.deleted) Text(stringResource(R.string.carluz_drive_delete))
+                            else Column {
+                                if (selected.field("title").isNotBlank()) Text(selected.field("title"))
+                                if (selected.kind == "note") CajuzNotePreview(selected.field("body"))
+                                else Text(selected.field("body"))
+                            }
+                        }
                     }
                 }
             }, confirmButton = { TextButton(onClick = { conflict = null }) { Text(stringResource(R.string.common_cancel)) } })
     }
+}
+
+
+@Composable
+private fun CajuzDriveEditor(
+    note: Boolean, onDismissRequest: () -> Unit, title: @Composable () -> Unit,
+    text: @Composable () -> Unit, confirmButton: @Composable () -> Unit,
+    dismissButton: @Composable () -> Unit,
+    shape: androidx.compose.ui.graphics.Shape, containerColor: androidx.compose.ui.graphics.Color,
+) {
+    if (note) CajuzFullNoteEditor(onDismissRequest, title, text, confirmButton, dismissButton, containerColor)
+    else AlertDialog(onDismissRequest = onDismissRequest, title = title, text = text,
+        confirmButton = confirmButton, dismissButton = dismissButton, shape = shape, containerColor = containerColor)
 }
