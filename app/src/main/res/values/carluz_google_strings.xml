@@ -1,0 +1,22 @@
+<resources>
+    <string name="carluz_google_calendar_connect">Connect Google Calendar</string>
+    <string name="carluz_google_calendar_choose">Choose Google calendar</string>
+    <string name="carluz_google_calendar_empty">No owned Google calendars</string>
+    <string name="carluz_google_calendar_error">Could not load Google Calendar</string>
+    <string name="carluz_google_calendar_disconnect">Disconnect Google Calendar</string>
+    <string name="carluz_google_gmail_connect">Connect Gmail</string>
+    <string name="carluz_google_gmail_error">Could not connect Gmail</string>
+    <string name="carluz_google_event_new">New Google event</string>
+    <string name="carluz_google_event_edit">Edit this occurrence</string>
+    <string name="carluz_google_event_title">Event title</string>
+    <string name="carluz_google_event_location">Location</string>
+    <string name="carluz_google_event_description">Description</string>
+    <string name="carluz_google_event_all_day">All day</string>
+    <string name="carluz_google_event_start">Start</string>
+    <string name="carluz_google_event_end">End</string>
+    <string name="carluz_google_event_delete_confirm">Delete this occurrence?</string>
+    <string name="carluz_google_event_delete">Delete</string>
+    <string name="carluz_google_event_cancel">Cancel</string>
+    <string name="carluz_google_event_save">Save</string>
+    <string name="carluz_google_event_existing_hint">Date and time remain unchanged.</string>
+</resources>

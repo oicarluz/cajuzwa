@@ -220,7 +220,7 @@ private fun CajuzAgendaContent(
             val restored = restoreCajuzCalendarOutcomes(source, calendars, zone, outcomes)
             outcomes = restored
             detail?.let { event ->
-                if (event.calendarId?.startsWith("cfs:") != true &&
+                if (!event.calendarId.startsWith("google:") && event.calendarId.startsWith("cfs:") != true &&
                     restored.none { it.subscription.id == event.calendarId }) detail = null
             }
             outcomes = readCajuzCalendars(source, calendars, zone, restored, retryOnly = selectedRetry)
@@ -306,11 +306,13 @@ private fun CajuzAgendaContent(
         }
     }
 
+    var googleEvents by remember { mutableStateOf<List<CajuzCalendarEvent>>(emptyList()) }
     val defaultCalendar = stringResource(R.string.cajuz_ical_legacy_name)
-    val calendarChoices = remember(outcomes, schools, linkedEvents, defaultCalendar, schoolsName) {
+    val calendarChoices = remember(outcomes, schools, linkedEvents, googleEvents, defaultCalendar, schoolsName) {
         buildMap {
             outcomes.forEach { put(it.subscription.id, it.subscription.name.ifBlank { defaultCalendar }) }
             if (schools != null) put(schoolsCalendarId, schoolsName)
+            googleEvents.forEach { put(it.calendarId, it.calendarName) }
             linkedEvents.forEach { put(it.calendarId, it.calendarName.ifBlank { defaultCalendar }) }
         }
     }
@@ -321,8 +323,8 @@ private fun CajuzAgendaContent(
         if (!isActive) calendarMenuOpen = false
         if (isActive && !refreshing && !schoolsLoading && chosenCalendar?.let { it !in calendarChoices } == true) chosenCalendar = null
     }
-    val entries = remember(outcomes, schoolsEvents, linkedEvents, calendarFilter) {
-        (outcomes.flatMap { it.feed?.events.orEmpty() } + schoolsEvents + linkedEvents)
+    val entries = remember(outcomes, schoolsEvents, linkedEvents, googleEvents, calendarFilter) {
+        (outcomes.flatMap { it.feed?.events.orEmpty() } + schoolsEvents + linkedEvents + googleEvents)
             .filter { calendarFilter == null || it.calendarId == calendarFilter }
             .sortedWith(compareBy({ it.start }, { it.title }, { it.id }))
     }
@@ -360,7 +362,7 @@ private fun CajuzAgendaContent(
             if (event.allDay) stringResource(R.string.cajuz_ical_all_day) else timeFormat.format(event.start))
     }
 
-    if (isActive) detail?.let { event ->
+    if (isActive) detail?.takeUnless { it.calendarId.startsWith("google:") }?.let { event ->
         CajuzCalendarEventDialog(event, sourceTints[event.calendarId] ?: colors.accentGreen) { detail = null }
     }
     val hasPartialImport = outcomes.any { it.feed?.incomplete == true } || schoolsPartial || linkedPartial
@@ -426,6 +428,11 @@ private fun CajuzAgendaContent(
                 }
                 AgendaChip(stringResource(label), section == tab, reducedMotion) { selectSection(tab) }
             }
+        }
+        if (accountScope.isNotBlank()) {
+            GoogleCalendarControl(accountScope, today, selectedDay, zone, refresh.nonce,
+                show = isActive && section < AgendaSection.TASKS,
+                edit = detail?.takeIf { it.calendarId.startsWith("google:") }, closeEdit = { detail = null }) { googleEvents = it }
         }
         Box(
             Modifier.fillMaxWidth().weight(1f).clipToBounds()

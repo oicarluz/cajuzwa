@@ -1,5 +1,14 @@
 package com.wa.beastclient.ui.screens
 
+import android.app.Activity
+import androidx.activity.result.IntentSenderRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.wa.beastclient.domain.google.GoogleAccess
+import com.wa.beastclient.domain.google.GoogleGmailSource
+import com.wa.beastclient.domain.google.GoogleModule
+import com.wa.beastclient.domain.google.GoogleOwner
+import com.wa.beastclient.domain.google.GoogleOwnerBinding
+
 import android.Manifest
 import android.net.Uri
 import android.webkit.WebResourceRequest
@@ -110,22 +119,56 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { storageError = true }
     }
+    val activity = LocalContext.current.googleActivity()
+    val googleAuth = remember(activity) { activity?.let(::GoogleAccess) }
+    val ownerBinding = remember(context, accountScope) { GoogleOwnerBinding(context, accountScope) }
+    var gmail by remember { mutableStateOf<GoogleOwner?>(null) }
+    var googleError by remember { mutableStateOf(false) }
+    suspend fun connectGmail(result: AuthorizationResult) {
+        val session = requireNotNull(googleAuth).verified(result, ownerBinding.load())
+        gmail = ownerBinding.bind(session)
+        selected = "google-gmail"
+    }
+    val gmailLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        scope.launch {
+            try {
+                val data = result.data
+                if (result.resultCode == Activity.RESULT_OK && data != null) {
+                    connectGmail(requireNotNull(googleAuth).resolve(data))
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { googleError = true }
+            finally { busy = false }
+        }
+    }
+    val gmailSource = remember(gmail, googleAuth) {
+        val owner = gmail
+        if (owner == null || googleAuth == null) null else GoogleGmailSource(owner, access = {
+            try {
+                val access = googleAuth.verified(googleAuth.request(GoogleModule.GMAIL, owner), owner)
+                ownerBinding.bind(access)
+                access
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { throw MailException(MailProblem.AUTH) }
+        })
+    }
     val manual = accounts.firstOrNull { it.id == selected }
     val offlineCaches = remember(accountScope) { mutableMapOf<String, OfflineMailCache>() }
-    val source = remember(selected, school, manual) {
-        if (selected == CFS_MAILBOX) school?.let { SchoolMailSource(it) }
+    val source = remember(selected, school, manual, gmailSource) {
+        if (selected == "google-gmail") gmailSource
+        else if (selected == CFS_MAILBOX) school?.let { SchoolMailSource(it) }
         else manual?.let {
             CachedImapMailSource(ImapMailSource(it), offlineCaches.getOrPut(it.id) { OfflineMailCache(context, accountScope, it) })
         }
     }
     val imap = (source as? CachedImapMailSource)?.online
-    var folderChoices by remember(source) { mutableStateOf(listOf(MailFolder.INBOX)) }
+    var folderChoices by remember(source) { mutableStateOf(if (source is GoogleGmailSource) MailFolder.entries.toList() else listOf(MailFolder.INBOX)) }
     var selectedFolder by remember(source) { mutableStateOf(MailFolder.INBOX) }
     var foldersOpen by remember(source) { mutableStateOf(false) }
     var folderLoading by remember(source) { mutableStateOf(false) }
     var folderError by remember(source) { mutableStateOf<MailProblem?>(null) }
     val mailbox = remember(source, selectedFolder) {
-        if (selectedFolder == MailFolder.INBOX) source else imap?.sourceFor(selectedFolder)
+        if (selectedFolder == MailFolder.INBOX) source else (source as? GoogleGmailSource)?.sourceFor(selectedFolder) ?: imap?.sourceFor(selectedFolder)
     }
     LaunchedEffect(imap, foldersOpen) {
         if (imap != null && foldersOpen) {
@@ -143,11 +186,12 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MailAccountPill(stringResource(R.string.cajuz_mail_cfs), selected == CFS_MAILBOX) { selected = CFS_MAILBOX }
+                gmail?.let { MailAccountPill(it.email, selected == "google-gmail") { selected = "google-gmail" } }
                 accounts.forEach { item ->
                     MailAccountPill(item.address, selected == item.id) { selected = item.id }
                 }
             }
-            if (imap != null) Box {
+            if (imap != null || source is GoogleGmailSource) Box {
                 TextButton(onClick = { foldersOpen = true }, modifier = Modifier.testTag("cajuz-mail-folder-selector"),
                     contentPadding = PaddingValues(horizontal = 5.dp)) {
                     Text(stringResource(mailFolderRes(selectedFolder)), maxLines = 1)
@@ -172,6 +216,20 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
                     DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_mail_add)) },
                         enabled = vaultReady && !busy && accounts.size < 16,
                         onClick = { menuOpen = false; addIssue = null; addAccount = true })
+                    if (googleAuth != null) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.carluz_google_gmail_connect)) },
+                        enabled = !busy, onClick = {
+                            menuOpen = false; busy = true; googleError = false
+                            scope.launch {
+                                try {
+                                    val request = googleAuth.request(GoogleModule.GMAIL, ownerBinding.load())
+                                    val pending = request.pendingIntent
+                                    if (pending != null) gmailLauncher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
+                                    else { connectGmail(request); busy = false }
+                                } catch (e: CancellationException) { throw e }
+                                catch (_: Exception) { busy = false; googleError = true }
+                            }
+                        })
                     if (!contactsPermission) DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_mail_contact_photos)) },
                         onClick = { menuOpen = false; askContacts.launch(Manifest.permission.READ_CONTACTS) })
                     if (manual != null) DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_mail_remove)) },
@@ -180,6 +238,7 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
                 }
             }
         }
+        if (googleError) Text(stringResource(R.string.carluz_google_gmail_error), color = MaterialTheme.colorScheme.error)
         if (storageError) {
             Text(stringResource(R.string.cajuz_mail_storage_error), color = MaterialTheme.colorScheme.error)
         }

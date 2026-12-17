@@ -1,0 +1,22 @@
+<resources>
+    <string name="carluz_google_calendar_connect">Conectar Google Agenda</string>
+    <string name="carluz_google_calendar_choose">Escolher agenda do Google</string>
+    <string name="carluz_google_calendar_empty">Nenhuma agenda própria encontrada</string>
+    <string name="carluz_google_calendar_error">Não foi possível carregar o Google Agenda</string>
+    <string name="carluz_google_calendar_disconnect">Desconectar Google Agenda</string>
+    <string name="carluz_google_gmail_connect">Conectar Gmail</string>
+    <string name="carluz_google_gmail_error">Não foi possível conectar o Gmail</string>
+    <string name="carluz_google_event_new">Novo evento no Google</string>
+    <string name="carluz_google_event_edit">Editar esta ocorrência</string>
+    <string name="carluz_google_event_title">Título do evento</string>
+    <string name="carluz_google_event_location">Local</string>
+    <string name="carluz_google_event_description">Descrição</string>
+    <string name="carluz_google_event_all_day">Dia todo</string>
+    <string name="carluz_google_event_start">Início</string>
+    <string name="carluz_google_event_end">Fim</string>
+    <string name="carluz_google_event_delete_confirm">Excluir esta ocorrência?</string>
+    <string name="carluz_google_event_delete">Excluir</string>
+    <string name="carluz_google_event_cancel">Cancelar</string>
+    <string name="carluz_google_event_save">Salvar</string>
+    <string name="carluz_google_event_existing_hint">A data e o horário não serão alterados.</string>
+</resources>

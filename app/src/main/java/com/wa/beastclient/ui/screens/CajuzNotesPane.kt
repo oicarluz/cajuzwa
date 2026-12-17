@@ -31,6 +31,13 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun CajuzNotesPane(account: String, generation: Long, bottomPadding: Dp, onOpenProfile: () -> Unit) {
+    GoogleDriveEntry(account, generation, notes = true, bottom = bottomPadding) {
+        CajuzNotesPreviousPane(account, generation, bottomPadding, onOpenProfile)
+    }
+}
+
+@Composable
+private fun CajuzNotesPreviousPane(account: String, generation: Long, bottomPadding: Dp, onOpenProfile: () -> Unit) {
     if (account.isBlank()) {
         Text(stringResource(R.string.cajuz_notes_no_account), Modifier.padding(16.dp))
         return

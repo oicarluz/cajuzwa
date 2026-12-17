@@ -1,0 +1,130 @@
+package com.wa.beastclient.domain.google
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/** Wire schema shared with Carluz Web 0.16.1. The Drive file ID is not an operation ID. */
+internal class DriveOp private constructor(
+    val opId: String, val entityId: String, val kind: String, val parents: List<String>,
+    val deleted: Boolean, val data: Map<String, Any>?, private val extras: String,
+) {
+    fun json(): JSONObject = JSONObject(extras).apply {
+        put("schema", 1).put("opId", opId).put("entityId", entityId).put("kind", kind)
+            .put("parents", JSONArray(parents)).put("deleted", deleted)
+            .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, value) } } } ?: JSONObject.NULL)
+    }
+
+    fun sameContent(other: DriveOp): Boolean = extras == other.extras && opId == other.opId &&
+        entityId == other.entityId && kind == other.kind && parents == other.parents &&
+        deleted == other.deleted && data == other.data
+
+    companion object {
+        private val id = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
+        private val keys = setOf("schema", "opId", "entityId", "kind", "parents", "deleted", "data")
+        private val fields = mapOf(
+            "note" to listOf("title", "body"),
+            "board" to listOf("title"),
+            "column" to listOf("boardId", "title", "position"),
+            "card" to listOf("boardId", "columnId", "title", "body", "position"),
+        )
+
+        private fun requireId(value: Any?): String =
+            (value as? String)?.takeIf(id::matches) ?: throw DriveIntegrityException()
+
+        private fun extrasCanonical(value: Any?): String = when (value) {
+            null, JSONObject.NULL -> "null"
+            is JSONObject -> value.keys().asSequence().sorted().joinToString(",", "{", "}") {
+                JSONObject.quote(it) + ":" + extrasCanonical(value.get(it))
+            }
+            is JSONArray -> (0 until value.length()).joinToString(",", "[", "]") {
+                extrasCanonical(value.get(it))
+            }
+            is String -> JSONObject.quote(value)
+            is Boolean -> value.toString()
+            is Number -> value.toString().toBigDecimal().stripTrailingZeros().toString()
+            else -> throw DriveIntegrityException()
+        }
+
+        fun read(raw: JSONObject): DriveOp {
+            fun good(m: Boolean) { if (!m) throw DriveIntegrityException() }
+            good((raw.opt("schema") as? Number)?.toDouble() == 1.0)
+            val opId = requireId(raw.opt("opId"))
+            val entityId = requireId(raw.opt("entityId"))
+            val kind = raw.opt("kind") as? String ?: throw DriveIntegrityException()
+            val shape = fields[kind] ?: throw DriveIntegrityException()
+            val array = raw.optJSONArray("parents") ?: throw DriveIntegrityException()
+            val parents = (0 until array.length()).map { requireId(array.get(it)) }
+            good(opId !in parents && parents.size == parents.distinct().size)
+            val deleted = raw.opt("deleted") as? Boolean ?: throw DriveIntegrityException()
+            val payload = if (deleted) {
+                good(raw.has("data") && raw.isNull("data"))
+                null
+            } else {
+                val data = raw.optJSONObject("data") ?: throw DriveIntegrityException()
+                good(data.keys().asSequence().toSet() == shape.toSet())
+                shape.associateWith { key ->
+                    val field = data.get(key)
+                    when (key) {
+                        "boardId", "columnId" -> requireId(field)
+                        "position" -> {
+                            val v = (field as? Number)?.toDouble() ?: throw DriveIntegrityException()
+                            good(v.isFinite())
+                            if (v == 0.0) 0.0 else v
+                        }
+                        else -> (field as? String)?.takeIf { it.length <= if (key == "title") 300 else 100_000 }
+                            ?: throw DriveIntegrityException()
+                    }
+                }
+            }
+            val metadata = JSONObject()
+            raw.keys().asSequence().filterNot(keys::contains).forEach { metadata.put(it, raw.get(it)) }
+            return DriveOp(opId, entityId, kind, parents, deleted, payload, extrasCanonical(metadata))
+        }
+
+        fun create(kind: String, entityId: String = UUID.randomUUID().toString(), parents: List<String> = emptyList(),
+                   data: Map<String, Any>?): DriveOp = read(JSONObject()
+            .put("schema", 1).put("opId", UUID.randomUUID().toString()).put("entityId", entityId)
+            .put("kind", kind).put("parents", JSONArray(parents)).put("deleted", data == null)
+            .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, value) } } } ?: JSONObject.NULL))
+    }
+}
+
+internal class DriveIntegrityException : IllegalStateException("Invalid or conflicting Drive operation")
+
+/** Defer incomplete ancestry instead of mistaking a partially loaded edit for an independent head. */
+internal fun driveHeads(operations: Collection<DriveOp>): List<List<DriveOp>> {
+    val ids = linkedMapOf<String, DriveOp>()
+    for (op in operations) {
+        val prior = ids.putIfAbsent(op.opId, op)
+        if (prior != null && !prior.sameContent(op)) throw DriveIntegrityException()
+    }
+    val state = mutableMapOf<String, Boolean?>()
+    fun complete(start: DriveOp): Boolean {
+        val work = ArrayDeque<Pair<DriveOp, Boolean>>()
+        work.addLast(start to false)
+        while (work.isNotEmpty()) {
+            val (op, exit) = work.removeLast()
+            if (exit) {
+                state[op.opId] = op.parents.all { state[it] == true }
+                continue
+            }
+            if (state.containsKey(op.opId)) {
+                if (state[op.opId] == null) throw DriveIntegrityException()
+                continue
+            }
+            state[op.opId] = null
+            work.addLast(op to true)
+            for (parentId in op.parents) {
+                val parent = ids[parentId] ?: continue
+                if (parent.kind != op.kind || parent.entityId != op.entityId) throw DriveIntegrityException()
+                work.addLast(parent to false)
+            }
+        }
+        return state[start.opId] == true
+    }
+    return ids.values.filter(::complete).groupBy { it.kind to it.entityId }.values.map { ops ->
+        val consumed = ops.flatMap { it.parents }.toSet()
+        ops.filterNot { it.opId in consumed }.sortedBy { it.opId }
+    }.filter { it.isNotEmpty() }
+}

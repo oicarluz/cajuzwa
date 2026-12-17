@@ -78,6 +78,15 @@ internal fun CajuzCfsTasksPane(
     onOpenProfile: () -> Unit = {},
 ) {
     if (!isActive) return
+    GoogleDriveEntry(accountScope, accountGeneration, notes = false, bottom = bottomPadding) {
+        CajuzCfsTasksPreviousPane(accountScope, accountGeneration, bottomPadding, onOpenProfile)
+    }
+}
+
+@Composable
+private fun CajuzCfsTasksPreviousPane(
+    accountScope: String, accountGeneration: Long, bottomPadding: Dp, onOpenProfile: () -> Unit,
+) {
     key(accountScope, accountGeneration) {
         var refresh by remember { mutableStateOf(0) }
         val connection = rememberCfsConnection(accountScope, accountGeneration)
