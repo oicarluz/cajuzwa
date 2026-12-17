@@ -1,23 +1,21 @@
 package com.wa.beastclient.ui.screens
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import android.widget.Toast
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.cfs.CajuzNote
+import com.wa.beastclient.domain.google.DriveNoteStyle
 import com.wa.beastclient.domain.cfs.CajuzNotesStore
 import com.wa.beastclient.domain.cfs.CfsTasksClient
 import com.wa.beastclient.domain.cfs.CfsConnection
@@ -105,12 +103,12 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                 AlertDialog(
                     onDismissRequest = { if (!busy) editor = null },
                     title = { Text(stringResource(R.string.cajuz_notes_title)) },
+                    shape = cajuzNoteShape,
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(title, { title = it.take(120) }, enabled = !busy,
                                 label = { Text(stringResource(R.string.cajuz_notes_title)) }, singleLine = true)
-                            OutlinedTextField(body, { body = it.take(3800) }, enabled = !busy,
-                                label = { Text(stringResource(R.string.cajuz_notes_body)) }, minLines = 3, maxLines = 7)
+                            CajuzNoteBodyField(body, { body = it }, 3800, !busy)
                             if (failed) Text(stringResource(R.string.cajuz_notes_problem), color = MaterialTheme.colorScheme.error)
                             if (existing) {
                                 TextButton(enabled = !busy, onClick = {
@@ -131,8 +129,8 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                         }
                     },
                     confirmButton = {
-                        TextButton(enabled = !busy && (title.isNotBlank() || body.isNotBlank()), onClick = {
-                            commit { list -> listOf(note.copy(title = title.trim(), body = body.trim(),
+                        TextButton(enabled = !busy && (title.isNotBlank() || cleanNoteBody(body).isNotBlank()), onClick = {
+                            commit { list -> listOf(note.copy(title = title.trim(), body = cleanNoteBody(body),
                                 updated = System.currentTimeMillis())) + list.filterNot { it.id == note.id } }
                         }) { Text(stringResource(R.string.common_save)) }
                     },
@@ -166,12 +164,25 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
             CajuzCfsTaskEditor(client, listOf(note.title, note.body).filter { it.isNotBlank() }.joinToString("\n"),
                 onDismiss = { conversion = null }, onCreated = { conversion = null })
         }
-        Box(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 80.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        val byId = notes.associateBy { it.id }
+        CajuzNotesWall(
+            notes = notes.sortedByDescending { it.updated }.map {
+                CajuzWallNote(it.id, it.title, it.body, DriveNoteStyle(pinned = it.pinned))
+            },
+            bottom = bottomPadding, ready = loaded, busy = busy,
+            onNew = { list ->
+                failed = false
+                editor = CajuzNote(UUID.randomUUID().toString(), "", if (list) "- [ ] " else "", false, 0L)
+            },
+            onOpen = { failed = false; editor = byId[it.id] },
+            onPin = { note ->
+                commit { list -> list.map { if (it.id == note.id) it.copy(pinned = !it.pinned) else it } }
+            },
+            onToggle = { note, body ->
+                if (body.length <= 3800) commit { list ->
+                    list.map { if (it.id == note.id) it.copy(body = body, updated = System.currentTimeMillis()) else it }
+                }
+            },
         ) {
             if (busy && !loaded) item(span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (failed && editor == null) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -180,27 +191,6 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                     TextButton(onClick = { failed = false; attempt++ }, enabled = !busy) { Text(stringResource(R.string.cajuz_cfs_retry)) }
                 }
             }
-            if (loaded && notes.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(stringResource(R.string.cajuz_notes_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            items(notes.sortedWith(compareByDescending<CajuzNote> { it.pinned }.thenByDescending { it.updated }), key = { it.id }) { note ->
-                OutlinedCard(onClick = { failed = false; editor = note }, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (note.pinned) Text(stringResource(R.string.cajuz_notes_pinned),
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        if (note.title.isNotBlank()) Text(note.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (note.body.isNotBlank()) Text(note.body, style = MaterialTheme.typography.bodySmall, maxLines = 6, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
-        if (loaded && !busy) FloatingActionButton(
-            onClick = {
-                failed = false
-                editor = CajuzNote(UUID.randomUUID().toString(), "", "", false, 0L)
-            },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomPadding + 12.dp),
-        ) { Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.cajuz_notes_new)) }
         }
     }
 }

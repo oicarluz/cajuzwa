@@ -4,10 +4,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
+internal data class DriveNoteStyle(val pinned: Boolean = false, val tone: String = "plain") {
+    companion object {
+        val tones = listOf("plain", "rose", "lilac", "mint", "sand")
+    }
+}
+
 /** Wire schema shared with Carluz Web 0.16.1. The Drive file ID is not an operation ID. */
 internal class DriveOp private constructor(
     val opId: String, val entityId: String, val kind: String, val parents: List<String>,
-    val deleted: Boolean, val data: Map<String, Any>?, private val extras: String,
+    val deleted: Boolean, val data: Map<String, Any>?, private val extras: String, val noteStyle: DriveNoteStyle?,
 ) {
     fun json(): JSONObject = JSONObject(extras).apply {
         put("schema", 1).put("opId", opId).put("entityId", entityId).put("kind", kind)
@@ -77,16 +83,29 @@ internal class DriveOp private constructor(
                     }
                 }
             }
+            val style = if (raw.has("noteStyle")) {
+                good(kind == "note" && !deleted)
+                val styleData = raw.optJSONObject("noteStyle") ?: throw DriveIntegrityException()
+                good(styleData.length() == 2)
+                val pinned = styleData.opt("pinned") as? Boolean ?: throw DriveIntegrityException()
+                val tone = styleData.opt("tone") as? String ?: throw DriveIntegrityException()
+                good(tone in DriveNoteStyle.tones)
+                DriveNoteStyle(pinned, tone)
+            } else null
             val metadata = JSONObject()
             raw.keys().asSequence().filterNot(keys::contains).forEach { metadata.put(it, raw.get(it)) }
-            return DriveOp(opId, entityId, kind, parents, deleted, payload, extrasCanonical(metadata))
+            return DriveOp(opId, entityId, kind, parents, deleted, payload, extrasCanonical(metadata), style)
         }
 
         fun create(kind: String, entityId: String = UUID.randomUUID().toString(), parents: List<String> = emptyList(),
-                   data: Map<String, Any>?): DriveOp = read(JSONObject()
+                   data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null): DriveOp = read(JSONObject()
             .put("schema", 1).put("opId", UUID.randomUUID().toString()).put("entityId", entityId)
             .put("kind", kind).put("parents", JSONArray(parents)).put("deleted", data == null)
-            .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, value) } } } ?: JSONObject.NULL))
+            .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, value) } } } ?: JSONObject.NULL)
+            .apply {
+                if (data != null && noteStyle != null) put("noteStyle",
+                    JSONObject().put("pinned", noteStyle.pinned).put("tone", noteStyle.tone))
+            })
     }
 }
 
