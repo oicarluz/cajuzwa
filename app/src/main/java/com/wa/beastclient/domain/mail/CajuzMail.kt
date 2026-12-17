@@ -45,12 +45,12 @@ internal fun mailAccount(address: String, host: String, secret: String): ImapAcc
 }
 
 internal enum class MailFolder(val specialUse: String) {
-    INBOX(""), SENT("\\Sent"), SPAM("\\Junk"), TRASH("\\Trash");
+    INBOX(""), SENT("\\Sent"), SPAM("\\Junk"), TRASH("\\Trash"), DRAFT(""), ARCHIVED("");
 }
 
 internal fun mailFolderFromAttributes(attributes: Array<String>): MailFolder? =
     MailFolder.entries.firstOrNull { folder ->
-        folder != MailFolder.INBOX && attributes.any { it.equals(folder.specialUse, ignoreCase = true) }
+        folder != MailFolder.INBOX && folder.specialUse.isNotEmpty() && attributes.any { it.equals(folder.specialUse, ignoreCase = true) }
     }
 
 internal fun imapFolderBinding(accountId: String, kind: MailFolder, path: String, validity: Long): String {

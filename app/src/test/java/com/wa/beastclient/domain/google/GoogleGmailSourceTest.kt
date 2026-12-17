@@ -70,6 +70,50 @@ class GoogleGmailSourceTest {
         assertEquals(MailProblem.AUTH, (runCatching { mismatch.inbox(false) }.exceptionOrNull() as MailException).problem)
     }
 
+    @Test fun archiveTargetsOnlyCurrentThreadAndWritesInboxLabel() = runBlocking {
+        var written = 0
+        val source = GoogleGmailSource(owner, { VerifiedGoogleAccess(owner, "fake") },
+            testRequest = { path, _ -> when (path.first()) {
+                "profile" -> JSONObject("""{"historyId":"100"}""")
+                "threads" -> if (path.size == 1) JSONObject("""{"threads":[{"id":"t1"}]}""")
+                    else JSONObject("""{"id":"t1","messages":[{"id":"m1","threadId":"t1","labelIds":["INBOX"]}]}""")
+                "history" -> JSONObject("""{"historyId":"101"}""")
+                else -> error("Unexpected path")
+            } },
+            testWrite = { path, body ->
+                written++
+                assertEquals(listOf("threads", "t1", "modify"), path)
+                assertEquals("INBOX", body.getJSONArray("removeLabelIds").getString(0))
+                JSONObject("""{"id":"t1"}""")
+            })
+        val before = source.inbox(false)
+        assertTrue(runCatching { source.setArchived("other", "t1", true) }.isFailure)
+        assertTrue(runCatching { source.setArchived(before.binding, "t2", true) }.isFailure)
+        source.setArchived(before.binding, "t1", true)
+        assertEquals(1, written)
+        assertTrue(source.inbox(true).items.isEmpty())
+    }
+
+    @Test fun newDraftUsesMimeAndDoesNotSend() = runBlocking {
+        var count = 0
+        val source = GoogleGmailSource(owner, { VerifiedGoogleAccess(owner, "fake") },
+            testWrite = { path, body ->
+                count++
+                assertEquals(listOf("drafts"), path)
+                val raw = body.getJSONObject("message").getString("raw")
+                val decoded = Base64.getUrlDecoder().decode(raw)
+                val mime = javax.mail.internet.MimeMessage(javax.mail.Session.getInstance(java.util.Properties()),
+                    java.io.ByteArrayInputStream(decoded))
+                assertEquals("Assunto", mime.subject)
+                assertEquals("dest@example.invalid", mime.allRecipients.single().toString())
+                assertEquals("Olá", (mime.content as String).trim())
+                JSONObject("""{"id":"draft1"}""")
+            })
+        assertEquals("draft1", source.createDraft("dest@example.invalid", "Assunto", "Olá"))
+        assertTrue(runCatching { source.createDraft("dest@example.invalid\r\nBcc: x@example.invalid", "a", "b") }.isFailure)
+        assertEquals(1, count)
+    }
+
     @Test fun htmlUsesExistingSanitizerAndDoesNotFetchRemoteImages() = runBlocking {
         val html = Base64.getUrlEncoder().withoutPadding().encodeToString("<p><b>Exemplo</b></p><img src='https://example.invalid/pixel'><script>bad()</script>".encodeToByteArray())
         val source = GoogleGmailSource(owner, { VerifiedGoogleAccess(owner, "fake") }, testRequest = { path, _ ->

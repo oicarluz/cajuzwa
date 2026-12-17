@@ -19,6 +19,9 @@ import kotlinx.coroutines.coroutineScope
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Base64
 
@@ -27,6 +30,7 @@ internal class GoogleGmailSource(
     private val access: suspend () -> VerifiedGoogleAccess,
     private val folder: MailFolder = MailFolder.INBOX,
     private val testRequest: (suspend (List<String>, Map<String, String>) -> JSONObject)? = null,
+    private val testWrite: (suspend (List<String>, JSONObject) -> JSONObject)? = null,
 ) : MailSource {
     private val binding = "google:${owner.subject}:${folder.name}"
     private val mutex = Mutex()
@@ -35,7 +39,7 @@ internal class GoogleGmailSource(
     private var threads = emptyMap<String, List<MailHeader>>()
     private var snapshot: MailInbox? = null
 
-    fun sourceFor(target: MailFolder) = GoogleGmailSource(owner, access, target, testRequest)
+    fun sourceFor(target: MailFolder) = GoogleGmailSource(owner, access, target, testRequest, testWrite)
 
     override suspend fun inbox(refresh: Boolean): MailInbox = mutex.withLock {
         val verified = access()
@@ -74,7 +78,10 @@ internal class GoogleGmailSource(
     }
 
     private suspend fun listedThreads(verified: VerifiedGoogleAccess): List<String> {
-        val list = call(verified, listOf("threads"), mapOf("labelIds" to folder.name,
+        val filter = if (folder == MailFolder.ARCHIVED)
+            mapOf("q" to "-in:inbox -in:trash -in:spam -in:drafts")
+        else mapOf("labelIds" to folder.name)
+        val list = call(verified, listOf("threads"), filter + mapOf(
             "maxResults" to "40", "includeSpamTrash" to (folder == MailFolder.SPAM || folder == MailFolder.TRASH).toString(),
             "fields" to "threads(id),nextPageToken")).optJSONArray("threads")
         return (0 until (list?.length() ?: 0)).mapNotNull { list?.optJSONObject(it)?.optString("id") }
@@ -152,19 +159,22 @@ internal class GoogleGmailSource(
         fun labels(row: JSONObject): Set<String> = row.optJSONArray("labelIds").let { array ->
             (0 until (array?.length() ?: 0)).mapNotNull { array?.optString(it) }.toSet()
         }
-        if (rows.none { folder.name in labels(it) }) return emptyList()
+        if (folder == MailFolder.ARCHIVED) {
+            if (rows.any { "INBOX" in labels(it) }) return emptyList()
+            if (rows.none { labels(it).none { label -> label in setOf("SPAM", "TRASH", "DRAFT") } }) return emptyList()
+        } else if (rows.none { folder.name in labels(it) }) return emptyList()
         return rows.mapNotNull { row ->
             val rowLabels = labels(row)
-            if (folder == MailFolder.SPAM || folder == MailFolder.TRASH) {
+            if (folder == MailFolder.SPAM || folder == MailFolder.TRASH || folder == MailFolder.DRAFT) {
                 if (folder.name !in rowLabels) return@mapNotNull null
-            } else if ("SPAM" in rowLabels || "TRASH" in rowLabels) return@mapNotNull null
+            } else if (rowLabels.any { it in setOf("SPAM", "TRASH", "DRAFT") }) return@mapNotNull null
             val mid = row.optString("id")
             if (!validId(mid) || row.optString("threadId") != id) throw MailException(MailProblem.STALE)
             val values = row.optJSONObject("payload")?.optJSONArray("headers")
             fun header(name: String): String = (0 until (values?.length() ?: 0)).asSequence()
                 .mapNotNull { values?.optJSONObject(it) }.firstOrNull { it.optString("name").equals(name, true) }
                 ?.optString("value").orEmpty()
-            val outgoing = "SENT" in rowLabels
+            val outgoing = "SENT" in rowLabels || "DRAFT" in rowLabels
             MailHeader(mid, header("Subject").take(1000), header(if (outgoing) "To" else "From").take(1000),
                 header("Date").take(100), "UNREAD" !in rowLabels, row.optString("internalDate").toLongOrNull(),
                 outgoing = outgoing, threadId = id, snippet = row.optString("snippet").take(300))
@@ -192,15 +202,46 @@ internal class GoogleGmailSource(
         }
     }
 
-    private suspend fun call(access: VerifiedGoogleAccess, path: List<String>, query: Map<String, String>): JSONObject {
+    val canArchive get() = folder == MailFolder.INBOX
+    val canRestore get() = folder == MailFolder.ARCHIVED
+    val isDraftFolder get() = folder == MailFolder.DRAFT
+
+    /** Archive/restore changes labels only. Never delete, send, or retry a mutation automatically. */
+    suspend fun setArchived(expectedBinding: String, threadId: String, archived: Boolean) = mutex.withLock {
+        if (expectedBinding != binding || !validId(threadId) ||
+            (if (archived) !canArchive else !canRestore) || threads[threadId].isNullOrEmpty())
+            throw MailException(MailProblem.STALE)
+        val verified = access()
+        val body = JSONObject().put(if (archived) "removeLabelIds" else "addLabelIds", JSONArray(listOf("INBOX")))
+        val result = call(verified, listOf("threads", threadId, "modify"), emptyMap(), body)
+        if (result.optString("id") != threadId) throw MailException(MailProblem.STALE)
+        // Gmail is authoritative; do not advance historyId for a local mutation.
+        commit(threads - threadId, requireNotNull(cursor))
+        Unit
+    }
+
+    /** First pass: new plain-text draft only. Gmail assigns the durable draft ID. */
+    suspend fun createDraft(to: String, subject: String, text: String): String {
+        val verified = access()
+        if (verified.owner.subject != owner.subject) throw MailException(MailProblem.AUTH)
+        val raw = newGoogleDraftRaw(owner.email, to, subject, text)
+        val body = JSONObject().put("message", JSONObject().put("raw", raw))
+        val response = call(verified, listOf("drafts"), emptyMap(), body)
+        return response.optString("id").takeIf(::validId) ?: throw MailException(MailProblem.NETWORK)
+    }
+
+    private suspend fun call(access: VerifiedGoogleAccess, path: List<String>, query: Map<String, String>, body: JSONObject? = null): JSONObject {
         if (access.owner.subject != owner.subject) throw MailException(MailProblem.AUTH)
-        testRequest?.let { return it(path, query) }
+        if (body != null) testWrite?.let { return it(path, body) }
+        else testRequest?.let { return it(path, query) }
         return withContext(Dispatchers.IO) {
             val url = "https://gmail.googleapis.com/gmail/v1/users/me".toHttpUrl().newBuilder().apply {
                 path.forEach { addPathSegment(it) }; query.forEach { (k, v) -> addQueryParameter(k, v) }
             }.build()
-            val request = Request.Builder().url(url).header("Authorization", "Bearer ${access.token}").build()
-            val response = try { http.newCall(request).execute() } catch (_: java.io.IOException) { throw MailException(MailProblem.NETWORK) }
+            val request = Request.Builder().url(url).header("Authorization", "Bearer ${access.token}").apply {
+                if (body != null) post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            }.build()
+            val response = try { (if (body == null) http else mutationHttp).newCall(request).execute() } catch (_: java.io.IOException) { throw MailException(MailProblem.NETWORK) }
             response.use {
                 if (!it.isSuccessful) throw MailException(when (it.code) {
                     401 -> MailProblem.AUTH
@@ -217,6 +258,7 @@ internal class GoogleGmailSource(
 
     private companion object {
         val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
+        val mutationHttp = http.newBuilder().retryOnConnectionFailure(false).build()
         fun validId(id: String): Boolean = id.matches(Regex("[A-Za-z0-9_-]{1,128}"))
         fun validCursor(id: String): Boolean = id.matches(Regex("[0-9]{1,40}"))
     }

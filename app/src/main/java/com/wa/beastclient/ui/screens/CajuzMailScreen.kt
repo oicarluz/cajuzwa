@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -344,6 +345,11 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
     var refreshing by remember { mutableStateOf(true) }
     var openedSender by remember { mutableStateOf<String?>(null) }
     var refreshMailOnReturn by remember { mutableStateOf(false) }
+    var composeDraft by remember { mutableStateOf(false) }
+    val google = source as? GoogleGmailSource
+    val mutationScope = rememberCoroutineScope()
+    var mutating by remember { mutableStateOf(false) }
+    var mutationError by remember { mutableStateOf(false) }
     LaunchedEffect(openedSender, refreshMailOnReturn) {
         if (openedSender == null && refreshMailOnReturn) {
             refreshMailOnReturn = false
@@ -412,12 +418,33 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
                 Box(Modifier.fillMaxSize().background(LocalWaColors.current.appSurface)
                     .windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                     MailHistory(thread, snapshot.binding, source, 0.dp, onBack = { openedSender = null },
-                        onSent = { refreshMailOnReturn = true }, showContactPhotos = showContactPhotos)
+                        onSent = { refreshMailOnReturn = true }, showContactPhotos = showContactPhotos,
+                        threadAction = if (google != null && (google.canArchive || google.canRestore)) {
+                            {
+                                if (!mutating) {
+                                    mutating = true; mutationError = false
+                                    val threadId = thread.latest.threadId
+                                    mutationScope.launch {
+                                        try {
+                                            google.setArchived(snapshot.binding, requireNotNull(threadId), google.canArchive)
+                                            inbox = google.inbox(true)
+                                            openedSender = null
+                                        } catch (e: CancellationException) { throw e }
+                                        catch (_: Exception) { mutationError = true; load++ }
+                                        finally { mutating = false }
+                                    }
+                                }
+                            }
+                        } else null, archiveAction = google?.canArchive == true,
+                        mutationBusy = mutating, mutationError = mutationError)
                 }
             }
         }
         return
     }
+    if (composeDraft && google != null) GoogleNewDraftDialog(google,
+        onClose = { composeDraft = false },
+        onSaved = { composeDraft = false; load++ })
     BackHandler(enabled = searching) { searching = false; query = "" }
     var indexedBodies by remember(source, snapshot, searching) { mutableStateOf<Map<String, String>?>(null) }
     LaunchedEffect(source, snapshot, searching) {
@@ -472,6 +499,15 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
                 }
             }
         }
+        if (!searching && google != null) {
+            val colors = LocalWaColors.current
+            FloatingActionButton(onClick = { composeDraft = true },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottomPadding + if (groups.isNotEmpty()) 82.dp else 12.dp),
+                containerColor = colors.accentGreen, contentColor = colors.appSurface,
+                shape = RoundedCornerShape(20.dp)) {
+                Icon(androidx.compose.material.icons.Icons.Rounded.Add, stringResource(R.string.cajuz_google_new_draft))
+            }
+        }
         if (!searching && groups.isNotEmpty()) {
             val colors = LocalWaColors.current
             FloatingActionButton(onClick = { searching = true; query = ""; focusSearchOnOpen = true },
@@ -498,6 +534,10 @@ internal fun MailHistory(
     onBack: () -> Unit,
     onSent: () -> Unit = {},
     showContactPhotos: Boolean = false,
+    threadAction: (() -> Unit)? = null,
+    archiveAction: Boolean = true,
+    mutationBusy: Boolean = false,
+    mutationError: Boolean = false,
 ) {
     val messages = thread.messages
     val scroll = rememberLazyListState()
@@ -543,6 +583,13 @@ internal fun MailHistory(
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
+        if (threadAction != null) {
+            TextButton(enabled = !mutationBusy && !sending, onClick = threadAction) {
+                Text(stringResource(if (archiveAction) R.string.cajuz_google_archive else R.string.cajuz_google_restore))
+            }
+            if (mutationBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (mutationError) Text(stringResource(R.string.cajuz_google_action_error), color = MaterialTheme.colorScheme.error)
         }
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f).testTag("cajuz-mail-history"),
@@ -690,6 +737,8 @@ private fun mailFolderRes(folder: MailFolder): Int = when (folder) {
     MailFolder.SENT -> R.string.cajuz_mail_folder_sent
     MailFolder.SPAM -> R.string.cajuz_mail_folder_spam
     MailFolder.TRASH -> R.string.cajuz_mail_folder_trash
+    MailFolder.DRAFT -> R.string.cajuz_google_drafts
+    MailFolder.ARCHIVED -> R.string.cajuz_google_archived
 }
 
 private fun mailProblemRes(problem: MailProblem): Int = when (problem) {

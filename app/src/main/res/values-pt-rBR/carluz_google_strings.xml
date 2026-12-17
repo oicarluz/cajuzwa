@@ -25,4 +25,14 @@
     <string name="cajuz_google_manage">Gerenciar</string>
     <string name="cajuz_google_disable">Desativar neste dispositivo</string>
     <string name="cajuz_google_settings_error">Não foi possível atualizar a conexão Google.</string>
+    <string name="cajuz_google_archive">Arquivar</string>
+    <string name="cajuz_google_restore">Mover para a Entrada</string>
+    <string name="cajuz_google_archived">Arquivadas</string>
+    <string name="cajuz_google_drafts">Rascunhos</string>
+    <string name="cajuz_google_new_draft">Novo rascunho</string>
+    <string name="cajuz_google_save_draft">Salvar no Gmail</string>
+    <string name="cajuz_google_draft_to">Para</string>
+    <string name="cajuz_google_draft_subject">Assunto</string>
+    <string name="cajuz_google_draft_uncertain">Não foi possível confirmar o rascunho. Confira os Rascunhos no Gmail antes de criar outro.</string>
+    <string name="cajuz_google_action_error">Não foi possível confirmar a alteração. Atualize antes de tentar novamente.</string>
 </resources>

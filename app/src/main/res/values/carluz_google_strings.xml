@@ -25,4 +25,14 @@
     <string name="cajuz_google_manage">Manage</string>
     <string name="cajuz_google_disable">Disable on this device</string>
     <string name="cajuz_google_settings_error">Could not update the Google connection.</string>
+    <string name="cajuz_google_archive">Archive</string>
+    <string name="cajuz_google_restore">Move to Inbox</string>
+    <string name="cajuz_google_archived">Archived</string>
+    <string name="cajuz_google_drafts">Drafts</string>
+    <string name="cajuz_google_new_draft">New draft</string>
+    <string name="cajuz_google_save_draft">Save to Gmail</string>
+    <string name="cajuz_google_draft_to">To</string>
+    <string name="cajuz_google_draft_subject">Subject</string>
+    <string name="cajuz_google_draft_uncertain">Draft could not be confirmed. Check Drafts in Gmail before creating another one.</string>
+    <string name="cajuz_google_action_error">Could not confirm the change. Refresh before trying again.</string>
 </resources>
