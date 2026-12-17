@@ -1,15 +1,15 @@
-# Build the signed preview with unified top navigation and WhatsApp to CFS profile photo.
+# Build the latest signed personal app candidate only.
 name: Build Carluz WA Google authorization pilot
 on:
   workflow_dispatch:
   push:
     branches: [feature/carluz-google-pilot]
-    paths: [".github/workflows/carluz-google-pilot.yml", "app/src/**", "app/build.gradle.kts", "app/proguard-rules.pro"]
+    paths: [".github/workflows/carluz-google-pilot.yml", "app/src/**", "app/build.gradle.kts", "app/proguard-rules.pro", "tools/check_personal_app.py"]
 permissions:
   contents: read
 concurrency:
   group: cajuzwa-build-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build:
     if: github.ref == 'refs/heads/feature/carluz-google-pilot'

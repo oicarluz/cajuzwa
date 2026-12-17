@@ -26,7 +26,7 @@ internal fun CajuzPullRefreshBox(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val label = stringResource(R.string.cajuz_cfs_refresh)
+    val label = stringResource(R.string.cajuz_personal_refresh)
     val colors = LocalWaColors.current
     val state = rememberPullToRefreshState()
     PullToRefreshBox(

@@ -2,7 +2,5 @@
 <resources>
     <string name="cajuz_profile_integrations">التكاملات</string>
     <string name="cajuz_profile_agenda_subtitle">تقاويم iCal</string>
-    <string name="cajuz_cfs_setup_connection">ربط CAJUZ for Schools</string>
-    <string name="cajuz_cfs_edit_connection">تعديل الاتصال</string>
-    <string name="cajuz_cfs_disconnected">لا توجد مدرسة مرتبطة بهذا الحساب على هذا الجهاز.</string>
+    <string name="cajuz_personal_refresh">تحديث</string>
 </resources>
