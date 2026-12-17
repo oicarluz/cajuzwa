@@ -40,4 +40,14 @@
     <string name="cajuz_cfs_photo_synced">Photo synced to CFS.</string>
     <string name="cajuz_cfs_photo_update_site">Update the CFS website plugin to sync your photo.</string>
     <string name="cajuz_cfs_photo_error">Could not sync the photo to CFS.</string>
+    <string name="cajuz_cfs_error_school">This is a school address. Connect CarluzWA to your personal Carluz Web site.</string>
+    <string name="cajuz_cfs_error_address">Use the HTTPS address of your personal site and fill in the WordPress username and app password.</string>
+    <string name="cajuz_cfs_error_login">WordPress did not accept the login. Check the username and app password for this site.</string>
+    <string name="cajuz_cfs_error_permission">The site refused access. Check that the account can read the Agenda.</string>
+    <string name="cajuz_cfs_error_html">The site returned a web page instead of the API response. The hosting may require a browser.</string>
+    <string name="cajuz_cfs_error_network">Could not reach the site. Check your connection and try again.</string>
+    <string name="cajuz_cfs_error_not_found">The Agenda API was not found. Check the site address and whether the Carluz Web plugin is active.</string>
+    <string name="cajuz_cfs_error_redirect">The site redirected the request. Use the final HTTPS address directly.</string>
+    <string name="cajuz_cfs_error_server">The server or its hosting is temporarily unavailable.</string>
+    <string name="cajuz_cfs_error_response">The Agenda API returned an unexpected response. Check the Carluz Web plugin version.</string>
 </resources>

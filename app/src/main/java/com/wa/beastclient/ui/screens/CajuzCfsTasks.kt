@@ -56,6 +56,7 @@ import com.wa.beastclient.R
 import com.wa.beastclient.domain.cfs.CfsBoard
 import com.wa.beastclient.domain.cfs.CfsConnection
 import com.wa.beastclient.domain.cfs.CfsConnectionStore
+import com.wa.beastclient.domain.cfs.CfsError
 import com.wa.beastclient.domain.cfs.CfsPerson
 import com.wa.beastclient.domain.cfs.CfsResult
 import com.wa.beastclient.domain.cfs.CfsTask
@@ -228,6 +229,20 @@ internal fun CajuzCfsTaskEditorContent(
     }
 }
 
+internal fun cfsConnectionErrorMessage(reason: CfsError): Int = when (reason) {
+    CfsError.SCHOOL_DESTINATION -> R.string.cajuz_cfs_error_school
+    CfsError.INVALID_CONNECTION -> R.string.cajuz_cfs_error_address
+    CfsError.UNAUTHORIZED -> R.string.cajuz_cfs_error_login
+    CfsError.FORBIDDEN -> R.string.cajuz_cfs_error_permission
+    CfsError.HTML_RESPONSE -> R.string.cajuz_cfs_error_html
+    CfsError.NETWORK -> R.string.cajuz_cfs_error_network
+    CfsError.NOT_FOUND -> R.string.cajuz_cfs_error_not_found
+    CfsError.REDIRECT -> R.string.cajuz_cfs_error_redirect
+    CfsError.SERVER -> R.string.cajuz_cfs_error_server
+    CfsError.INVALID_RESPONSE, CfsError.TOO_LARGE -> R.string.cajuz_cfs_error_response
+    else -> R.string.cajuz_cfs_connection_error
+}
+
 @Composable
 internal fun CajuzCfsProfileSettings(
     accountScope: String,
@@ -319,11 +334,13 @@ internal fun CajuzCfsProfileSettings(
                             busy = true
                             feedback = null
                             scope.launch {
-                                val verified = CfsTasksClient(candidate).testConnection() is CfsResult.Ok
+                                val result = CfsTasksClient(candidate).testConnection()
+                                val verified = result is CfsResult.Ok
                                 val saved = verified && withContext(Dispatchers.IO) { store.save(accountScope, candidate) }
                                 busy = false
                                 feedback = when {
                                     saved -> R.string.cajuz_cfs_connected
+                                    result is CfsResult.Error -> cfsConnectionErrorMessage(result.reason)
                                     verified -> R.string.cajuz_cfs_save_error
                                     else -> R.string.cajuz_cfs_connection_error
                                 }

@@ -71,6 +71,7 @@ internal data class CfsTaskDraft(
 internal enum class CfsError {
     INVALID_CONNECTION, INVALID_DRAFT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT,
     REDIRECT, REJECTED, SERVER, NETWORK, INVALID_RESPONSE, TOO_LARGE,
+    SCHOOL_DESTINATION, HTML_RESPONSE,
 }
 
 internal sealed interface CfsResult<out T> {
@@ -91,13 +92,16 @@ internal fun validCfsBaseUrl(input: String): HttpUrl? {
     }
 }
 
+// Keep the same prevention rule for saved connections and the connection test.
+private fun isCfsSchoolDestination(url: HttpUrl): Boolean {
+    val host = url.host.trimEnd('.')
+    return host == "cajuz.gt.tc" || host == "evo.cajuz.tech" ||
+        host == "schools.cajuz.tech" || host.endsWith(".schools.cajuz.tech")
+}
+
 internal fun normalizedCfsConnection(connection: CfsConnection): CfsConnection? {
     val url = validCfsBaseUrl(connection.baseUrl) ?: return null
-    // Do not reuse a school connection after switching to the personal edition.
-    val host = url.host.trimEnd('.')
-    if (host == "cajuz.gt.tc" || host == "evo.cajuz.tech" ||
-        host == "schools.cajuz.tech" || host.endsWith(".schools.cajuz.tech")
-    ) return null
+    if (isCfsSchoolDestination(url)) return null
     val username = connection.username.trim()
     val password = connection.applicationPassword.filterNot { it.isWhitespace() && !it.isISOControl() }
     if (username.length !in 1..256 || username.any { it == ':' || it.isISOControl() } ||
@@ -106,7 +110,7 @@ internal fun normalizedCfsConnection(connection: CfsConnection): CfsConnection? 
     return CfsConnection(url.toString(), username, password)
 }
 
-internal data class CfsHttpResponse(val status: Int, val body: String) {
+internal data class CfsHttpResponse(val status: Int, val body: String, val isHtml: Boolean = false) {
     override fun toString(): String = "CfsHttpResponse(status=$status, body=redacted)"
 }
 
@@ -119,6 +123,8 @@ internal class CfsTasksClient(
     connection: CfsConnection,
     private val transport: CfsTransport = CfsOkHttpTransport,
 ) {
+    private val blockedSchoolDestination = validCfsBaseUrl(connection.baseUrl)
+        ?.let(::isCfsSchoolDestination) == true
     private val connection = normalizedCfsConnection(connection)
 
     // Show the destination of a reviewed submission without revealing its install path or credentials.
@@ -127,11 +133,13 @@ internal class CfsTasksClient(
         if (url.port == 443) host else "$host:${url.port}"
     }
 
-    suspend fun testConnection(): CfsResult<Unit> =
-        read("records", "page,pages").mapCfs { response ->
+    suspend fun testConnection(): CfsResult<Unit> {
+        if (blockedSchoolDestination) return CfsResult.Error(CfsError.SCHOOL_DESTINATION)
+        return read("records", "page,pages", diagnoseHtml = true).mapCfs { response ->
             require((response["page"] as? JsonPrimitive)?.intOrNull == 1)
             require(((response["pages"] as? JsonPrimitive)?.intOrNull ?: -1) >= 0)
         }
+    }
 
     /** Up to five recent pages. This server does not expose a task-only query. */
     suspend fun listTasks(): CfsResult<List<CfsTask>> = withTimeoutOrNull(35_000L) {
@@ -280,10 +288,10 @@ internal class CfsTasksClient(
         }
     }
 
-    private suspend fun read(endpoint: String, fields: String, page: Int = 1): CfsResult<JsonObject> =
-        request(endpoint, fields, null, page)
+    private suspend fun read(endpoint: String, fields: String, page: Int = 1, diagnoseHtml: Boolean = false): CfsResult<JsonObject> =
+        request(endpoint, fields, null, page, diagnoseHtml = diagnoseHtml)
 
-    private suspend fun request(endpoint: String, fields: String, body: String?, page: Int = 1, queryRoute: Boolean = false): CfsResult<JsonObject> {
+    private suspend fun request(endpoint: String, fields: String, body: String?, page: Int = 1, queryRoute: Boolean = false, diagnoseHtml: Boolean = false): CfsResult<JsonObject> {
         val cfg = connection ?: return CfsResult.Error(CfsError.INVALID_CONNECTION)
         val base = validCfsBaseUrl(cfg.baseUrl) ?: return CfsResult.Error(CfsError.INVALID_CONNECTION)
         val url = base.newBuilder().apply {
@@ -301,6 +309,9 @@ internal class CfsTasksClient(
             is CfsResult.Ok -> {
                 val response = result.value
                 val status = response.status
+                if (diagnoseHtml && response.isHtml && (status in 200..299 || status in setOf(401, 403, 429, 503))) {
+                    return CfsResult.Error(CfsError.HTML_RESPONSE, status)
+                }
                 if (status !in 200..299) return CfsResult.Error(httpError(status), status)
                 if (response.body.length > MAX_RESPONSE_BYTES) return CfsResult.Error(CfsError.TOO_LARGE, status)
                 try {
@@ -420,12 +431,16 @@ internal object CfsOkHttpTransport : CfsTransport {
                         response.use {
                             val status = it.code
                             val b = it.body
-                            if (!it.isSuccessful) CfsResult.Ok(CfsHttpResponse(status, ""))
+                            val html = b.contentType()?.let { type ->
+                                (type.type == "text" && type.subtype == "html") ||
+                                    (type.type == "application" && type.subtype == "xhtml+xml")
+                            } == true
+                            if (!it.isSuccessful) CfsResult.Ok(CfsHttpResponse(status, "", html))
                             else if (b.contentLength() > MAX_RESPONSE_BYTES) CfsResult.Error(CfsError.TOO_LARGE, status)
                             else {
                                 val source = b.source()
                                 if (source.request(MAX_RESPONSE_BYTES.toLong() + 1L)) CfsResult.Error(CfsError.TOO_LARGE, status)
-                                else CfsResult.Ok(CfsHttpResponse(status, source.readByteArray().decodeToString(throwOnInvalidSequence = true)))
+                                else CfsResult.Ok(CfsHttpResponse(status, source.readByteArray().decodeToString(throwOnInvalidSequence = true), html))
                             }
                         }
                     } catch (_: java.nio.charset.CharacterCodingException) {

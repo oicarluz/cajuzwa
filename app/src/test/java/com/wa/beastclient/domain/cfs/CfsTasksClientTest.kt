@@ -41,6 +41,31 @@ class CfsTasksClientTest {
         assertTrue(normalizedCfsConnection(CfsConnection("https://work.example.invalid", "fixture", "demo")) != null)
     }
 
+    @Test fun connectionTestExplainsInstitutionalAddressWithoutSendingCredentials() = runBlocking {
+        for (host in listOf("cajuz.gt.tc", "evo.cajuz.tech", "schools.cajuz.tech", "lab.schools.cajuz.tech")) {
+            val client = CfsTasksClient(CfsConnection("https://$host", "fixture", "demo"),
+                CfsTransport { _, _, _ -> error("Institutional test must not make a request") })
+            assertEquals(CfsResult.Error(CfsError.SCHOOL_DESTINATION), client.testConnection())
+            assertEquals(CfsResult.Error(CfsError.INVALID_CONNECTION), client.listTasks())
+        }
+    }
+
+    @Test fun connectionTestSeparatesHtmlFromPermissionAndServerFailures() = runBlocking {
+        val cases = listOf(
+            Triple(200, true, CfsError.HTML_RESPONSE),
+            Triple(403, true, CfsError.HTML_RESPONSE),
+            Triple(403, false, CfsError.FORBIDDEN),
+            Triple(503, false, CfsError.SERVER),
+            Triple(302, true, CfsError.REDIRECT),
+        )
+        for ((status, html, expected) in cases) {
+            val client = CfsTasksClient(connection, CfsTransport { _, _, _ ->
+                CfsResult.Ok(CfsHttpResponse(status, "", html))
+            })
+            assertEquals(CfsResult.Error(expected, status), client.testConnection())
+        }
+    }
+
     @Test fun confirmationDestinationDoesNotShowCredentialsOrInstallationPath() {
         assertEquals("wp.example.invalid", CfsTasksClient(connection).destinationHost)
         val alternate = CfsConnection("https://wp.example.invalid:8443/tenant-private/", "fixture-role", "demo")
