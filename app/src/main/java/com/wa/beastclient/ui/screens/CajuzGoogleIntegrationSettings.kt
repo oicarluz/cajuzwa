@@ -20,107 +20,118 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun CajuzGoogleIntegrationSettings(profile: String, generation: Long) {
     if (profile.isBlank()) return
+    val activity = LocalContext.current.googleActivity() ?: return
     key(profile, generation) {
-        val context = LocalContext.current
-        val activity = context.googleActivity() ?: return@key
-        val auth = remember(activity) { GoogleAccess(activity) }
-        val binding = remember(profile) { GoogleOwnerBinding(context, profile) }
-        val scope = rememberCoroutineScope()
-        var settings by remember { mutableStateOf<GoogleIntegrationSettings?>(null) }
-        var busy by remember { mutableStateOf(false) }
-        var error by remember { mutableStateOf(false) }
-        var pending by remember { mutableStateOf<GoogleModule?>(null) }
-        var choices by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
-        var calendarAccess by remember { mutableStateOf<VerifiedGoogleAccess?>(null) }
-        suspend fun reload() { settings = binding.settings() }
-        LaunchedEffect(binding) {
-            try { reload() } catch (e: CancellationException) { throw e }
+        CajuzGoogleIntegrationContent(profile, activity)
+    }
+}
+
+@Composable
+private fun CajuzGoogleIntegrationContent(profile: String, activity: Activity) {
+    val context = LocalContext.current
+    val auth = remember(activity) { GoogleAccess(activity) }
+    val binding = remember(profile) { GoogleOwnerBinding(context, profile) }
+    val scope = rememberCoroutineScope()
+    var settings by remember { mutableStateOf<GoogleIntegrationSettings?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<GoogleModule?>(null) }
+    var choices by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var calendarAccess by remember { mutableStateOf<VerifiedGoogleAccess?>(null) }
+    suspend fun reload() { settings = binding.settings() }
+    LaunchedEffect(binding) {
+        try { reload() } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { error = true }
+    }
+    suspend fun accept(module: GoogleModule, result: AuthorizationResult) {
+        val access = auth.verified(result, binding.load())
+        if (module == GoogleModule.CALENDAR) {
+            choices = GoogleCalendarApi().calendars(access).mapNotNull {
+                val id = it.optString("id").takeIf(String::isNotBlank) ?: return@mapNotNull null
+                id to it.optString("summary").ifBlank { id }
+            }
+            calendarAccess = access
+        } else {
+            binding.configure(access, module)
+            reload()
+        }
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        scope.launch {
+            try {
+                val module = pending
+                val data = result.data
+                if (module != null && result.resultCode == Activity.RESULT_OK && data != null) accept(module, auth.resolve(data))
+            } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = true }
+            finally { busy = false; pending = null }
         }
-        suspend fun accept(module: GoogleModule, result: AuthorizationResult) {
-            val access = auth.verified(result, binding.load())
-            if (module == GoogleModule.CALENDAR) {
-                choices = GoogleCalendarApi().calendars(access).mapNotNull {
-                    val id = it.optString("id").takeIf(String::isNotBlank) ?: return@mapNotNull null
-                    id to it.optString("summary").ifBlank { id }
-                }
-                calendarAccess = access
-            } else {
-                binding.configure(access, module)
-                reload()
+    }
+    fun connect(module: GoogleModule) {
+        if (busy) return
+        busy = true; error = false; pending = module
+        scope.launch {
+            var delegated = false
+            try {
+                val result = auth.request(module, binding.load())
+                val intent = result.pendingIntent
+                if (result.hasResolution() && intent != null) {
+                    launcher.launch(IntentSenderRequest.Builder(intent.intentSender).build())
+                    delegated = true
+                } else accept(module, result)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { error = true }
+            finally { if (!delegated) { busy = false; pending = null } }
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(settings?.owner?.email ?: stringResource(R.string.cajuz_google_unbound), style = MaterialTheme.typography.titleMedium)
+        for (module in GoogleModule.entries) {
+            val enabled = module in settings?.modules.orEmpty()
+            val label = when (module) {
+                GoogleModule.GMAIL -> "Gmail"
+                GoogleModule.CALENDAR -> "Google Calendar"
+                GoogleModule.DRIVE -> "Google Drive"
             }
-        }
-        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-            scope.launch {
-                try {
-                    val module = pending
-                    val data = result.data
-                    if (module != null && result.resultCode == Activity.RESULT_OK && data != null) accept(module, auth.resolve(data))
-                } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { error = true }
-                finally { busy = false; pending = null }
-            }
-        }
-        fun connect(module: GoogleModule) {
-            if (busy) return
-            busy = true; error = false; pending = module
-            scope.launch {
-                var delegated = false
-                try {
-                    val result = auth.request(module, binding.load())
-                    val intent = result.pendingIntent
-                    if (result.hasResolution() && intent != null) {
-                        launcher.launch(IntentSenderRequest.Builder(intent.intentSender).build())
-                        delegated = true
-                    } else accept(module, result)
-                } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { error = true }
-                finally { if (!delegated) { busy = false; pending = null } }
-            }
-        }
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(settings?.owner?.email ?: stringResource(R.string.cajuz_google_unbound), style = MaterialTheme.typography.titleMedium)
-            GoogleModule.entries.forEach { module ->
-                val enabled = module in settings?.modules.orEmpty()
-                val label = when (module) {
-                    GoogleModule.GMAIL -> "Gmail"
-                    GoogleModule.CALENDAR -> "Google Calendar"
-                    GoogleModule.DRIVE -> "Google Drive"
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        Text(label)
-                        Text(if (enabled) stringResource(R.string.cajuz_google_configured) else stringResource(R.string.cajuz_google_unbound),
-                            style = MaterialTheme.typography.bodySmall)
-                        if (module == GoogleModule.CALENDAR) settings?.calendar?.second?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    }
-                    TextButton(enabled = !busy, onClick = { connect(module) }) {
-                        Text(stringResource(if (enabled) R.string.cajuz_google_manage else R.string.cajuz_cfs_connect))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text(label)
+                    Text(if (enabled) stringResource(R.string.cajuz_google_configured) else stringResource(R.string.cajuz_google_unbound),
+                        style = MaterialTheme.typography.bodySmall)
+                    val selectedCalendar = settings?.calendar?.second
+                    if (module == GoogleModule.CALENDAR && selectedCalendar != null) {
+                        Text(selectedCalendar, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                if (enabled) TextButton(enabled = !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        try { binding.disable(module); reload() }
-                        catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { error = true }
-                        finally { busy = false }
-                    }
-                }) { Text(stringResource(R.string.cajuz_google_disable)) }
-                HorizontalDivider()
+                TextButton(enabled = !busy, onClick = { connect(module) }) {
+                    Text(stringResource(if (enabled) R.string.cajuz_google_manage else R.string.cajuz_cfs_connect))
+                }
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (error) Text(stringResource(R.string.cajuz_google_settings_error), color = MaterialTheme.colorScheme.error)
+            if (enabled) TextButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    try { binding.disable(module); reload() }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { error = true }
+                    finally { busy = false }
+                }
+            }) { Text(stringResource(R.string.cajuz_google_disable)) }
+            HorizontalDivider()
         }
-        choices?.let { list ->
-            AlertDialog(onDismissRequest = { choices = null; calendarAccess = null },
-                title = { Text(stringResource(R.string.carluz_google_calendar_choose)) },
-                text = {
-                    Column {
-                        if (list.isEmpty()) Text(stringResource(R.string.carluz_google_calendar_empty))
-                        list.take(50).forEach { option ->
-                            TextButton(onClick = {
-                                val access = calendarAccess ?: return@TextButton
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (error) Text(stringResource(R.string.cajuz_google_settings_error), color = MaterialTheme.colorScheme.error)
+    }
+    val list = choices
+    if (list != null) {
+        AlertDialog(onDismissRequest = { choices = null; calendarAccess = null },
+            title = { Text(stringResource(R.string.carluz_google_calendar_choose)) },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    if (list.isEmpty()) item { Text(stringResource(R.string.carluz_google_calendar_empty)) }
+                    for (option in list) item(key = option.first) {
+                        TextButton(onClick = {
+                            val access = calendarAccess
+                            if (access != null && !busy) {
                                 choices = null; calendarAccess = null
                                 busy = true
                                 scope.launch {
@@ -129,11 +140,11 @@ internal fun CajuzGoogleIntegrationSettings(profile: String, generation: Long) {
                                     catch (_: Exception) { error = true }
                                     finally { busy = false }
                                 }
-                            }) { Text(option.second) }
-                        }
+                            }
+                        }) { Text(option.second) }
                     }
-                },
-                confirmButton = { TextButton(onClick = { choices = null; calendarAccess = null }) { Text(stringResource(R.string.common_cancel)) } })
-        }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choices = null; calendarAccess = null }) { Text(stringResource(R.string.common_cancel)) } })
     }
 }

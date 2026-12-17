@@ -39,13 +39,14 @@ internal fun GoogleNewDraftDialog(source: GoogleGmailSource, onClose: () -> Unit
         },
         confirmButton = {
             TextButton(enabled = valid && !busy && !uncertain, onClick = {
-                if (busy || uncertain) return@TextButton
-                busy = true
-                scope.launch {
-                    try { source.createDraft(to, subject, body); onSaved() }
-                    catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { uncertain = true }
-                    finally { busy = false }
+                if (!busy && !uncertain) {
+                    busy = true
+                    scope.launch {
+                        try { source.createDraft(to, subject, body); onSaved() }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { uncertain = true }
+                        finally { busy = false }
+                    }
                 }
             }) { Text(stringResource(R.string.cajuz_google_save_draft)) }
         },
