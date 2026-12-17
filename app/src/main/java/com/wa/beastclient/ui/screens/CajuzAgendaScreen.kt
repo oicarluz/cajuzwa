@@ -25,6 +25,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -202,6 +206,8 @@ private fun CajuzAgendaContent(
     }
 
     var googleEvents by remember { mutableStateOf<List<CajuzCalendarEvent>>(emptyList()) }
+    var googleWritable by remember(accountScope, accountGeneration) { mutableStateOf(false) }
+    var creatingEvent by remember(accountScope, accountGeneration) { mutableStateOf(false) }
     val defaultCalendar = stringResource(R.string.cajuz_ical_legacy_name)
     val calendarChoices = remember(outcomes, googleEvents, defaultCalendar) {
         buildMap {
@@ -311,7 +317,9 @@ private fun CajuzAgendaContent(
         if (accountScope.isNotBlank()) {
             GoogleCalendarControl(accountScope, today, selectedDay, zone, refresh.nonce,
                 show = isActive && section < AgendaSection.TASKS,
-                edit = detail?.takeIf { it.calendarId.startsWith("google:") }, closeEdit = { detail = null }, onOpenGoogleSettings = onOpenGoogleProfile) { googleEvents = it }
+                edit = detail?.takeIf { it.calendarId.startsWith("google:") }, closeEdit = { detail = null },
+                creating = creatingEvent, setCreating = { creatingEvent = it }, onReady = { googleWritable = it },
+                onOpenGoogleSettings = onOpenGoogleProfile) { googleEvents = it }
         }
         Box(
             Modifier.fillMaxWidth().weight(1f).clipToBounds()
@@ -343,7 +351,7 @@ private fun CajuzAgendaContent(
             ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().testTag("cajuz-agenda-body"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding + 84.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item(key = "agenda-link-status") {
@@ -474,6 +482,17 @@ private fun CajuzAgendaContent(
                     }
                 }
             }
+            }
+            if (isActive && accountScope.isNotBlank()) {
+                FloatingActionButton(
+                    onClick = { if (googleWritable) creatingEvent = true else onOpenGoogleProfile() },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomPadding + 12.dp)
+                        .testTag("cajuz-agenda-add-event"),
+                    containerColor = colors.accentGreen, contentColor = colors.appSurface,
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.carluz_google_event_new))
+                }
             }
         }
     }

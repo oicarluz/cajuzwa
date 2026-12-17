@@ -118,6 +118,7 @@ private fun CajuzGoogleIntegrationContent(profile: String, activity: Activity) {
             }) { Text(stringResource(R.string.cajuz_google_disable)) }
             HorizontalDivider()
         }
+        CajuzGmailContactSettings()
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error) Text(stringResource(R.string.cajuz_google_settings_error), color = MaterialTheme.colorScheme.error)
     }

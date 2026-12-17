@@ -35,6 +35,9 @@ import org.json.JSONObject
 internal fun GoogleCalendarControl(
     profile: String, today: LocalDate, selectedDay: LocalDate, zone: ZoneId, refresh: Int, show: Boolean,
     edit: CajuzCalendarEvent?, closeEdit: () -> Unit,
+    creating: Boolean,
+    setCreating: (Boolean) -> Unit,
+    onReady: (Boolean) -> Unit,
     onOpenGoogleSettings: () -> Unit = {},
     onEvents: (List<CajuzCalendarEvent>) -> Unit,
 ) {
@@ -49,7 +52,6 @@ internal fun GoogleCalendarControl(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var changed by remember { mutableIntStateOf(0) }
-    var creating by remember { mutableStateOf(false) }
     var mutationBusy by remember { mutableStateOf(false) }
     var etags by remember { mutableStateOf(emptyMap<String, String>()) }
     suspend fun session(): VerifiedGoogleAccess {
@@ -89,13 +91,11 @@ internal fun GoogleCalendarControl(
             error = true
         }
     }
+    LaunchedEffect(calendar, show) { onReady(show && calendar != null) }
     if (!show) return
     Row {
     if (calendar == null || error) TextButton(onClick = onOpenGoogleSettings) {
         Text(stringResource(R.string.cajuz_google_integrations))
-    }
-    if (calendar != null) TextButton(onClick = { creating = true }, enabled = !mutationBusy) {
-        Text(stringResource(R.string.carluz_google_event_new))
     }
     }
     val currentCalendar = calendar
@@ -103,7 +103,7 @@ internal fun GoogleCalendarControl(
         val record = if (creating) null else edit
         key(currentCalendar.first, record?.id) {
             GoogleCalendarEditor(record, selectedDay, zone, mutationBusy,
-                close = { creating = false; closeEdit() },
+                close = { setCreating(false); closeEdit() },
                 commit = { draftId, fields, delete ->
                     val tag = record?.id?.let(etags::get)
                     if (record != null && tag == null) {
@@ -116,9 +116,9 @@ internal fun GoogleCalendarControl(
                                 if (delete && record != null) api.delete(verified, currentCalendar.first, record.id, requireNotNull(tag))
                                 else if (record != null) api.update(verified, currentCalendar.first, record.id, requireNotNull(tag), fields)
                                 else api.create(verified, currentCalendar.first, draftId, fields)
-                                creating = false; closeEdit(); changed++
+                                setCreating(false); closeEdit(); changed++
                             } catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { error = true; creating = false; closeEdit(); changed++ }
+                            catch (_: Exception) { error = true; setCreating(false); closeEdit(); changed++ }
                             finally { mutationBusy = false }
                         }
                     }
