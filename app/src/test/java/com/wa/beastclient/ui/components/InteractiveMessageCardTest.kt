@@ -1,6 +1,9 @@
 package com.wa.beastclient.ui.components
 
 import android.app.Application
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.wa.beastclient.data.db.MessageEntity
 import com.wa.beastclient.ui.screens.messageRowContentType
 import com.wa.beastclient.core.service.WaRealtimeService
@@ -9,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -17,6 +21,29 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class InteractiveMessageCardTest {
+
+    @get:Rule val ui = createComposeRule()
+
+    @Test fun replyButtonHandsOffOnlyTheOriginalConversation() {
+        val jid = "15550102030@s.whatsapp.net"
+        val opened = mutableListOf<String>()
+        ui.setContent {
+            InteractiveMessageCard(
+                msg = MessageEntity(id = "fixture", chatJid = jid, senderJid = jid, timestamp = 1L),
+                card = InteractiveCard(buttons = listOf(InteractiveButton(InteractiveButton.Kind.REPLY, "Review"))),
+                isSelectionMode = false,
+                isDownloading = false,
+                downloadError = null,
+                onRequestDownload = {}, onAutoRequestDownload = {}, onOpenPicture = {},
+                onToggleSelect = {}, onLongClick = {},
+                openOfficialConversation = { _, destination -> opened.add(destination); true },
+                metaCluster = {},
+            )
+        }
+        ui.onNodeWithText("Review").performClick()
+        ui.runOnIdle { assertEquals(listOf(jid), opened) }
+    }
+
 
     @Test
     fun readsTextButtonsAndList() {

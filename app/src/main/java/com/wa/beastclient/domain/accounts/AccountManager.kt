@@ -250,7 +250,7 @@ object AccountManager {
             if (dir.exists()) dir.deleteRecursively()
         }
         com.wa.beastclient.domain.drafts.ChatDraftManager.forgetAccount(context, cleanId)
-        ACCOUNT_PREF_BASES.forEach { base ->
+        (ACCOUNT_PREF_BASES + OFFICIAL_WHATSAPP_REMINDER_PREFS).forEach { base ->
             runCatching {
                 getScopedPreferences(context, base, cleanId).edit().clear().commit()
             }

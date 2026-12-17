@@ -2114,7 +2114,13 @@ fun HomeScreen(
                                                     !settingsScreenOpen && !switchingProfileAccount,
                                                 inboxAgendaRefresh)
                                         } else emptyList()
+                                        val openOfficialWhatsAppReminder = rememberOfficialWhatsAppReminder(
+                                            accountId = followUpAccount.orEmpty(),
+                                            generation = pinAccountGeneration,
+                                            active = agendaEnabled && currentTab == 0 && bridgeStatus.isLoggedIn,
+                                        )
                                         ChatsTabContent(
+                                            onOfficialWhatsAppReminder = openOfficialWhatsAppReminder,
                                             inboxAgenda = if (agendaEnabled) inboxAgenda else emptyList(),
                                             onInboxAgendaRefresh = { if (agendaEnabled) inboxAgendaRefresh++ },
                                             showLegacyFilterRow = isGroupsTab,
@@ -3817,6 +3823,7 @@ private fun ChatsTabContent(
     inboxEmptyState: CajuzInboxEmpty? = null,
     inboxAgenda: List<com.wa.beastclient.domain.agenda.CajuzCalendarEvent> = emptyList(),
     onInboxAgendaRefresh: () -> Unit = {},
+    onOfficialWhatsAppReminder: (() -> Unit)? = null,
     onInboxShowAll: () -> Unit = {},
     allChats: List<ChatEntity>,
     selectedChip: HomeFilterChip,
@@ -4165,6 +4172,14 @@ private fun ChatsTabContent(
         // Header and chips stay still; never draw the previous query as the incoming list.
         if (showConversationBody) {
         // Empty state (not while searching: contact and message matches below may still show)
+        if (onOfficialWhatsAppReminder != null && selectedChip == HomeFilterChip.INBOX &&
+            selectedListId == null && searchQuery.isBlank()
+        ) {
+            item(key = "inbox-official-whatsapp-reminder") {
+                CajuzWhatsAppInboxReminderRow(onOfficialWhatsAppReminder, bodyMotion)
+            }
+        }
+
         if (chats.isEmpty() && searchQuery.isBlank() && inboxAgenda.isEmpty()) {
             if (inboxEmptyState != null) {
                 item(key = "inbox_empty_state") {
