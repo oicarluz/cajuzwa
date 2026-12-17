@@ -68,7 +68,7 @@ class CajuzMailHistoryTest {
         ui.onNodeWithText("Texto enviado").assertIsDisplayed()
     }
 
-    @Test fun formattedEmailKeepsTheConversationAndOffersItsFormattedView() {
+    @Test fun formattedEmailOpensInlineWithoutASecondTextVersion() {
         val header = MailHeader("1", "Boletim semanal", "Equipe <equipe@example.org>", "", false)
         val source = object : MailSource {
             override suspend fun inbox(refresh: Boolean) = error("Unexpected inbox")
@@ -82,8 +82,9 @@ class CajuzMailHistoryTest {
             }
         }
         ui.onNodeWithTag("cajuz-mail-chat-header").assertIsDisplayed()
-        ui.onNodeWithText("Programação", substring = true).assertIsDisplayed()
-        ui.onNodeWithTag("cajuz-mail-open-formatting").assertIsDisplayed()
+        ui.onNodeWithText("Programação", substring = true).assertDoesNotExist()
+        ui.onNodeWithTag("cajuz-mail-open-formatting").assertDoesNotExist()
+        ui.onNodeWithTag("cajuz-mail-html-content").assertIsDisplayed()
     }
 
     @Test fun newestBodyOpensDirectlyAndOlderItemsAreAboveIt() {
