@@ -1,0 +1,85 @@
+package com.wa.beastclient.domain.google
+
+import com.wa.beastclient.domain.mail.*
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.Base64
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class GoogleGmailSourceTest {
+    private val owner = GoogleOwner("owner-a", "test@example.invalid")
+
+    @Test fun threadsAreNotGroupedBySenderAndIncrementalSyncOnlyFetchesChangedHeaders() = runBlocking {
+        var phase = 0
+        val reads = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val source = GoogleGmailSource(owner, { VerifiedGoogleAccess(owner, "fake") }, testRequest = { path, query ->
+            when (path.first()) {
+                "profile" -> JSONObject("""{"historyId":"100"}""")
+                "history" -> {
+                    assertEquals(if (phase == 2) "101" else "100", query["startHistoryId"])
+                    if (phase == 1) JSONObject("""{"historyId":"101","history":[{"messagesAdded":[{"message":{"id":"m3","threadId":"t1"}}]}]}""")
+                    else JSONObject("""{"historyId":"102"}""")
+                }
+                "threads" -> if (path.size == 1) JSONObject("""{"threads":[{"id":"t1"},{"id":"t2"}]}""")
+                    else {
+                        val thread = path.last()
+                        reads.add(thread)
+                        val mid = if (thread == "t1") "m1" else "m2"
+                        val extra = if (phase == 1 && thread == "t1")
+                            """,{"id":"m3","threadId":"t1","internalDate":"30","labelIds":["INBOX","UNREAD"],"payload":{"headers":[{"name":"From","value":"Other <other@example.invalid>"}]}}""" else ""
+                        JSONObject("""{"id":"$thread","messages":[{"id":"$mid","threadId":"$thread","internalDate":"10","labelIds":["INBOX"],"payload":{"headers":[{"name":"From","value":"Same <same@example.invalid>"}]}}$extra]}""")
+                    }
+                else -> error("Unexpected path")
+            }
+        })
+        val initial = source.inbox(false)
+        assertEquals(2, mailConversations(initial.items).size)
+        assertEquals(setOf("t1", "t2"), reads.toSet())
+        reads.clear()
+        phase = 1
+        val updated = source.inbox(true)
+        assertEquals(listOf("t1"), reads.toList())
+        assertEquals(listOf("m3","m1"), mailConversations(updated.items).first().messages.map { it.id })
+        reads.clear()
+        phase = 2
+        assertSame(updated, source.inbox(true))
+        assertTrue(reads.isEmpty())
+    }
+
+    @Test fun expiredHistoryReloadsAndOwnerMismatchCannotFetch() = runBlocking {
+        var profiles = 0
+        val source = GoogleGmailSource(owner, { VerifiedGoogleAccess(owner, "fake") }, testRequest = { path, _ ->
+            when (path.first()) {
+                "profile" -> { profiles++; JSONObject("""{"historyId":"100"}""") }
+                "threads" -> JSONObject("""{"threads":[]}""")
+                "history" -> throw MailException(MailProblem.STALE)
+                else -> error("Unexpected path")
+            }
+        })
+        source.inbox(false)
+        source.inbox(true)
+        assertEquals(2, profiles)
+        val mismatch = GoogleGmailSource(owner, { VerifiedGoogleAccess(GoogleOwner("owner-b", "other@example.invalid"), "fake") },
+            testRequest = { _, _ -> error("Wrong account must not reach Gmail") })
+        assertEquals(MailProblem.AUTH, (runCatching { mismatch.inbox(false) }.exceptionOrNull() as MailException).problem)
+    }
+
+    @Test fun htmlUsesExistingSanitizerAndDoesNotFetchRemoteImages() = runBlocking {
+        val html = Base64.getUrlEncoder().withoutPadding().encodeToString("<p><b>Exemplo</b></p><img src='https://example.invalid/pixel'><script>bad()</script>".encodeToByteArray())
+        val source = GoogleGmailSource(owner, { VerifiedGoogleAccess(owner, "fake") }, testRequest = { path, _ ->
+            assertEquals(listOf("messages", "m1"), path)
+            JSONObject("""{"id":"m1","payload":{"mimeType":"text/html","body":{"data":"$html"}}}""")
+        })
+        val formatted = decodeFormattedMail(source.read("google:owner-a:INBOX", "m1"))
+        assertTrue(formatted.plain.contains("Exemplo"))
+        assertNotNull(formatted.html)
+        assertFalse(formatted.html!!.contains("example.invalid"))
+        assertFalse(formatted.html!!.contains("bad()"))
+    }
+}

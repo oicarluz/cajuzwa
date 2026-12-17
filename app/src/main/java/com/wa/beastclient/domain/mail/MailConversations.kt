@@ -40,7 +40,7 @@ internal fun mailConversations(items: List<MailHeader>, showSentOnly: Boolean = 
         .sortedByDescending { it.timestampMillis ?: Long.MIN_VALUE }
         .map { it to mailSender(it) }
         .groupBy { (header, sender) ->
-            sender.address?.let {
+            header.threadId?.let { "gmail-thread:$it" } ?: sender.address?.let {
                 val domain = it.substringAfterLast('@').lowercase(Locale.ROOT)
                 val local = it.substringBeforeLast('@')
                 val stableLocal = if (domain == "gmail.com" || domain == "googlemail.com") local.lowercase(Locale.ROOT) else local
@@ -48,7 +48,7 @@ internal fun mailConversations(items: List<MailHeader>, showSentOnly: Boolean = 
             } ?: "message:${header.id}"
         }
         .mapNotNull { (key, rows) ->
-            val sender = rows.firstOrNull { !it.first.outgoing }?.second ?: if (showSentOnly) rows.first().second else return@mapNotNull null
+            val sender = rows.firstOrNull { !it.first.outgoing }?.second ?: if (showSentOnly || key.startsWith("gmail-thread:")) rows.first().second else return@mapNotNull null
             MailConversation(key, sender.name, sender.address, rows.map { it.first })
         }
 

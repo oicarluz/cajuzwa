@@ -18,7 +18,8 @@ import javax.mail.*
 
 @Serializable
 internal class MailHeader(val id: String, val subject: String, val sender: String, val date: String, val seen: Boolean,
-    val timestampMillis: Long? = null, val senderAddress: String? = null, val outgoing: Boolean = false)
+    val timestampMillis: Long? = null, val senderAddress: String? = null, val outgoing: Boolean = false,
+    val threadId: String? = null, val snippet: String? = null)
 @Serializable
 internal class MailInbox(val binding: String, val address: String, val items: List<MailHeader>)
 internal enum class MailProblem { AUTH, ACCESS, CONFIG, NETWORK, TOO_LARGE, STALE, FOLDER, BODY_NOT_DOWNLOADED }

@@ -1,14 +1,16 @@
 package com.wa.beastclient.domain.google
 
-import android.util.Base64
 import com.wa.beastclient.domain.mail.MailException
 import com.wa.beastclient.domain.mail.MailFolder
 import com.wa.beastclient.domain.mail.MailHeader
 import com.wa.beastclient.domain.mail.MailInbox
 import com.wa.beastclient.domain.mail.MailProblem
 import com.wa.beastclient.domain.mail.MailSource
+import com.wa.beastclient.domain.mail.encodeFormattedMail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.async
@@ -18,62 +20,183 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.util.Base64
 
 internal class GoogleGmailSource(
     private val owner: GoogleOwner,
     private val access: suspend () -> VerifiedGoogleAccess,
     private val folder: MailFolder = MailFolder.INBOX,
+    private val testRequest: (suspend (List<String>, Map<String, String>) -> JSONObject)? = null,
 ) : MailSource {
     private val binding = "google:${owner.subject}:${folder.name}"
-    fun sourceFor(target: MailFolder) = GoogleGmailSource(owner, access, target)
+    private val mutex = Mutex()
+    // The cursor and headers are scoped to this owner and folder; never store tokens in the cache.
+    private var cursor: String? = null
+    private var threads = emptyMap<String, List<MailHeader>>()
+    private var snapshot: MailInbox? = null
 
-    override suspend fun inbox(refresh: Boolean): MailInbox = coroutineScope {
+    fun sourceFor(target: MailFolder) = GoogleGmailSource(owner, access, target, testRequest)
+
+    override suspend fun inbox(refresh: Boolean): MailInbox = mutex.withLock {
         val verified = access()
-        val list = call(verified, emptyList(), mapOf("labelIds" to folder.name, "maxResults" to "40"))
-            .optJSONArray("messages")
+        if (verified.owner.subject != owner.subject) throw MailException(MailProblem.AUTH)
+        val previous = cursor
+        if (previous == null || snapshot == null) return@withLock fullSync(verified)
+        val delta = try { history(verified, previous) }
+        catch (e: MailException) { if (e.problem == MailProblem.STALE) null else throw e }
+        if (delta == null) return@withLock fullSync(verified)
+        if (delta.changed.isEmpty()) {
+            cursor = delta.cursor
+            return@withLock requireNotNull(snapshot)
+        }
+        // A light list request updates membership/order. Only changed or newly visible
+        // threads need metadata, including the replacement when a thread is archived.
+        val next = loadThreads(verified, listedThreads(verified), delta.changed, threads)
+        commit(next, delta.cursor)
+    }
+
+    private suspend fun fullSync(verified: VerifiedGoogleAccess): MailInbox {
+        // Sample the history watermark before loading headers so changes during
+        // the initial list are eligible for the following incremental refresh.
+        val watermark = call(verified, listOf("profile"), emptyMap()).optString("historyId")
+        if (!validCursor(watermark)) throw MailException(MailProblem.NETWORK)
+        val next = loadThreads(verified, listedThreads(verified), emptySet(), emptyMap())
+        return commit(next, watermark)
+    }
+
+    private fun commit(next: Map<String, List<MailHeader>>, nextCursor: String): MailInbox {
+        val items = next.values.flatten().distinctBy { it.id }.sortedByDescending { it.timestampMillis }
+        return MailInbox(binding, owner.email, items).also {
+            threads = next
+            cursor = nextCursor
+            snapshot = it
+        }
+    }
+
+    private suspend fun listedThreads(verified: VerifiedGoogleAccess): List<String> {
+        val list = call(verified, listOf("threads"), mapOf("labelIds" to folder.name,
+            "maxResults" to "40", "includeSpamTrash" to (folder == MailFolder.SPAM || folder == MailFolder.TRASH).toString(),
+            "fields" to "threads(id),nextPageToken")).optJSONArray("threads")
+        return (0 until (list?.length() ?: 0)).mapNotNull { list?.optJSONObject(it)?.optString("id") }
+            .filter(::validId).distinct()
+    }
+
+    private suspend fun loadThreads(verified: VerifiedGoogleAccess, ids: List<String>, changed: Set<String>,
+        old: Map<String, List<MailHeader>>): Map<String, List<MailHeader>> = coroutineScope {
         val items = Semaphore(4)
-        val headers = (0 until (list?.length() ?: 0)).mapNotNull { list?.optJSONObject(it)?.optString("id") }
-            .filter(::validId).distinct().map { id ->
-                async { items.withPermit { readHeader(verified, id) } }
-            }.awaitAll().filterNotNull().sortedByDescending { it.timestampMillis }
-        MailInbox(binding, owner.email, headers)
+        ids.map { id ->
+            async { id to if (id in old && id !in changed) old.getValue(id)
+                else items.withPermit { readThread(verified, id) } }
+        }.awaitAll().toMap()
+    }
+
+    private data class Delta(val cursor: String, val changed: Set<String>)
+
+    private suspend fun history(verified: VerifiedGoogleAccess, start: String): Delta? {
+        val changed = linkedSetOf<String>()
+        val seen = mutableSetOf<String>()
+        var page: String? = null
+        repeat(20) {
+            val query = mapOf("startHistoryId" to start, "maxResults" to "100") +
+                (page?.let { mapOf("pageToken" to it) } ?: emptyMap())
+            val response = call(verified, listOf("history"), query)
+            val records = response.optJSONArray("history")
+            for (i in 0 until (records?.length() ?: 0)) {
+                val row = records?.optJSONObject(i) ?: return null
+                var observed = false
+                for (kind in listOf("messages", "messagesAdded", "messagesDeleted", "labelsAdded", "labelsRemoved")) {
+                    val entries = row.optJSONArray(kind) ?: continue
+                    for (j in 0 until entries.length()) {
+                        val entry = entries.optJSONObject(j) ?: return null
+                        val message = if (kind == "messages") entry else entry.optJSONObject("message") ?: return null
+                        val thread = message.optString("threadId")
+                        if (!validId(thread)) return null
+                        changed += thread
+                        observed = true
+                    }
+                }
+                if (!observed || changed.size > 500) return null
+            }
+            page = response.optString("nextPageToken").takeIf(String::isNotBlank)
+            if (page == null) {
+                val end = response.optString("historyId")
+                if (!validCursor(end)) return null
+                return Delta(end, changed)
+            }
+            if (!seen.add(requireNotNull(page))) return null
+        }
+        return null
     }
 
     override suspend fun read(binding: String, id: String): String {
         if (binding != this.binding || !validId(id)) throw MailException(MailProblem.STALE)
-        val payload = call(access(), listOf(id), mapOf("format" to "full"))
-        val body = plainPart(payload.optJSONObject("payload"))
-        return (body ?: payload.optString("snippet")).take(60_000)
-    }
-
-    private suspend fun readHeader(access: VerifiedGoogleAccess, id: String): MailHeader? {
-        val item = try { call(access, listOf(id), mapOf("format" to "metadata")) }
-        catch (e: MailException) { if (e.problem == MailProblem.STALE) return null else throw e }
-        val values = item.optJSONObject("payload")?.optJSONArray("headers")
-        val labels = item.optJSONArray("labelIds")
-        fun header(name: String): String = (0 until (values?.length() ?: 0)).asSequence()
-            .mapNotNull { values?.optJSONObject(it) }.firstOrNull { it.optString("name").equals(name, true) }
-            ?.optString("value").orEmpty()
-        val outgoing = (0 until (labels?.length() ?: 0)).any { labels?.optString(it) == "SENT" }
-        return MailHeader(id, header("Subject").take(1000), header(if (outgoing) "To" else "From").take(1000),
-            header("Date").take(100), (0 until (labels?.length() ?: 0)).none { labels?.optString(it) == "UNREAD" },
-            item.optString("internalDate").toLongOrNull(), outgoing = outgoing)
-    }
-
-    private fun plainPart(part: JSONObject?, level: Int = 0): String? {
-        if (part == null || level >= 20 || part.optString("filename").isNotEmpty()) return null
-        if (part.optString("mimeType") == "text/plain") {
-            val body = part.optJSONObject("body")?.optString("data")?.takeIf { it.isNotBlank() && it.length < 1_000_000 }
-            return body?.let { runCatching { Base64.decode(it, Base64.URL_SAFE).decodeToString() }.getOrNull() }
+        val payload = call(access(), listOf("messages", id), mapOf("format" to "full"))
+        if (payload.optString("id") != id) throw MailException(MailProblem.STALE)
+        val part = payload.optJSONObject("payload")
+        val html = bodyPart(part, "text/html")
+        if (!html.isNullOrBlank()) {
+            val formatted = encodeFormattedMail(html)
+            if (formatted.isNotBlank()) return formatted
         }
-        val parts = part.optJSONArray("parts")
-        return (0 until (parts?.length() ?: 0)).firstNotNullOfOrNull { plainPart(parts?.optJSONObject(it), level + 1) }
+        val plain = bodyPart(part, "text/plain")
+        return (plain?.takeIf(String::isNotBlank) ?: payload.optString("snippet")).take(60_000)
     }
 
-    private suspend fun call(access: VerifiedGoogleAccess, path: List<String>, query: Map<String, String>): JSONObject =
-        withContext(Dispatchers.IO) {
-            if (access.owner.subject != owner.subject) throw MailException(MailProblem.AUTH)
-            val url = "https://gmail.googleapis.com/gmail/v1/users/me/messages".toHttpUrl().newBuilder().apply {
+    private suspend fun readThread(access: VerifiedGoogleAccess, id: String): List<MailHeader> {
+        val item = try { call(access, listOf("threads", id), mapOf("format" to "metadata",
+            "fields" to "id,messages(id,threadId,internalDate,labelIds,snippet,payload(headers(name,value)) )".replace(" ", ""))) }
+        catch (e: MailException) { if (e.problem == MailProblem.STALE) return emptyList() else throw e }
+        if (item.optString("id") != id) throw MailException(MailProblem.STALE)
+        val messages = item.optJSONArray("messages") ?: return emptyList()
+        val rows = (0 until messages.length()).mapNotNull { messages.optJSONObject(it) }
+        fun labels(row: JSONObject): Set<String> = row.optJSONArray("labelIds").let { array ->
+            (0 until (array?.length() ?: 0)).mapNotNull { array?.optString(it) }.toSet()
+        }
+        if (rows.none { folder.name in labels(it) }) return emptyList()
+        return rows.mapNotNull { row ->
+            val rowLabels = labels(row)
+            if (folder == MailFolder.SPAM || folder == MailFolder.TRASH) {
+                if (folder.name !in rowLabels) return@mapNotNull null
+            } else if ("SPAM" in rowLabels || "TRASH" in rowLabels) return@mapNotNull null
+            val mid = row.optString("id")
+            if (!validId(mid) || row.optString("threadId") != id) throw MailException(MailProblem.STALE)
+            val values = row.optJSONObject("payload")?.optJSONArray("headers")
+            fun header(name: String): String = (0 until (values?.length() ?: 0)).asSequence()
+                .mapNotNull { values?.optJSONObject(it) }.firstOrNull { it.optString("name").equals(name, true) }
+                ?.optString("value").orEmpty()
+            val outgoing = "SENT" in rowLabels
+            MailHeader(mid, header("Subject").take(1000), header(if (outgoing) "To" else "From").take(1000),
+                header("Date").take(100), "UNREAD" !in rowLabels, row.optString("internalDate").toLongOrNull(),
+                outgoing = outgoing, threadId = id, snippet = row.optString("snippet").take(300))
+        }
+    }
+
+    private fun bodyPart(part: JSONObject?, mime: String, level: Int = 0, budget: IntArray = intArrayOf(128)): String? {
+        if (part == null || level >= 20 || budget[0]-- <= 0 || part.optString("filename").isNotEmpty()) return null
+        val headers = part.optJSONArray("headers")
+        val attached = (0 until (headers?.length() ?: 0)).any {
+            val value = headers?.optJSONObject(it)
+            value?.optString("name").equals("Content-Disposition", true) &&
+                value?.optString("value")?.substringBefore(';')?.trim().equals("attachment", true)
+        }
+        if (attached) return null
+        if (part.optString("mimeType") == mime) {
+            val body = part.optJSONObject("body")?.optString("data")?.takeIf { it.isNotBlank() && it.length < 1_000_000 }
+            return body?.let { runCatching { Base64.getUrlDecoder().decode(it).decodeToString() }.getOrNull() }
+        }
+        // A forwarded message or attachment is not the primary body.
+        if (!part.optString("mimeType").startsWith("multipart/")) return null
+        val parts = part.optJSONArray("parts")
+        return (0 until (parts?.length() ?: 0)).firstNotNullOfOrNull {
+            bodyPart(parts?.optJSONObject(it), mime, level + 1, budget)?.takeIf(String::isNotBlank)
+        }
+    }
+
+    private suspend fun call(access: VerifiedGoogleAccess, path: List<String>, query: Map<String, String>): JSONObject {
+        if (access.owner.subject != owner.subject) throw MailException(MailProblem.AUTH)
+        testRequest?.let { return it(path, query) }
+        return withContext(Dispatchers.IO) {
+            val url = "https://gmail.googleapis.com/gmail/v1/users/me".toHttpUrl().newBuilder().apply {
                 path.forEach { addPathSegment(it) }; query.forEach { (k, v) -> addQueryParameter(k, v) }
             }.build()
             val request = Request.Builder().url(url).header("Authorization", "Bearer ${access.token}").build()
@@ -90,9 +213,11 @@ internal class GoogleGmailSource(
                 try { JSONObject(payload.decodeToString()) } catch (_: org.json.JSONException) { throw MailException(MailProblem.NETWORK) }
             }
         }
+    }
 
     private companion object {
         val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
         fun validId(id: String): Boolean = id.matches(Regex("[A-Za-z0-9_-]{1,128}"))
+        fun validCursor(id: String): Boolean = id.matches(Regex("[0-9]{1,40}"))
     }
 }

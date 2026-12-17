@@ -73,6 +73,7 @@ import com.wa.beastclient.domain.mail.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
@@ -359,24 +360,39 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
     LaunchedEffect(onlineSnapshot) {
         onlineSnapshot?.let { offline?.downloadRecent(it) }
     }
-    LaunchedEffect(load) {
-        refreshing = true; issue = null
-        try {
-            if (inbox == null) inbox = offline?.cachedInbox()
-            val fresh = source.inbox(load > 0)
-            if (inbox?.binding != fresh.binding) { openedSender = null; searching = false; query = "" }
-            inbox = fresh
-            onlineSnapshot = fresh
+    val mailLifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val googleActive = source is GoogleGmailSource && mailLifecycle.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(load, source, googleActive) {
+        if (source is GoogleGmailSource && !googleActive) {
+            refreshing = false
+            return@LaunchedEffect
         }
-        catch (e: CancellationException) { throw e }
-        catch (e: MailException) {
-            if (e.problem == MailProblem.AUTH || e.problem == MailProblem.ACCESS) {
-                inbox = null; openedSender = null; onlineSnapshot = null
+        suspend fun sync(visible: Boolean) {
+            if (visible) refreshing = true
+            try {
+                if (inbox == null) inbox = offline?.cachedInbox()
+                val fresh = source.inbox(load > 0 || !visible)
+                if (inbox?.binding != fresh.binding) { openedSender = null; searching = false; query = "" }
+                inbox = fresh
+                onlineSnapshot = fresh
+                issue = null
             }
-            issue = e.problem
+            catch (e: CancellationException) { throw e }
+            catch (e: MailException) {
+                if (e.problem == MailProblem.AUTH || e.problem == MailProblem.ACCESS) {
+                    inbox = null; openedSender = null; onlineSnapshot = null
+                }
+                issue = e.problem
+            }
+            catch (_: Exception) { issue = MailProblem.NETWORK }
+            finally { refreshing = false }
         }
-        catch (_: Exception) { issue = MailProblem.NETWORK }
-        finally { refreshing = false }
+        sync(true)
+        // Only an active Gmail screen polls; no Google or WhatsApp traffic while paused.
+        while (googleActive) {
+            delay(if (issue == null) 20_000L else 60_000L)
+            sync(false)
+        }
     }
     val snapshot = inbox
     val groups = remember(snapshot, showSentOnly) { mailConversations(snapshot?.items.orEmpty(), showSentOnly) }
@@ -449,6 +465,7 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
                         mailShortDate(group.latest.timestampMillis, zone, today, yesterday), group.unreadCount,
                         address = group.address?.takeIf { it != name },
                         contactAddress = group.address, showContactPhotos = showContactPhotos,
+                        preview = group.latest.snippet,
                         onClick = { openedSender = group.key })
                 }
             }
@@ -555,6 +572,9 @@ internal fun MailHistory(
                             fontWeight = if (message.seen) FontWeight.Medium else FontWeight.Bold,
                             color = if (expanded) colors.accentGreen else colors.textPrimary,
                             maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                        if (message.threadId != null && message.sender.isNotBlank()) Text(message.sender,
+                            style = MaterialTheme.typography.labelSmall, color = colors.textSecondary,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (message.outgoing) Text(stringResource(R.string.cajuz_mail_folder_sent),
                             style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
                     }
@@ -622,6 +642,7 @@ private fun MailListRow(
     address: String?,
     contactAddress: String?,
     showContactPhotos: Boolean,
+    preview: String? = null,
     onClick: () -> Unit,
 ) {
     val colors = LocalWaColors.current
@@ -642,6 +663,10 @@ private fun MailListRow(
             }
             subtitle?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            preview?.takeIf(String::isNotBlank)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
