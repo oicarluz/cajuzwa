@@ -125,6 +125,7 @@ internal fun CajuzAgendaScreen(
     today: LocalDate? = null,
     onOpenProfile: () -> Unit = {},
     onOpenTaskProfile: () -> Unit = onOpenProfile,
+    onOpenGoogleProfile: () -> Unit = onOpenProfile,
     nowOverride: LocalDateTime? = null,
     schoolsOverride: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? = null,
     schoolsLinksOverride: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? = null,
@@ -149,14 +150,14 @@ internal fun CajuzAgendaScreen(
             reader
         }
         CajuzAgendaContent(bottomPadding, isActive, source, today, accountScope, accountGeneration,
-            onOpenProfile, onOpenTaskProfile, nowOverride, schools, schoolsLinks, reducedMotion)
+            onOpenProfile, onOpenTaskProfile, onOpenGoogleProfile, nowOverride, schools, schoolsLinks, reducedMotion)
     }
 }
 
 @Composable
 private fun CajuzAgendaContent(
     bottomPadding: Dp, isActive: Boolean, source: CajuzCalendarSource, fixedDay: LocalDate?,
-    accountScope: String, accountGeneration: Long, onOpenProfile: () -> Unit, onOpenTaskProfile: () -> Unit, nowOverride: LocalDateTime?,
+    accountScope: String, accountGeneration: Long, onOpenProfile: () -> Unit, onOpenTaskProfile: () -> Unit, onOpenGoogleProfile: () -> Unit, nowOverride: LocalDateTime?,
     schools: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? = null,
     schoolsLinks: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? = null,
     reducedMotion: Boolean,
@@ -432,7 +433,7 @@ private fun CajuzAgendaContent(
         if (accountScope.isNotBlank()) {
             GoogleCalendarControl(accountScope, today, selectedDay, zone, refresh.nonce,
                 show = isActive && section < AgendaSection.TASKS,
-                edit = detail?.takeIf { it.calendarId.startsWith("google:") }, closeEdit = { detail = null }) { googleEvents = it }
+                edit = detail?.takeIf { it.calendarId.startsWith("google:") }, closeEdit = { detail = null }, onOpenGoogleSettings = onOpenGoogleProfile) { googleEvents = it }
         }
         Box(
             Modifier.fillMaxWidth().weight(1f).clipToBounds()
@@ -443,13 +444,13 @@ private fun CajuzAgendaContent(
             if (section == AgendaSection.TASKS) {
                 Box(Modifier.fillMaxSize().then(bodyMotion)) {
                     CajuzCfsTasksPane(accountScope = accountScope, accountGeneration = accountGeneration,
-                        isActive = isActive, bottomPadding = bottomPadding, onOpenProfile = onOpenTaskProfile)
+                        isActive = isActive, bottomPadding = bottomPadding, onOpenProfile = onOpenTaskProfile, onOpenGoogleProfile = onOpenGoogleProfile)
                 }
                 return@Box
             }
             if (section == AgendaSection.NOTES) {
                 Box(Modifier.fillMaxSize().then(bodyMotion)) {
-                    if (isActive) CajuzNotesPane(accountScope, accountGeneration, bottomPadding, onOpenTaskProfile)
+                    if (isActive) CajuzNotesPane(accountScope, accountGeneration, bottomPadding, onOpenTaskProfile, onOpenGoogleProfile)
                 }
                 return@Box
             }

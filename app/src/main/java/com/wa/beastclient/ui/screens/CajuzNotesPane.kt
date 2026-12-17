@@ -30,8 +30,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun CajuzNotesPane(account: String, generation: Long, bottomPadding: Dp, onOpenProfile: () -> Unit) {
-    GoogleDriveEntry(account, generation, notes = true, bottom = bottomPadding) {
+internal fun CajuzNotesPane(account: String, generation: Long, bottomPadding: Dp, onOpenProfile: () -> Unit,
+    onOpenGoogleProfile: () -> Unit = onOpenProfile) {
+    GoogleDriveEntry(account, generation, notes = true, bottom = bottomPadding, onOpenSettings = onOpenGoogleProfile) {
         CajuzNotesPreviousPane(account, generation, bottomPadding, onOpenProfile)
     }
 }

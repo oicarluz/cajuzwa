@@ -87,15 +87,18 @@ internal fun CajuzMailScreen(
     enabled: Boolean,
     bottomPadding: Dp,
     onConnectCfs: () -> Unit,
+    onOpenMailSettings: () -> Unit = {},
+    onOpenGoogleSettings: () -> Unit = onOpenMailSettings,
 ) {
     if (!enabled || accountScope.isBlank()) return
     key(accountScope, generation) {
-        MailboxContent(accountScope, generation, bottomPadding, onConnectCfs)
+        MailboxContent(accountScope, generation, bottomPadding, onConnectCfs, onOpenMailSettings, onOpenGoogleSettings)
     }
 }
 
 @Composable
-private fun MailboxContent(accountScope: String, generation: Long, bottomPadding: Dp, onConnectCfs: () -> Unit) {
+private fun MailboxContent(accountScope: String, generation: Long, bottomPadding: Dp, onConnectCfs: () -> Unit,
+    onOpenMailSettings: () -> Unit, onOpenGoogleSettings: () -> Unit, settingsOnly: Boolean = false) {
     val context = LocalContext.current.applicationContext
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     var contactsPermission by remember { mutableStateOf(hasMailContactPermission(context)) }
@@ -125,30 +128,26 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
     val ownerBinding = remember(context, accountScope) { GoogleOwnerBinding(context, accountScope) }
     var gmail by remember { mutableStateOf<GoogleOwner?>(null) }
     var googleError by remember { mutableStateOf(false) }
-    suspend fun connectGmail(result: AuthorizationResult) {
-        val session = requireNotNull(googleAuth).verified(result, ownerBinding.load())
-        gmail = ownerBinding.bind(session)
-        selected = "google-gmail"
-    }
-    val gmailLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        scope.launch {
+    LaunchedEffect(ownerBinding, settingsOnly) {
+        if (!settingsOnly) {
             try {
-                val data = result.data
-                if (result.resultCode == Activity.RESULT_OK && data != null) {
-                    connectGmail(requireNotNull(googleAuth).resolve(data))
+                val config = ownerBinding.settings()
+                if (config != null && GoogleModule.GMAIL in config.modules) {
+                    gmail = config.owner
+                    selected = "google-gmail"
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { googleError = true }
-            finally { busy = false }
         }
     }
     val gmailSource = remember(gmail, googleAuth) {
         val owner = gmail
         if (owner == null || googleAuth == null) null else GoogleGmailSource(owner, access = {
             try {
-                val access = googleAuth.verified(googleAuth.request(GoogleModule.GMAIL, owner), owner)
-                ownerBinding.bind(access)
-                access
+                val config = ownerBinding.settings()
+                if (config?.owner?.subject != owner.subject || GoogleModule.GMAIL !in config.modules)
+                    throw MailException(MailProblem.AUTH)
+                googleAuth.verified(googleAuth.request(GoogleModule.GMAIL, owner), owner)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { throw MailException(MailProblem.AUTH) }
         })
@@ -183,7 +182,24 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
             finally { folderLoading = false }
         }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+    if (settingsOnly) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            accounts.forEach { item ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(item.address, Modifier.weight(1f))
+                    TextButton(enabled = !busy, onClick = { selected = item.id; removing = true }) {
+                        Text(stringResource(R.string.cajuz_mail_remove))
+                    }
+                }
+            }
+            TextButton(enabled = vaultReady && !busy && accounts.size < 16,
+                onClick = { addIssue = null; addAccount = true }) { Text(stringResource(R.string.cajuz_mail_add)) }
+            if (!contactsPermission) TextButton(onClick = { askContacts.launch(Manifest.permission.READ_CONTACTS) }) {
+                Text(stringResource(R.string.cajuz_mail_contact_photos))
+            }
+            if (storageError) Text(stringResource(R.string.cajuz_mail_storage_error))
+        }
+    } else Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MailAccountPill(stringResource(R.string.cajuz_mail_cfs), selected == CFS_MAILBOX) { selected = CFS_MAILBOX }
@@ -209,43 +225,22 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
                     }
                 }
             }
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.cajuz_mail_accounts))
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_mail_add)) },
-                        enabled = vaultReady && !busy && accounts.size < 16,
-                        onClick = { menuOpen = false; addIssue = null; addAccount = true })
-                    if (googleAuth != null) DropdownMenuItem(
-                        text = { Text(stringResource(R.string.carluz_google_gmail_connect)) },
-                        enabled = !busy, onClick = {
-                            menuOpen = false; busy = true; googleError = false
-                            scope.launch {
-                                try {
-                                    val request = googleAuth.request(GoogleModule.GMAIL, ownerBinding.load())
-                                    val pending = request.pendingIntent
-                                    if (pending != null) gmailLauncher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
-                                    else { connectGmail(request); busy = false }
-                                } catch (e: CancellationException) { throw e }
-                                catch (_: Exception) { busy = false; googleError = true }
-                            }
-                        })
-                    if (!contactsPermission) DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_mail_contact_photos)) },
-                        onClick = { menuOpen = false; askContacts.launch(Manifest.permission.READ_CONTACTS) })
-                    if (manual != null) DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_mail_remove)) },
-                        enabled = !busy,
-                        onClick = { menuOpen = false; removing = true })
-                }
+            IconButton(onClick = onOpenMailSettings) {
+                Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.cajuz_mail_accounts))
             }
         }
-        if (googleError) Text(stringResource(R.string.carluz_google_gmail_error), color = MaterialTheme.colorScheme.error)
+        if (googleError) {
+            Text(stringResource(R.string.carluz_google_gmail_error), color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = onOpenGoogleSettings) { Text(stringResource(R.string.cajuz_google_integrations)) }
+        }
         if (storageError) {
             Text(stringResource(R.string.cajuz_mail_storage_error), color = MaterialTheme.colorScheme.error)
         }
         if (source == null && selected == CFS_MAILBOX) {
             Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(R.string.cajuz_mail_link_cfs))
+                TextButton(onClick = onOpenGoogleSettings) { Text(stringResource(R.string.cajuz_google_integrations)) }
+                TextButton(onClick = onOpenMailSettings) { Text(stringResource(R.string.cajuz_mail_accounts)) }
                 TextButton(onClick = onConnectCfs) { Text(stringResource(R.string.cajuz_cfs_connection_title)) }
             }
         } else if (mailbox != null) key(mailbox) {
@@ -310,7 +305,7 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
                 try {
                     val list = accounts.filterNot { it.id == manual.id }
                     withContext(Dispatchers.IO) {
-                        offlineCaches.getValue(manual.id).retire()
+                        offlineCaches.getOrPut(manual.id) { OfflineMailCache(context, accountScope, manual) }.retire()
                         vault.save(list)
                     }
                     offlineCaches.remove(manual.id)
@@ -322,6 +317,13 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
         }) { Text(stringResource(R.string.cajuz_mail_remove)) } },
         dismissButton = { TextButton(enabled = !busy, onClick = { removing = false }) { Text(stringResource(R.string.common_cancel)) } },
     )
+}
+
+@Composable
+internal fun CajuzMailAccountSettings(profile: String, generation: Long) {
+    if (profile.isNotBlank()) key(profile, generation) {
+        MailboxContent(profile, generation, 0.dp, {}, {}, {}, settingsOnly = true)
+    }
 }
 
 @Composable

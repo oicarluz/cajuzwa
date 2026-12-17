@@ -35,6 +35,7 @@ import org.json.JSONObject
 internal fun GoogleCalendarControl(
     profile: String, today: LocalDate, selectedDay: LocalDate, zone: ZoneId, refresh: Int, show: Boolean,
     edit: CajuzCalendarEvent?, closeEdit: () -> Unit,
+    onOpenGoogleSettings: () -> Unit = {},
     onEvents: (List<CajuzCalendarEvent>) -> Unit,
 ) {
     val context = LocalContext.current
@@ -52,37 +53,26 @@ internal fun GoogleCalendarControl(
     var mutationBusy by remember { mutableStateOf(false) }
     var etags by remember { mutableStateOf(emptyMap<String, String>()) }
     suspend fun session(): VerifiedGoogleAccess {
-        val current = binding.load() ?: throw java.io.IOException("Google account not connected")
+        val config = binding.settings() ?: throw java.io.IOException("Google account not connected")
+        if (GoogleModule.CALENDAR !in config.modules || config.calendar != calendar) throw java.io.IOException("Calendar not configured")
+        val current = config.owner
         return auth.verified(auth.request(GoogleModule.CALENDAR, current), current)
     }
-    suspend fun accept(result: AuthorizationResult) {
-        val session = auth.verified(result, binding.load())
-        binding.bind(session)
-        calendars = api.calendars(session).mapNotNull { item ->
-            val id = item.optString("id").takeIf(String::isNotBlank) ?: return@mapNotNull null
-            id to item.optString("summary").ifBlank { id }
-        }
-    }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        val data = result.data
-        coroutine.launch {
+    LaunchedEffect(binding, show) {
+        if (show) {
             try {
-                if (result.resultCode == Activity.RESULT_OK && data != null) accept(auth.resolve(data))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                error = true
-            } finally {
-                loading = false
-            }
+                val config = binding.settings()
+                val selected = config?.takeIf { GoogleModule.CALENDAR in it.modules }?.calendar
+                if (calendar != selected) { calendar = selected; etags = emptyMap(); onEvents(emptyList()) }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { error = true }
         }
     }
     LaunchedEffect(calendar, selectedDay, today, zone, refresh, changed) {
         val chosen = calendar ?: return@LaunchedEffect
         error = false
         try {
-            val owner = binding.load() ?: return@LaunchedEffect
-            val verified = auth.verified(auth.request(GoogleModule.CALENDAR, owner), owner)
+            val verified = session()
             val begin = minOf(today, selectedDay.withDayOfMonth(1)).atStartOfDay(zone).toInstant()
             val end = maxOf(today.plusDays(30), selectedDay.withDayOfMonth(1).plusMonths(1)).atStartOfDay(zone).toInstant()
             val rows = api.occurrences(verified, chosen.first, begin, end)
@@ -101,23 +91,9 @@ internal fun GoogleCalendarControl(
     }
     if (!show) return
     Row {
-    TextButton(enabled = !loading && !mutationBusy, onClick = {
-        loading = true
-        error = false
-        coroutine.launch {
-            try {
-                val request = auth.request(GoogleModule.CALENDAR, binding.load())
-                val pending = request.pendingIntent
-                if (pending != null) launcher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
-                else { accept(request); loading = false }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                loading = false
-                error = true
-            }
-        }
-    }) { Text(stringResource(if (calendar == null) R.string.carluz_google_calendar_connect else R.string.carluz_google_calendar_choose)) }
+    if (calendar == null || error) TextButton(onClick = onOpenGoogleSettings) {
+        Text(stringResource(R.string.cajuz_google_integrations))
+    }
     if (calendar != null) TextButton(onClick = { creating = true }, enabled = !mutationBusy) {
         Text(stringResource(R.string.carluz_google_event_new))
     }
@@ -151,21 +127,7 @@ internal fun GoogleCalendarControl(
         }
     }
     if (error) Text(stringResource(R.string.carluz_google_calendar_error))
-    calendars?.let { available ->
-        AlertDialog(onDismissRequest = { calendars = null },
-            title = { Text(stringResource(R.string.carluz_google_calendar_choose)) },
-            text = {
-                androidx.compose.foundation.lazy.LazyColumn {
-                    if (available.isEmpty()) item { Text(stringResource(R.string.carluz_google_calendar_empty)) }
-                    available.forEach { option -> item(key = option.first) {
-                        TextButton(onClick = { onEvents(emptyList()); calendar = option; calendars = null }) { Text(option.second) }
-                    } }
-                }
-            },
-            confirmButton = { TextButton(onClick = {
-                calendar = null; calendars = null; onEvents(emptyList())
-            }) { Text(stringResource(R.string.carluz_google_calendar_disconnect)) } })
-    }
+
 }
 
 @Composable

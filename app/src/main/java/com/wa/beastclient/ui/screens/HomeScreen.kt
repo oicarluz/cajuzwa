@@ -2295,6 +2295,7 @@ fun HomeScreen(
                                 accountGeneration = pinAccountGeneration,
                                 onOpenProfile = { openIntegrationProfile(SettingsCategory.AGENDA) },
                                 onOpenTaskProfile = { openIntegrationProfile(SettingsCategory.TASKS) },
+                                onOpenGoogleProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                             )
 
                             tabIndex == CAJUZ_MAIL_TAB_ID -> CajuzMailScreen(
@@ -2304,6 +2305,8 @@ fun HomeScreen(
                                     !syncedLabelsAppLocked && !switchingProfileAccount && !stealth.offlineMode,
                                 bottomPadding = contentBottomPad,
                                 onConnectCfs = { openIntegrationProfile(SettingsCategory.TASKS) },
+                                onOpenMailSettings = { openIntegrationProfile(SettingsCategory.MAIL) },
+                                onOpenGoogleSettings = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                             )
 
                             else -> settingsPage(pagerState.settledPage == pageIndex)
@@ -6958,7 +6961,9 @@ private enum class SettingsCategory(
     TOOLS(R.string.cajuz_profile_tools, R.string.cajuz_profile_tools, WuppGlyphs.QuickHistory),
     UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4)),
     AGENDA(R.string.cajuz_nav_agenda, R.string.cajuz_profile_agenda_subtitle, Icons.Rounded.DateRange),
-    TASKS(R.string.cajuz_cfs_tasks, R.string.cajuz_profile_tasks_subtitle, Icons.Rounded.TaskAlt);
+    TASKS(R.string.cajuz_cfs_tasks, R.string.cajuz_profile_tasks_subtitle, Icons.Rounded.TaskAlt),
+    GOOGLE(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.Settings),
+    MAIL(R.string.cajuz_mail_accounts, R.string.cajuz_mail_accounts, Icons.Rounded.Settings);
 
     val label: String get() = appString(labelRes)
 
@@ -7327,7 +7332,8 @@ private fun ToolsVaultTab(
             matchesSearch(SettingsCategory.AGENDA.label, SettingsCategory.AGENDA.subtitle)
         val showTasksLink = integrationLinksVisible &&
             matchesSearch(SettingsCategory.TASKS.label, SettingsCategory.TASKS.subtitle)
-        val hasAnyVisibleSection = showAgendaLink || showTasksLink || showAccountSection || showPrivacySection || showCallingSection ||
+        val showIntegrationSettings = integrationLinksVisible && matchesSearch("Google", "Gmail", "Drive", "Calendar", "IMAP", SettingsCategory.GOOGLE.label, SettingsCategory.MAIL.label)
+        val hasAnyVisibleSection = showIntegrationSettings || showAgendaLink || showTasksLink || showAccountSection || showPrivacySection || showCallingSection ||
             showVaultsSection || showMediaSection || showAppearanceSection ||
             showLooksSection || showAlertsSection || showUpdatesSection
 
@@ -7362,6 +7368,9 @@ private fun ToolsVaultTab(
 
             }
 
+            if (showIntegrationSettings) item(key = "cajuz_profile_google_mail") {
+                CajuzProfileCategoryGroup(listOf(SettingsCategory.GOOGLE, SettingsCategory.MAIL), ::openCategory)
+            }
             if (showAgendaLink || showTasksLink) item(key = "cajuz_profile_integrations") {
                 CajuzProfileIntegrationLinks(
                     showAgenda = showAgendaLink,
@@ -7372,6 +7381,12 @@ private fun ToolsVaultTab(
             }
             if (!isSearching && isTabActive && !isSwitchingAccount) {
                 when (selectedCategory) {
+                    SettingsCategory.GOOGLE -> item(key = "cajuz_profile_google_details") {
+                        CajuzProfileSubmenuCard { CajuzGoogleIntegrationSettings(activeAccountId, agendaAccountGeneration) }
+                    }
+                    SettingsCategory.MAIL -> item(key = "cajuz_profile_mail_details") {
+                        CajuzProfileSubmenuCard { CajuzMailAccountSettings(activeAccountId, agendaAccountGeneration) }
+                    }
                     SettingsCategory.AGENDA -> item(key = "cajuz_profile_ical_details") {
                         CajuzProfileSubmenuCard {
                             CajuzIcalProfileSettings(activeAccountId, agendaAccountGeneration, embedded = true)

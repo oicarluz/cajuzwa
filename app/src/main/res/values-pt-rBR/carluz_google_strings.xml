@@ -19,4 +19,10 @@
     <string name="carluz_google_event_cancel">Cancelar</string>
     <string name="carluz_google_event_save">Salvar</string>
     <string name="carluz_google_event_existing_hint">A data e o horário não serão alterados.</string>
+    <string name="cajuz_google_integrations">Integrações Google</string>
+    <string name="cajuz_google_unbound">Não configurado</string>
+    <string name="cajuz_google_configured">Configurado neste dispositivo</string>
+    <string name="cajuz_google_manage">Gerenciar</string>
+    <string name="cajuz_google_disable">Desativar neste dispositivo</string>
+    <string name="cajuz_google_settings_error">Não foi possível atualizar a conexão Google.</string>
 </resources>

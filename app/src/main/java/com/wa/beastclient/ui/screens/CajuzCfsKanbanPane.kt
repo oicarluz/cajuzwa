@@ -76,9 +76,10 @@ internal fun CajuzCfsTasksPane(
     isActive: Boolean,
     bottomPadding: Dp,
     onOpenProfile: () -> Unit = {},
+    onOpenGoogleProfile: () -> Unit = onOpenProfile,
 ) {
     if (!isActive) return
-    GoogleDriveEntry(accountScope, accountGeneration, notes = false, bottom = bottomPadding) {
+    GoogleDriveEntry(accountScope, accountGeneration, notes = false, bottom = bottomPadding, onOpenSettings = onOpenGoogleProfile) {
         CajuzCfsTasksPreviousPane(accountScope, accountGeneration, bottomPadding, onOpenProfile)
     }
 }
