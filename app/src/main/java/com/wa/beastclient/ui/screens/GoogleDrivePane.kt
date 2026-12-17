@@ -299,7 +299,6 @@ internal fun GoogleDrivePane(
                 }
             }
         }
-        }
         if (!notes) CajuzFab(onClick = {
             edit = DriveEdit("board", mapOf("title" to ""))
         }, modifier = Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottomPadding)) {
