@@ -5,14 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.wa.beastclient.data.db.ChatEntity
-import com.wa.beastclient.domain.lists.RemoteLabelState
-import com.wa.beastclient.ui.components.SyncedLabelsProfileContent
-import com.wa.beastclient.ui.components.SyncedLabelsProfileRow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -36,49 +32,13 @@ class CajuzProfileIntegrationLinksTest {
             )
         }
         ui.onNodeWithText("Integrações").assertExists()
+        ui.onNodeWithText("Etiquetas do WhatsApp").assertDoesNotExist()
+        ui.onNodeWithText("Gerenciar etiquetas").assertDoesNotExist()
         ui.onNodeWithText("Agenda").performClick()
         ui.runOnIdle { assertEquals("agenda", selection); showCalendar = false }
         ui.onNodeWithText("Agenda").assertDoesNotExist()
         ui.onNodeWithText("Tarefas").performClick()
         ui.runOnIdle { assertEquals("tasks", selection) }
-    }
-
-    @Test fun labelsOpenInlineAndExposeOnlyValidActions() {
-        var page by mutableStateOf(false)
-        var active by mutableStateOf(false)
-        var state by mutableStateOf(RemoteLabelState.LOADING)
-        ui.setContent {
-            if (!page) {
-                CajuzProfileIntegrationLinks(
-                    onAgenda = {},
-                    onTasks = {},
-                    showLabels = true,
-                    onLabels = { page = true },
-                )
-            } else {
-                SyncedLabelsProfileContent(
-                    state = state,
-                    labels = listOf(SyncedLabelsProfileRow("CICLO", 3, 1)),
-                    active = active,
-                    canApply = true,
-                    failed = false,
-                    onApply = { active = true },
-                    onRefresh = { state = RemoteLabelState.LOADING },
-                    onDisable = { active = false },
-                )
-            }
-        }
-        ui.onNodeWithText("Etiquetas do WhatsApp").performClick()
-        ui.onNodeWithText("Aplicar etiquetas do WhatsApp").assertIsNotEnabled()
-        ui.onNodeWithText("CICLO").assertDoesNotExist()
-        ui.runOnIdle { state = RemoteLabelState.SYNCED }
-        ui.onNodeWithText("CICLO").assertExists()
-        ui.onNodeWithText("3 conversas · 1 não lidas").assertExists()
-        ui.onNodeWithText("Aplicar etiquetas do WhatsApp").performClick()
-        ui.onNodeWithText("Voltar às listas locais").performClick()
-        ui.onNodeWithText("Voltar às listas locais").assertDoesNotExist()
-        ui.onNodeWithText("Atualizar").performClick()
-        ui.onNodeWithText("CICLO").assertDoesNotExist()
     }
 
     @Test fun communityHeadersExpandByIdentityAndNeverListStandaloneGroups() {

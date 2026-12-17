@@ -3,7 +3,6 @@ package com.wa.beastclient.ui.screens
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.TaskAlt
-import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.wa.beastclient.R
@@ -17,10 +16,8 @@ internal fun CajuzProfileIntegrationLinks(
     showTasks: Boolean = true,
     onAgenda: () -> Unit,
     onTasks: () -> Unit,
-    showLabels: Boolean = false,
-    onLabels: () -> Unit = {},
 ) {
-    val rowCount = listOf(showAgenda, showTasks, showLabels).count { it }
+    val rowCount = listOf(showAgenda, showTasks).count { it }
     if (rowCount == 0) return
     fun rowPosition(index: Int) = when {
         rowCount == 1 -> ExpressiveSegmentPosition.SINGLE
@@ -42,13 +39,6 @@ internal fun CajuzProfileIntegrationLinks(
             subtitle = stringResource(R.string.cajuz_profile_tasks_subtitle),
             position = rowPosition(if (showAgenda) 1 else 0),
             onClick = onTasks,
-        )
-        if (showLabels) ExpressiveSegmentedActionRow(
-            icon = Icons.Rounded.ViewAgenda,
-            title = stringResource(R.string.cajuz_labels_remote_title),
-            subtitle = stringResource(R.string.cajuz_labels_manage),
-            position = rowPosition(rowCount - 1),
-            onClick = onLabels,
         )
     }
 }

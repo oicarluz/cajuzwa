@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.LabelColor
+import com.wa.beastclient.domain.lists.isRemoteChatListId
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.LocalWuppClassicUi
 import com.wa.beastclient.ui.theme.WuppTextSize
@@ -106,13 +107,14 @@ internal fun CajuzConversationTabs(
             val selected = !lockedSelected && active == target
             val labelAccent = if (label.color == LabelColor.DEFAULT) accent else Color(label.color.argb)
             val unread = unreadByLabel[label.id] ?: 0
+            val nativeLabel = isRemoteChatListId(label.id)
             Box(compactTabHighlight(selected, labelAccent, outline, reducedMotion)
                 .semantics { this.selected = selected }
                 .combinedClickable(
                     role = Role.Tab,
                     onClick = { onSelect(target) },
-                    onLongClick = { onEditLabel(label) },
-                    onLongClickLabel = stringResource(R.string.chat_lists_edit_title)
+                    onLongClick = if (nativeLabel) null else { { onEditLabel(label) } },
+                    onLongClickLabel = if (nativeLabel) null else stringResource(R.string.chat_lists_edit_title)
                 )
                 .padding(horizontal = 10.dp, vertical = 7.dp)) {
                 Text(

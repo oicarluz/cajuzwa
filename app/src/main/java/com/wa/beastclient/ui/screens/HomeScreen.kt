@@ -393,7 +393,6 @@ import com.wa.beastclient.ui.components.applyChatTapInSelection
 import com.wa.beastclient.ui.components.MessageHistorySheet
 import com.wa.beastclient.ui.components.ChatListEditorSheet
 import com.wa.beastclient.ui.components.LabelManagerDialog
-import com.wa.beastclient.ui.components.CajuzSyncedLabelsProfileSettings
 import com.wa.beastclient.ui.components.FollowUpDialog
 import com.wa.beastclient.domain.lists.FollowUpState
 import com.wa.beastclient.domain.lists.followUpFor
@@ -587,7 +586,7 @@ fun HomeScreen(
     val selectedGroupsChip by viewModel.selectedGroupsFilter.collectAsStateWithLifecycle()
     val chatLists by viewModel.chatLists.collectAsStateWithLifecycle()
     val localChatLists by viewModel.localChatLists.collectAsStateWithLifecycle()
-    val remoteLabelsEnabled by viewModel.remoteLabelsEnabled.collectAsStateWithLifecycle()
+    val remoteLabelsEnabled = chatLists.any { it.id.startsWith("wa:") }
     val selectedListId by viewModel.selectedListId.collectAsStateWithLifecycle()
     val selectedGroupsListId by viewModel.selectedGroupsListId.collectAsStateWithLifecycle()
     // Editor for your own chat lists (#279): Pair(list or null for a new one, opened from the Groups tab).
@@ -1940,8 +1939,7 @@ fun HomeScreen(
                                     }
                                 }
                                 val editConversationList: (com.wa.beastclient.domain.lists.ChatList?) -> Unit = { list ->
-                                    if (remoteLabelsEnabled || list?.id?.startsWith("wa:") == true) openIntegrationProfile(SettingsCategory.WHATSAPP_LABELS)
-                                    else chatListEditor = list to isGroupsTab
+                                    if (list?.id?.startsWith("wa:") != true) chatListEditor = list to isGroupsTab
                                 }
                                 // Communities renders names and previews from allChats. Filter protected
                                 // rows and aliases first, and do not reconstruct a hidden parent through its children.
@@ -2029,11 +2027,10 @@ fun HomeScreen(
                                                     })
                                                 }
                                                 add(CajuzConversationAction(followUpTitle) { showFollowUps = true })
-                                                add(CajuzConversationAction(manageText) {
-                                                    if (remoteLabelsEnabled) openIntegrationProfile(SettingsCategory.WHATSAPP_LABELS)
-                                                    else labelManagerTab = false
-                                                })
-                                                if (!remoteLabelsEnabled) add(CajuzConversationAction(newLabelText) { editConversationList(null) })
+                                                if (!remoteLabelsEnabled) {
+                                                    add(CajuzConversationAction(manageText) { labelManagerTab = false })
+                                                    add(CajuzConversationAction(newLabelText) { editConversationList(null) })
+                                                }
                                             }
                                             if (!stealth.hideHomeCameraShortcut && !syncedLabelsAppLocked) {
                                                 if (bridgeStatus.isLoggedIn && !showInstagram) {
@@ -2179,7 +2176,7 @@ fun HomeScreen(
                                                 else selectConversationDestination(ConversationDestination.Label(id))
                                             },
                                             onEditList = editConversationList,
-                                            onManageLists = { if (remoteLabelsEnabled) openIntegrationProfile(SettingsCategory.WHATSAPP_LABELS) else labelManagerTab = isGroupsTab },
+                                            onManageLists = { labelManagerTab = isGroupsTab },
                                             onFollowUps = { showFollowUps = true },
                                             followUps = followUps,
                                             onSearchChange = { viewModel.updateHomeSearch(it) },
@@ -2620,7 +2617,6 @@ fun HomeScreen(
             onColor = { id, color -> viewModel.setChatListColor(id, color) },
             onEdit = { list -> labelManagerTab = null; chatListEditor = list to groupsTab },
             onDismiss = { labelManagerTab = null },
-            onReadSynced = { labelManagerTab = null; openIntegrationProfile(SettingsCategory.WHATSAPP_LABELS) }
         )
     }
 
@@ -4079,8 +4075,8 @@ private fun ChatsTabContent(
                                             )
                                             .combinedClickable(
                                                 onClick = { onSelectList(list.id) },
-                                                onLongClick = { onEditList(list) },
-                                                onLongClickLabel = appString(R.string.chat_lists_edit_title)
+                                                onLongClick = if (remoteLabelsEnabled) null else { { onEditList(list) } },
+                                                onLongClickLabel = if (remoteLabelsEnabled) null else appString(R.string.chat_lists_edit_title)
                                             )
                                             .padding(horizontal = 10.dp, vertical = 7.dp)
                                     ) {
@@ -4121,9 +4117,9 @@ private fun ChatsTabContent(
                                             val label = stringResource(R.string.cajuz_follow_ups)
                                             Text(if (pending > 0) stringResource(R.string.home_filter_with_count, label, pending) else label)
                                         }, onClick = { toolsOpen = false; onFollowUps() })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_labels_manage)) },
-                                            onClick = { toolsOpen = false; onManageLists() })
                                         if (!remoteLabelsEnabled) {
+                                            DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_labels_manage)) },
+                                                onClick = { toolsOpen = false; onManageLists() })
                                             DropdownMenuItem(text = { Text(stringResource(R.string.chat_lists_new_chip)) },
                                                 onClick = { toolsOpen = false; onEditList(null) })
                                         }
@@ -6947,8 +6943,7 @@ private enum class SettingsCategory(
     TOOLS(R.string.cajuz_profile_tools, R.string.cajuz_profile_tools, WuppGlyphs.QuickHistory),
     UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4)),
     AGENDA(R.string.cajuz_nav_agenda, R.string.cajuz_profile_agenda_subtitle, Icons.Rounded.DateRange),
-    TASKS(R.string.cajuz_cfs_tasks, R.string.cajuz_profile_tasks_subtitle, Icons.Rounded.TaskAlt),
-    WHATSAPP_LABELS(R.string.cajuz_labels_remote_title, R.string.cajuz_labels_manage, Icons.Rounded.ViewAgenda);
+    TASKS(R.string.cajuz_cfs_tasks, R.string.cajuz_profile_tasks_subtitle, Icons.Rounded.TaskAlt);
 
     val label: String get() = appString(labelRes)
 
@@ -7041,9 +7036,7 @@ private fun ToolsVaultTab(
     val appLockConfig by viewModel.appLockConfig.collectAsStateWithLifecycle()
     val bridgeStatus by viewModel.bridgeStatus.collectAsStateWithLifecycle()
     val allChats by viewModel.allChats.collectAsStateWithLifecycle()
-    val remoteLabelsEnabled by viewModel.remoteLabelsEnabled.collectAsStateWithLifecycle()
     val labelsAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
-    val hiddenLockedLabelJids by viewModel.hiddenLockedJids.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
     val agendaAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
@@ -7057,7 +7050,7 @@ private fun ToolsVaultTab(
         if (isTabActive && openAgendaProfileNonce != agendaProfileHandled) {
             agendaProfileHandled = openAgendaProfileNonce
             settingsSearchQuery = ""
-            selectedCategory = if (labelsAppLocked && agendaProfileTarget == SettingsCategory.WHATSAPP_LABELS) SettingsCategory.ALL else agendaProfileTarget
+            selectedCategory = agendaProfileTarget
             listState.requestScrollToItem(0)
         }
     }
@@ -7071,12 +7064,6 @@ private fun ToolsVaultTab(
         listState.requestScrollToItem(0)
         settingsSearchQuery = ""
         selectedCategory = category
-    }
-
-    LaunchedEffect(labelsAppLocked) {
-        if (labelsAppLocked && selectedCategory == SettingsCategory.WHATSAPP_LABELS) {
-            openCategory(SettingsCategory.ALL)
-        }
     }
 
     // Leaving the You tab and coming back keeps the open settings page and its scroll spot, so you
@@ -7325,9 +7312,7 @@ private fun ToolsVaultTab(
             matchesSearch(SettingsCategory.AGENDA.label, SettingsCategory.AGENDA.subtitle)
         val showTasksLink = integrationLinksVisible &&
             matchesSearch(SettingsCategory.TASKS.label, SettingsCategory.TASKS.subtitle)
-        val showLabelsLink = integrationLinksVisible && !labelsAppLocked &&
-            matchesSearch(SettingsCategory.WHATSAPP_LABELS.label, SettingsCategory.WHATSAPP_LABELS.subtitle)
-        val hasAnyVisibleSection = showAgendaLink || showTasksLink || showLabelsLink || showAccountSection || showPrivacySection || showCallingSection ||
+        val hasAnyVisibleSection = showAgendaLink || showTasksLink || showAccountSection || showPrivacySection || showCallingSection ||
             showVaultsSection || showMediaSection || showAppearanceSection ||
             showLooksSection || showAlertsSection || showUpdatesSection
 
@@ -7362,14 +7347,12 @@ private fun ToolsVaultTab(
 
             }
 
-            if (showAgendaLink || showTasksLink || showLabelsLink) item(key = "cajuz_profile_integrations") {
+            if (showAgendaLink || showTasksLink) item(key = "cajuz_profile_integrations") {
                 CajuzProfileIntegrationLinks(
                     showAgenda = showAgendaLink,
                     showTasks = showTasksLink,
                     onAgenda = { settingsSearchQuery = ""; openCategory(SettingsCategory.AGENDA) },
                     onTasks = { settingsSearchQuery = ""; openCategory(SettingsCategory.TASKS) },
-                    showLabels = showLabelsLink,
-                    onLabels = { settingsSearchQuery = ""; openCategory(SettingsCategory.WHATSAPP_LABELS) },
                 )
             }
             if (!isSearching && isTabActive && !isSwitchingAccount) {
@@ -7409,28 +7392,6 @@ private fun ToolsVaultTab(
                                 },
                             )
                         }
-                    }
-                    SettingsCategory.WHATSAPP_LABELS -> if (!labelsAppLocked) item(key = "cajuz_profile_whatsapp_labels") {
-                        val aliases by WaRealtimeService.chatLabelAliases.collectAsStateWithLifecycle()
-                        val allowed = remember(allChats, hiddenLockedLabelJids, aliases) {
-                            val protected = cajuzSearchProtectedIdentities(
-                                hiddenLockedLabelJids + allChats.asSequence().filter { it.isLocked }.map { it.jid }.toSet(),
-                                aliases,
-                            )
-                            allChats.filter {
-                                !it.isArchived && !it.isCommunityParent && !it.isPhantomEmptyDm() &&
-                                    !it.jid.endsWith("@newsletter") && !it.jid.endsWith("@broadcast") &&
-                                    searchIdentity(it.jid) !in protected && !it.isLocked
-                            }
-                        }
-                        CajuzSyncedLabelsProfileSettings(
-                            visibleChats = allowed,
-                            aliases = aliases,
-                            active = remoteLabelsEnabled,
-                            onApply = viewModel::applyRemoteLabels,
-                            onUnavailable = viewModel::invalidateRemoteLabels,
-                            onDisable = { viewModel.disableRemoteLabels() },
-                        )
                     }
                     else -> Unit
                 }
