@@ -23,4 +23,9 @@
     <string name="carluz_notes_copy_result">Anotações copiadas: %1$d</string>
     <string name="carluz_notes_show_local">Neste aparelho</string>
     <string name="carluz_notes_show_drive">Voltar ao Google Drive</string>
+    <string name="carluz_note_synced">Salva no Google Drive</string>
+    <string name="carluz_note_pending">Aguardando sincronização</string>
+    <string name="carluz_note_stalled">Sincronização não confirmada</string>
+    <string name="carluz_note_offline">Sem conexão</string>
+    <string name="carluz_note_local">Salva só neste aparelho</string>
 </resources>

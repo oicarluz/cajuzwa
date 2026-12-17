@@ -1,5 +1,9 @@
 package com.wa.beastclient.ui.screens
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -11,6 +15,9 @@ import androidx.compose.ui.unit.Dp
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.google.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 internal fun GoogleDriveEntry(
@@ -27,17 +34,34 @@ internal fun GoogleDriveEntry(
         var config by remember { mutableStateOf<GoogleIntegrationSettings?>(null) }
         var token by remember { mutableStateOf<VerifiedGoogleAccess?>(null) }
         var error by remember { mutableStateOf(false) }
-        LaunchedEffect(binding, auth) {
-            try {
-                config = binding.settings()
-                val selected = config
-                if (selected != null && GoogleModule.DRIVE in selected.modules && auth != null) {
-                    val result = auth.request(GoogleModule.DRIVE, selected.owner)
-                    if (!result.hasResolution()) token = auth.verified(result, selected.owner)
-                }
-            } catch (e: CancellationException) { throw e }
+        val online = rememberValidatedDriveConnection(context)
+        var renewal by remember(binding) { mutableIntStateOf(0) }
+        LaunchedEffect(binding) {
+            try { config = binding.settings() }
+            catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = true }
             finally { ready = true }
+        }
+        LaunchedEffect(binding, auth, online, config, renewal) {
+            val selected = config
+            if (!online || auth == null || selected == null || GoogleModule.DRIVE !in selected.modules) {
+                token = null
+                return@LaunchedEffect
+            }
+            var wait = 2_000L
+            if (renewal > 0) delay(2_000L)
+            while (true) {
+                try {
+                    val result = auth.request(GoogleModule.DRIVE, selected.owner)
+                    val verified = if (result.hasResolution()) null else auth.verified(result, selected.owner)
+                    token = verified
+                    error = verified == null
+                    if (verified != null) { wait = 2_000L; delay(35 * 60_000L); continue }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { token = null; error = true }
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(60_000L)
+            }
         }
         val selected = config
         var showLocal by remember { mutableStateOf(false) }
@@ -51,7 +75,7 @@ internal fun GoogleDriveEntry(
                 }
                 if (showLocal && notes) Box(Modifier.weight(1f)) { legacy() }
                 else Box(Modifier.weight(1f)) {
-                    GoogleDrivePane(account, selected.owner, notes, bottom, onOpenSettings, token) { expected ->
+                    GoogleDrivePane(account, selected.owner, notes, bottom, onOpenSettings, token, online, { renewal++ }) { expected ->
                         val latest = binding.settings()
                         latest?.owner?.subject == expected.subject && GoogleModule.DRIVE in latest.modules
                     }
@@ -62,4 +86,31 @@ internal fun GoogleDriveEntry(
             }
         }
     }
+}
+
+
+@Composable
+private fun rememberValidatedDriveConnection(context: Context): Boolean {
+    val manager = remember(context) { context.getSystemService(ConnectivityManager::class.java) }
+    fun validated(): Boolean = manager?.let {
+        it.getNetworkCapabilities(it.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    } == true
+    var online by remember(manager) { mutableStateOf(validated()) }
+    val events = remember(manager) { Channel<Unit>(Channel.CONFLATED) }
+    DisposableEffect(manager) {
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { events.trySend(Unit) }
+            override fun onLost(network: Network) { events.trySend(Unit) }
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { events.trySend(Unit) }
+        }
+        val registered = runCatching { manager?.registerDefaultNetworkCallback(callback); manager != null }.getOrDefault(false)
+        onDispose { if (registered) runCatching { manager?.unregisterNetworkCallback(callback) } }
+    }
+    LaunchedEffect(manager, events) {
+        while (true) {
+            online = validated()
+            withTimeoutOrNull(15_000L) { events.receive() }
+        }
+    }
+    return online
 }

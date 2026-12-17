@@ -47,6 +47,8 @@ internal fun GoogleDrivePane(
     bottomPadding: Dp,
     onConnect: () -> Unit,
     verified: VerifiedGoogleAccess?,
+    online: Boolean = true,
+    onRenewAuthorization: () -> Unit = {},
     isCurrent: suspend (GoogleOwner) -> Boolean,
 ) {
     val context = LocalContext.current.applicationContext
@@ -85,14 +87,24 @@ internal fun GoogleDrivePane(
         error = false
         try { reload(); update(access); reload() }
         catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = true }
+        catch (e: Exception) {
+            error = true
+            if (e is DriveHttpException && e.status == 401) onRenewAuthorization()
+        }
         finally { busy = false }
     }
-    LaunchedEffect(sync, verified) {
-        refresh(verified)
-        if (verified != null) while (true) {
-            delay(30_000)
-            if (!busy && !error && edit == null && deletion == null && conflict == null) refresh(verified)
+    LaunchedEffect(sync, verified, online) {
+        // Keep offline journal usable; reconnect and token renewal each request an immediate sync.
+        if (!busy) refresh(verified.takeIf { online })
+        if (online && verified != null) {
+            var retry = 2_000L
+            while (true) {
+                delay(if (error) retry else 30_000L)
+                if (!busy && edit == null && deletion == null && conflict == null) {
+                    refresh(verified)
+                    retry = if (error) (retry * 2).coerceAtMost(60_000L) else 2_000L
+                }
+            }
         }
     }
 
@@ -106,6 +118,9 @@ internal fun GoogleDrivePane(
     val activeNotes = active.filter { it.kind == "note" }.sortedBy { it.field("title") }
     val disputes = heads.filter { it.size > 1 && if (notes) it.first().kind == "note" else it.first().kind != "note" }
     val pending = records?.any { it.pending } == true
+    val pendingNotes = remember(records) {
+        records.orEmpty().filter { it.pending && it.op.kind == "note" }.map { it.op.entityId }.toSet()
+    }
 
     fun commit(draft: DriveEdit, data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null) {
         scope.launch {
@@ -174,7 +189,15 @@ internal fun GoogleDrivePane(
             if (notes) {
                 val byId = activeNotes.associateBy { it.entityId }
                 CajuzNotesWall(
-                    notes = activeNotes.map { CajuzWallNote(it.entityId, it.field("title"), it.field("body"), it.noteStyle ?: DriveNoteStyle()) },
+                    notes = activeNotes.map { op ->
+                        val status = when {
+                            !online -> NoteDriveStatus.OFFLINE
+                            verified == null || (error && op.entityId in pendingNotes) -> NoteDriveStatus.STALLED
+                            op.entityId in pendingNotes -> NoteDriveStatus.PENDING
+                            else -> NoteDriveStatus.CONFIRMED
+                        }
+                        CajuzWallNote(op.entityId, op.field("title"), op.field("body"), op.noteStyle ?: DriveNoteStyle(), status)
+                    },
                     bottom = bottomPadding, ready = records != null, busy = busy,
                     onNew = { checklist -> edit = DriveEdit("note", mapOf("title" to "", "body" to if (checklist) "- [ ] " else "")) },
                     onOpen = { revise(byId.getValue(it.id)) },

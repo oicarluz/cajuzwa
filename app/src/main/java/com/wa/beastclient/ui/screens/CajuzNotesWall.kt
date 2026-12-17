@@ -2,6 +2,10 @@ package com.wa.beastclient.ui.screens
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.staggeredgrid.*
 import androidx.compose.foundation.selection.toggleable
@@ -61,11 +65,34 @@ private val noteMarks = Regex("\\p{M}+")
 private fun String.noteSearchKey() = Normalizer.normalize(this, Normalizer.Form.NFD)
     .replace(noteMarks, "").lowercase(Locale.ROOT)
 
+internal enum class NoteDriveStatus(val label: Int) {
+    CONFIRMED(R.string.carluz_note_synced),
+    PENDING(R.string.carluz_note_pending),
+    STALLED(R.string.carluz_note_stalled),
+    OFFLINE(R.string.carluz_note_offline),
+    LOCAL(R.string.carluz_note_local),
+}
+
+@Composable
+private fun NoteDriveDot(status: NoteDriveStatus) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < .35f
+    val color = when (status) {
+        NoteDriveStatus.CONFIRMED -> if (dark) Color(0xFF82D9A2) else Color(0xFF18834B)
+        NoteDriveStatus.PENDING, NoteDriveStatus.STALLED -> if (dark) Color(0xFFFFB96F) else Color(0xFFB45B00)
+        NoteDriveStatus.OFFLINE -> if (dark) Color(0xFFFF9090) else Color(0xFFBE2C36)
+        NoteDriveStatus.LOCAL -> MaterialTheme.colorScheme.outline
+    }
+    val label = stringResource(status.label)
+    Box(Modifier.padding(start = 6.dp, end = 4.dp).size(8.dp).background(color, CircleShape)
+        .semantics { contentDescription = label })
+}
+
 internal data class CajuzWallNote(
     val id: String,
     val title: String,
     val body: String,
     val style: DriveNoteStyle = DriveNoteStyle(),
+    val driveStatus: NoteDriveStatus = NoteDriveStatus.LOCAL,
 )
 
 internal val cajuzNoteShape = RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp)
@@ -135,6 +162,7 @@ internal fun CajuzNotesWall(
                     },
                         Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                         maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    if (note.driveStatus != NoteDriveStatus.LOCAL) NoteDriveDot(note.driveStatus)
                     if (onPin != null) IconToggleButton(note.style.pinned, { onPin(note) }, enabled = !busy) {
                         Icon(Icons.Rounded.PushPin,
                             stringResource(if (note.style.pinned) R.string.cajuz_notes_unpin else R.string.cajuz_notes_pin),

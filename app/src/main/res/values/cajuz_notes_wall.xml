@@ -23,4 +23,9 @@
     <string name="carluz_notes_copy_result">Copied notes: %1$d</string>
     <string name="carluz_notes_show_local">On this device</string>
     <string name="carluz_notes_show_drive">Back to Google Drive</string>
+    <string name="carluz_note_synced">Saved to Google Drive</string>
+    <string name="carluz_note_pending">Waiting to sync</string>
+    <string name="carluz_note_stalled">Sync not confirmed</string>
+    <string name="carluz_note_offline">No connection</string>
+    <string name="carluz_note_local">Stored only on this device</string>
 </resources>
