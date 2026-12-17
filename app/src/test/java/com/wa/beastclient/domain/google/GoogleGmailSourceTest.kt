@@ -113,6 +113,36 @@ class GoogleGmailSourceTest {
         assertTrue(source.cachedInbox()?.items?.isEmpty() == true)
     }
 
+    @Test fun readLaterUsesStableUserLabelAndDoesNotMoveInbox() = runBlocking {
+        var created = false
+        val source = GoogleGmailSource(owner, { VerifiedGoogleAccess(owner, "fake") },
+            testRequest = { path, _ ->
+                when (path.first()) {
+                    "profile" -> JSONObject("""{"historyId":"100"}""")
+                    "threads" -> if (path.size == 1) JSONObject("""{"threads":[{"id":"t1"}]}""")
+                        else JSONObject("""{"id":"t1","messages":[{"id":"m1","threadId":"t1","labelIds":["INBOX"]}]}""")
+                    "labels" -> JSONObject(if (created) """{"labels":[{"id":"Label_1","name":"Cajuz/Ver mais tarde","type":"user"}]}""" else """{"labels":[]}""")
+                    else -> error("Unexpected path")
+                }
+            },
+            testWrite = { path, body ->
+                if (path == listOf("labels")) {
+                    assertEquals(GoogleGmailSource.LATER_LABEL, body.getString("name"))
+                    created = true
+                    JSONObject("""{"id":"Label_1"}""")
+                } else {
+                    assertEquals(listOf("threads", "t1", "modify"), path)
+                    assertEquals("Label_1", body.getJSONArray("addLabelIds").getString(0))
+                    assertFalse(body.has("removeLabelIds"))
+                    JSONObject("""{"id":"t1"}""")
+                }
+            })
+        val initial = source.inbox(false)
+        source.setLater(initial.binding, "t1", true)
+        assertTrue(created)
+        assertEquals("t1", source.cachedInbox()?.items?.single()?.threadId)
+    }
+
     @Test fun newDraftUsesMimeAndDoesNotSend() = runBlocking {
         var count = 0
         val source = GoogleGmailSource(owner, { VerifiedGoogleAccess(owner, "fake") },

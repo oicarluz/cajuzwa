@@ -42,4 +42,15 @@
     <string name="cajuz_google_trash_confirm">Mover esta conversa para a lixeira?</string>
     <string name="cajuz_google_forward_draft">Encaminhar como rascunho (somente texto)</string>
     <string name="cajuz_google_show_images">Mostrar imagens externas (podem revelar seu IP)</string>
+    <string name="cajuz_google_later">Ver mais tarde</string>
+    <string name="cajuz_google_later_done">Remover de Ver mais tarde</string>
+    <string name="cajuz_google_later_saved">Salvo na Entrada de Conversas</string>
+    <string name="cajuz_google_later_removed">Removido de Ver mais tarde</string>
+    <string name="cajuz_google_task">Criar tarefa</string>
+    <string name="cajuz_google_task_choose">Selecione um quadro e uma coluna</string>
+    <string name="cajuz_google_task_empty">Crie um quadro e uma coluna no Kanban primeiro.</string>
+    <string name="cajuz_google_task_saved">Tarefa salva no quadro pessoal</string>
+    <string name="cajuz_google_task_pending">Tarefa salva no aparelho; sincronização do Drive pendente</string>
+    <string name="cajuz_google_task_error">Não foi possível salvar a tarefa</string>
+    <string name="cajuz_google_task_connect">Ative o Google Drive no Perfil para criar tarefas.</string>
 </resources>

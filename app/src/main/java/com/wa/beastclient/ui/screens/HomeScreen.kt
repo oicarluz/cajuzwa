@@ -833,6 +833,7 @@ fun HomeScreen(
 
     val hostActivity = remember(context) { context.findFragmentActivity() }
     val pinAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
+    var requestedLaterThread by remember(followUpAccount, pinAccountGeneration) { mutableStateOf<String?>(null) }
     val switchingProfileAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
     val profileNavJid = bridgeStatus.ownJid.takeIf { !switchingProfileAccount && it.isNotBlank() }
     val profileNavAvatar = remember(profileNavJid, allChats, pinAccountGeneration) {
@@ -2112,7 +2113,11 @@ fun HomeScreen(
                                             generation = pinAccountGeneration,
                                             active = agendaEnabled && currentTab == 0 && bridgeStatus.isLoggedIn,
                                         )
+                                        val laterMail = rememberInboxLaterMail(followUpAccount.orEmpty(), pinAccountGeneration,
+                                            agendaEnabled && currentTab == 0 && !stealth.offlineMode && CAJUZ_MAIL_TAB_ID in activeTabOrder)
                                         ChatsTabContent(
+                                            laterMail = laterMail,
+                                            onOpenLaterMail = { id -> requestedLaterThread = id; onSelectTab(CAJUZ_MAIL_TAB_ID) },
                                             onOfficialWhatsAppReminder = openOfficialWhatsAppReminder,
                                             inboxAgenda = if (agendaEnabled) inboxAgenda else emptyList(),
                                             onInboxAgendaRefresh = { if (agendaEnabled) inboxAgendaRefresh++ },
@@ -2298,6 +2303,8 @@ fun HomeScreen(
                                     !syncedLabelsAppLocked && !switchingProfileAccount && !stealth.offlineMode,
                                 bottomPadding = contentBottomPad,
                                 onOpenGoogleSettings = { openIntegrationProfile(SettingsCategory.GOOGLE) },
+                                laterThreadId = requestedLaterThread,
+                                onLaterOpened = { requestedLaterThread = null },
                             )
 
                             else -> settingsPage(pagerState.settledPage == pageIndex)
@@ -3813,6 +3820,8 @@ private fun ChatsTabContent(
     chats: List<ChatEntity>,
     inboxEmptyState: CajuzInboxEmpty? = null,
     inboxAgenda: List<com.wa.beastclient.domain.agenda.CajuzCalendarEvent> = emptyList(),
+    laterMail: List<com.wa.beastclient.domain.mail.MailConversation> = emptyList(),
+    onOpenLaterMail: (String) -> Unit = {},
     onInboxAgendaRefresh: () -> Unit = {},
     onOfficialWhatsAppReminder: (() -> Unit)? = null,
     onInboxShowAll: () -> Unit = {},
@@ -4171,7 +4180,14 @@ private fun ChatsTabContent(
             }
         }
 
-        if (chats.isEmpty() && searchQuery.isBlank() && inboxAgenda.isEmpty()) {
+        if (selectedChip == HomeFilterChip.INBOX && selectedListId == null && searchQuery.isBlank()) {
+            items(laterMail, key = { "inbox-mail-later:" + it.key }) { item ->
+                CajuzLaterMailRow(item, bodyMotion) {
+                    item.latest.threadId?.let(onOpenLaterMail)
+                }
+            }
+        }
+        if (chats.isEmpty() && searchQuery.isBlank() && inboxAgenda.isEmpty() && laterMail.isEmpty()) {
             if (inboxEmptyState != null) {
                 item(key = "inbox_empty_state") {
                     CajuzInboxEmptyContent(

@@ -43,6 +43,8 @@ internal class GoogleGmailSource(
 
     private val disk = diskFor?.invoke(folder)
     private var restored = false
+    private var laterLabelId: String? = null
+    val googleOwner: GoogleOwner get() = owner
     fun sourceFor(target: MailFolder) = GoogleGmailSource(owner, access, target, testRequest, testWrite, diskFor)
 
     private suspend fun restore() {
@@ -68,6 +70,13 @@ internal class GoogleGmailSource(
         restore()
         val verified = access()
         if (verified.owner.subject != owner.subject) throw MailException(MailProblem.AUTH)
+        if (folder == MailFolder.LATER) {
+            val currentLabel = findLaterLabel(verified)
+            if (currentLabel != laterLabelId) {
+                laterLabelId = currentLabel
+                return@withLock fullSync(verified)
+            }
+        }
         val previous = cursor
         if (previous == null || snapshot == null) return@withLock fullSync(verified)
         val delta = try { history(verified, previous) }
@@ -106,9 +115,14 @@ internal class GoogleGmailSource(
     }
 
     private suspend fun listedThreads(verified: VerifiedGoogleAccess): List<String> {
-        val filter = if (folder == MailFolder.ARCHIVED)
-            mapOf("q" to "-in:inbox -in:trash -in:spam -in:drafts")
-        else mapOf("labelIds" to folder.name)
+        val filter = when (folder) {
+            MailFolder.ARCHIVED -> mapOf("q" to "-in:inbox -in:trash -in:spam -in:drafts")
+            MailFolder.LATER -> {
+                val label = laterLabelId ?: return emptyList()
+                mapOf("labelIds" to label)
+            }
+            else -> mapOf("labelIds" to folder.name)
+        }
         val list = call(verified, listOf("threads"), filter + mapOf(
             "maxResults" to "40", "includeSpamTrash" to (folder == MailFolder.SPAM || folder == MailFolder.TRASH).toString(),
             "fields" to "threads(id),nextPageToken")).optJSONArray("threads")
@@ -196,6 +210,9 @@ internal class GoogleGmailSource(
         if (folder == MailFolder.ARCHIVED) {
             if (rows.any { "INBOX" in labels(it) }) return emptyList()
             if (rows.none { labels(it).none { label -> label in setOf("SPAM", "TRASH", "DRAFT") } }) return emptyList()
+        } else if (folder == MailFolder.LATER) {
+            if (laterLabelId == null || rows.none { laterLabelId in labels(it) &&
+                    labels(it).none { label -> label in setOf("SPAM", "TRASH", "DRAFT") } }) return emptyList()
         } else if (rows.none { folder.name in labels(it) }) return emptyList()
         return rows.mapNotNull { row ->
             val rowLabels = labels(row)
@@ -254,6 +271,40 @@ internal class GoogleGmailSource(
         Unit
     }
 
+    val canMarkLater get() = folder != MailFolder.TRASH && folder != MailFolder.SPAM && folder != MailFolder.DRAFT
+    val isLaterFolder get() = folder == MailFolder.LATER
+
+    private suspend fun findLaterLabel(verified: VerifiedGoogleAccess): String? {
+        val labels = call(verified, listOf("labels"), emptyMap()).optJSONArray("labels")
+        return (0 until (labels?.length() ?: 0)).mapNotNull { labels?.optJSONObject(it) }
+            .firstOrNull { it.optString("name") == LATER_LABEL && it.optString("type") == "user" }
+            ?.optString("id")?.takeIf(::validId)
+    }
+
+    suspend fun setLater(expectedBinding: String, threadId: String, enabled: Boolean) = mutex.withLock {
+        if (!canMarkLater || expectedBinding != binding || !validId(threadId) || threads[threadId].isNullOrEmpty())
+            throw MailException(MailProblem.STALE)
+        val verified = access()
+        var label = findLaterLabel(verified)
+        if (label == null && enabled) {
+            label = try {
+                call(verified, listOf("labels"), emptyMap(), JSONObject().put("name", LATER_LABEL)
+                    .put("labelListVisibility", "labelShow").put("messageListVisibility", "show"))
+                    .optString("id").takeIf(::validId)
+            } catch (e: MailException) {
+                // Concurrent client may have created the unique label. Reconcile, never blindly retry.
+                findLaterLabel(verified) ?: throw e
+            }
+        }
+        if (label != null) {
+            val body = JSONObject().put(if (enabled) "addLabelIds" else "removeLabelIds", JSONArray(listOf(label)))
+            val result = call(verified, listOf("threads", threadId, "modify"), emptyMap(), body)
+            if (result.optString("id") != threadId) throw MailException(MailProblem.STALE)
+        } else if (enabled) throw MailException(MailProblem.NETWORK)
+        if (!enabled && folder == MailFolder.LATER) commit(threads - threadId, requireNotNull(cursor))
+        Unit
+    }
+
     val canTrash get() = folder != MailFolder.TRASH && folder != MailFolder.DRAFT
     suspend fun trash(expectedBinding: String, threadId: String) = mutex.withLock {
         if (!canTrash || expectedBinding != binding || !validId(threadId) || threads[threadId].isNullOrEmpty())
@@ -300,10 +351,11 @@ internal class GoogleGmailSource(
         }
     }
 
-    private companion object {
-        val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
-        val mutationHttp = http.newBuilder().retryOnConnectionFailure(false).build()
-        fun validId(id: String): Boolean = id.matches(Regex("[A-Za-z0-9_-]{1,128}"))
-        fun validCursor(id: String): Boolean = id.matches(Regex("[0-9]{1,40}"))
+    companion object {
+        const val LATER_LABEL = "Cajuz/Ver mais tarde"
+        private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
+        private val mutationHttp = http.newBuilder().retryOnConnectionFailure(false).build()
+        private fun validId(id: String): Boolean = id.matches(Regex("[A-Za-z0-9_-]{1,128}"))
+        private fun validCursor(id: String): Boolean = id.matches(Regex("[0-9]{1,40}"))
     }
 }

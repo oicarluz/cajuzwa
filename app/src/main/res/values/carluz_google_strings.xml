@@ -42,4 +42,15 @@
     <string name="cajuz_google_trash_confirm">Move this conversation to trash?</string>
     <string name="cajuz_google_forward_draft">Forward as a draft (text only)</string>
     <string name="cajuz_google_show_images">Show external images (may reveal your IP)</string>
+    <string name="cajuz_google_later">Read later</string>
+    <string name="cajuz_google_later_done">Remove from read later</string>
+    <string name="cajuz_google_later_saved">Saved to Conversations inbox</string>
+    <string name="cajuz_google_later_removed">Removed from read later</string>
+    <string name="cajuz_google_task">Create task</string>
+    <string name="cajuz_google_task_choose">Select a board and column</string>
+    <string name="cajuz_google_task_empty">Create a board and column in Kanban first.</string>
+    <string name="cajuz_google_task_saved">Task saved to the personal board</string>
+    <string name="cajuz_google_task_pending">Task saved on device; Drive sync pending</string>
+    <string name="cajuz_google_task_error">Could not save the task</string>
+    <string name="cajuz_google_task_connect">Enable Google Drive in Profile to create tasks.</string>
 </resources>

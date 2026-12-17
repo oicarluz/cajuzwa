@@ -44,7 +44,7 @@ internal fun mailAccount(address: String, host: String, secret: String): ImapAcc
 }
 
 internal enum class MailFolder(val specialUse: String) {
-    INBOX(""), SENT("\\Sent"), SPAM("\\Junk"), TRASH("\\Trash"), DRAFT(""), ARCHIVED("");
+    INBOX(""), SENT("\\Sent"), SPAM("\\Junk"), TRASH("\\Trash"), DRAFT(""), ARCHIVED(""), LATER("");
 }
 
 internal fun mailFolderFromAttributes(attributes: Array<String>): MailFolder? =

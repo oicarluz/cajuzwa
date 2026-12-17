@@ -39,6 +39,8 @@ import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Forward
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -90,15 +92,18 @@ internal fun CajuzMailScreen(
     enabled: Boolean,
     bottomPadding: Dp,
     onOpenGoogleSettings: () -> Unit = {},
+    laterThreadId: String? = null,
+    onLaterOpened: () -> Unit = {},
 ) {
     if (!enabled || accountScope.isBlank()) return
     key(accountScope, generation) {
-        GoogleMailboxContent(accountScope, bottomPadding, onOpenGoogleSettings)
+        GoogleMailboxContent(accountScope, bottomPadding, onOpenGoogleSettings, laterThreadId, onLaterOpened)
     }
 }
 
 @Composable
-private fun GoogleMailboxContent(accountScope: String, bottomPadding: Dp, onOpenGoogleSettings: () -> Unit) {
+private fun GoogleMailboxContent(accountScope: String, bottomPadding: Dp, onOpenGoogleSettings: () -> Unit,
+    laterThreadId: String?, onLaterOpened: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     var contactsPermission by remember { mutableStateOf(hasMailContactPermission(context)) }
@@ -139,7 +144,10 @@ private fun GoogleMailboxContent(accountScope: String, bottomPadding: Dp, onOpen
             catch (_: Exception) { throw MailException(MailProblem.AUTH) }
         }, diskFor = { target -> OfflineMailCache(context, accountScope, expected.subject, target) })
     }
-    var folder by remember(source) { mutableStateOf(MailFolder.INBOX) }
+    var folder by remember(source) { mutableStateOf(if (laterThreadId != null) MailFolder.LATER else MailFolder.INBOX) }
+    LaunchedEffect(laterThreadId, source) {
+        if (laterThreadId != null) folder = MailFolder.LATER
+    }
     var foldersOpen by remember(source) { mutableStateOf(false) }
     val mailbox = remember(source, folder) {
         if (folder == MailFolder.INBOX) source else source?.sourceFor(folder)
@@ -173,7 +181,9 @@ private fun GoogleMailboxContent(accountScope: String, bottomPadding: Dp, onOpen
                 }
             }
             if (mailbox != null) key(mailbox) {
-                InboxPane(mailbox, bottomPadding, contactsPermission, folder == MailFolder.SENT)
+                InboxPane(mailbox, bottomPadding, contactsPermission, folder == MailFolder.SENT,
+                    profile = accountScope, onOpenGoogleSettings = onOpenGoogleSettings,
+                    requestedThread = laterThreadId.takeIf { folder == MailFolder.LATER }, onRequestedOpened = onLaterOpened)
             }
         }
     }
@@ -194,7 +204,9 @@ internal fun CajuzGmailContactSettings() {
 }
 
 @Composable
-internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos: Boolean = false, showSentOnly: Boolean = false) {
+internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos: Boolean = false, showSentOnly: Boolean = false,
+    profile: String = "", onOpenGoogleSettings: () -> Unit = {}, requestedThread: String? = null,
+    onRequestedOpened: () -> Unit = {}) {
     var inbox by remember { mutableStateOf<MailInbox?>(null) }
     var issue by remember { mutableStateOf<MailProblem?>(null) }
     var load by remember { mutableIntStateOf(0) }
@@ -207,6 +219,8 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
     var mutating by remember { mutableStateOf(false) }
     var mutationError by remember { mutableStateOf(false) }
     var confirmTrash by remember { mutableStateOf(false) }
+    val context = LocalContext.current.applicationContext
+    var laterSaved by remember(source) { mutableStateOf(setOf<String>()) }
     LaunchedEffect(openedSender, refreshMailOnReturn) {
         if (openedSender == null && refreshMailOnReturn) {
             refreshMailOnReturn = false
@@ -265,6 +279,15 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
     }
     val snapshot = inbox
     val groups = remember(snapshot, showSentOnly) { mailConversations(snapshot?.items.orEmpty(), showSentOnly) }
+    LaunchedEffect(requestedThread, snapshot, refreshing) {
+        if (requestedThread != null && snapshot != null) {
+            val wanted = "gmail-thread:$requestedThread"
+            if (groups.any { it.key == wanted }) {
+                openedSender = wanted
+                onRequestedOpened()
+            } else if (!refreshing) onRequestedOpened()
+        }
+    }
     val thread = groups.firstOrNull { it.key == openedSender }
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -298,6 +321,32 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
                             }
                         } else null, archiveAction = google?.canArchive == true,
                         trashAction = if (google?.canTrash == true) { { confirmTrash = true } } else null,
+                        laterAction = if (google?.canMarkLater == true) {
+                            {
+                                if (!mutating) {
+                                    val id = thread.latest.threadId
+                                    if (id != null) {
+                                        val enabled = !google.isLaterFolder && id !in laterSaved
+                                        mutating = true; mutationError = false
+                                        mutationScope.launch {
+                                            try {
+                                                google.setLater(snapshot.binding, id, enabled)
+                                                laterSaved = if (enabled) laterSaved + id else laterSaved - id
+                                                android.widget.Toast.makeText(context, if (enabled) R.string.cajuz_google_later_saved else R.string.cajuz_google_later_removed,
+                                                    android.widget.Toast.LENGTH_SHORT).show()
+                                                if (!enabled && google.isLaterFolder) {
+                                                    inbox = google.cachedInbox(); openedSender = null
+                                                }
+                                            } catch (e: CancellationException) { throw e }
+                                            catch (_: Exception) { mutationError = true }
+                                            finally { mutating = false }
+                                        }
+                                    }
+                                }
+                            }
+                        } else null,
+                        laterSelected = google?.isLaterFolder == true || thread.latest.threadId in laterSaved,
+                        taskProfile = profile, onOpenGoogleSettings = onOpenGoogleSettings,
                         mutationBusy = mutating, mutationError = mutationError)
                 }
                 if (confirmTrash && google != null) AlertDialog(
@@ -413,6 +462,10 @@ internal fun MailHistory(
     showContactPhotos: Boolean = false,
     threadAction: (() -> Unit)? = null,
     trashAction: (() -> Unit)? = null,
+    laterAction: (() -> Unit)? = null,
+    laterSelected: Boolean = false,
+    taskProfile: String = "",
+    onOpenGoogleSettings: () -> Unit = {},
     archiveAction: Boolean = true,
     mutationBusy: Boolean = false,
     mutationError: Boolean = false,
@@ -424,6 +477,11 @@ internal fun MailHistory(
     val gmail = (persistedMailbox?.online ?: source as? ImapMailSource)?.takeIf { it.canReply }
     var expandedId by remember(binding, thread.key) { mutableStateOf<String?>(null) }
     var forwarding by remember(binding, thread.key) { mutableStateOf<MailHeader?>(null) }
+    var taskTarget by remember(binding, thread.key) { mutableStateOf<MailHeader?>(null) }
+    val actionScope = rememberCoroutineScope()
+    var loadingForward by remember(binding, thread.key) { mutableStateOf(false) }
+    var forwardError by remember(binding, thread.key) { mutableStateOf(false) }
+    val googleSource = source as? GoogleGmailSource
     var replyTo by remember(binding, thread.key) { mutableStateOf<MailHeader?>(null) }
     var sending by remember(binding, thread.key) { mutableStateOf(false) }
     val sent = remember(binding, thread.key) { mutableStateListOf<String>() }
@@ -463,7 +521,7 @@ internal fun MailHistory(
                 }
             }
         }
-        if (threadAction != null || trashAction != null) {
+        if (threadAction != null || trashAction != null || googleSource != null || laterAction != null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (threadAction != null) IconButton(enabled = !mutationBusy && !sending, onClick = threadAction) {
                     Icon(if (archiveAction) Icons.Rounded.Archive else Icons.Rounded.Unarchive,
@@ -472,9 +530,30 @@ internal fun MailHistory(
                 if (trashAction != null) IconButton(enabled = !mutationBusy && !sending, onClick = trashAction) {
                     Icon(Icons.Rounded.Delete, stringResource(R.string.cajuz_google_trash))
                 }
+                if (googleSource != null && !googleSource.isDraftFolder) {
+                    IconButton(enabled = !loadingForward && !sending && !mutationBusy, onClick = {
+                        val target = messages.firstOrNull { it.id == expandedId } ?: thread.latest
+                        loadingForward = true; forwardError = false
+                        actionScope.launch {
+                            try {
+                                if (!cache.containsKey(target.id)) cache[target.id] = source.read(binding, target.id)
+                                forwarding = target
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { forwardError = true }
+                            finally { loadingForward = false }
+                        }
+                    }) { Icon(Icons.Rounded.Forward, stringResource(R.string.cajuz_google_forward_draft)) }
+                    if (taskProfile.isNotBlank()) IconButton(enabled = !sending && !mutationBusy, onClick = {
+                        taskTarget = messages.firstOrNull { it.id == expandedId } ?: thread.latest
+                    }) { Icon(Icons.Rounded.TaskAlt, stringResource(R.string.cajuz_google_task)) }
+                }
+                if (laterAction != null) IconButton(enabled = !mutationBusy && !sending, onClick = laterAction) {
+                    Icon(Icons.Rounded.Schedule, stringResource(if (laterSelected) R.string.cajuz_google_later_done else R.string.cajuz_google_later),
+                        tint = if (laterSelected) colors.accentGreen else colors.textPrimary)
+                }
             }
-            if (mutationBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (mutationError) Text(stringResource(R.string.cajuz_google_action_error), color = MaterialTheme.colorScheme.error)
+            if (mutationBusy || loadingForward) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (mutationError || forwardError) Text(stringResource(R.string.cajuz_google_action_error), color = MaterialTheme.colorScheme.error)
         }
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f).testTag("cajuz-mail-history"),
@@ -548,11 +627,6 @@ internal fun MailHistory(
                                 Text(stringResource(R.string.cajuz_mail_reply))
                             }
                         }
-                        if (body != null && source is GoogleGmailSource) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            IconButton(onClick = { forwarding = message }, enabled = !sending) {
-                                Icon(Icons.Rounded.Forward, stringResource(R.string.cajuz_google_forward_draft))
-                            }
-                        }
                         if (uncertain[message.id] == true) Text(stringResource(R.string.cajuz_mail_send_uncertain),
                             Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall)
@@ -560,6 +634,11 @@ internal fun MailHistory(
                 }
                 HorizontalDivider(color = colors.textSecondary.copy(alpha = 0.15f))
             }
+        }
+        val task = taskTarget
+        if (task != null && googleSource != null && taskProfile.isNotBlank()) {
+            GoogleMailTaskDialog(taskProfile, googleSource.googleOwner, task, cache[task.id]?.let(::decodeFormattedMail)?.plain,
+                onClose = { taskTarget = null }, onOpenGoogleSettings = { taskTarget = null; onBack(); onOpenGoogleSettings() })
         }
         val forward = forwarding
         if (forward != null && source is GoogleGmailSource) {
@@ -637,6 +716,7 @@ private fun mailFolderRes(folder: MailFolder): Int = when (folder) {
     MailFolder.TRASH -> R.string.cajuz_mail_folder_trash
     MailFolder.DRAFT -> R.string.cajuz_google_drafts
     MailFolder.ARCHIVED -> R.string.cajuz_google_archived
+    MailFolder.LATER -> R.string.cajuz_google_later
 }
 
 private fun mailProblemRes(problem: MailProblem): Int = when (problem) {
