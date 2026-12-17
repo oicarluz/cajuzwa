@@ -1,5 +1,8 @@
 package com.wa.beastclient.ui.screens
 
+import com.wa.beastclient.ui.components.CajuzFab
+import com.wa.beastclient.ui.components.cajuzFabInset
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -188,10 +191,10 @@ internal fun GoogleDrivePane(
             }
         }
         }
-        FloatingActionButton(onClick = {
+        CajuzFab(onClick = {
             val kind = if (notes) "note" else "board"
             edit = DriveEdit(kind, if (notes) mapOf("title" to "", "body" to "") else mapOf("title" to ""))
-        }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = bottomPadding + 12.dp)) {
+        }, modifier = Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottomPadding)) {
             Icon(Icons.Rounded.Add, stringResource(if (notes) R.string.carluz_drive_new_note else R.string.carluz_drive_new_board))
         }
     }

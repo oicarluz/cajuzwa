@@ -1,5 +1,8 @@
 package com.wa.beastclient.ui.screens
 
+import com.wa.beastclient.ui.components.CajuzFab
+import com.wa.beastclient.ui.components.cajuzFabInset
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material.icons.Icons
@@ -144,12 +147,12 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                 }
             }
         }
-        if (loaded && !busy) FloatingActionButton(
+        if (loaded && !busy) CajuzFab(
             onClick = {
                 failed = false
                 editor = CajuzNote(UUID.randomUUID().toString(), "", "", false, 0L)
             },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomPadding + 12.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottomPadding),
         ) { Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.cajuz_notes_new)) }
         }
     }

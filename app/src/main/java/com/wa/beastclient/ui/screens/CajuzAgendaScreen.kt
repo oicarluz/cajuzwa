@@ -1,5 +1,8 @@
 package com.wa.beastclient.ui.screens
 
+import com.wa.beastclient.ui.components.CajuzFab
+import com.wa.beastclient.ui.components.cajuzFabInset
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -484,12 +486,10 @@ private fun CajuzAgendaContent(
             }
             }
             if (isActive && accountScope.isNotBlank()) {
-                FloatingActionButton(
+                CajuzFab(
                     onClick = { if (googleWritable) creatingEvent = true else onOpenGoogleProfile() },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomPadding + 12.dp)
-                        .testTag("cajuz-agenda-add-event"),
-                    containerColor = colors.accentGreen, contentColor = colors.appSurface,
-                    shape = RoundedCornerShape(20.dp)
+                    modifier = Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottomPadding)
+                        .testTag("cajuz-agenda-add-event")
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.carluz_google_event_new))
                 }

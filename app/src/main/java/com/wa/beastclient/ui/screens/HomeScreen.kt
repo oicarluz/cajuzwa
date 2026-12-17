@@ -1,5 +1,7 @@
 package com.wa.beastclient.ui.screens
 
+import com.wa.beastclient.ui.components.CajuzFab
+
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.wa.beastclient.domain.retro.RetroGame
 import com.wa.beastclient.domain.retro.retroGameForSearch
@@ -201,7 +203,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -1642,12 +1643,9 @@ fun HomeScreen(
                     onLongPress = openLockedChatsFromNewChat,
                     onClick = { showQuickContactPicker = true }
                 )
-                FloatingActionButton(
+                CajuzFab(
                     onClick = onNewChatFabClick,
                     interactionSource = newChatFabInteraction,
-                    containerColor = homeAccent,
-                    contentColor = homeAccent.contrastingContentColor(),
-                    shape = RoundedCornerShape(WuppRadius.XLarge),
                     modifier = Modifier.testTag("cajuz-new-conversation-fab").semantics {
                         customActions = listOf(CustomAccessibilityAction(
                             appString(R.string.home_open_locked_chats)
@@ -3070,12 +3068,9 @@ private data class PendingHomeCallRequest(
  * after the usual hold time; the returned click handler then skips the tap that ends that hold.
  */
 @Composable
-internal fun CajuzHomeSearchFab(accent: Color, forConversations: Boolean, onClick: () -> Unit) {
-    FloatingActionButton(
+internal fun CajuzHomeSearchFab(@Suppress("UNUSED_PARAMETER") accent: Color, forConversations: Boolean, onClick: () -> Unit) {
+    CajuzFab(
         onClick = onClick,
-        containerColor = accent,
-        contentColor = accent.contrastingContentColor(),
-        shape = RoundedCornerShape(WuppRadius.XLarge),
         modifier = Modifier.testTag(
             if (forConversations) "cajuz-conversations-search-fab" else "cajuz-calls-search-fab"
         ),

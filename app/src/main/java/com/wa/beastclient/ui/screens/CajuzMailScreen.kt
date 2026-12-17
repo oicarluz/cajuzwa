@@ -1,5 +1,8 @@
 package com.wa.beastclient.ui.screens
 
+import com.wa.beastclient.ui.components.CajuzFab
+import com.wa.beastclient.ui.components.cajuzFabInset
+
 import com.wa.beastclient.domain.google.GoogleAccess
 import com.wa.beastclient.domain.google.GoogleGmailSource
 import com.wa.beastclient.domain.google.GoogleModule
@@ -300,7 +303,7 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
     Box(Modifier.fillMaxSize()) {
         CajuzPullRefreshBox(refreshing, !refreshing, { load++ }, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().testTag("cajuz-mail-inbox"), state = inboxScroll,
-                contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 72.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + if (google != null && groups.isNotEmpty()) 152.dp else 82.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (searching) item(key = "mail-search") {
                     OutlinedTextField(query, { query = it.take(200) },
@@ -342,21 +345,16 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
             }
         }
         if (!searching && google != null) {
-            val colors = LocalWaColors.current
-            FloatingActionButton(onClick = { composeDraft = true },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottomPadding + if (groups.isNotEmpty()) 82.dp else 12.dp),
-                containerColor = colors.accentGreen, contentColor = colors.appSurface,
-                shape = RoundedCornerShape(20.dp)) {
+            CajuzFab(onClick = { composeDraft = true },
+                modifier = Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottomPadding, if (groups.isNotEmpty()) 1 else 0)
+                    .testTag("cajuz-mail-new-draft-fab")) {
                 Icon(androidx.compose.material.icons.Icons.Rounded.Add, stringResource(R.string.cajuz_google_new_draft))
             }
         }
         if (!searching && groups.isNotEmpty()) {
-            val colors = LocalWaColors.current
-            FloatingActionButton(onClick = { searching = true; query = ""; focusSearchOnOpen = true },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottomPadding + 12.dp)
-                    .testTag("cajuz-mail-search-fab"),
-                containerColor = colors.accentGreen, contentColor = colors.appSurface,
-                shape = RoundedCornerShape(20.dp)) {
+            CajuzFab(onClick = { searching = true; query = ""; focusSearchOnOpen = true },
+                modifier = Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottomPadding)
+                    .testTag("cajuz-mail-search-fab")) {
                 Icon(Icons.Rounded.Search, stringResource(R.string.cajuz_mail_search))
             }
         }
