@@ -87,18 +87,17 @@ internal fun CajuzMailScreen(
     generation: Long,
     enabled: Boolean,
     bottomPadding: Dp,
-    onConnectCfs: () -> Unit,
     onOpenMailSettings: () -> Unit = {},
     onOpenGoogleSettings: () -> Unit = onOpenMailSettings,
 ) {
     if (!enabled || accountScope.isBlank()) return
     key(accountScope, generation) {
-        MailboxContent(accountScope, generation, bottomPadding, onConnectCfs, onOpenMailSettings, onOpenGoogleSettings)
+        MailboxContent(accountScope, generation, bottomPadding, onOpenMailSettings, onOpenGoogleSettings)
     }
 }
 
 @Composable
-private fun MailboxContent(accountScope: String, generation: Long, bottomPadding: Dp, onConnectCfs: () -> Unit,
+private fun MailboxContent(accountScope: String, generation: Long, bottomPadding: Dp,
     onOpenMailSettings: () -> Unit, onOpenGoogleSettings: () -> Unit, settingsOnly: Boolean = false) {
     val context = LocalContext.current.applicationContext
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -323,7 +322,7 @@ private fun MailboxContent(accountScope: String, generation: Long, bottomPadding
 @Composable
 internal fun CajuzMailAccountSettings(profile: String, generation: Long) {
     if (profile.isNotBlank()) key(profile, generation) {
-        MailboxContent(profile, generation, 0.dp, {}, {}, {}, settingsOnly = true)
+        MailboxContent(profile, generation, 0.dp, {}, {}, settingsOnly = true)
     }
 }
 

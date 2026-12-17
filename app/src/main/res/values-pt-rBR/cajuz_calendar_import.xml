@@ -1,6 +1,5 @@
 <resources>
     <string name="cajuz_import_details">Ver detalhes</string>
-    <string name="cajuz_import_linked_agendas">Agendas vinculadas no site</string>
     <string name="cajuz_import_unknown">A fonte não informou quais eventos faltaram. Puxe para baixo para sincronizar novamente.</string>
     <string name="cajuz_import_recurring">Recorrência não suportada</string>
     <string name="cajuz_import_invalid">Dados do evento incompletos ou inválidos</string>

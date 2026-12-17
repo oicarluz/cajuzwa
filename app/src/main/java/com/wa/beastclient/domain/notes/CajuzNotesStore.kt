@@ -1,4 +1,4 @@
-package com.wa.beastclient.domain.cfs
+package com.wa.beastclient.domain.notes
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -22,7 +22,7 @@ internal data class CajuzNote(val id: String, val title: String, val body: Strin
     override fun toString(): String = "CajuzNote(redacted)"
 }
 
-/** Personal to this app account and this device, never synchronized to the school's site. */
+/** Personal to this app account and this device, encrypted local notes. */
 internal class CajuzNotesStore(context: Context) {
     private val dir = context.applicationContext.noBackupFilesDir
 

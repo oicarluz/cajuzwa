@@ -28,7 +28,6 @@ class CajuzProfileIntegrationLinksTest {
             CajuzProfileIntegrationLinks(
                 showAgenda = showCalendar,
                 onAgenda = { selection = "agenda" },
-                onTasks = { selection = "tasks" },
             )
         }
         ui.onNodeWithText("Integrações").assertExists()
@@ -37,8 +36,7 @@ class CajuzProfileIntegrationLinksTest {
         ui.onNodeWithText("Agenda").performClick()
         ui.runOnIdle { assertEquals("agenda", selection); showCalendar = false }
         ui.onNodeWithText("Agenda").assertDoesNotExist()
-        ui.onNodeWithText("Tarefas").performClick()
-        ui.runOnIdle { assertEquals("tasks", selection) }
+        ui.onNodeWithText("Tarefas").assertDoesNotExist()
     }
 
     @Test fun communityHeadersExpandByIdentityAndNeverListStandaloneGroups() {

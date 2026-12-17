@@ -1,6 +1,5 @@
 <resources>
     <string name="cajuz_import_details">Ayrıntıları göster</string>
-    <string name="cajuz_import_linked_agendas">Siteye bağlı takvimler</string>
     <string name="cajuz_import_unknown">Kaynak eksik etkinlikleri belirtmedi. Eşitlemek için aşağı çekin.</string>
     <string name="cajuz_import_recurring">Tekrarlama desteklenmiyor</string>
     <string name="cajuz_import_invalid">Eksik veya geçersiz etkinlik bilgileri</string>

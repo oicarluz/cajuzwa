@@ -1,11 +1,9 @@
 <resources>
     <string name="cajuz_nav_email">E-mail</string>
-    <string name="cajuz_mail_cfs">CFS</string>
     <string name="cajuz_mail_accounts">Contas de e-mail</string>
     <string name="cajuz_mail_remove">Remover conta deste app</string>
     <string name="cajuz_mail_add">Adicionar conta de e-mail</string>
     <string name="cajuz_mail_storage_error">Não foi possível acessar as contas salvas neste aparelho.</string>
-    <string name="cajuz_mail_link_cfs">Conecte o CFS para ver a caixa de e-mail da escola.</string>
     <string name="cajuz_mail_imap_help">IMAP seguro, porta 993. No Gmail, deixe o servidor em branco e use uma senha de app, não a senha da Conta Google.</string>
     <string name="cajuz_mail_address">Endereço de e-mail</string>
     <string name="cajuz_mail_server">Servidor IMAP (opcional no Gmail)</string>

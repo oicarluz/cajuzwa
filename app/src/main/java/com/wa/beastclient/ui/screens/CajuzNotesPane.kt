@@ -17,13 +17,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
-import com.wa.beastclient.domain.cfs.CajuzNote
-import com.wa.beastclient.domain.cfs.CajuzNotesStore
-import com.wa.beastclient.domain.cfs.CfsTasksClient
-import com.wa.beastclient.domain.cfs.CfsConnection
-import com.wa.beastclient.domain.cfs.CfsNotesClient
-import com.wa.beastclient.domain.cfs.CfsError
-import com.wa.beastclient.domain.cfs.CfsResult
+import com.wa.beastclient.domain.notes.CajuzNote
+import com.wa.beastclient.domain.notes.CajuzNotesStore
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -160,14 +155,9 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
     }
 }
 
-private fun CfsResult<*>.noteSaveFailure(): CfsError? = when (this) {
-    is CfsResult.Ok -> null
-    is CfsResult.Error -> reason
-}
-
 @Composable
 internal fun CajuzNoteFromMessageDialog(
-    account: String, connection: CfsConnection?, message: String, onClose: () -> Unit,
+    account: String, message: String, onClose: () -> Unit,
 ) {
     key(account, message) {
         val app = LocalContext.current.applicationContext
@@ -178,13 +168,13 @@ internal fun CajuzNoteFromMessageDialog(
             localOnly = true,
             onClose = onClose,
             onSaved = {
-                Toast.makeText(app, R.string.cajuz_school_notes_saved_local, Toast.LENGTH_SHORT).show()
+                Toast.makeText(app, R.string.cajuz_notes_saved_local, Toast.LENGTH_SHORT).show()
             },
             save = { id, title, body ->
                 withContext(Dispatchers.IO) {
                     store.update(account) { old ->
                         listOf(CajuzNote(id, title, body, false, System.currentTimeMillis())) + old.filterNot { it.id == id }
-                    }.exceptionOrNull()?.let { CfsError.REJECTED }
+                    }.isSuccess
                 }
             },
         )
@@ -195,43 +185,33 @@ internal fun CajuzNoteFromMessageDialog(
 internal fun CajuzNoteSaveDialog(
     initialBody: String,
     initialTitle: String,
-    save: suspend (id: String, title: String, body: String) -> CfsError?,
+    save: suspend (id: String, title: String, body: String) -> Boolean,
     onClose: () -> Unit,
     onSaved: () -> Unit,
     noteId: String? = null,
-    localOnly: Boolean = false,
-    destinationHost: String? = null,
+    localOnly: Boolean = true,
     displayInDialog: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
-    val limit = if (localOnly) 3800 else 16000
+    val limit = 3800
     var title by remember { mutableStateOf(initialTitle.take(120)) }
     var body by remember { mutableStateOf(initialBody) }
     var saving by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf<CfsError?>(null) }
+    var failure by remember { mutableStateOf(false) }
     val id = remember(noteId) { noteId ?: UUID.randomUUID().toString() }
     val fields: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (localOnly) Text(stringResource(R.string.cajuz_school_notes_local_notice),
+            if (localOnly) Text(stringResource(R.string.cajuz_notes_local_notice),
                 style = MaterialTheme.typography.bodySmall)
-            else if (destinationHost != null) Text(destinationHost, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(title, { title = it.take(120) }, enabled = !saving,
                 label = { Text(stringResource(R.string.cajuz_notes_title)) }, singleLine = true)
             OutlinedTextField(body, { body = it }, enabled = !saving,
                 label = { Text(stringResource(R.string.cajuz_notes_body)) }, minLines = 3, maxLines = 6,
                 modifier = Modifier.testTag("cajuz-message-note-body"), isError = body.length > limit)
-            if (body.length > limit) Text(stringResource(R.string.cajuz_school_notes_too_long, limit),
+            if (body.length > limit) Text(stringResource(R.string.cajuz_notes_too_long, limit),
                 color = MaterialTheme.colorScheme.error)
             if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-            failure?.let { error ->
-                Text(stringResource(when {
-                    localOnly -> R.string.cajuz_notes_problem
-                    error == CfsError.CONFLICT -> R.string.cajuz_school_notes_conflict
-                    error == CfsError.UNAUTHORIZED || error == CfsError.FORBIDDEN ->
-                        R.string.cajuz_school_notes_access
-                    else -> R.string.cajuz_school_notes_write_failed
-                }), color = MaterialTheme.colorScheme.error)
-            }
+            if (failure) Text(stringResource(R.string.cajuz_notes_problem), color = MaterialTheme.colorScheme.error)
         }
     }
     val submit: @Composable () -> Unit = {
@@ -240,18 +220,18 @@ internal fun CajuzNoteSaveDialog(
                 val subject = title.trim()
                 val content = body.trim()
                 saving = true
-                failure = null
+                failure = false
                 scope.launch {
-                    val error = save(id, subject, content)
+                    val saved = save(id, subject, content)
                     saving = false
-                    if (error == null) {
+                    if (saved) {
                         onClose()
                         onSaved()
-                    } else failure = error
+                    } else failure = true
                 }
             }
         }) {
-            Text(stringResource(if (localOnly) R.string.cajuz_school_notes_save_local else R.string.cajuz_school_notes_save_online))
+            Text(stringResource(R.string.cajuz_notes_save_local))
         }
     }
     val heading: @Composable () -> Unit = { Text(stringResource(R.string.cajuz_notes_from_message)) }

@@ -469,11 +469,11 @@ fun ChatScreen(
     // status on the first frame (no blank-then-jump while the database answers).
     val chat by remember(chatJid) { viewModel.observeChat(chatJid) }
         .collectAsStateWithLifecycle(initialValue = remember(chatJid) { viewModel.cachedChat(chatJid) })
-    val cfsGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
-    val cfsHiddenChats by viewModel.hiddenLockedJids.collectAsStateWithLifecycle()
-    val cfsChatIsPublic = chat?.isLocked == false && !isAppLocked &&
-        chatJid !in cfsHiddenChats && chatJid.substringBefore('@').substringBefore(':') !in cfsHiddenChats
-    var cfsNoteTarget by remember(chatJid, productivityAccount, cfsGeneration, cfsChatIsPublic) {
+    val productivityGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
+    val productivityHiddenChats by viewModel.hiddenLockedJids.collectAsStateWithLifecycle()
+    val productivityChatIsPublic = chat?.isLocked == false && !isAppLocked &&
+        chatJid !in productivityHiddenChats && chatJid.substringBefore('@').substringBefore(':') !in productivityHiddenChats
+    var noteTarget by remember(chatJid, productivityAccount, productivityGeneration, productivityChatIsPublic) {
         mutableStateOf<MessageEntity?>(null)
     }
     val contact by remember(chatJid) { viewModel.observeContact(chatJid) }.collectAsStateWithLifecycle(initialValue = null)
@@ -1617,9 +1617,9 @@ fun ChatScreen(
         }
     }
 
-    val reminderAllowed = com.wa.beastclient.domain.reminders.canRemindChat(cfsChatIsPublic, isChannel)
-    var reminderOpen by remember(chatJid, productivityAccount, cfsGeneration, reminderAllowed) { mutableStateOf(false) }
-    var reminderBusy by remember(chatJid, productivityAccount, cfsGeneration) { mutableStateOf(false) }
+    val reminderAllowed = com.wa.beastclient.domain.reminders.canRemindChat(productivityChatIsPublic, isChannel)
+    var reminderOpen by remember(chatJid, productivityAccount, productivityGeneration, reminderAllowed) { mutableStateOf(false) }
+    var reminderBusy by remember(chatJid, productivityAccount, productivityGeneration) { mutableStateOf(false) }
     if (reminderOpen && reminderAllowed) {
         com.wa.beastclient.ui.components.ChatReminderDialog(
             busy = reminderBusy,
@@ -1657,9 +1657,9 @@ fun ChatScreen(
         )
     }
 
-    cfsNoteTarget?.takeIf { cfsChatIsPublic && !isChannel && productivityAccount.isNotBlank() }?.let { target ->
-        CajuzNoteFromMessageDialog(account = productivityAccount, connection = null,
-            message = target.body, onClose = { cfsNoteTarget = null })
+    noteTarget?.takeIf { productivityChatIsPublic && !isChannel && productivityAccount.isNotBlank() }?.let { target ->
+        CajuzNoteFromMessageDialog(account = productivityAccount,
+            message = target.body, onClose = { noteTarget = null })
     }
 
     val triggerSingleMessageAction: (MessageEntity, Boolean, SelectionBarAction) -> Unit = { selectedMsg, isSelectedDoc, action ->
@@ -1710,14 +1710,13 @@ fun ChatScreen(
                 actionMenuTarget = null
                 showMoreReactionEmojis = false
             }
-            SelectionBarAction.SAVE_CFS_NOTE -> {
-                if (productivityAccount.isNotBlank() && cfsChatIsPublic && canDraftCfsTaskFromMessage(selectedMsg, isChannel)) {
-                    cfsNoteTarget = selectedMsg
+            SelectionBarAction.SAVE_NOTE -> {
+                if (productivityAccount.isNotBlank() && productivityChatIsPublic && canSavePersonalNoteFromMessage(selectedMsg, isChannel)) {
+                    noteTarget = selectedMsg
                 }
                 actionMenuTarget = null
                 showMoreReactionEmojis = false
             }
-            SelectionBarAction.CREATE_CFS_TASK -> Unit // retired integration
             SelectionBarAction.SAVE_MEDIA -> {
                 val mediaPath = selectedMsg.localMediaPath
                 if (!mediaPath.isNullOrBlank()) {
@@ -1787,7 +1786,7 @@ fun ChatScreen(
             SelectionBarAction.EDIT -> Icons.Rounded.Edit
             SelectionBarAction.COPY -> Icons.Rounded.ContentCopy
             SelectionBarAction.REMIND_CHAT -> Icons.Rounded.Schedule
-            SelectionBarAction.CREATE_CFS_TASK, SelectionBarAction.SAVE_CFS_NOTE -> Icons.Rounded.EventNote
+            SelectionBarAction.SAVE_NOTE -> Icons.Rounded.EventNote
             SelectionBarAction.SAVE_MEDIA -> Icons.Rounded.Download
             SelectionBarAction.MESSAGE_INFO -> Icons.Rounded.Info
             SelectionBarAction.EDIT_HISTORY -> Icons.Rounded.History
@@ -1809,8 +1808,7 @@ fun ChatScreen(
             SelectionBarAction.EDIT -> appString(R.string.scheduled_messages_edit)
             SelectionBarAction.COPY -> appString(R.string.ui_git_hub_copy)
             SelectionBarAction.REMIND_CHAT -> appString(R.string.cajuz_reminder_action)
-            SelectionBarAction.CREATE_CFS_TASK -> appString(R.string.cajuz_cfs_create_from_message)
-            SelectionBarAction.SAVE_CFS_NOTE -> appString(R.string.cajuz_notes_from_message)
+            SelectionBarAction.SAVE_NOTE -> appString(R.string.cajuz_notes_from_message)
             SelectionBarAction.SAVE_MEDIA -> if (isSelectedDoc) {
                 context.getString(R.string.chat_doc_save_downloads)
             } else {
@@ -3512,7 +3510,7 @@ fun ChatScreen(
                                     isTargetDoc,
                                     false,
                                     reminderAllowed,
-                                    cfsChatIsPublic && productivityAccount.isNotBlank(),
+                                    productivityChatIsPublic && productivityAccount.isNotBlank(),
                                     target.isViewOnce,
                                     target.isEphemeral,
                                     target.isDeletedBySender,
@@ -3522,9 +3520,8 @@ fun ChatScreen(
                                         isChannel = isChannel,
                                         isGroupAnnounceLocked = isGroupComposerBlocked,
                                         isDocument = isTargetDoc,
-                                        allowCfsTask = false,
                                         allowReminder = reminderAllowed,
-                                        allowNote = cfsChatIsPublic && productivityAccount.isNotBlank(),
+                                        allowNote = productivityChatIsPublic && productivityAccount.isNotBlank(),
                                     )
                                 }
                                 val maxMenuHeightDp = with(overlayDensity) {
@@ -6697,8 +6694,7 @@ internal enum class SelectionBarAction {
     /** Opens the text in a sheet where any part of it can be selected and copied (#465). */
     SELECT_TEXT,
     REMIND_CHAT,
-    CREATE_CFS_TASK,
-    SAVE_CFS_NOTE,
+    SAVE_NOTE,
     DELETE
 }
 
@@ -6746,12 +6742,16 @@ internal fun resolveSelectionBarLayout(
     return SelectionBarLayout(directActions = direct, overflowActions = overflow)
 }
 
+internal fun canSavePersonalNoteFromMessage(message: MessageEntity, isChannel: Boolean): Boolean =
+    !isChannel && message.msgType.equals("TEXT", true) && message.body.isNotBlank() &&
+        !message.isViewOnce && !message.isEphemeral && !message.isDeletedBySender
+
 internal fun resolveFloatingContextActions(
     msg: MessageEntity,
     isChannel: Boolean,
     isGroupAnnounceLocked: Boolean,
     isDocument: Boolean,
-    allowCfsTask: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") allowTask: Boolean = false,
     allowReminder: Boolean = false,
     allowNote: Boolean = false,
 ): Pair<List<SelectionBarAction>, List<SelectionBarAction>> {
@@ -6762,8 +6762,7 @@ internal fun resolveFloatingContextActions(
         }
         if (msg.body.isNotBlank()) add(SelectionBarAction.COPY)
         if (allowReminder && !isChannel && !msg.isDeletedBySender) add(SelectionBarAction.REMIND_CHAT)
-        if (allowNote && canDraftCfsTaskFromMessage(msg, isChannel)) add(SelectionBarAction.SAVE_CFS_NOTE)
-        if (allowCfsTask && canDraftCfsTaskFromMessage(msg, isChannel)) add(SelectionBarAction.CREATE_CFS_TASK)
+        if (allowNote && canSavePersonalNoteFromMessage(msg, isChannel)) add(SelectionBarAction.SAVE_NOTE)
         if (msg.isFromMe && msg.msgType == "TEXT") add(SelectionBarAction.EDIT)
         add(SelectionBarAction.DELETE)
         add(SelectionBarAction.MESSAGE_INFO)
@@ -8540,7 +8539,7 @@ private fun ContextMenuActionGlyph(
                 drawLine(tint, Offset(w * .5f, h * .29f), Offset(w * .5f, h * .51f), sw, StrokeCap.Round)
                 drawLine(tint, Offset(w * .5f, h * .51f), Offset(w * .65f, h * .59f), sw, StrokeCap.Round)
             }
-            SelectionBarAction.CREATE_CFS_TASK, SelectionBarAction.SAVE_CFS_NOTE -> {
+            SelectionBarAction.SAVE_NOTE -> {
                 drawRoundRect(tint, Offset(w * .2f, h * .18f), Size(w * .59f, h * .64f),
                     CornerRadius(w * .07f), style = stroke)
                 drawLine(tint, Offset(w * .34f, h * .44f), Offset(w * .65f, h * .44f), sw)

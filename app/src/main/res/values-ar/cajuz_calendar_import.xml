@@ -1,6 +1,5 @@
 <resources>
     <string name="cajuz_import_details">عرض التفاصيل</string>
-    <string name="cajuz_import_linked_agendas">التقاويم المرتبطة بالموقع</string>
     <string name="cajuz_import_unknown">لم يحدد المصدر الأحداث الناقصة. اسحب للأسفل للمزامنة.</string>
     <string name="cajuz_import_recurring">التكرار غير مدعوم</string>
     <string name="cajuz_import_invalid">بيانات الحدث ناقصة أو غير صالحة</string>

@@ -1,7 +1,5 @@
 package com.wa.beastclient.domain.agenda
 
-import com.wa.beastclient.domain.cfs.CfsError
-import com.wa.beastclient.domain.cfs.CfsResult
 import java.security.MessageDigest
 import java.time.DayOfWeek
 import java.time.Duration
@@ -35,18 +33,6 @@ internal fun inboxCalendarEvents(events: List<CajuzCalendarEvent>, now: LocalDat
         .distinctBy { it.calendarId to it.id }
         .sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title }, { it.calendarId }, { it.id }))
         .toList()
-
-/** Keep today's in-memory agenda during a transient outage, never after access is denied. */
-internal fun updateInboxSiteEvents(
-    previous: List<CajuzCalendarEvent>,
-    result: CfsResult<CajuzCalendarFeed>,
-): List<CajuzCalendarEvent> = when (result) {
-    is CfsResult.Ok -> result.value.events
-    is CfsResult.Error -> when (result.reason) {
-        CfsError.NETWORK, CfsError.SERVER -> previous
-        else -> emptyList()
-    }
-}
 
 /** Keep ongoing and future events; a missing end does not expire today's event early. */
 internal fun upcomingCalendarEvents(events: List<CajuzCalendarEvent>, now: LocalDateTime): List<CajuzCalendarEvent> =

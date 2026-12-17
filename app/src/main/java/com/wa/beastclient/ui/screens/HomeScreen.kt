@@ -2299,7 +2299,6 @@ fun HomeScreen(
                                 enabled = pagerState.settledPage == pageIndex && currentTab == CAJUZ_MAIL_TAB_ID &&
                                     !syncedLabelsAppLocked && !switchingProfileAccount && !stealth.offlineMode,
                                 bottomPadding = contentBottomPad,
-                                onConnectCfs = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                                 onOpenMailSettings = { openIntegrationProfile(SettingsCategory.MAIL) },
                                 onOpenGoogleSettings = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                             )
@@ -6956,7 +6955,6 @@ private enum class SettingsCategory(
     TOOLS(R.string.cajuz_profile_tools, R.string.cajuz_profile_tools, WuppGlyphs.QuickHistory),
     UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4)),
     AGENDA(R.string.cajuz_nav_agenda, R.string.cajuz_profile_agenda_subtitle, Icons.Rounded.DateRange),
-    TASKS(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.TaskAlt),
     GOOGLE(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.Settings),
     MAIL(R.string.cajuz_mail_accounts, R.string.cajuz_mail_accounts, Icons.Rounded.Settings);
 
@@ -7325,9 +7323,8 @@ private fun ToolsVaultTab(
         val integrationLinksVisible = !isSwitchingAccount && (selectedCategory == SettingsCategory.ALL || isSearching)
         val showAgendaLink = integrationLinksVisible &&
             matchesSearch(SettingsCategory.AGENDA.label, SettingsCategory.AGENDA.subtitle)
-        val showTasksLink = false // Retired WordPress integration; keep saved category compatibility.
         val showIntegrationSettings = integrationLinksVisible && matchesSearch("Google", "Gmail", "Drive", "Calendar", "IMAP", SettingsCategory.GOOGLE.label, SettingsCategory.MAIL.label)
-        val hasAnyVisibleSection = showIntegrationSettings || showAgendaLink || showTasksLink || showAccountSection || showPrivacySection || showCallingSection ||
+        val hasAnyVisibleSection = showIntegrationSettings || showAgendaLink || showAccountSection || showPrivacySection || showCallingSection ||
             showVaultsSection || showMediaSection || showAppearanceSection ||
             showLooksSection || showAlertsSection || showUpdatesSection
 
@@ -7365,12 +7362,10 @@ private fun ToolsVaultTab(
             if (showIntegrationSettings) item(key = "cajuz_profile_google_mail") {
                 CajuzProfileCategoryGroup(listOf(SettingsCategory.GOOGLE, SettingsCategory.MAIL), ::openCategory)
             }
-            if (showAgendaLink || showTasksLink) item(key = "cajuz_profile_integrations") {
+            if (showAgendaLink) item(key = "cajuz_profile_integrations") {
                 CajuzProfileIntegrationLinks(
                     showAgenda = showAgendaLink,
-                    showTasks = showTasksLink,
                     onAgenda = { settingsSearchQuery = ""; openCategory(SettingsCategory.AGENDA) },
-                    onTasks = { settingsSearchQuery = ""; openCategory(SettingsCategory.TASKS) },
                 )
             }
             if (!isSearching && isTabActive && !isSwitchingAccount) {
@@ -7385,9 +7380,6 @@ private fun ToolsVaultTab(
                         CajuzProfileSubmenuCard {
                             CajuzIcalProfileSettings(activeAccountId, agendaAccountGeneration, embedded = true)
                         }
-                    }
-                    SettingsCategory.TASKS -> item(key = "cajuz_profile_google_legacy_route") {
-                        CajuzProfileSubmenuCard { CajuzGoogleIntegrationSettings(activeAccountId, agendaAccountGeneration) }
                     }
                     else -> Unit
                 }

@@ -71,9 +71,6 @@ import com.wa.beastclient.domain.agenda.nextCalendarEventToday
 import com.wa.beastclient.domain.agenda.upcomingCalendarEvents
 import com.wa.beastclient.domain.agenda.readCajuzCalendars
 import com.wa.beastclient.domain.agenda.restoreCajuzCalendarOutcomes
-import com.wa.beastclient.domain.cfs.CFS_SITE_CALENDAR_ID
-import com.wa.beastclient.domain.cfs.CfsError
-import com.wa.beastclient.domain.cfs.CfsResult
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTextSize
 import java.time.Duration
@@ -95,9 +92,6 @@ private enum class AgendaSection { CALENDAR, UPCOMING, TASKS, NOTES }
 private class AgendaSectionSlide(val direction: Float)
 private data class AgendaRefresh(val nonce: Int = 0, val onlyCalendar: String? = null)
 private val calendarTints = listOf(0xFF567BB3, 0xFF388271, 0xFFAC6841, 0xFF8863AA, 0xFFB65B79, 0xFF668041, 0xFFAA862F, 0xFF597F8C)
-private const val schoolsCalendarId = "cfs:agenda"
-private const val schoolsLightTint = 0xFFA44829
-private const val schoolsDarkTint = 0xFFFFA58A
 private val darkCalendarTints = listOf(0xFF8BAEE2, 0xFF74BBA7, 0xFFD39B72, 0xFFBB9BD7, 0xFFDF96B2, 0xFFA5BD77, 0xFFD3B36A, 0xFF8DB4C1)
 
 internal fun calendarTintSlots(ids: List<String>): Map<String, Int> = buildMap {
@@ -126,8 +120,6 @@ internal fun CajuzAgendaScreen(
     onOpenTaskProfile: () -> Unit = onOpenProfile,
     onOpenGoogleProfile: () -> Unit = onOpenProfile,
     nowOverride: LocalDateTime? = null,
-    schoolsOverride: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? = null,
-    schoolsLinksOverride: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? = null,
 ) {
     val context = LocalContext.current.applicationContext
     if (sourceOverride == null && accountScope.isBlank()) return
@@ -137,7 +129,7 @@ internal fun CajuzAgendaScreen(
             sourceOverride ?: DeviceCajuzCalendarSource(context, accountScope)
         }
         CajuzAgendaContent(bottomPadding, isActive, source, today, accountScope, accountGeneration,
-            onOpenProfile, onOpenTaskProfile, onOpenGoogleProfile, nowOverride, schoolsOverride, schoolsLinksOverride, reducedMotion)
+            onOpenProfile, onOpenTaskProfile, onOpenGoogleProfile, nowOverride, reducedMotion)
     }
 }
 
@@ -145,8 +137,6 @@ internal fun CajuzAgendaScreen(
 private fun CajuzAgendaContent(
     bottomPadding: Dp, isActive: Boolean, source: CajuzCalendarSource, fixedDay: LocalDate?,
     accountScope: String, accountGeneration: Long, onOpenProfile: () -> Unit, onOpenTaskProfile: () -> Unit, onOpenGoogleProfile: () -> Unit, nowOverride: LocalDateTime?,
-    schools: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? = null,
-    schoolsLinks: (suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>)? = null,
     reducedMotion: Boolean,
 ) {
     val colors = LocalWaColors.current
@@ -174,19 +164,8 @@ private fun CajuzAgendaContent(
     var refreshing by remember(source) { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(AgendaRefresh()) }
     var handledRefresh by remember { mutableStateOf(0) }
-    var schoolsRefresh by remember { mutableStateOf(0) }
-    var schoolsEvents by remember(schools) { mutableStateOf<List<CajuzCalendarEvent>>(emptyList()) }
-    var linkedEvents by remember(schoolsLinks) { mutableStateOf<List<CajuzCalendarEvent>>(emptyList()) }
-    var linkedFailure by remember(schoolsLinks) { mutableStateOf(false) }
-    var linkedIssues by remember(schoolsLinks) { mutableStateOf<List<CalendarImportIssue>>(emptyList()) }
-    var schoolsIssues by remember(schools) { mutableStateOf<List<CalendarImportIssue>>(emptyList()) }
     var showImportDetails by remember { mutableStateOf(false) }
     var showSyncStatus by remember(source) { mutableStateOf(false) }
-    var linkedPartial by remember(schoolsLinks) { mutableStateOf(false) }
-    var schoolsLoading by remember(schools) { mutableStateOf(false) }
-    var schoolsFailure by remember(schools) { mutableStateOf(false) }
-    var schoolsLoaded by remember(schools) { mutableStateOf(false) }
-    var schoolsPartial by remember(schools) { mutableStateOf(false) }
     var retrying by remember { mutableStateOf<String?>(null) }
     var problem by remember(source) { mutableStateOf<IcalProblem?>(null) }
     var detail by remember { mutableStateOf<CajuzCalendarEvent?>(null) }
@@ -208,7 +187,7 @@ private fun CajuzAgendaContent(
             val restored = restoreCajuzCalendarOutcomes(source, calendars, zone, outcomes)
             outcomes = restored
             detail?.let { event ->
-                if (!event.calendarId.startsWith("google:") && event.calendarId.startsWith("cfs:") != true &&
+                if (!event.calendarId.startsWith("google:") &&
                     restored.none { it.subscription.id == event.calendarId }) detail = null
             }
             outcomes = readCajuzCalendars(source, calendars, zone, restored, retryOnly = selectedRetry)
@@ -222,117 +201,31 @@ private fun CajuzAgendaContent(
         }
     }
 
-    val schoolsName = stringResource(R.string.cajuz_agenda_schools_source)
-    LaunchedEffect(schools, schoolsLinks) {
-        if (detail?.calendarId?.startsWith("cfs:") == true) detail = null
-    }
-    LaunchedEffect(isActive, schools, schoolsLinks, schoolsRefresh, zone, section >= AgendaSection.TASKS, schoolsName) {
-        if (!isActive || (schools == null && schoolsLinks == null) || section >= AgendaSection.TASKS) return@LaunchedEffect
-        schoolsLoading = true
-        schoolsFailure = false
-        linkedFailure = false
-        try {
-            val (native, linked) = coroutineScope {
-                val nativeRead = async {
-                    schools?.let { readSchoolFeed(it, zone) }
-                }
-                val linkedRead = async {
-                    schoolsLinks?.let { readSchoolFeed(it, zone) }
-                }
-                nativeRead.await() to linkedRead.await()
-            }
-            when (val result = native) {
-                is CfsResult.Ok -> {
-                    schoolsPartial = result.value.incomplete
-                    schoolsIssues = result.value.issues
-                    schoolsEvents = result.value.events.map { event ->
-                        event.copy(id = "$schoolsCalendarId:${event.id}",
-                            calendarName = schoolsName, calendarId = schoolsCalendarId)
-                    }
-                    schoolsLoaded = true
-                }
-                is CfsResult.Error -> {
-                    schoolsFailure = true
-                    if (result.reason in setOf(CfsError.UNAUTHORIZED, CfsError.FORBIDDEN, CfsError.INVALID_CONNECTION)) {
-                        schoolsEvents = emptyList()
-                        schoolsLoaded = false
-                        schoolsPartial = false
-                        schoolsIssues = emptyList()
-                        if (detail?.calendarId == schoolsCalendarId) detail = null
-                    }
-                }
-                null -> Unit
-            }
-            when (val result = linked) {
-                is CfsResult.Ok -> {
-                    linkedEvents = result.value.events.map { event ->
-                        event.copy(id = "cfs:linked:${event.id}", calendarId = "cfs:linked:${event.calendarId}")
-                    }
-                    linkedPartial = result.value.incomplete
-                    linkedIssues = result.value.issues
-                }
-                is CfsResult.Error -> {
-                    val unavailable = result.reason in setOf(CfsError.UNAUTHORIZED, CfsError.FORBIDDEN,
-                        CfsError.NOT_FOUND, CfsError.INVALID_CONNECTION)
-                    if (unavailable) {
-                        linkedEvents = emptyList()
-                        linkedPartial = false
-                        linkedIssues = emptyList()
-                        if (detail?.calendarId?.startsWith("cfs:linked:") == true) detail = null
-                    }
-                    // Imported site calendars remain subject to their server permissions.
-                    linkedFailure = !unavailable
-                }
-                null -> Unit
-            }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            schoolsFailure = true
-        } finally {
-            schoolsLoading = false
-        }
-    }
-
     var googleEvents by remember { mutableStateOf<List<CajuzCalendarEvent>>(emptyList()) }
     val defaultCalendar = stringResource(R.string.cajuz_ical_legacy_name)
-    val calendarChoices = remember(outcomes, schools, linkedEvents, googleEvents, defaultCalendar, schoolsName) {
+    val calendarChoices = remember(outcomes, googleEvents, defaultCalendar) {
         buildMap {
             outcomes.forEach { put(it.subscription.id, it.subscription.name.ifBlank { defaultCalendar }) }
-            if (schools != null) put(schoolsCalendarId, schoolsName)
             googleEvents.forEach { put(it.calendarId, it.calendarName) }
-            linkedEvents.forEach { put(it.calendarId, it.calendarName.ifBlank { defaultCalendar }) }
         }
     }
-    var chosenCalendar by remember(source, schools, schoolsLinks) { mutableStateOf<String?>(null) }
+    var chosenCalendar by remember(source) { mutableStateOf<String?>(null) }
     val calendarFilter = chosenCalendar?.takeIf { calendarChoices.size > 1 && it in calendarChoices }
-    var calendarMenuOpen by remember(source, schools, schoolsLinks) { mutableStateOf(false) }
-    LaunchedEffect(isActive, chosenCalendar, calendarChoices, refreshing, schoolsLoading) {
+    var calendarMenuOpen by remember(source) { mutableStateOf(false) }
+    LaunchedEffect(isActive, chosenCalendar, calendarChoices, refreshing) {
         if (!isActive) calendarMenuOpen = false
-        if (isActive && !refreshing && !schoolsLoading && chosenCalendar?.let { it !in calendarChoices } == true) chosenCalendar = null
+        if (isActive && !refreshing && chosenCalendar?.let { it !in calendarChoices } == true) chosenCalendar = null
     }
-    val entries = remember(outcomes, schoolsEvents, linkedEvents, googleEvents, calendarFilter) {
-        (outcomes.flatMap { it.feed?.events.orEmpty() } + schoolsEvents + linkedEvents + googleEvents)
+    val entries = remember(outcomes, googleEvents, calendarFilter) {
+        (outcomes.flatMap { it.feed?.events.orEmpty() } + googleEvents)
             .filter { calendarFilter == null || it.calendarId == calendarFilter }
             .sortedWith(compareBy({ it.start }, { it.title }, { it.id }))
     }
     val nextToday = remember(entries, now) { nextCalendarEventToday(entries, now) }
-    val linkedIds = remember(linkedEvents) { linkedEvents.map { it.calendarId }.distinct().sorted() }
-    val sourceTints = remember(outcomes, schools, linkedIds, colors.isDark) {
+    val sourceTints = remember(outcomes, googleEvents, colors.isDark) {
         val palette = if (colors.isDark) darkCalendarTints else calendarTints
-        val ical = calendarTintSlots(outcomes.map { it.subscription.id }).mapValues { Color(palette[it.value]) }
-        val native = if (schools == null) emptyMap() else mapOf(schoolsCalendarId to
-            Color(if (colors.isDark) schoolsDarkTint else schoolsLightTint))
-        val usedHues = mutableSetOf<Int>()
-        val links = linkedIds.associateWith { id ->
-            val base = Math.floorMod(id.hashCode() * 137, 360)
-            val hue = (0 until 360).asSequence().map { (base + it * 137) % 360 }
-                .firstOrNull { it !in usedHues } ?: base
-            usedHues.add(hue)
-            Color.hsl(hue.toFloat(), if (colors.isDark) 0.79f else 0.81f,
-                if (colors.isDark) 0.78f else 0.38f)
-        }
-        ical + native + links
+        calendarTintSlots(outcomes.map { it.subscription.id } + googleEvents.map { it.calendarId }.distinct())
+            .mapValues { Color(palette[it.value]) }
     }
     val visible = remember(entries, section, selectedDay, now) {
         when (section) {
@@ -353,15 +246,13 @@ private fun CajuzAgendaContent(
     if (isActive) detail?.takeUnless { it.calendarId.startsWith("google:") }?.let { event ->
         CajuzCalendarEventDialog(event, sourceTints[event.calendarId] ?: colors.accentGreen) { detail = null }
     }
-    val hasPartialImport = outcomes.any { it.feed?.incomplete == true } || schoolsPartial || linkedPartial
+    val hasPartialImport = outcomes.any { it.feed?.incomplete == true }
     if (isActive && showImportDetails && hasPartialImport && section < AgendaSection.TASKS) {
         val groups = buildList {
             outcomes.forEach { outcome ->
                 val feed = outcome.feed
                 if (feed?.incomplete == true) add(outcome.subscription.name.ifBlank { defaultCalendar } to feed.issues)
             }
-            if (schoolsPartial) add(schoolsName to schoolsIssues)
-            if (linkedPartial) add(stringResource(R.string.cajuz_import_linked_agendas) to linkedIssues)
         }
         CalendarImportDetails(groups, dayFormat) { showImportDetails = false }
     }
@@ -430,7 +321,7 @@ private fun CajuzAgendaContent(
         ) {
             if (section == AgendaSection.TASKS) {
                 Box(Modifier.fillMaxSize().then(bodyMotion)) {
-                    CajuzCfsTasksPane(accountScope = accountScope, accountGeneration = accountGeneration,
+                    CajuzPersonalKanbanPane(accountScope = accountScope, accountGeneration = accountGeneration,
                         isActive = isActive, bottomPadding = bottomPadding, onOpenProfile = onOpenTaskProfile, onOpenGoogleProfile = onOpenGoogleProfile)
                 }
                 return@Box
@@ -442,12 +333,11 @@ private fun CajuzAgendaContent(
                 return@Box
             }
             CajuzPullRefreshBox(
-                refreshing = refreshing || schoolsLoading,
-                canRefresh = isActive && !refreshing && !schoolsLoading && detail == null &&
-                    (configured || googleEvents.isNotEmpty() || schools != null || schoolsLinks != null),
+                refreshing = refreshing,
+                canRefresh = isActive && !refreshing && detail == null &&
+                    (configured || googleEvents.isNotEmpty()),
                 onRefresh = {
                     refresh = AgendaRefresh(refresh.nonce + 1)
-                    if (schools != null || schoolsLinks != null) schoolsRefresh++
                 },
                 modifier = Modifier.fillMaxSize().then(bodyMotion),
             ) {
@@ -457,7 +347,7 @@ private fun CajuzAgendaContent(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item(key = "agenda-link-status") {
-                    if (!configured && googleEvents.isEmpty() && schools == null && schoolsLinks == null && !refreshing) TextButton(onClick = onOpenProfile,
+                    if (!configured && googleEvents.isEmpty() && !refreshing) TextButton(onClick = onOpenProfile,
                         modifier = Modifier.testTag("cajuz-ical-open-profile")) {
                         Text(stringResource(R.string.cajuz_ical_open_profile))
                     }
@@ -465,12 +355,10 @@ private fun CajuzAgendaContent(
                         refreshing -> null
                         problem != null && outcomes.any { it.feed != null } -> R.string.cajuz_ical_stale
                         problem != null -> problem?.asIcalMessage()
-                        !configured && googleEvents.isEmpty() && schools == null -> R.string.cajuz_ical_empty_source
+                        !configured && googleEvents.isEmpty() -> R.string.cajuz_ical_empty_source
                         else -> null
                     }
                     if (status != null) Text(stringResource(status), color = colors.textSecondary)
-                    if (schoolsFailure || linkedFailure) Text(stringResource(R.string.cajuz_agenda_schools_failed),
-                        color = colors.textSecondary)
                     if (outcomes.isNotEmpty() || calendarChoices.size > 1) Row(
                         Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
@@ -564,9 +452,9 @@ private fun CajuzAgendaContent(
                         ) { Text(stringResource(R.string.cajuz_agenda_today)) }
                     }
                 }
-                if (!refreshing && !schoolsLoading && visible.isEmpty() &&
-                    (outcomes.any { it.feed != null } || schoolsLoaded) &&
-                    outcomes.none { it.failure != null } && !schoolsFailure) item {
+                if (!refreshing && visible.isEmpty() &&
+                    (outcomes.any { it.feed != null } || googleEvents.isNotEmpty()) &&
+                    outcomes.none { it.failure != null }) item {
                     Text(stringResource(R.string.cajuz_agenda_empty), color = colors.textSecondary)
                 }
                 items(visible, key = { it.id }) { event ->
@@ -727,22 +615,8 @@ internal fun CajuzCalendarEventDialog(event: CajuzCalendarEvent, sourceTint: Col
 }
 
 internal fun inboxCalendarTint(event: CajuzCalendarEvent, dark: Boolean): Color {
-    if (event.calendarId == schoolsCalendarId || event.calendarId == CFS_SITE_CALENDAR_ID) {
-        return Color(if (dark) schoolsDarkTint else schoolsLightTint)
-    }
     val palette = if (dark) darkCalendarTints else calendarTints
     return Color(palette[Math.floorMod(event.calendarId.hashCode(), palette.size)])
-}
-
-private suspend fun readSchoolFeed(
-    reader: suspend (ZoneId) -> CfsResult<CajuzCalendarFeed>,
-    zone: ZoneId,
-): CfsResult<CajuzCalendarFeed> = try {
-    reader(zone)
-} catch (cancel: CancellationException) {
-    throw cancel
-} catch (_: Exception) {
-    CfsResult.Error(CfsError.INVALID_RESPONSE)
 }
 
 @Composable

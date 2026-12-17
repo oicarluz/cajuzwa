@@ -2,7 +2,6 @@
 <resources>
     <string name="cajuz_profile_integrations">Integraciones</string>
     <string name="cajuz_profile_agenda_subtitle">Calendarios iCal</string>
-    <string name="cajuz_profile_tasks_subtitle">Conexión con CAJUZ for Schools</string>
     <string name="cajuz_cfs_setup_connection">Conectar CAJUZ for Schools</string>
     <string name="cajuz_cfs_edit_connection">Editar conexión</string>
     <string name="cajuz_cfs_disconnected">No hay ninguna escuela conectada a esta cuenta en este dispositivo.</string>
