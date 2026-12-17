@@ -22,6 +22,7 @@ internal enum class GoogleModule(val scopes: List<String>) {
     CALENDAR(listOf("https://www.googleapis.com/auth/calendar.calendarlist.readonly", "https://www.googleapis.com/auth/calendar.events.owned")),
     GMAIL(listOf("https://www.googleapis.com/auth/gmail.modify")),
     DRIVE(listOf("https://www.googleapis.com/auth/drive.appdata")),
+    CONTACTS(listOf("https://www.googleapis.com/auth/contacts.readonly", "https://www.googleapis.com/auth/contacts.other.readonly")),
 }
 
 internal data class GoogleOwner(val subject: String, val email: String)

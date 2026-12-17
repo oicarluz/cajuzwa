@@ -49,6 +49,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
@@ -94,16 +95,17 @@ internal fun CajuzMailScreen(
     onOpenGoogleSettings: () -> Unit = {},
     laterThreadId: String? = null,
     onLaterOpened: () -> Unit = {},
+    reducedMotion: Boolean = false,
 ) {
     if (!enabled || accountScope.isBlank()) return
     key(accountScope, generation) {
-        GoogleMailboxContent(accountScope, bottomPadding, onOpenGoogleSettings, laterThreadId, onLaterOpened)
+        GoogleMailboxContent(accountScope, bottomPadding, onOpenGoogleSettings, laterThreadId, onLaterOpened, reducedMotion)
     }
 }
 
 @Composable
 private fun GoogleMailboxContent(accountScope: String, bottomPadding: Dp, onOpenGoogleSettings: () -> Unit,
-    laterThreadId: String?, onLaterOpened: () -> Unit) {
+    laterThreadId: String?, onLaterOpened: () -> Unit, reducedMotion: Boolean) {
     val context = LocalContext.current.applicationContext
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     var contactsPermission by remember { mutableStateOf(hasMailContactPermission(context)) }
@@ -148,7 +150,15 @@ private fun GoogleMailboxContent(accountScope: String, bottomPadding: Dp, onOpen
     LaunchedEffect(laterThreadId, source) {
         if (laterThreadId != null) folder = MailFolder.LATER
     }
-    var foldersOpen by remember(source) { mutableStateOf(false) }
+    var slide by remember(source) { mutableStateOf<MailFolderSlide?>(null) }
+    val leftToRight = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Ltr
+    fun chooseFolder(target: MailFolder) {
+        val step = homeNavigationStep(mailFolderOrder.indexOf(folder), mailFolderOrder.indexOf(target))
+        if (step != null) {
+            slide = MailFolderSlide(conversationSlideSign(step, leftToRight))
+            folder = target
+        }
+    }
     val mailbox = remember(source, folder) {
         if (folder == MailFolder.INBOX) source else source?.sourceFor(folder)
     }
@@ -161,29 +171,20 @@ private fun GoogleMailboxContent(accountScope: String, bottomPadding: Dp, onOpen
                 TextButton(onClick = onOpenGoogleSettings) { Text(stringResource(R.string.cajuz_google_integrations)) }
             }
         } else {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(owner?.email.orEmpty(), Modifier.weight(1f),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall)
-                Box {
-                    TextButton(onClick = { foldersOpen = true },
-                        modifier = Modifier.testTag("cajuz-mail-folder-selector"),
-                        contentPadding = PaddingValues(horizontal = 5.dp)) {
-                        Text(stringResource(mailFolderRes(folder)), maxLines = 1)
-                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
-                    }
-                    DropdownMenu(expanded = foldersOpen, onDismissRequest = { foldersOpen = false }) {
-                        for (item in MailFolder.entries) {
-                            DropdownMenuItem(text = { Text(stringResource(mailFolderRes(item))) },
-                                onClick = { folder = item; foldersOpen = false })
-                        }
+            CajuzMailFolderTabs(folder, reducedMotion, ::chooseFolder)
+            if (mailbox != null) key(mailbox) {
+                val motion = homeSectionSlideModifier(slide, MailFolderSlide::direction, true, !reducedMotion) {
+                    if (slide === it) slide = null
+                }
+                Box(Modifier.fillMaxSize().clipToBounds().swipeHomeSections(true) { step ->
+                    mailFolderOrder.getOrNull(mailFolderOrder.indexOf(folder) + step)?.let(::chooseFolder)
+                }) {
+                    Box(Modifier.fillMaxSize().then(motion)) {
+                        InboxPane(mailbox, bottomPadding, contactsPermission, folder == MailFolder.SENT,
+                            profile = accountScope, onOpenGoogleSettings = onOpenGoogleSettings,
+                            requestedThread = laterThreadId.takeIf { folder == MailFolder.LATER }, onRequestedOpened = onLaterOpened)
                     }
                 }
-            }
-            if (mailbox != null) key(mailbox) {
-                InboxPane(mailbox, bottomPadding, contactsPermission, folder == MailFolder.SENT,
-                    profile = accountScope, onOpenGoogleSettings = onOpenGoogleSettings,
-                    requestedThread = laterThreadId.takeIf { folder == MailFolder.LATER }, onRequestedOpened = onLaterOpened)
             }
         }
     }
@@ -375,7 +376,7 @@ internal fun InboxPane(source: MailSource, bottomPadding: Dp, showContactPhotos:
     }
     if (composeDraft && google != null) GoogleNewDraftDialog(google,
         onClose = { composeDraft = false },
-        onSaved = { composeDraft = false; load++ })
+        onSaved = { composeDraft = false; load++ }, profile = profile)
     BackHandler(enabled = searching) { searching = false; query = "" }
     var indexedBodies by remember(source, snapshot, searching) { mutableStateOf<Map<String, String>?>(null) }
     LaunchedEffect(source, snapshot, searching) {
@@ -644,7 +645,7 @@ internal fun MailHistory(
         if (forward != null && source is GoogleGmailSource) {
             val originalBody = cache[forward.id]?.let(::decodeFormattedMail)?.plain.orEmpty()
             GoogleNewDraftDialog(source, onClose = { forwarding = null },
-                onSaved = { forwarding = null; onSent() },
+                onSaved = { forwarding = null; onSent() }, profile = taskProfile,
                 initialSubject = ("Fwd: " + forward.subject).replace(Regex("[\\r\\n]"), " ").take(300),
                 initialBody = ("\n\n---------- " + forward.sender + " ----------\n" + originalBody).take(24_000))
         }
@@ -709,7 +710,7 @@ private fun MailListRow(
     }
 }
 
-private fun mailFolderRes(folder: MailFolder): Int = when (folder) {
+internal fun mailFolderRes(folder: MailFolder): Int = when (folder) {
     MailFolder.INBOX -> R.string.cajuz_mail_folder_inbox
     MailFolder.SENT -> R.string.cajuz_mail_folder_sent
     MailFolder.SPAM -> R.string.cajuz_mail_folder_spam

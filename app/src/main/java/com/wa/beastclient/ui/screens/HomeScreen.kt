@@ -2305,6 +2305,7 @@ fun HomeScreen(
                                 onOpenGoogleSettings = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                                 laterThreadId = requestedLaterThread,
                                 onLaterOpened = { requestedLaterThread = null },
+                                reducedMotion = isReducedMotion,
                             )
 
                             else -> settingsPage(pagerState.settledPage == pageIndex)

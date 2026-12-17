@@ -92,6 +92,7 @@ private fun CajuzGoogleIntegrationContent(profile: String, activity: Activity) {
                 GoogleModule.GMAIL -> "Gmail"
                 GoogleModule.CALENDAR -> "Google Calendar"
                 GoogleModule.DRIVE -> "Google Drive"
+                GoogleModule.CONTACTS -> stringResource(R.string.cajuz_google_contacts)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {

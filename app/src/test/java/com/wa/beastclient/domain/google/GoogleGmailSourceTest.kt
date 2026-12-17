@@ -143,6 +143,39 @@ class GoogleGmailSourceTest {
         assertEquals("t1", source.cachedInbox()?.items?.single()?.threadId)
     }
 
+    @Test fun composeSupportsCcMultipleRecipientsAndRealMimeAttachment() {
+        val bytes = byteArrayOf(1, 2, 3, 4)
+        val raw = newGoogleDraftRaw(owner.email, "first@example.invalid;second@example.invalid",
+            "Assunto", "Mensagem", "copy@example.invalid", listOf(GoogleMailAttachment("teste.bin", "application/octet-stream", bytes)))
+        val message = javax.mail.internet.MimeMessage(javax.mail.Session.getInstance(java.util.Properties()),
+            java.io.ByteArrayInputStream(Base64.getUrlDecoder().decode(raw)))
+        assertEquals(2, message.getRecipients(javax.mail.Message.RecipientType.TO).size)
+        assertEquals("copy@example.invalid", message.getRecipients(javax.mail.Message.RecipientType.CC).single().toString())
+        val parts = message.content as javax.mail.Multipart
+        assertEquals(2, parts.count)
+        assertEquals("teste.bin", parts.getBodyPart(1).fileName)
+        assertArrayEquals(bytes, parts.getBodyPart(1).inputStream.use { it.readBytes() })
+        assertNull(draftRecipients("x@example.invalid\r\nBcc: y@example.invalid"))
+        assertNotNull(newGoogleDraftRaw(owner.email, "", "Ainda escrevendo", "Rascunho"))
+    }
+
+    @Test fun peopleSearchParsesOnlyValidEmails() {
+        val result = parseMailContacts(JSONObject("""{"results":[{"person":{"names":[{"displayName":"Ana"}],"emailAddresses":[{"value":"ana@example.invalid"},{"value":"invalid"}]}}]}"""))
+        assertEquals(listOf(GoogleMailContact("Ana", "ana@example.invalid")), result)
+    }
+
+    @Test fun draftSendIsExplicitAndNotRetried() = runBlocking {
+        var calls = 0
+        val source = GoogleGmailSource(owner, { VerifiedGoogleAccess(owner, "fake") }, testWrite = { path, body ->
+            calls++
+            assertEquals(listOf("drafts", "send"), path)
+            assertEquals("draft1", body.getString("id"))
+            JSONObject("""{"id":"sent1"}""")
+        })
+        assertEquals("sent1", source.sendDraft("draft1"))
+        assertEquals(1, calls)
+    }
+
     @Test fun newDraftUsesMimeAndDoesNotSend() = runBlocking {
         var count = 0
         val source = GoogleGmailSource(owner, { VerifiedGoogleAccess(owner, "fake") },

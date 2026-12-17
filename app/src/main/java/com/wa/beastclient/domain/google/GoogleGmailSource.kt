@@ -315,14 +315,21 @@ internal class GoogleGmailSource(
         Unit
     }
 
-    /** First pass: new plain-text draft only. Gmail assigns the durable draft ID. */
-    suspend fun createDraft(to: String, subject: String, text: String): String {
+    /** Gmail assigns the durable draft ID; creating a draft never sends it. */
+    suspend fun createDraft(to: String, subject: String, text: String,
+        cc: String = "", attachments: List<GoogleMailAttachment> = emptyList()): String {
         val verified = access()
         if (verified.owner.subject != owner.subject) throw MailException(MailProblem.AUTH)
-        val raw = newGoogleDraftRaw(owner.email, to, subject, text)
+        val raw = withContext(Dispatchers.IO) { newGoogleDraftRaw(owner.email, to, subject, text, cc, attachments) }
         val body = JSONObject().put("message", JSONObject().put("raw", raw))
         val response = call(verified, listOf("drafts"), emptyMap(), body)
         return response.optString("id").takeIf(::validId) ?: throw MailException(MailProblem.NETWORK)
+    }
+
+    suspend fun sendDraft(draftId: String): String {
+        require(validId(draftId))
+        val result = call(access(), listOf("drafts", "send"), emptyMap(), JSONObject().put("id", draftId))
+        return result.optString("id").takeIf(::validId) ?: throw MailException(MailProblem.NETWORK)
     }
 
     private suspend fun call(access: VerifiedGoogleAccess, path: List<String>, query: Map<String, String>, body: JSONObject? = null): JSONObject {

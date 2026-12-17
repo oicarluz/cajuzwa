@@ -53,4 +53,16 @@
     <string name="cajuz_google_task_pending">Tarefa salva no aparelho; sincronização do Drive pendente</string>
     <string name="cajuz_google_task_error">Não foi possível salvar a tarefa</string>
     <string name="cajuz_google_task_connect">Ative o Google Drive no Perfil para criar tarefas.</string>
+    <string name="cajuz_google_contacts">Contatos Google</string>
+    <string name="cajuz_google_contacts_enable">Ative os Contatos Google no Perfil para receber sugestões de destinatários.</string>
+    <string name="cajuz_google_contacts_failed">Busca de contatos indisponível. Você pode digitar o endereço manualmente.</string>
+    <string name="cajuz_google_compose">Novo e-mail</string>
+    <string name="cajuz_google_attachment">Anexar arquivos</string>
+    <string name="cajuz_google_remove_attachment">Remover anexo</string>
+    <string name="cajuz_google_attachment_error">Não foi possível anexar os arquivos. Limite: 10 arquivos e 8 MB no total.</string>
+    <string name="cajuz_google_send">Enviar</string>
+    <string name="cajuz_google_send_confirm">Enviar este e-mail agora?</string>
+    <string name="cajuz_google_send_check">O rascunho foi criado, mas o envio não foi confirmado. Confira Enviados e Rascunhos antes de tentar novamente.</string>
+    <string name="cajuz_google_discard_confirm">Salvar este e-mail como rascunho?</string>
+    <string name="cajuz_google_discard">Descartar</string>
 </resources>

@@ -53,4 +53,16 @@
     <string name="cajuz_google_task_pending">Task saved on device; Drive sync pending</string>
     <string name="cajuz_google_task_error">Could not save the task</string>
     <string name="cajuz_google_task_connect">Enable Google Drive in Profile to create tasks.</string>
+    <string name="cajuz_google_contacts">Google Contacts</string>
+    <string name="cajuz_google_contacts_enable">Enable Google Contacts in Profile to get recipient suggestions.</string>
+    <string name="cajuz_google_contacts_failed">Contact search unavailable. You can enter the address manually.</string>
+    <string name="cajuz_google_compose">New email</string>
+    <string name="cajuz_google_attachment">Attach files</string>
+    <string name="cajuz_google_remove_attachment">Remove attachment</string>
+    <string name="cajuz_google_attachment_error">Could not attach files. Limit: 10 files and 8 MB total.</string>
+    <string name="cajuz_google_send">Send</string>
+    <string name="cajuz_google_send_confirm">Send this email now?</string>
+    <string name="cajuz_google_send_check">The draft was created, but delivery was not confirmed. Check Sent and Drafts before trying again.</string>
+    <string name="cajuz_google_discard_confirm">Save this email as a draft?</string>
+    <string name="cajuz_google_discard">Discard</string>
 </resources>
