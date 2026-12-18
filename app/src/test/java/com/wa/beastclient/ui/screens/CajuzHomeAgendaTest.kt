@@ -61,11 +61,8 @@ class CajuzHomeAgendaTest {
         assertEquals(listOf("Primeiro", "Segundo"), parseCajuzIgThread(thread, "123")?.map { it.text })
     }
 
-    @Test fun instagramIsSeparateFromWhatsappLabelsAndUsesOnlyHttpsInstagramOrigins() {
-        val ig = ConversationDestination.Instagram
+    @Test fun instagramUsesOnlyHttpsInstagramOrigins() {
         val ids = listOf("123")
-        assertEquals(ig, conversationSwipeTarget(ConversationDestination.Groups, ids, 1, includeInstagram = true))
-        assertEquals(ConversationDestination.Label("123"), conversationSwipeTarget(ig, ids, 1, includeInstagram = true))
         assertEquals(ConversationDestination.Label("123"), conversationSwipeTarget(ConversationDestination.Groups, ids, 1))
         org.junit.Assert.assertTrue(isCajuzInstagramPage("https://www.instagram.com/direct/inbox/"))
         for (bad in listOf("http://www.instagram.com", "https://www.instagram.com.evil.example", "https://www.instagram.com@evil.example", "javascript:void(0)", "https://www.instagram.com:444")) {
@@ -75,16 +72,16 @@ class CajuzHomeAgendaTest {
 
     @get:Rule val ui = createComposeRule()
 
-    @Test fun chipTapDirectionMatchesSwipeOrderIncludingOptionalTabs() {
+    @Test fun chipTapDirectionMatchesSwipeOrderWithWhatsappLabels() {
         val group = ConversationDestination.Groups
-        val instagram = ConversationDestination.Instagram
         val firstLabel = ConversationDestination.Label("a")
         val ids = listOf("a", "b")
-        assertEquals(1, conversationNavigationStep(group, firstLabel, ids, true))
-        assertEquals(-1, conversationNavigationStep(firstLabel, instagram, ids, true))
-        assertNull(conversationNavigationStep(firstLabel, instagram, ids, false))
-        assertNull(conversationNavigationStep(firstLabel, firstLabel, ids, true))
-        assertNull(conversationNavigationStep(null, firstLabel, ids, true))
+        assertEquals(firstLabel, conversationSwipeTarget(group, ids, 1))
+        assertEquals(group, conversationSwipeTarget(firstLabel, ids, -1))
+        assertEquals(1, conversationNavigationStep(group, firstLabel, ids))
+        assertEquals(-1, conversationNavigationStep(firstLabel, group, ids))
+        assertNull(conversationNavigationStep(firstLabel, firstLabel, ids))
+        assertNull(conversationNavigationStep(null, firstLabel, ids))
         assertEquals(1, homeNavigationStep(0, 3))
         assertEquals(-1, homeNavigationStep(3, 1))
     }

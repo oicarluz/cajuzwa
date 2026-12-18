@@ -33,7 +33,6 @@ internal sealed interface ConversationDestination {
     data object All : ConversationDestination
     data object Communities : ConversationDestination
     data object Groups : ConversationDestination
-    data object Instagram : ConversationDestination
     data class Label(val id: String) : ConversationDestination
 }
 
@@ -55,30 +54,28 @@ internal fun conversationDestination(
 internal fun conversationSwipeTarget(
     current: ConversationDestination?,
     labelIds: List<String>,
-    step: Int,
-    includeInstagram: Boolean = false
+    step: Int
 ): ConversationDestination? {
     if (step != -1 && step != 1) return null
-    val destinations = conversationDestinations(labelIds, includeInstagram)
+    val destinations = conversationDestinations(labelIds)
     val index = destinations.indexOf(current)
     // A deleted label must recover to a real view, never a phantom chip.
     return if (index < 0) ConversationDestination.Inbox else destinations.getOrNull(index + step)
 }
 
-private fun conversationDestinations(labelIds: List<String>, includeInstagram: Boolean) = listOf(
+private fun conversationDestinations(labelIds: List<String>) = listOf(
         ConversationDestination.Inbox,
         ConversationDestination.All,
         ConversationDestination.Communities,
         ConversationDestination.Groups
-    ) + (if (includeInstagram) listOf(ConversationDestination.Instagram) else emptyList()) +
+    ) +
         labelIds.distinct().map { ConversationDestination.Label(it) }
 internal fun conversationNavigationStep(
     current: ConversationDestination?,
     target: ConversationDestination,
     labelIds: List<String>,
-    includeInstagram: Boolean,
 ): Int? {
-    val destinations = conversationDestinations(labelIds, includeInstagram)
+    val destinations = conversationDestinations(labelIds)
     return homeNavigationStep(destinations.indexOf(current), destinations.indexOf(target))
 }
 
