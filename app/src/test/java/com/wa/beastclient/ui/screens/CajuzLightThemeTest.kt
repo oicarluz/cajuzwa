@@ -6,7 +6,17 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
+import com.wa.beastclient.domain.google.DriveNoteStyle
 import com.wa.beastclient.ui.theme.CajuzAppearanceMode
 import com.wa.beastclient.ui.theme.colorsForTheme
 import com.wa.beastclient.ui.theme.paletteContrast
@@ -152,6 +162,35 @@ class CajuzLightThemeTest {
                 colorsForTheme(saved.appearanceMode.resolve(false), saved.accentColor).isDark)
             assertEquals(mode != CajuzAppearanceMode.LIGHT,
                 colorsForTheme(saved.appearanceMode.resolve(true), saved.accentColor).isDark)
+        }
+    }
+
+    @Test fun notesHeadingsTitlesAndChecklistUseDarkThemeInkNotInheritedBlack() {
+        val context = RuntimeEnvironment.getApplication()
+        val ink = Color(0xFFF5F7FA)
+        val mutedInk = Color(0xFFBCC5D0)
+        val dark = darkColorScheme(surface = Color(0xFF111418), onSurface = ink, onSurfaceVariant = mutedInk)
+        ui.setContent {
+            MaterialTheme(colorScheme = dark) {
+                CompositionLocalProvider(LocalContentColor provides Color.Black) {
+                    CajuzNotesWall(
+                        notes = listOf(
+                            CajuzWallNote("a", "Nota verde", "- [ ] Revisar", DriveNoteStyle(pinned = true, tone = "mint")),
+                            CajuzWallNote("b", "Nota lilás", "Texto", DriveNoteStyle(tone = "lilac")),
+                        ),
+                        bottom = 0.dp, ready = true, busy = false, onNew = {}, onOpen = {},
+                    )
+                }
+            }
+        }
+        for (label in listOf(
+            context.getString(R.string.cajuz_wall_pinned), context.getString(R.string.cajuz_wall_title),
+            "Nota verde", "Nota lilás", "Revisar",
+        )) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            ui.onNodeWithText(label, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals(label, if (label == "Revisar") mutedInk else ink, layouts.single().layoutInput.style.color)
         }
     }
 

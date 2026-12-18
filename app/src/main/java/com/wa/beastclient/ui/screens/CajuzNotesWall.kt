@@ -56,7 +56,7 @@ internal fun CajuzFullNoteEditor(
 ) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismissRequest,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = containerColor) {
+        Surface(Modifier.fillMaxSize(), color = containerColor, contentColor = MaterialTheme.colorScheme.onSurface) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { title() }
@@ -153,12 +153,18 @@ internal fun CajuzNotesWall(
     }
     val pinned = results.filter { it.style.pinned }
     val others = results.filterNot { it.style.pinned }
+    val colors = MaterialTheme.colorScheme
     val card: @Composable (CajuzWallNote) -> Unit = { note ->
         OutlinedCard(
             onClick = { onOpen(note) },
             enabled = !busy,
             shape = cajuzNoteShape,
-            colors = CardDefaults.outlinedCardColors(containerColor = noteToneColor(note.style.tone)),
+            // Custom note tones aren't Material surface tokens, so don't inherit the parent ink.
+            colors = CardDefaults.outlinedCardColors(
+                containerColor = noteToneColor(note.style.tone),
+                contentColor = colors.onSurface,
+                disabledContentColor = colors.onSurface,
+            ),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -169,7 +175,7 @@ internal fun CajuzNotesWall(
                             noteTask.matchEntire(line)?.groupValues?.get(2) ?: line
                         }.orEmpty().ifBlank { stringResource(R.string.cajuz_wall_untitled) }
                     },
-                        Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                        Modifier.weight(1f), color = colors.onSurface, style = MaterialTheme.typography.titleSmall,
                         maxLines = 3, overflow = TextOverflow.Ellipsis)
                     if (note.driveStatus != NoteDriveStatus.LOCAL) NoteDriveDot(note.driveStatus)
                     if (onPin != null) IconToggleButton(note.style.pinned, { onPin(note) }, enabled = !busy) {
@@ -199,20 +205,20 @@ internal fun CajuzNotesWall(
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) })
                 IconToggleButton(list, { list = it }) {
                     Icon(if (list) Icons.Rounded.ViewList else Icons.Rounded.GridView,
-                        stringResource(R.string.cajuz_wall_layout))
+                        stringResource(R.string.cajuz_wall_layout), tint = colors.onSurfaceVariant)
                 }
             }
         }
         above()
         if (pinned.isNotEmpty()) {
             item("pinned", span = StaggeredGridItemSpan.FullLine) {
-                Text(stringResource(R.string.cajuz_wall_pinned), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.cajuz_wall_pinned), color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
             }
             items(pinned, key = { it.id }, itemContent = { card(it) })
         }
         if (pinned.isNotEmpty() && others.isNotEmpty()) {
             item("notes", span = StaggeredGridItemSpan.FullLine) {
-                Text(stringResource(R.string.cajuz_wall_title), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.cajuz_wall_title), color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
             }
         }
         items(others, key = { it.id }, itemContent = { card(it) })
@@ -254,7 +260,8 @@ internal fun CajuzNotePreview(body: String, onToggle: ((String) -> Unit)? = null
             }.heightIn(min = 40.dp)
             Row(toggle.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked, onCheckedChange = null, modifier = Modifier.padding(end = 6.dp))
-                Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
                     textDecoration = if (checked) TextDecoration.LineThrough else TextDecoration.None)
             }
         }
@@ -296,7 +303,7 @@ internal fun CajuzCompactNoteEditor(
     val colors = MaterialTheme.colorScheme
     androidx.compose.ui.window.Dialog(onDismissRequest = { if (!busy) onBack() },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = noteToneColor(style.tone)) {
+        Surface(Modifier.fillMaxSize(), color = noteToneColor(style.tone), contentColor = colors.onSurface) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onBack, enabled = !busy) {
