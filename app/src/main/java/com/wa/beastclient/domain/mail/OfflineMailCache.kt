@@ -20,6 +20,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
+internal class LegacyMailReplyDraft(val address: String, val subject: String, val text: String) {
+    override fun toString(): String = "LegacyMailReplyDraft(redacted)"
+}
+
 /** A bounded cache of recent inbox headers and readable bodies, not mailbox credentials or attachments. */
 internal class OfflineMailCache private constructor(
     private val directory: File,
@@ -96,6 +100,17 @@ internal class OfflineMailCache private constructor(
 
     fun replyDraft(binding: String, uid: String): String? = synchronized(lock) {
         draftKey(binding, uid)?.let(::load)
+    }
+
+    /** Lists only the encrypted replies for this IMAP account's verified snapshot, without writing. */
+    fun legacyReplyDrafts(): List<LegacyMailReplyDraft> = synchronized(lock) {
+        if (retired) return@synchronized emptyList()
+        val snapshot = inbox() ?: return@synchronized emptyList()
+        snapshot.items.filterNot { it.outgoing }.distinctBy { it.id }.mapNotNull { item ->
+            replyDraft(snapshot.binding, item.id)?.takeIf(String::isNotBlank)?.let {
+                LegacyMailReplyDraft(snapshot.address, item.subject, it)
+            }
+        }
     }
 
     fun saveReplyDraft(binding: String, uid: String, text: String) = synchronized(lock) {

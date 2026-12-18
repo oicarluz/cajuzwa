@@ -276,7 +276,6 @@ import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.appearance.CAJUZ_AGENDA_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
-import com.wa.beastclient.domain.appearance.CAJUZ_MAIL_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
 import com.wa.beastclient.domain.appearance.moveNavTab
@@ -450,7 +449,7 @@ internal fun resolveHomeTabOrder(
     mergeStatus: Boolean = false,
 ): List<Int> {
     val sorted = sanitizeNavTabOrder(navTabOrder)
-    val full = (if (mergeStatus && sorted == DEFAULT_NAV_TAB_ORDER) listOf(0, 4, 5, 6, 2, CAJUZ_MAIL_TAB_ID, 3) else sorted).filter { id ->
+    val full = (if (mergeStatus && sorted == DEFAULT_NAV_TAB_ORDER) listOf(0, 4, 5, 6, 2, 3) else sorted).filter { id ->
         when (id) {
             1 -> !mergeStatus
             4 -> separateGroupsAndChats
@@ -830,7 +829,6 @@ fun HomeScreen(
 
     val hostActivity = remember(context) { context.findFragmentActivity() }
     val pinAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
-    var requestedLaterThread by remember(followUpAccount, pinAccountGeneration) { mutableStateOf<String?>(null) }
     val switchingProfileAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
     val profileNavJid = bridgeStatus.ownJid.takeIf { !switchingProfileAccount && it.isNotBlank() }
     val profileNavAvatar = remember(profileNavJid, allChats, pinAccountGeneration) {
@@ -1544,7 +1542,7 @@ fun HomeScreen(
                         contentAlignment = Alignment.CenterStart,
                         label = "home_tab_title"
                     ) { titleTab ->
-                        if (titleTab == 0 || titleTab == CAJUZ_AGENDA_TAB_ID || titleTab == CAJUZ_MAIL_TAB_ID) return@AnimatedContent
+                        if (titleTab == 0 || titleTab == CAJUZ_AGENDA_TAB_ID) return@AnimatedContent
                         val titleText = when (titleTab) {
                             4 -> stringResource(R.string.nav_groups)
                             1 -> stringResource(R.string.nav_updates)
@@ -2058,11 +2056,7 @@ fun HomeScreen(
                                             generation = pinAccountGeneration,
                                             active = agendaEnabled && currentTab == 0 && bridgeStatus.isLoggedIn,
                                         )
-                                        val laterMail = rememberInboxLaterMail(followUpAccount.orEmpty(), pinAccountGeneration,
-                                            agendaEnabled && currentTab == 0 && !stealth.offlineMode && CAJUZ_MAIL_TAB_ID in activeTabOrder)
                                         ChatsTabContent(
-                                            laterMail = laterMail,
-                                            onOpenLaterMail = { id -> requestedLaterThread = id; onSelectTab(CAJUZ_MAIL_TAB_ID) },
                                             onOfficialWhatsAppReminder = openOfficialWhatsAppReminder,
                                             inboxAgenda = if (agendaEnabled) inboxAgenda else emptyList(),
                                             onInboxAgendaRefresh = { if (agendaEnabled) inboxAgendaRefresh++ },
@@ -2239,18 +2233,6 @@ fun HomeScreen(
                                 onOpenProfile = { openIntegrationProfile(SettingsCategory.AGENDA) },
                                 onOpenTaskProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                                 onOpenGoogleProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
-                            )
-
-                            tabIndex == CAJUZ_MAIL_TAB_ID -> CajuzMailScreen(
-                                accountScope = followUpAccount,
-                                generation = pinAccountGeneration,
-                                enabled = pagerState.settledPage == pageIndex && currentTab == CAJUZ_MAIL_TAB_ID &&
-                                    !syncedLabelsAppLocked && !switchingProfileAccount && !stealth.offlineMode,
-                                bottomPadding = contentBottomPad,
-                                onOpenGoogleSettings = { openIntegrationProfile(SettingsCategory.GOOGLE) },
-                                laterThreadId = requestedLaterThread,
-                                onLaterOpened = { requestedLaterThread = null },
-                                reducedMotion = isReducedMotion,
                             )
 
                             else -> settingsPage(pagerState.settledPage == pageIndex)
@@ -3704,8 +3686,6 @@ private fun ChatsTabContent(
     chats: List<ChatEntity>,
     inboxEmptyState: CajuzInboxEmpty? = null,
     inboxAgenda: List<com.wa.beastclient.domain.agenda.CajuzCalendarEvent> = emptyList(),
-    laterMail: List<com.wa.beastclient.domain.mail.MailConversation> = emptyList(),
-    onOpenLaterMail: (String) -> Unit = {},
     onInboxAgendaRefresh: () -> Unit = {},
     onOfficialWhatsAppReminder: (() -> Unit)? = null,
     onInboxShowAll: () -> Unit = {},
@@ -4048,14 +4028,7 @@ private fun ChatsTabContent(
             }
         }
 
-        if (selectedChip == HomeFilterChip.INBOX && selectedListId == null && searchQuery.isBlank()) {
-            items(laterMail, key = { "inbox-mail-later:" + it.key }) { item ->
-                CajuzLaterMailRow(item, bodyMotion) {
-                    item.latest.threadId?.let(onOpenLaterMail)
-                }
-            }
-        }
-        if (chats.isEmpty() && searchQuery.isBlank() && inboxAgenda.isEmpty() && laterMail.isEmpty()) {
+        if (chats.isEmpty() && searchQuery.isBlank() && inboxAgenda.isEmpty()) {
             if (inboxEmptyState != null) {
                 item(key = "inbox_empty_state") {
                     CajuzInboxEmptyContent(
@@ -7198,7 +7171,7 @@ private fun ToolsVaultTab(
         val integrationLinksVisible = !isSwitchingAccount && (selectedCategory == SettingsCategory.ALL || isSearching)
         val showAgendaLink = integrationLinksVisible &&
             matchesSearch(SettingsCategory.AGENDA.label, SettingsCategory.AGENDA.subtitle)
-        val showIntegrationSettings = integrationLinksVisible && matchesSearch("Google", "Gmail", "Drive", "Calendar", SettingsCategory.GOOGLE.label)
+        val showIntegrationSettings = integrationLinksVisible && matchesSearch("Google", "Drive", "Calendar", SettingsCategory.GOOGLE.label)
         val hasAnyVisibleSection = showIntegrationSettings || showAgendaLink || showAccountSection || showPrivacySection || showCallingSection ||
             showVaultsSection || showMediaSection || showAppearanceSection ||
             showLooksSection || showAlertsSection || showUpdatesSection
@@ -7234,7 +7207,7 @@ private fun ToolsVaultTab(
 
             }
 
-            if (showIntegrationSettings) item(key = "cajuz_profile_google_mail") {
+            if (showIntegrationSettings) item(key = "cajuz_profile_google_integrations") {
                 CajuzProfileCategoryGroup(listOf(SettingsCategory.GOOGLE), ::openCategory)
             }
             if (showAgendaLink) item(key = "cajuz_profile_integrations") {

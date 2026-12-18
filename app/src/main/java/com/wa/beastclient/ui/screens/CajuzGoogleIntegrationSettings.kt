@@ -86,7 +86,7 @@ private fun CajuzGoogleIntegrationContent(profile: String, activity: Activity) {
     }
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(settings?.owner?.email ?: stringResource(R.string.cajuz_google_unbound), style = MaterialTheme.typography.titleMedium)
-        for (module in GoogleModule.entries) {
+        for (module in visibleCarluzGoogleModules) {
             val enabled = module in settings?.modules.orEmpty()
             val label = when (module) {
                 GoogleModule.GMAIL -> "Gmail"
@@ -119,7 +119,7 @@ private fun CajuzGoogleIntegrationContent(profile: String, activity: Activity) {
             }) { Text(stringResource(R.string.cajuz_google_disable)) }
             HorizontalDivider()
         }
-        CajuzGmailContactSettings()
+        CajuzLegacyMailDraftRecovery(profile)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error) Text(stringResource(R.string.cajuz_google_settings_error), color = MaterialTheme.colorScheme.error)
     }

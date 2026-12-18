@@ -3,4 +3,5 @@
     <string name="carluz_appearance_mode">Appearance mode</string>
     <string name="carluz_appearance_dark">Dark</string>
     <string name="carluz_appearance_system">Follow system</string>
+    <string name="carluz_legacy_mail_drafts">Recover local email drafts</string>
 </resources>

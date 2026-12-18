@@ -214,6 +214,21 @@ class OfflineMailCacheTest {
         assertNull(cache().replyDraft("18", "99"))
     }
 
+    @Test fun legacyRecoveryDoesNotWriteOrOpenAnotherMailbox() {
+        cache().replaceInbox(inbox())
+        cache().saveReplyDraft("17", "99", "Rascunho local")
+        val bytesBefore = File(folder.root, "gmail1").walk().filter(File::isFile)
+            .associate { it.name to it.readBytes().toList() }
+        val recovered = cache().legacyReplyDrafts().single()
+        assertEquals("Assunto privado", recovered.subject)
+        assertEquals("Rascunho local", recovered.text)
+        assertTrue(cache("other-owner").legacyReplyDrafts().isEmpty())
+        assertFalse(recovered.toString().contains(recovered.text))
+        val bytesAfter = File(folder.root, "gmail1").walk().filter(File::isFile)
+            .associate { it.name to it.readBytes().toList() }
+        assertEquals(bytesBefore, bytesAfter)
+    }
+
     @Test fun downloadsStayAfterRestartAndDoNotCrossAccountsOrUidValidity() {
         cache().replaceInbox(inbox())
         cache().saveBody("17", "99", "Mensagem privada")

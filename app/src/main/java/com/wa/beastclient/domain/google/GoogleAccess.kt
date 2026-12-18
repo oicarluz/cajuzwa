@@ -25,6 +25,9 @@ internal enum class GoogleModule(val scopes: List<String>) {
     CONTACTS(listOf("https://www.googleapis.com/auth/contacts.readonly", "https://www.googleapis.com/auth/contacts.other.readonly")),
 }
 
+/** Mail-related scopes are kept readable for old data, but are no longer offered in Settings. */
+internal val visibleCarluzGoogleModules = listOf(GoogleModule.CALENDAR, GoogleModule.DRIVE)
+
 internal data class GoogleOwner(val subject: String, val email: String)
 
 internal class GoogleIdentityException(message: String) : IOException(message)
