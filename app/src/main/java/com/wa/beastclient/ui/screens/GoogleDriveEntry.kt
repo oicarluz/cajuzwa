@@ -21,10 +21,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 internal fun GoogleDriveEntry(
     account: String, generation: Long, notes: Boolean, bottom: Dp,
-    onOpenSettings: () -> Unit = {}, legacy: @Composable () -> Unit,
+    onOpenSettings: () -> Unit = {}, finance: Boolean = false, legacy: @Composable () -> Unit,
 ) {
     if (account.isBlank()) { legacy(); return }
-    key(account, generation, notes) {
+    key(account, generation, notes, finance) {
         val context = LocalContext.current
         val activity = context.googleActivity()
         val binding = remember(context, account) { GoogleOwnerBinding(context, account) }
@@ -68,10 +68,14 @@ internal fun GoogleDriveEntry(
             else if (selected != null && GoogleModule.DRIVE in selected.modules) {
                 if (error && !notes) Text(stringResource(R.string.carluz_drive_error))
                 Box(Modifier.weight(1f)) {
-                    GoogleDrivePane(account, selected.owner, notes, bottom, onOpenSettings, token, online, { renewal++ }) { expected ->
+                    val isCurrent: suspend (GoogleOwner) -> Boolean = { expected ->
                         val latest = binding.settings()
                         latest?.owner?.subject == expected.subject && GoogleModule.DRIVE in latest.modules
                     }
+                    if (finance) FinancePersonalPane(account, selected.owner, bottom, token, online,
+                        onOpenSettings, isCurrent)
+                    else GoogleDrivePane(account, selected.owner, notes, bottom, onOpenSettings,
+                        token, online, { renewal++ }, isCurrent)
                 }
             } else {
                 TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.cajuz_google_integrations)) }

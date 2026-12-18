@@ -94,7 +94,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
-private enum class AgendaSection { CALENDAR, UPCOMING, TASKS, NOTES }
+private enum class AgendaSection { CALENDAR, UPCOMING, TASKS, NOTES, FINANCE }
 private class AgendaSectionSlide(val direction: Float)
 private data class AgendaRefresh(val nonce: Int = 0, val onlyCalendar: String? = null)
 private val calendarTints = listOf(0xFF567BB3, 0xFF388271, 0xFFAC6841, 0xFF8863AA, 0xFFB65B79, 0xFF668041, 0xFFAA862F, 0xFF597F8C)
@@ -239,7 +239,7 @@ private fun CajuzAgendaContent(
         when (section) {
             AgendaSection.CALENDAR -> entries.filter { it.occursOn(selectedDay) }
             AgendaSection.UPCOMING -> upcomingCalendarEvents(entries, now)
-            AgendaSection.TASKS, AgendaSection.NOTES -> emptyList()
+            AgendaSection.TASKS, AgendaSection.NOTES, AgendaSection.FINANCE -> emptyList()
         }
     }
     val dayFormat = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
@@ -312,6 +312,7 @@ private fun CajuzAgendaContent(
                     AgendaSection.UPCOMING -> R.string.cajuz_ical_upcoming
                     AgendaSection.TASKS -> R.string.cajuz_kanban
                     AgendaSection.NOTES -> R.string.cajuz_notes
+                    AgendaSection.FINANCE -> R.string.carluz_finance
                 }
                 AgendaChip(stringResource(label), section == tab, reducedMotion) { selectSection(tab) }
             }
@@ -339,6 +340,12 @@ private fun CajuzAgendaContent(
             if (section == AgendaSection.NOTES) {
                 Box(Modifier.fillMaxSize().then(bodyMotion)) {
                     if (isActive) CajuzNotesPane(accountScope, accountGeneration, bottomPadding, onOpenTaskProfile, onOpenGoogleProfile)
+                }
+                return@Box
+            }
+            if (section == AgendaSection.FINANCE) {
+                Box(Modifier.fillMaxSize().then(bodyMotion)) {
+                    if (isActive) CajuzFinanceScreen(accountScope, accountGeneration, bottomPadding, onOpenGoogleProfile)
                 }
                 return@Box
             }

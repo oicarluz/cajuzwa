@@ -41,6 +41,17 @@ class DriveSyncTest {
         else DriveOp.create("note", previous.entityId, listOf(previous.opId),
             mapOf("title" to title, "body" to "Exemplo"))
 
+    @Test fun personalFinanceCannotBeSentThroughNotesTransport() = runBlocking {
+        val entry = DriveOp.create("financeEntry", data = mapOf(
+            "title" to "Cafe", "day" to "2026-12-18", "direction" to "expense", "cents" to "101"))
+        assertTrue(entry.sameContent(DriveOp.read(entry.json())))
+        val fileId = "not-a-real-file"
+        assertTrue(runCatching { GoogleDriveTransport("unused").create(fileId, entry) }
+            .exceptionOrNull() is DriveIntegrityException)
+        assertTrue(runCatching { GoogleDriveTransport("unused", finance = true).create(fileId, note("test")) }
+            .exceptionOrNull() is DriveIntegrityException)
+    }
+
     @Test fun strictPayloadAndSharedFixture() {
         val raw = JSONObject("""{"schema":1,"opId":"cf22d680-3574-4782-9aab-9c2be8e8ca5e","entityId":"5038231c-b969-4af5-b622-4421d4775ab0","kind":"note","parents":[],"deleted":false,"data":{"title":"Anotação fictícia","body":"Texto de exemplo"}}""")
         val op = DriveOp.read(raw)

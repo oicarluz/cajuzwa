@@ -21,6 +21,9 @@ internal class EncryptedDriveJournal private constructor(
 ) : DriveJournal {
     constructor(context: Context, localProfile: String, googleSubject: String) : this(
         context.applicationContext.noBackupFilesDir, namespace(localProfile, googleSubject))
+    constructor(context: Context, localProfile: String, googleSubject: String, finance: Boolean) : this(
+        context.applicationContext.noBackupFilesDir,
+        namespace(localProfile, googleSubject) + if (finance) "_finance" else "")
     private constructor(parent: File, namespace: String) : this(
         File(parent, namespace), namespace, { create -> androidKey(namespace, create) })
 

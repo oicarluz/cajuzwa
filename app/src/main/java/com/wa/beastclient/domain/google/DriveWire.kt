@@ -29,6 +29,7 @@ internal class DriveOp private constructor(
         private val id = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
         private val keys = setOf("schema", "opId", "entityId", "kind", "parents", "deleted", "data")
         private val fields = mapOf(
+            "financeEntry" to listOf("title", "day", "direction", "cents"),
             "note" to listOf("title", "body"),
             "board" to listOf("title"),
             "column" to listOf("boardId", "title", "position"),
@@ -73,6 +74,9 @@ internal class DriveOp private constructor(
                     val field = data.get(key)
                     when (key) {
                         "boardId", "columnId" -> requireId(field)
+                        "day" -> (field as? String)?.takeIf { parseFinanceDate(it) != null } ?: throw DriveIntegrityException()
+                        "direction" -> (field as? String)?.takeIf { it == "income" || it == "expense" } ?: throw DriveIntegrityException()
+                        "cents" -> (field as? String)?.takeIf { it.matches(Regex("[1-9][0-9]{0,10}")) } ?: throw DriveIntegrityException()
                         "position" -> {
                             val v = (field as? Number)?.toDouble() ?: throw DriveIntegrityException()
                             good(v.isFinite())
