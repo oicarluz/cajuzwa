@@ -29,7 +29,7 @@ class RemoteLabelsSmartInboxTest {
     @Test fun membershipUsesRemoteIdAndDeduplicates() {
         val snap = decodeRemoteLabels("""{"state":"synced","version":12,"labels":[{"id":"7","name":"Work","custom":true},{"id":"8","name":"Work","custom":true},{"id":"9","name":"System","custom":false}],"memberships":[{"labelId":"7","jid":"111@s.whatsapp.net"},{"labelId":"7","jid":"111@s.whatsapp.net"},{"labelId":"8","jid":"222@s.whatsapp.net"}]}""")
         assertEquals(RemoteLabelState.SYNCED, snap.state)
-        assertEquals(listOf("7","8"), snap.labels.map { it.id })
+        assertEquals(listOf("7","8","9"), snap.labels.map { it.id })
         assertEquals(listOf("111@s.whatsapp.net"), snap.labels[0].chatJids)
         assertEquals(listOf("222@s.whatsapp.net"), snap.labels[1].chatJids)
     }
@@ -63,5 +63,14 @@ class RemoteLabelsSmartInboxTest {
         assertEquals(listOf("222@s.whatsapp.net"), labels.first().chatJids)
         assertEquals(InboxVisibility.NEVER, labels.first().inboxVisibility)
         assertEquals(emptyList<ChatList>(), remoteChatLists(updated.copy(state = RemoteLabelState.ERROR), policies))
+    }
+    @Test fun displaysOnlyVerifiedOriginalLabelsFromTheCurrentIdentity() {
+        val labels = listOf(ChatList("wa:7", "Cliente", emptyList(), InboxVisibility.ALWAYS))
+        val verified = ActiveRemoteLabels("a", 10, "111", labels)
+        assertEquals(labels, verifiedWhatsAppChatLists(verified, "a", 10, "111"))
+        assertEquals(emptyList<ChatList>(), verifiedWhatsAppChatLists(verified, "b", 10, "111"))
+        assertEquals(emptyList<ChatList>(), verifiedWhatsAppChatLists(verified, "a", 11, "111"))
+        assertEquals(emptyList<ChatList>(), verifiedWhatsAppChatLists(verified, "a", 10, ""))
+        assertEquals(emptyList<ChatList>(), verifiedWhatsAppChatLists(null, "a", 10, "111"))
     }
 }

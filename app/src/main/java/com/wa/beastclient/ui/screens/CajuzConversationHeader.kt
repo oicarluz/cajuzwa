@@ -5,9 +5,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -16,6 +23,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +43,7 @@ internal data class CajuzConversationAction(
     val checked: Boolean = false,
     val enabled: Boolean = true,
     val statusTint: Color? = null,
+    val switchOn: Boolean? = null,
     val run: () -> Unit = {},
 )
 
@@ -62,14 +71,23 @@ internal fun CajuzConversationHeader(
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 actions.forEach { action ->
                     DropdownMenuItem(
-                        text = { Text(action.title) },
+                        text = { Text(action.title, maxLines = 1) },
+                        modifier = Modifier.height(if (action.switchOn == null) 44.dp else 48.dp).semantics {
+                            action.switchOn?.let { checked ->
+                                role = Role.Switch
+                                toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp),
                         enabled = action.enabled,
-                        trailingIcon = if (action.checked) {
+                        trailingIcon = if (action.switchOn != null) {
+                            { Switch(checked = action.switchOn, onCheckedChange = null) }
+                        } else if (action.checked) {
                             { Icon(Icons.Rounded.Check, contentDescription = null) }
                         } else action.statusTint?.let { tint ->
                             { Box(Modifier.size(7.dp).background(tint, CircleShape)) }
                         },
-                        onClick = { menuOpen = false; action.run() },
+                        onClick = { if (action.switchOn == null) menuOpen = false; action.run() },
                     )
                 }
             }

@@ -10,6 +10,8 @@ import com.wa.beastclient.ui.components.CajuzFab
 import com.wa.beastclient.ui.components.cajuzFabInset
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics

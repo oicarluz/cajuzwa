@@ -392,8 +392,6 @@ import com.wa.beastclient.ui.components.FloatingChatSelectionMenuOverlay
 import com.wa.beastclient.ui.components.applyChatLongPress
 import com.wa.beastclient.ui.components.applyChatTapInSelection
 import com.wa.beastclient.ui.components.MessageHistorySheet
-import com.wa.beastclient.ui.components.ChatListEditorSheet
-import com.wa.beastclient.ui.components.LabelManagerDialog
 import com.wa.beastclient.ui.components.FollowUpDialog
 import com.wa.beastclient.domain.lists.FollowUpState
 import com.wa.beastclient.domain.lists.followUpFor
@@ -591,8 +589,8 @@ fun HomeScreen(
     val selectedListId by viewModel.selectedListId.collectAsStateWithLifecycle()
     val selectedGroupsListId by viewModel.selectedGroupsListId.collectAsStateWithLifecycle()
     // Editor for your own chat lists (#279): Pair(list or null for a new one, opened from the Groups tab).
-    var chatListEditor by remember { mutableStateOf<Pair<com.wa.beastclient.domain.lists.ChatList?, Boolean>?>(null) }
-    var labelManagerTab by remember { mutableStateOf<Boolean?>(null) }
+
+
     val followUps by viewModel.followUps.collectAsStateWithLifecycle()
     val followUpAccount by viewModel.activeAccountId.collectAsStateWithLifecycle()
     var communitiesOpen by communitiesSelection
@@ -1932,9 +1930,6 @@ fun HomeScreen(
                                         selectConversationDestination(target)
                                     }
                                 }
-                                val editConversationList: (com.wa.beastclient.domain.lists.ChatList?) -> Unit = { list ->
-                                    if (list?.id?.startsWith("wa:") != true) chatListEditor = list to isGroupsTab
-                                }
                                 // Communities renders names and previews from allChats. Filter protected
                                 // rows and aliases first, and do not reconstruct a hidden parent through its children.
                                 val safeCommunityChats = if (!isGroupsTab && communitiesOpen) {
@@ -1962,7 +1957,7 @@ fun HomeScreen(
                                             accent = homeAccent,
                                             reducedMotion = isReducedMotion,
                                             onSelect = navigateConversation,
-                                            onEditLabel = editConversationList,
+                                            onEditLabel = {},
                                             modifier = modifier,
                                             includeInstagram = followUpAccount.isNotBlank() && !syncedLabelsAppLocked,
                                             lockedSelected = selectedChip == HomeFilterChip.LOCKED && lockedChatsRevealed,
@@ -1976,28 +1971,8 @@ fun HomeScreen(
                                     val showInstagram = instagramCanShow && tabIndex == 0
                                     if (conversationTabs != null) {
                                         val allowConversationActions = !syncedLabelsAppLocked && !showInstagram
-                                        val pending = remember(allChats, hiddenLockedJids, followUps) {
-                                            allChats.count { chat ->
-                                                !chat.isArchived && !chat.isLocked && !chat.isCommunityParent &&
-                                                    !chat.jid.endsWith("@newsletter") && !chat.jid.endsWith("@broadcast") &&
-                                                    !chat.isPhantomEmptyDm() && chat.jid !in hiddenLockedJids &&
-                                                    chat.jid.substringBefore("@") !in hiddenLockedJids &&
-                                                    followUpFor(chat.jid, followUps, WaRealtimeService.persistedLidToPn) in
-                                                        setOf(FollowUpState.OPEN, FollowUpState.WAITING)
-                                            }
-                                        }
-                                        val badge = resolveTopBarConnectionBadge(bridgeStatus.connectionState, stealth.offlineMode)
-                                        val statusVisible = !stealth.hideStealthStatusBadges || badge.tone == TopBarStatusTone.OFFLINE
-                                        val unreadFilterText = stringResource(R.string.home_filter_unread)
-                                        val followUpText = stringResource(R.string.cajuz_follow_ups)
-                                        val followUpTitle = if (pending == 0) followUpText else
-                                            stringResource(R.string.home_filter_with_count, followUpText, pending)
                                         val archiveText = stringResource(R.string.home_archived_chats)
                                         val favoriteText = stringResource(R.string.ui_home_starred_messages)
-                                        val manageText = stringResource(R.string.cajuz_labels_manage)
-                                        val newLabelText = stringResource(R.string.chat_lists_new_chip)
-                                        val cameraText = stringResource(R.string.chat_camera)
-                                        val linkedText = stringResource(R.string.ui_home_linked_devices)
                                         val offlineText = stringResource(R.string.home_offline_mode)
                                         val visibleText = stringResource(R.string.ghost_profile_visible)
                                         val ghostText = stringResource(R.string.ghost_profile_ghost)
@@ -2009,41 +1984,12 @@ fun HomeScreen(
                                                     if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
                                                     viewModel.selectFilter(HomeFilterChip.FAVORITES)
                                                 })
-                                                listOf(
-                                                    HomeFilterChip.UNREAD to unreadFilterText,
-                                                    HomeFilterChip.DELETED to HomeFilterChip.DELETED.label,
-                                                    HomeFilterChip.EDITED to HomeFilterChip.EDITED.label
-                                                ).forEach { (chip, label) ->
-                                                    add(CajuzConversationAction(label, selectedListId == null && selectedChip == chip && !communitiesOpen) {
-                                                        communitiesOpen = false
-                                                        if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
-                                                        viewModel.selectFilter(chip)
-                                                    })
-                                                }
-                                                add(CajuzConversationAction(followUpTitle) { showFollowUps = true })
-                                                if (!remoteLabelsEnabled) {
-                                                    add(CajuzConversationAction(manageText) { labelManagerTab = false })
-                                                    add(CajuzConversationAction(newLabelText) { editConversationList(null) })
-                                                }
                                             }
-                                            if (!stealth.hideHomeCameraShortcut && !syncedLabelsAppLocked) {
-                                                if (bridgeStatus.isLoggedIn && !showInstagram) {
-                                                    add(CajuzConversationAction(cameraText) { openCameraToChat() })
-                                                }
-                                                add(CajuzConversationAction(linkedText) { showPairingDialog = true })
-                                            }
-                                            if (statusVisible) add(CajuzConversationAction(
-                                                badge.label, enabled = false,
-                                                statusTint = when (badge.tone) {
-                                                    TopBarStatusTone.LIVE -> colors.brightGreen
-                                                    TopBarStatusTone.SYNCING -> colors.warningAmber
-                                                    TopBarStatusTone.OFFLINE -> Color(0xFFE53935)
-                                                    TopBarStatusTone.IDLE -> colors.textSecondary
-                                                }
-                                            ))
-                                            if (bridgeStatus.isLoggedIn && !syncedLabelsAppLocked) {
-                                                add(CajuzConversationAction(offlineText, stealth.offlineMode) { viewModel.toggleOfflineMode() })
-                                                if (stealth.ghostProfilesEnabled) add(CajuzConversationAction(
+                                            if ((bridgeStatus.isLoggedIn || stealth.offlineMode) && !syncedLabelsAppLocked) {
+                                                add(CajuzConversationAction(offlineText, switchOn = stealth.offlineMode) {
+                                                    viewModel.toggleOfflineMode()
+                                                })
+                                                if (bridgeStatus.isLoggedIn && stealth.ghostProfilesEnabled) add(CajuzConversationAction(
                                                     if (stealth.ghostProfileVisibleActive) visibleText else ghostText
                                                 ) { viewModel.switchGhostProfile() })
                                             }
@@ -2179,8 +2125,8 @@ fun HomeScreen(
                                                 if (isGroupsTab) viewModel.selectChatList(id, groupsTab = true)
                                                 else selectConversationDestination(ConversationDestination.Label(id))
                                             },
-                                            onEditList = editConversationList,
-                                            onManageLists = { labelManagerTab = isGroupsTab },
+                                            onEditList = {},
+                                            onManageLists = {},
                                             onFollowUps = { showFollowUps = true },
                                             followUps = followUps,
                                             onSearchChange = { viewModel.updateHomeSearch(it) },
@@ -2607,68 +2553,6 @@ fun HomeScreen(
             onSet = { jid, state -> viewModel.setFollowUp(followUpAccount, jid, state) },
             onOpen = { jid -> showFollowUps = false; onOpenChat(jid) },
             onDismiss = { showFollowUps = false }
-        )
-    }
-
-    labelManagerTab?.let { groupsTab ->
-        val allowed = allChats.filter {
-            !it.isArchived && !it.isCommunityParent && !it.isPhantomEmptyDm() &&
-                !it.jid.endsWith("@newsletter") && !it.jid.endsWith("@broadcast") &&
-                it.jid !in hiddenLockedJids && it.jid.substringBefore("@") !in hiddenLockedJids &&
-                !it.isLocked
-        }
-        LabelManagerDialog(
-            lists = localChatLists,
-            visibleChats = allowed,
-            aliases = WaRealtimeService.persistedLidToPn,
-            onMove = { id, delta -> viewModel.moveChatList(id, delta) },
-            onColor = { id, color -> viewModel.setChatListColor(id, color) },
-            onEdit = { list -> labelManagerTab = null; chatListEditor = list to groupsTab },
-            onDismiss = { labelManagerTab = null },
-        )
-    }
-
-    chatListEditor?.let { (editing, fromGroupsTab) ->
-        val tabGroupMode: Boolean? = when {
-            fromGroupsTab && stealth.separateGroupsAndChats -> true
-            stealth.separateGroupsAndChats -> false
-            else -> null
-        }
-        val pickable = remember(allChats, tabGroupMode) {
-            allChats.filter {
-                !it.jid.endsWith("@newsletter") &&
-                    !it.jid.endsWith("@broadcast") &&
-                    !it.isCommunityParent &&
-                    !it.isPhantomEmptyDm() &&
-                    (tabGroupMode == null || it.isGroup == tabGroupMode)
-            }
-        }
-        ChatListEditorSheet(
-            existing = editing,
-            chats = pickable,
-            titleFor = { chatListTitle(it) },
-            avatar = { chat ->
-                ContactAvatar(
-                    jid = chat.jid,
-                    avatarPath = chat.avatarPath,
-                    isGroup = chat.isGroup,
-                    size = 40.dp,
-                    hideAvatar = stealth.hidesDpsIn(chat.jid)
-                )
-            },
-            onSave = { name, jids, visibility ->
-                if (editing == null) {
-                    viewModel.createChatList(name, jids, groupsTab = fromGroupsTab && stealth.separateGroupsAndChats, visibility = visibility)
-                } else {
-                    viewModel.updateChatList(editing.id, name, jids, visibility)
-                }
-                chatListEditor = null
-            },
-            onDelete = {
-                editing?.let { viewModel.deleteChatList(it.id) }
-                chatListEditor = null
-            },
-            onDismiss = { chatListEditor = null }
         )
     }
 
@@ -3977,16 +3861,11 @@ private fun ChatsTabContent(
                             val primaryChips = listOf(HomeFilterChip.INBOX, HomeFilterChip.ALL)
                             val extraChips = remember(groupFilterMode) {
                                 buildList {
-                                    add(HomeFilterChip.UNREAD)
                                     if (groupFilterMode == null) add(HomeFilterChip.GROUPS)
                                     add(HomeFilterChip.LOCKED)
-                                    add(HomeFilterChip.DELETED)
-                                    add(HomeFilterChip.EDITED)
                                 }
                             }
                             var toolsOpen by remember { mutableStateOf(false) }
-                            val pending = visibleChatsForCounts.filterNot { it.isArchived || it.jid.endsWith("@broadcast") }
-                                .count { followUpFor(it.jid, followUps, WaRealtimeService.persistedLidToPn) in setOf(FollowUpState.OPEN, FollowUpState.WAITING) }
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -4083,8 +3962,7 @@ private fun ChatsTabContent(
                                             )
                                             .combinedClickable(
                                                 onClick = { onSelectList(list.id) },
-                                                onLongClick = if (remoteLabelsEnabled) null else { { onEditList(list) } },
-                                                onLongClickLabel = if (remoteLabelsEnabled) null else appString(R.string.chat_lists_edit_title)
+                                                onLongClick = null
                                             )
                                             .padding(horizontal = 10.dp, vertical = 7.dp)
                                     ) {
@@ -4104,7 +3982,7 @@ private fun ChatsTabContent(
                                     IconButton(onClick = { toolsOpen = true }) {
                                         Icon(Icons.Rounded.MoreHoriz,
                                             contentDescription = stringResource(R.string.cajuz_filter_tools),
-                                            tint = if (selectedListId == null && selectedChip in extraChips || pending > 0) chipAccent else colors.textSecondary)
+                                            tint = if (selectedListId == null && selectedChip in extraChips) chipAccent else colors.textSecondary)
                                     }
                                     DropdownMenu(expanded = toolsOpen, onDismissRequest = { toolsOpen = false }) {
                                         extraChips.forEach { chip ->
@@ -4120,16 +3998,6 @@ private fun ChatsTabContent(
                                                 text = { Text(if (selectedListId == null && selectedChip == chip) "✓ " + label else label) },
                                                 onClick = { toolsOpen = false; onSelectChip(chip) }
                                             )
-                                        }
-                                        DropdownMenuItem(text = {
-                                            val label = stringResource(R.string.cajuz_follow_ups)
-                                            Text(if (pending > 0) stringResource(R.string.home_filter_with_count, label, pending) else label)
-                                        }, onClick = { toolsOpen = false; onFollowUps() })
-                                        if (!remoteLabelsEnabled) {
-                                            DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_labels_manage)) },
-                                                onClick = { toolsOpen = false; onManageLists() })
-                                            DropdownMenuItem(text = { Text(stringResource(R.string.chat_lists_new_chip)) },
-                                                onClick = { toolsOpen = false; onEditList(null) })
                                         }
                                     }
                                 }

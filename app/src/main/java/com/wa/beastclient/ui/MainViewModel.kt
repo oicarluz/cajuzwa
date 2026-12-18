@@ -55,7 +55,7 @@ import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.drafts.ChatDraftManager
 import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.ChatListStore
-import com.wa.beastclient.domain.lists.preferredCajuzChatLists
+import com.wa.beastclient.domain.lists.verifiedWhatsAppChatLists
 import com.wa.beastclient.domain.lists.ActiveRemoteLabels
 import com.wa.beastclient.domain.lists.RemoteLabelReader
 import com.wa.beastclient.domain.lists.RemoteLabelRefreshKey
@@ -472,9 +472,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val localChatLists: StateFlow<List<ChatList>> = ChatListStore.observe(appContext)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     private val remoteLabels = MutableStateFlow<ActiveRemoteLabels?>(null)
-    val chatLists: StateFlow<List<ChatList>> = combine(localChatLists, remoteLabels, activeAccountId, accountGeneration, bridgeStatus) { local, remote, account, generation, status ->
-        preferredCajuzChatLists(local, remote, account, generation, AccountManager.getActiveAccount().ownJid,
-            status.connectionState == "CONNECTED" && status.isLoggedIn)
+    val chatLists: StateFlow<List<ChatList>> = combine(remoteLabels, activeAccountId, accountGeneration, accounts) { remote, account, generation, registered ->
+        verifiedWhatsAppChatLists(remote, account, generation, registered.firstOrNull { it.id == account }?.ownJid.orEmpty())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private fun currentRemoteRefreshKey(): RemoteLabelRefreshKey =
@@ -564,7 +563,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
-            var attemptedBaseline: Pair<String, String>? = null
             combine(activeAccountId, accountGeneration, accounts,
                 bridgeStatus.map { it.connectionState == "CONNECTED" && it.isLoggedIn }.distinctUntilChanged(),
             ) { account, generation, registered, connected ->
@@ -572,23 +570,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.distinctUntilChanged().collectLatest { key ->
                 if (key != currentRemoteRefreshKey()) return@collectLatest
                 val prior = remoteLabels.value
-                if (!key.connected || prior == null || prior.accountId != key.accountId ||
-                    prior.generation != key.generation || prior.identity != key.identity) {
+                if (prior != null && (prior.accountId != key.accountId ||
+                    prior.generation != key.generation || prior.identity != key.identity)) {
                     reconcileRemoteProjection(key, emptyList())
                 }
-                val accountKey = key.accountId to key.identity
-                if (attemptedBaseline != accountKey) attemptedBaseline = null
+                var nextBaselineAt = 0L
                 while (canAcceptRemoteRefresh(key, currentRemoteRefreshKey())) {
                     var result = RemoteLabelReader.read(appContext, key.accountId, key.generation, rebuild = false)
                     if (!canAcceptRemoteRefresh(key, currentRemoteRefreshKey())) break
-                    // At most one initial read from the server per active account, not on every interval.
-                    if (result.state == RemoteLabelState.UNINITIALIZED && attemptedBaseline != accountKey) {
-                        attemptedBaseline = accountKey
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (result.state == RemoteLabelState.UNINITIALIZED && now >= nextBaselineAt) {
+                        nextBaselineAt = now + 120_000L
                         result = RemoteLabelReader.read(appContext, key.accountId, key.generation, rebuild = true)
                     }
                     if (!canAcceptRemoteRefresh(key, currentRemoteRefreshKey())) break
-                    val policies = RemoteLabelPolicyStore.read(appContext, key.accountId, key.identity)
-                    reconcileRemoteProjection(key, remoteChatLists(result, policies))
+                    // A transient native error must not erase the same session's verified labels.
+                    if (result.state == RemoteLabelState.SYNCED) {
+                        val policies = RemoteLabelPolicyStore.read(appContext, key.accountId, key.identity)
+                        reconcileRemoteProjection(key, remoteChatLists(result, policies))
+                    }
                     delay(15_000L)
                 }
             }

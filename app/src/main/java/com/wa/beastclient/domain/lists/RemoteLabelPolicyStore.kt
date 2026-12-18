@@ -64,3 +64,14 @@ internal fun preferredCajuzChatLists(
     if (connected && identity.isNotBlank() && remote != null && remote.accountId == accountId &&
         remote.generation == generation && remote.identity == identity && remote.lists.isNotEmpty()
     ) remote.lists else local
+
+/** One source for conversation labels, with no fallback to locally managed labels. */
+internal fun verifiedWhatsAppChatLists(
+    remote: ActiveRemoteLabels?,
+    accountId: String,
+    generation: Long,
+    identity: String,
+): List<ChatList> =
+    if (identity.isNotBlank() && remote != null && remote.accountId == accountId &&
+        remote.generation == generation && remote.identity == identity
+    ) remote.lists else emptyList()
