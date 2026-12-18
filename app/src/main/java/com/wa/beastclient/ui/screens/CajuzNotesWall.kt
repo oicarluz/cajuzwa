@@ -1,6 +1,11 @@
 package com.wa.beastclient.ui.screens
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.ui.graphics.SolidColor
 import com.wa.beastclient.ui.components.CajuzFab
 import com.wa.beastclient.ui.components.cajuzFabInset
 import androidx.compose.foundation.BorderStroke
@@ -255,34 +260,105 @@ internal fun CajuzNotePreview(body: String, onToggle: ((String) -> Unit)? = null
 }
 
 @Composable
-internal fun CajuzNoteBodyField(body: String, onChange: (String) -> Unit, maxLength: Int, enabled: Boolean) {
-    val currentLines = remember(body) { body.split('\n') }
-    var checklist by rememberSaveable { mutableStateOf(body.isNotEmpty() && currentLines.all(noteTask::matches)) }
-
-    if (!checklist) {
-        OutlinedTextField(body, { onChange(it.take(maxLength)) }, Modifier.fillMaxWidth(), enabled = enabled,
-            label = { Text(stringResource(R.string.cajuz_notes_body)) }, minLines = 3, maxLines = 8)
-        TextButton(onClick = {
-            val next = currentLines.filter { it.isNotBlank() }.map { line ->
-                if (noteTask.matches(line)) line else "- [ ] $line"
-            }.ifEmpty { listOf("- [ ] ") }.joinToString("\n")
-            if (next.length <= maxLength) {
-                checklist = true
-                onChange(next)
+private fun NotePlainField(
+    value: String, onChange: (String) -> Unit, label: String,
+    modifier: Modifier = Modifier, enabled: Boolean = true, title: Boolean = false, singleLine: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val type = if (title) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.bodyLarge
+    BasicTextField(value, onChange, modifier.semantics { contentDescription = label }, enabled = enabled,
+        singleLine = singleLine, textStyle = type.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary),
+        decorationBox = { field ->
+            Box(Modifier.padding(vertical = 8.dp)) {
+                if (value.isEmpty()) Text(label, style = type, color = colors.onSurfaceVariant)
+                field()
             }
-        }, enabled = enabled) {
-            Icon(Icons.Rounded.Checklist, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.cajuz_wall_make_list))
+        })
+}
+
+internal fun noteIsChecklist(body: String): Boolean =
+    body.isNotEmpty() && body.split('\n').all(noteTask::matches)
+
+internal fun noteToChecklist(body: String): String = body.lineSequence().filter(String::isNotBlank)
+    .map { if (noteTask.matches(it)) it else "- [ ] $it" }.toList().ifEmpty { listOf("- [ ] ") }.joinToString("\n")
+
+@Composable
+internal fun CajuzCompactNoteEditor(
+    title: String, body: String, style: DriveNoteStyle, maxTitle: Int, maxBody: Int, busy: Boolean,
+    onTitle: (String) -> Unit, onBody: (String) -> Unit, onStyle: (DriveNoteStyle) -> Unit,
+    onBack: () -> Unit, onDelete: (() -> Unit)?,
+    error: Boolean = false,
+) {
+    val checklist = noteIsChecklist(body)
+    var palette by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.ui.window.Dialog(onDismissRequest = { if (!busy) onBack() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = noteToneColor(style.tone)) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onBack, enabled = !busy) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cajuz_wall_save_back))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconToggleButton(style.pinned, { onStyle(style.copy(pinned = it)) }, enabled = !busy) {
+                        Icon(Icons.Rounded.PushPin,
+                            stringResource(if (style.pinned) R.string.cajuz_notes_unpin else R.string.cajuz_notes_pin),
+                            tint = if (style.pinned) colors.primary else colors.onSurfaceVariant)
+                    }
+                }
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 4.dp, vertical = 12.dp)) {
+                    NotePlainField(title, { onTitle(it.take(maxTitle)) }, stringResource(R.string.cajuz_notes_title),
+                        Modifier.fillMaxWidth(), !busy, title = true)
+                    Spacer(Modifier.height(6.dp))
+                    CajuzNoteBodyField(body, onBody, maxBody, !busy)
+                    if (error) Text(stringResource(R.string.cajuz_notes_problem), color = colors.error)
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val next = if (checklist) body + "\n- [ ] " else noteToChecklist(body)
+                    IconButton({ onBody(next) }, enabled = !busy && next.length <= maxBody) {
+                        if (checklist) Icon(Icons.Rounded.Add, stringResource(R.string.cajuz_wall_add_item))
+                        else Icon(Icons.Rounded.Checklist, stringResource(R.string.cajuz_wall_make_list))
+                    }
+                    Box {
+                        IconButton({ palette = true }, enabled = !busy) {
+                            Icon(Icons.Rounded.Palette, stringResource(R.string.cajuz_wall_color))
+                        }
+                        DropdownMenu(expanded = palette, onDismissRequest = { palette = false }) {
+                            DriveNoteStyle.tones.forEach { tone ->
+                                DropdownMenuItem(text = { Text(stringResource(noteToneLabel(tone))) },
+                                    leadingIcon = {
+                                        Box(Modifier.size(18.dp)
+                                            .background(noteToneColor(tone), CircleShape))
+                                    },
+                                    onClick = { palette = false; onStyle(style.copy(tone = tone)) })
+                            }
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (onDelete != null) IconButton(onDelete, enabled = !busy) {
+                        Icon(Icons.Rounded.Delete, stringResource(R.string.cajuz_notes_delete))
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+internal fun CajuzNoteBodyField(body: String, onChange: (String) -> Unit, maxLength: Int, enabled: Boolean) {
+    if (!noteIsChecklist(body)) {
+        NotePlainField(body, { onChange(it.take(maxLength)) }, stringResource(R.string.cajuz_notes_body),
+            Modifier.fillMaxWidth().heightIn(min = 120.dp), enabled)
         return
     }
-
-    val lines = currentLines.filter(noteTask::matches).ifEmpty { listOf("- [ ] ") }
+    val lines = body.split('\n')
     fun update(index: Int, replacement: String?) {
         val next = lines.toMutableList()
         if (replacement == null) next.removeAt(index) else next[index] = replacement
-        val value = next.joinToString("\n")
+        val value = next.ifEmpty { listOf("- [ ] ") }.joinToString("\n")
         if (value.length <= maxLength) onChange(value)
     }
     for ((index, line) in lines.withIndex()) {
@@ -291,17 +367,11 @@ internal fun CajuzNoteBodyField(body: String, onChange: (String) -> Unit, maxLen
         val value = item.groupValues[2]
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked, onCheckedChange = { update(index, if (it) "- [x] $value" else "- [ ] $value") }, enabled = enabled)
-            OutlinedTextField(value,
-                { update(index, if (checked) "- [x] ${it.replace("\n", " ")}" else "- [ ] ${it.replace("\n", " ")}") },
-                Modifier.weight(1f), enabled = enabled, singleLine = true,
-                placeholder = { Text(stringResource(R.string.cajuz_wall_item)) })
+            NotePlainField(value, { update(index, if (checked) "- [x] ${it.replace("\n", " ")}" else "- [ ] ${it.replace("\n", " ")}") },
+                stringResource(R.string.cajuz_wall_item), Modifier.weight(1f), enabled, singleLine = true)
             IconButton({ update(index, null) }, enabled = enabled) {
                 Icon(Icons.Rounded.Close, stringResource(R.string.cajuz_wall_remove_item))
             }
         }
     }
-    TextButton(onClick = {
-        val next = lines.joinToString("\n", postfix = "\n- [ ] ")
-        if (next.length <= maxLength) onChange(next)
-    }, enabled = enabled) { Text(stringResource(R.string.cajuz_wall_add_item)) }
 }

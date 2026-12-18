@@ -29,4 +29,6 @@
     <string name="carluz_note_offline">No connection</string>
     <string name="carluz_note_local">Stored only on this device</string>
     <string name="cajuz_wall_new_text">Text</string>
+    <string name="cajuz_wall_save_back">Save and go back</string>
+    <string name="cajuz_wall_color">Note color</string>
 </resources>

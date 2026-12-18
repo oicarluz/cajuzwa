@@ -103,7 +103,7 @@ internal fun GoogleDrivePane(
         for (note in legacyNotesNotInDrive(candidates, ids)) {
             guard()
             sync.enqueue(DriveOp.create("note", entityId = note.id,
-                data = mapOf("title" to note.title, "body" to note.body), noteStyle = DriveNoteStyle(pinned = note.pinned)))
+                data = mapOf("title" to note.title, "body" to note.body), noteStyle = DriveNoteStyle(tone = note.tone, pinned = note.pinned)))
             queued = true
         }
         queued
@@ -176,7 +176,7 @@ internal fun GoogleDrivePane(
                                 else if (data == null) null
                                 else existing.copy(title = data.getValue("title") as String,
                                     body = data.getValue("body") as String, pinned = noteStyle?.pinned ?: existing.pinned,
-                                    updated = System.currentTimeMillis())
+                                    updated = System.currentTimeMillis(), tone = noteStyle?.tone ?: existing.tone)
                             }
                         }.getOrThrow()
                     }
@@ -203,7 +203,7 @@ internal fun GoogleDrivePane(
     fun draftFor(op: DriveOp) = DriveEdit(op.kind, op.data.orEmpty(), listOf(op), op.noteStyle ?: DriveNoteStyle())
     fun noteDraft(id: String): DriveEdit = visibleLegacy[id]?.let {
         DriveEdit("note", mapOf("title" to it.title, "body" to it.body),
-            noteStyle = DriveNoteStyle(pinned = it.pinned), local = it)
+            noteStyle = DriveNoteStyle(tone = it.tone, pinned = it.pinned), local = it)
     } ?: draftFor(activeNotes.first { it.entityId == id })
     fun revise(op: DriveOp) { edit = draftFor(op) }
     val refreshFromScreen = {
@@ -224,7 +224,7 @@ internal fun GoogleDrivePane(
                         }
                         CajuzWallNote(op.entityId, op.field("title"), op.field("body"), op.noteStyle ?: DriveNoteStyle(), status)
                     } + visibleLegacy.values.map { note ->
-                        CajuzWallNote(note.id, note.title, note.body, DriveNoteStyle(pinned = note.pinned),
+                        CajuzWallNote(note.id, note.title, note.body, DriveNoteStyle(tone = note.tone, pinned = note.pinned),
                             if (online) NoteDriveStatus.PENDING else NoteDriveStatus.OFFLINE)
                     },
                     bottom = bottomPadding, ready = records != null, busy = busy,
@@ -333,7 +333,22 @@ internal fun GoogleDrivePane(
             var column by remember { mutableStateOf(draft.data["columnId"] as? String ?: "") }
             val canDelete = draft.local != null || draft.basis.size == 1 || draft.basis.any { it.deleted }
             val noteEditor = draft.kind == "note"
-            CajuzDriveEditor(noteEditor, onDismissRequest = { if (!busy) edit = null },
+            if (noteEditor) CajuzCompactNoteEditor(
+                title, body, style, 300, 100_000, busy,
+                onTitle = { title = it }, onBody = { body = it }, onStyle = { style = it },
+                onBack = {
+                    if (!busy) {
+                        val clean = cleanNoteBody(body)
+                        val changed = title != draft.data["title"] ||
+                            clean != cleanNoteBody(draft.data["body"] as? String ?: "") || style != draft.noteStyle
+                        if ((title.isNotBlank() || clean.isNotBlank()) && (changed || draft.basis.size > 1)) {
+                            commit(draft, mapOf("title" to title, "body" to clean), style)
+                        } else edit = null
+                    }
+                },
+                onDelete = if (canDelete) ({ deletion = draft; edit = null }) else null,
+                error = error,
+            ) else CajuzDriveEditor(noteEditor, onDismissRequest = { if (!busy) edit = null },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(if (isNote && draft.basis.isEmpty()) R.string.carluz_drive_new_note

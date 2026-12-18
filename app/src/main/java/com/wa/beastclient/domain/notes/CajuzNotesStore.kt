@@ -19,7 +19,7 @@ import kotlinx.serialization.json.Json
 
 @Serializable
 internal data class CajuzNote(val id: String, val title: String, val body: String, val pinned: Boolean, val updated: Long,
-    val driveOwner: String? = null) {
+    val driveOwner: String? = null, val tone: String = "plain") {
     override fun toString(): String = "CajuzNote(redacted)"
 }
 

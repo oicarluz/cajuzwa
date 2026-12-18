@@ -29,4 +29,6 @@
     <string name="carluz_note_offline">Sem conexão</string>
     <string name="carluz_note_local">Salva só neste aparelho</string>
     <string name="cajuz_wall_new_text">Texto</string>
+    <string name="cajuz_wall_save_back">Salvar e voltar</string>
+    <string name="cajuz_wall_color">Cor da anotação</string>
 </resources>

@@ -74,32 +74,21 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                 var title by remember { mutableStateOf(note.title) }
                 var body by remember { mutableStateOf(note.body) }
                 val existing = notes.any { it.id == note.id }
-                CajuzFullNoteEditor(
-                    onDismissRequest = { if (!busy) editor = null },
-                    title = { Text(stringResource(R.string.cajuz_notes_title)) },
-                    text = {
-                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(title, { title = it.take(120) }, enabled = !busy,
-                                label = { Text(stringResource(R.string.cajuz_notes_title)) }, singleLine = true)
-                            CajuzNoteBodyField(body, { body = it }, 3800, !busy)
-                            if (failed) Text(stringResource(R.string.cajuz_notes_problem), color = MaterialTheme.colorScheme.error)
-                            if (existing) {
-                                TextButton(enabled = !busy, onClick = {
-                                    commit { list -> list.map { if (it.id == note.id) it.copy(pinned = !it.pinned) else it } }
-                                }) { Text(stringResource(if (note.pinned) R.string.cajuz_notes_unpin else R.string.cajuz_notes_pin)) }
-                                TextButton(enabled = !busy, onClick = { delete = note; editor = null }) {
-                                    Text(stringResource(R.string.cajuz_notes_delete))
-                                }
-                            }
-                        }
+                var style by remember { mutableStateOf(DriveNoteStyle(tone = note.tone, pinned = note.pinned)) }
+                CajuzCompactNoteEditor(
+                    title, body, style, 120, 3800, busy,
+                    onTitle = { title = it }, onBody = { body = it }, onStyle = { style = it },
+                    onBack = {
+                        val clean = cleanNoteBody(body)
+                        val changed = title != note.title || clean != cleanNoteBody(note.body) ||
+                            style.pinned != note.pinned || style.tone != note.tone
+                        if (!changed || (title.isBlank() && clean.isBlank())) editor = null
+                        else commit { list -> listOf(note.copy(title = title.trim(), body = clean,
+                            pinned = style.pinned, tone = style.tone, updated = System.currentTimeMillis())) +
+                            list.filterNot { it.id == note.id } }
                     },
-                    confirmButton = {
-                        TextButton(enabled = !busy && (title.isNotBlank() || cleanNoteBody(body).isNotBlank()), onClick = {
-                            commit { list -> listOf(note.copy(title = title.trim(), body = cleanNoteBody(body),
-                                updated = System.currentTimeMillis())) + list.filterNot { it.id == note.id } }
-                        }) { Text(stringResource(R.string.common_save)) }
-                    },
-                    dismissButton = { TextButton(enabled = !busy, onClick = { editor = null }) { Text(stringResource(R.string.common_cancel)) } },
+                    onDelete = if (existing) ({ delete = note; editor = null }) else null,
+                    error = failed,
                 )
             }
         }
@@ -119,7 +108,7 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
         val byId = notes.associateBy { it.id }
         CajuzNotesWall(
             notes = notes.sortedByDescending { it.updated }.map {
-                CajuzWallNote(it.id, it.title, it.body, DriveNoteStyle(pinned = it.pinned))
+                CajuzWallNote(it.id, it.title, it.body, DriveNoteStyle(tone = it.tone, pinned = it.pinned))
             },
             bottom = bottomPadding, ready = loaded, busy = busy,
             onNew = { list ->
