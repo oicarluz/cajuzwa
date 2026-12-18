@@ -45,7 +45,7 @@ class WatusiFeaturesUnitTest {
 
     @Test
     fun cajuzDefaultsToLightWhileLegacyThemeKeysRemainReadable() {
-        assertEquals(WuppThemeMode.LIGHT, com.wa.beastclient.domain.stealth.GlobalStealthConfig().themeMode)
+        assertEquals(WuppThemeMode.LIGHT, com.wa.beastclient.domain.stealth.GlobalStealthConfig().appearanceMode.resolve(systemDark = true))
         assertEquals(WuppThemeMode.AMOLED, WuppThemeMode.fromStorageKey(null, legacyDarkFallback = true))
         assertEquals(WuppThemeMode.LIGHT, WuppThemeMode.fromStorageKey(null, legacyDarkFallback = false))
         assertEquals(WuppThemeMode.AMOLED, WuppThemeMode.fromStorageKey("dark", legacyDarkFallback = true))

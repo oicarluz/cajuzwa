@@ -1,0 +1,6 @@
+<resources>
+    <string name="carluz_appearance_color">Couleur du thème et d’accent</string>
+    <string name="carluz_appearance_mode">Mode d’apparence</string>
+    <string name="carluz_appearance_dark">Sombre</string>
+    <string name="carluz_appearance_system">Suivre le système</string>
+</resources>

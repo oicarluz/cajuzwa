@@ -1335,6 +1335,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { WaRealtimeService.setGhostPresence(next) }
     }
 
+    fun setAppearanceMode(mode: com.wa.beastclient.ui.theme.CajuzAppearanceMode) {
+        StealthMatrixManager.updateConfig { it.copy(appearanceMode = mode) }
+    }
+
     fun setAccentColor(accentColor: com.wa.beastclient.ui.theme.WuppAccentColor) {
         StealthMatrixManager.updateConfig { it.copy(accentColor = accentColor) }
     }

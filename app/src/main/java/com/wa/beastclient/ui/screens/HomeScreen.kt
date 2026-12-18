@@ -289,7 +289,6 @@ import com.wa.beastclient.domain.appearance.HomeRowDensity
 import com.wa.beastclient.domain.appearance.HomeSectionKind
 import com.wa.beastclient.domain.appearance.HomeSurfaceTone
 import com.wa.beastclient.ui.components.WuppBrandMark
-import com.wa.beastclient.ui.components.HomeListColorControls
 import com.wa.beastclient.ui.components.HomeListTextControls
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -1202,7 +1201,7 @@ fun HomeScreen(
     val isReducedMotion = remember(homeAppearance.reducedMotion, context) {
         HomeAppearanceManager.isReducedMotionEffective(context, homeAppearance)
     }
-    val homeAccent = homeAppearance.accentStyle.resolve(colors.isDark)
+    val homeAccent = colors.accentGreen
     val effectiveAppSurface = when (homeAppearance.surfaceTone) {
         HomeSurfaceTone.OLED_PURE -> if (colors.isDark) Color(0xFF000000) else colors.appSurface
         HomeSurfaceTone.ELEVATED_CARDS -> if (colors.isDark) Color(0xFF101318) else Color(0xFFF6F7FA)
@@ -3857,7 +3856,7 @@ private fun ChatsTabContent(
                 HomeSectionKind.FILTER_CHIPS -> {
                     if (showLegacyFilterRow && homeAppearance.showFilterChips) {
                         item(key = "filter_chips") {
-                            val chipAccent = homeAppearance.accentStyle.resolve(colors.isDark)
+                            val chipAccent = colors.accentGreen
                             val primaryChips = listOf(HomeFilterChip.INBOX, HomeFilterChip.ALL)
                             val extraChips = remember(groupFilterMode) {
                                 buildList {
@@ -4573,7 +4572,7 @@ internal fun ChatListRow(
     val hasUnreadMention = chat.isGroup && !unreadMentionsByChat[chat.jid].isNullOrEmpty()
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
-    val homeAccent = homeAppearance.accentStyle.resolve(colors.isDark)
+    val homeAccent = colors.accentGreen
     val selfChat = LocalSelfChatIdentity.current
     val isSelfChat = !chat.isGroup && selfChat.isSelfChat(chat.jid)
     val rowInteraction = remember { MutableInteractionSource() }
@@ -6192,8 +6191,7 @@ private fun ChannelListRow(
 ) {
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
-    val homeAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
-    val homeAccent = homeAppearance.accentStyle.resolve(colors.isDark)
+    val homeAccent = colors.accentGreen
 
     Row(
         modifier = Modifier
@@ -6635,8 +6633,7 @@ private fun CommunityGroupRow(
     onBoundsChanged: (Rect) -> Unit = {}
 ) {
     val colors = LocalWaColors.current
-    val homeAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
-    val homeAccent = homeAppearance.accentStyle.resolve(colors.isDark)
+    val homeAccent = colors.accentGreen
     val unreadMentionsByChat by UnreadMentionManager.unreadMentionsByChat.collectAsStateWithLifecycle()
     val hasUnreadMention = chat.isGroup && !unreadMentionsByChat[chat.jid].isNullOrEmpty()
     val title = if (chat.isDefaultSubgroup && (chat.name.isBlank() || chat.name == chat.jid.substringBefore("@"))) {
@@ -7969,9 +7966,8 @@ private fun ToolsVaultTab(
                                     onToggleBubbleTails = { viewModel.setBubbleTails(it) },
                                     bubbleTailOnTop = stealth.bubbleTailOnTop,
                                     onToggleBubbleTailOnTop = { on -> viewModel.updateGlobalStealth { c -> c.copy(bubbleTailOnTop = on) } },
-                                    customOutgoingBubbleArgb = stealth.customOutgoingBubbleArgb,
-                                    customIncomingBubbleArgb = stealth.customIncomingBubbleArgb,
-                                    onCustomBubbleColorsChange = { outArgb, inArgb -> viewModel.setCustomBubbleColors(outArgb, inArgb) }
+                                    appearanceMode = stealth.appearanceMode,
+                                    onSelectAppearanceMode = viewModel::setAppearanceMode
                                 )
                             }
                         }
@@ -8071,7 +8067,6 @@ private fun ToolsVaultTab(
                                 modifier = Modifier.fillMaxWidth().padding(15.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                HomeListColorControls(cfg)
                                 HomeListTextControls(cfg)
                             }
                         }

@@ -1,0 +1,6 @@
+<resources>
+    <string name="carluz_appearance_color">Tema ve vurgu rengi</string>
+    <string name="carluz_appearance_mode">Görünüm modu</string>
+    <string name="carluz_appearance_dark">Koyu</string>
+    <string name="carluz_appearance_system">Sistemi izle</string>
+</resources>

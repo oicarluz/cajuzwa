@@ -4,6 +4,12 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.mutableStateOf
+import com.wa.beastclient.ui.theme.CajuzAppearanceMode
+import com.wa.beastclient.ui.theme.colorsForTheme
+import com.wa.beastclient.ui.theme.paletteContrast
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.theme.WuppClockFormat
@@ -68,7 +74,7 @@ class CajuzLightThemeTest {
                 .putString("home_wallpaper_uri", "file:/example.jpg")
                 .commit()
             val result = StealthMatrixManager.readConfigFromPrefs(prefs, 0L)
-            assertEquals(WuppThemeMode.LIGHT, result.themeMode)
+            assertEquals(WuppThemeMode.LIGHT, result.appearanceMode.resolve(systemDark = true))
             assertEquals(WuppFontStyle.ROBO_CLEAN, result.fontStyle)
             assertFalse(result.useSystemFont)
             assertEquals("system", result.emojiStyle)
@@ -101,16 +107,67 @@ class CajuzLightThemeTest {
         }
     }
 
-    @Test fun fixedThemeAndMaterialYouAreNotListed() {
+    @Test fun onlyApprovedPalettesAndAppearanceModesAreAvailable() {
         val context = RuntimeEnvironment.getApplication()
-        ui.setContent { ThemeSelectorGrid() }
-        ui.onNodeWithText(context.getString(R.string.wupp_theme_mode_light_label)).assertDoesNotExist()
-        ui.onNodeWithText(context.getString(R.string.ui_theme_picker_material_you_dynamic_colors)).assertDoesNotExist()
-        ui.onNodeWithText(context.getString(R.string.theme_picker_typography, WuppFontStyle.ROBO_CLEAN.label)).assertDoesNotExist()
-        for (mode in WuppThemeMode.entries - WuppThemeMode.LIGHT) {
-            ui.onNodeWithText(context.getString(mode.labelRes)).assertDoesNotExist()
+        val accent = mutableStateOf(WuppAccentColor.DEFAULT)
+        val mode = mutableStateOf(CajuzAppearanceMode.LIGHT)
+        ui.setContent {
+            ThemeSelectorGrid(
+                selectedAccent = accent.value,
+                onSelectAccent = { accent.value = it },
+                appearanceMode = mode.value,
+                onSelectAppearanceMode = { mode.value = it }
+            )
         }
-        ui.onNodeWithText(context.getString(R.string.ui_theme_picker_pure_black_oled_mode))
-            .assertDoesNotExist()
+        val choices = listOf(WuppAccentColor.DEFAULT, WuppAccentColor.EMERALD, WuppAccentColor.OCEAN,
+            WuppAccentColor.VIOLET, WuppAccentColor.ROSE, WuppAccentColor.AMBER, WuppAccentColor.CYAN)
+        assertEquals(choices, WuppAccentColor.carluzChoices)
+        ui.onNodeWithContentDescription(context.getString(WuppAccentColor.PINK.labelRes)).assertDoesNotExist()
+        ui.onNodeWithContentDescription(context.getString(WuppAccentColor.OCEAN.labelRes)).performClick()
+        ui.onNodeWithText(context.getString(CajuzAppearanceMode.DARK.labelRes)).performClick()
+        ui.runOnIdle {
+            assertEquals(CajuzAppearanceMode.DARK, mode.value)
+            assertEquals(WuppAccentColor.OCEAN, accent.value)
+        }
+        ui.onNodeWithText(context.getString(CajuzAppearanceMode.LIGHT.labelRes)).assertExists()
+        ui.onNodeWithText(context.getString(CajuzAppearanceMode.SYSTEM.labelRes)).assertExists()
+        for (id in listOf(R.string.ui_theme_picker_outgoing_bubble_tint,
+            R.string.ui_theme_picker_material_you_dynamic_colors, R.string.ui_theme_picker_pure_black_oled_mode)) {
+            ui.onNodeWithText(context.getString(id)).assertDoesNotExist()
+        }
+    }
+
+    @Test fun modePersistsIndependentlyAndFollowsBothSystemStates() {
+        val prefs = RuntimeEnvironment.getApplication()
+            .getSharedPreferences("carluz-mode-regression", Context.MODE_PRIVATE)
+        for (mode in CajuzAppearanceMode.entries) {
+            prefs.edit()
+                .putString("carluz_appearance_mode", mode.storageKey)
+                .putString("app_accent_color", "pink")
+                .commit()
+            val saved = StealthMatrixManager.readConfigFromPrefs(prefs, 0L)
+            assertEquals(mode, saved.appearanceMode)
+            assertEquals(WuppAccentColor.ROSE, saved.accentColor)
+            assertEquals(mode == CajuzAppearanceMode.DARK,
+                colorsForTheme(saved.appearanceMode.resolve(false), saved.accentColor).isDark)
+            assertEquals(mode != CajuzAppearanceMode.LIGHT,
+                colorsForTheme(saved.appearanceMode.resolve(true), saved.accentColor).isDark)
+        }
+    }
+
+    @Test fun allFourteenVariantsHaveReadableAccentsAndOutgoingBubbles() {
+        for (mode in listOf(WuppThemeMode.LIGHT, WuppThemeMode.AMOLED)) {
+            val outgoing = WuppAccentColor.carluzChoices.map { accent ->
+                val colors = colorsForTheme(mode, accent)
+                for (surface in listOf(colors.appSurface, colors.elevatedBar)) {
+                    assertTrue("$mode $accent accent", paletteContrast(colors.accentGreen, surface) >= 4.5f)
+                    assertTrue("$mode $accent bright", paletteContrast(colors.brightGreen, surface) >= 4.5f)
+                }
+                assertTrue("$mode $accent pill", paletteContrast(colors.pillActiveText, colors.pillActiveBg) >= 4.5f)
+                assertTrue("$mode $accent bubble", paletteContrast(colors.textPrimary, colors.outgoingBubble) >= 4.5f)
+                colors.outgoingBubble
+            }
+            assertEquals(7, outgoing.toSet().size)
+        }
     }
 }

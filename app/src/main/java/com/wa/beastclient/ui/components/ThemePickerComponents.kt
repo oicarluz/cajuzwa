@@ -3,7 +3,6 @@ package com.wa.beastclient.ui.components
 import com.wa.beastclient.core.i18n.appString
 
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,12 +26,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PhoneIphone
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -74,10 +70,12 @@ import androidx.compose.ui.unit.sp
 import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppAccentColor
-import com.wa.beastclient.ui.theme.WuppThemeMode
-import com.wa.beastclient.ui.theme.colorsForTheme
+import com.wa.beastclient.ui.theme.CajuzAppearanceMode
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.wa.beastclient.ui.theme.contrastingContentColor
-import com.wa.beastclient.ui.theme.resolvePlatformDynamicColorScheme
 import com.wa.beastclient.ui.theme.WuppTextSize
 import com.wa.beastclient.ui.theme.WuppRadius
 import androidx.compose.ui.res.stringResource
@@ -96,27 +94,11 @@ fun ThemeSelectorGrid(
     onToggleBubbleTails: ((Boolean) -> Unit)? = null,
     bubbleTailOnTop: Boolean = false,
     onToggleBubbleTailOnTop: ((Boolean) -> Unit)? = null,
-    customOutgoingBubbleArgb: Long = 0L,
-    customIncomingBubbleArgb: Long = 0L,
-    onCustomBubbleColorsChange: ((Long, Long) -> Unit)? = null,
+    appearanceMode: CajuzAppearanceMode = CajuzAppearanceMode.LIGHT,
+    onSelectAppearanceMode: ((CajuzAppearanceMode) -> Unit)? = null,
     extraContent: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalWaColors.current
-    val selectedTheme = WuppThemeMode.LIGHT
-
-    val bubbleSwatches = remember {
-        listOf(
-            0L to appString(R.string.theme_picker_theme),
-            0xFF0E5A4AL to appString(R.string.theme_picker_emerald),
-            0xFF1E3A8AL to appString(R.string.theme_picker_indigo),
-            0xFF6B21A8L to appString(R.string.theme_picker_plum),
-            0xFF831843L to appString(R.string.theme_picker_rose),
-            0xFF78350FL to appString(R.string.theme_picker_bronze),
-            0xFF15222BL to appString(R.string.theme_picker_slate),
-            0xFF0A0A0AL to appString(R.string.theme_picker_pitch)
-        )
-    }
-
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -124,97 +106,72 @@ fun ThemeSelectorGrid(
         extraContent?.invoke()
 
         if (onSelectAccent != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = appString(R.string.theme_picker_accent_color, selectedAccent.label),
-                    color = colors.textSecondary,
-                    fontSize = WuppTextSize.Label,
-                    fontWeight = FontWeight.Medium
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val themeBase = colorsForTheme(
-                        mode = selectedTheme,
-                        accent = WuppAccentColor.DEFAULT
-                    )
-                    WuppAccentColor.entries.forEach { accent ->
-                        val isSelected = accent == selectedAccent
-                        val swatchColor = if (accent == WuppAccentColor.DEFAULT) {
-                            themeBase.brightGreen
-                        } else {
-                            Color(accent.brightArgb)
-                        }
+            Text(
+                text = stringResource(R.string.carluz_appearance_color),
+                color = colors.textPrimary,
+                fontSize = WuppTextSize.Body,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WuppAccentColor.carluzChoices.forEach { accent ->
+                    val selected = accent == selectedAccent
+                    val label = stringResource(accent.labelRes)
+                    val swatch = if (accent == WuppAccentColor.DEFAULT) {
+                        com.wa.beastclient.ui.theme.WaLightColors.brightGreen
+                    } else Color(accent.brightArgb)
+                    Box(
+                        modifier = Modifier.size(48.dp)
+                            .selectable(selected, role = Role.RadioButton, onClick = { onSelectAccent(accent) })
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(swatchColor)
+                            modifier = Modifier.size(34.dp)
+                                .background(swatch, CircleShape)
                                 .border(
-                                    width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) colors.textPrimary else colors.divider,
-                                    shape = CircleShape
-                                )
-                                .clickable {
-                                    onSelectAccent(accent)
-                                },
+                                    if (selected) 2.5.dp else 1.dp,
+                                    if (selected) colors.textPrimary else colors.divider,
+                                    CircleShape
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = accent.label,
-                                    tint = swatchColor.contrastingContentColor(),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            if (selected) Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = swatch.contrastingContentColor(),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
             }
         }
-
-        if (onCustomBubbleColorsChange != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.ui_theme_picker_outgoing_bubble_tint),
-                    color = colors.textSecondary,
-                    fontSize = WuppTextSize.Label,
-                    fontWeight = FontWeight.Medium
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val defaultPreview = colorsForTheme(selectedTheme, selectedAccent).outgoingBubble
-                    bubbleSwatches.forEach { (argb, label) ->
-                        val isSelected = customOutgoingBubbleArgb == argb
-                        val chipColor = if (argb == 0L) defaultPreview else Color(argb)
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(chipColor)
-                                .border(
-                                    width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) colors.brightGreen else colors.divider,
-                                    shape = CircleShape
-                                )
-                                .clickable { onCustomBubbleColorsChange(argb, customIncomingBubbleArgb) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (isSelected) {
-                                Icon(Icons.Rounded.CheckCircle, label, tint = Color.White, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
+        if (onSelectAppearanceMode != null) {
+            Text(
+                text = stringResource(R.string.carluz_appearance_mode),
+                color = colors.textPrimary,
+                fontSize = WuppTextSize.Body,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CajuzAppearanceMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = mode == appearanceMode,
+                        onClick = { onSelectAppearanceMode(mode) },
+                        label = { Text(stringResource(mode.labelRes)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            labelColor = colors.textPrimary,
+                            selectedContainerColor = colors.pillActiveBg,
+                            selectedLabelColor = colors.pillActiveText
+                        )
+                    )
                 }
             }
         }
@@ -330,66 +287,6 @@ fun ThemeSelectorGrid(
         }
 
     }
-}
-
-@Composable
-fun ThemePickerDialog(
-    onDismiss: () -> Unit,
-    selectedAccent: WuppAccentColor = WuppAccentColor.DEFAULT,
-    onSelectAccent: ((WuppAccentColor) -> Unit)? = null,
-    bubbleCornerRadiusDp: Int = 17,
-    onBubbleCornerRadiusChange: ((Int) -> Unit)? = null,
-    bubbleTails: Boolean = true,
-    onToggleBubbleTails: ((Boolean) -> Unit)? = null,
-    bubbleTailOnTop: Boolean = false,
-    onToggleBubbleTailOnTop: ((Boolean) -> Unit)? = null,
-    customOutgoingBubbleArgb: Long = 0L,
-    customIncomingBubbleArgb: Long = 0L,
-    onCustomBubbleColorsChange: ((Long, Long) -> Unit)? = null,
-    extraContent: (@Composable () -> Unit)? = null
-) {
-    val colors = LocalWaColors.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.elevatedBar,
-        titleContentColor = colors.textPrimary,
-        textContentColor = colors.textSecondary,
-        title = {
-            Text(
-                text = stringResource(R.string.settings_section_appearance),
-                fontWeight = FontWeight.SemiBold,
-                fontSize = WuppTextSize.Headline
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(420.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                ThemeSelectorGrid(
-                    selectedAccent = selectedAccent,
-                    onSelectAccent = onSelectAccent,
-                    bubbleCornerRadiusDp = bubbleCornerRadiusDp,
-                    onBubbleCornerRadiusChange = onBubbleCornerRadiusChange,
-                    bubbleTails = bubbleTails,
-                    onToggleBubbleTails = onToggleBubbleTails,
-                    bubbleTailOnTop = bubbleTailOnTop,
-                    onToggleBubbleTailOnTop = onToggleBubbleTailOnTop,
-                    customOutgoingBubbleArgb = customOutgoingBubbleArgb,
-                    customIncomingBubbleArgb = customIncomingBubbleArgb,
-                    onCustomBubbleColorsChange = onCustomBubbleColorsChange,
-                    extraContent = extraContent
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.common_done), color = colors.brightGreen)
-            }
-        }
-    )
 }
 
 @Composable

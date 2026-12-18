@@ -73,6 +73,24 @@ enum class WuppThemeMode(
     }
 }
 
+/** The three appearance choices for Carluz, separate from older named themes. */
+enum class CajuzAppearanceMode(
+    val storageKey: String,
+    @androidx.annotation.StringRes val labelRes: Int
+) {
+    LIGHT("light", R.string.wupp_theme_mode_light_label),
+    DARK("dark", R.string.carluz_appearance_dark),
+    SYSTEM("system", R.string.carluz_appearance_system);
+
+    fun resolve(systemDark: Boolean): WuppThemeMode =
+        if (this == DARK || (this == SYSTEM && systemDark)) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT
+
+    companion object {
+        fun fromStorageKey(key: String?): CajuzAppearanceMode =
+            entries.firstOrNull { it.storageKey == key } ?: LIGHT
+    }
+}
+
 enum class WuppFontStyle(
     val storageKey: String,
     @androidx.annotation.StringRes val labelRes: Int,
@@ -133,6 +151,15 @@ enum class WuppAccentColor(
     val label: String get() = appString(labelRes)
 
     companion object {
+        // Screenshot order: the two greens, blue, violet, rose, amber and cyan.
+        val carluzChoices = listOf(DEFAULT, EMERALD, OCEAN, VIOLET, ROSE, AMBER, CYAN)
+
+        fun forCarluz(key: String?): WuppAccentColor =
+            when (val color = fromStorageKey(key)) {
+                PINK -> ROSE
+                else -> color
+            }
+
         fun fromStorageKey(key: String?): WuppAccentColor =
             entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: DEFAULT
     }
@@ -507,7 +534,34 @@ fun colorsForTheme(
     if (customIncomingBubbleArgb != 0L) {
         resolved = resolved.copy(incomingBubble = Color(customIncomingBubbleArgb))
     }
+    if (mode == WuppThemeMode.LIGHT || mode == WuppThemeMode.AMOLED) {
+        if (dynamicScheme == null) {
+            val surfaces = listOf(resolved.appSurface, resolved.elevatedBar)
+            resolved = resolved.copy(
+                accentGreen = ensurePaletteContrast(resolved.accentGreen, resolved.textPrimary, surfaces),
+                brightGreen = ensurePaletteContrast(resolved.brightGreen, resolved.textPrimary, surfaces),
+                pillActiveText = ensurePaletteContrast(
+                    resolved.pillActiveText, resolved.textPrimary, listOf(resolved.pillActiveBg)
+                )
+            )
+        }
+    }
     return resolved
+}
+
+internal fun paletteContrast(first: Color, second: Color): Float {
+    val a = first.luminance() + 0.05f
+    val b = second.luminance() + 0.05f
+    return maxOf(a, b) / minOf(a, b)
+}
+
+private fun ensurePaletteContrast(color: Color, ink: Color, surfaces: List<Color>): Color {
+    if (surfaces.all { paletteContrast(color, it) >= 4.5f }) return color
+    for (step in 1..20) {
+        val candidate = blendRgb(color, ink, step / 20f)
+        if (surfaces.all { paletteContrast(candidate, it) >= 4.5f }) return candidate
+    }
+    return ink
 }
 
 val LocalWaColors = staticCompositionLocalOf { WaLightColors }

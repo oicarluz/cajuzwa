@@ -19,7 +19,7 @@ import com.wa.beastclient.ui.theme.WuppAccentColor
 import com.wa.beastclient.ui.theme.WuppBubbleStyle
 import com.wa.beastclient.ui.theme.WuppClockFormat
 import com.wa.beastclient.ui.theme.WuppFontStyle
-import com.wa.beastclient.ui.theme.WuppThemeMode
+import com.wa.beastclient.ui.theme.CajuzAppearanceMode
 import com.wa.beastclient.ui.theme.WuppTickStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -200,6 +200,7 @@ data class GlobalStealthConfig(
     /** Messages forwarded from Wupp go out as new messages, without WhatsApp's "Forwarded" label. */
     val hideForwardedFlag: Boolean = false,
     val accentColor: WuppAccentColor = WuppAccentColor.DEFAULT,
+    val appearanceMode: CajuzAppearanceMode = CajuzAppearanceMode.LIGHT,
     /** Take photos and videos inside Wupp (CameraX). Off = hand off to the phone's camera app. */
     val useInAppCamera: Boolean = true,
     val offlineMode: Boolean = false,
@@ -297,7 +298,6 @@ data class GlobalStealthConfig(
     val highRefreshRate: Boolean get() = true
     val dynamicMaterialYou: Boolean get() = false
     val compactChatRows: Boolean get() = false
-    val themeMode: WuppThemeMode get() = WuppThemeMode.LIGHT
     val clockFormat: WuppClockFormat get() = WuppClockFormat.SYSTEM
     val hideHomeCameraShortcut: Boolean get() = false
     val hideStealthStatusBadges: Boolean get() = false
@@ -406,7 +406,7 @@ object StealthMatrixManager {
     private const val KEY_DISAPPEARING_IMMUNITY = "disappearing_immunity"
     private const val KEY_HIDE_FORWARDED_FLAG = "hide_forwarded_flag"
     private const val KEY_DARK_THEME = "dark_theme"
-    private const val KEY_THEME_MODE = "app_theme_mode"
+    private const val KEY_APPEARANCE_MODE = "carluz_appearance_mode"
     private const val KEY_ACCENT_COLOR = "app_accent_color"
     private const val KEY_CHAT_WALLPAPER_URI = "chat_wallpaper_uri"
     private const val KEY_CHAT_WALLPAPER_DIM = "chat_wallpaper_dim"
@@ -573,7 +573,8 @@ object StealthMatrixManager {
             ghostOutboundGuardPrompt = prefs.getBoolean(KEY_GHOST_GUARD_PROMPT, false),
             disappearingImmunity = prefs.getBoolean(KEY_DISAPPEARING_IMMUNITY, true),
             hideForwardedFlag = prefs.getBoolean(KEY_HIDE_FORWARDED_FLAG, false),
-            accentColor = WuppAccentColor.fromStorageKey(prefs.getString(KEY_ACCENT_COLOR, null)),
+            accentColor = WuppAccentColor.forCarluz(prefs.getString(KEY_ACCENT_COLOR, null)),
+            appearanceMode = CajuzAppearanceMode.fromStorageKey(prefs.getString(KEY_APPEARANCE_MODE, null)),
             useInAppCamera = prefs.getBoolean(KEY_USE_IN_APP_CAMERA, true),
             offlineMode = prefs.getBoolean(KEY_OFFLINE_MODE, false),
             separateGroupsAndChats = prefs.getBoolean(KEY_SEPARATE_GROUPS_CHATS, false),
@@ -666,7 +667,7 @@ object StealthMatrixManager {
                 .putBoolean(KEY_GHOST_GUARD_PROMPT, updated.ghostOutboundGuardPrompt)
                 .putBoolean(KEY_DISAPPEARING_IMMUNITY, updated.disappearingImmunity)
                 .putBoolean(KEY_HIDE_FORWARDED_FLAG, updated.hideForwardedFlag)
-                .putString(KEY_THEME_MODE, updated.themeMode.storageKey)
+                .putString(KEY_APPEARANCE_MODE, updated.appearanceMode.storageKey)
                 .putString(KEY_ACCENT_COLOR, updated.accentColor.storageKey)
                 .putBoolean(KEY_DARK_THEME, false)
                 .putBoolean(KEY_USE_SYSTEM_FONT, updated.useSystemFont)
