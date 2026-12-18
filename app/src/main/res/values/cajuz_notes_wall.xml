@@ -2,7 +2,7 @@
     <string name="cajuz_wall_search">Search notes</string>
     <string name="cajuz_wall_layout">Switch between grid and list</string>
     <string name="cajuz_wall_capture">Write a note…</string>
-    <string name="cajuz_wall_new_list">New checklist</string>
+    <string name="cajuz_wall_new_list">Checklist</string>
     <string name="cajuz_wall_no_results">No matching notes.</string>
     <string name="cajuz_wall_title">Notes</string>
     <string name="cajuz_wall_pinned">Pinned</string>
@@ -28,4 +28,5 @@
     <string name="carluz_note_stalled">Sync not confirmed</string>
     <string name="carluz_note_offline">No connection</string>
     <string name="carluz_note_local">Stored only on this device</string>
+    <string name="cajuz_wall_new_text">Text</string>
 </resources>

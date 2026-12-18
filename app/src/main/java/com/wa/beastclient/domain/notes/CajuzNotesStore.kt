@@ -18,7 +18,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable
-internal data class CajuzNote(val id: String, val title: String, val body: String, val pinned: Boolean, val updated: Long) {
+internal data class CajuzNote(val id: String, val title: String, val body: String, val pinned: Boolean, val updated: Long,
+    val driveOwner: String? = null) {
     override fun toString(): String = "CajuzNote(redacted)"
 }
 
@@ -106,3 +107,14 @@ internal class CajuzNotesStore(context: Context) {
         const val maxBytes = 1024 * 1024
     }
 }
+
+/** Legacy notes belong only to their original Android profile and the first Drive owner that adopts them. */
+internal fun eligibleLegacyNotes(notes: List<CajuzNote>, owner: String): List<CajuzNote> =
+    notes.filter { note ->
+        (note.driveOwner == null || note.driveOwner == owner) &&
+            runCatching { java.util.UUID.fromString(note.id).toString() == note.id }.getOrDefault(false) &&
+            (note.title.isNotBlank() || note.body.isNotBlank())
+    }
+
+internal fun legacyNotesNotInDrive(notes: List<CajuzNote>, known: Set<String>): List<CajuzNote> =
+    notes.filterNot { it.id in known }

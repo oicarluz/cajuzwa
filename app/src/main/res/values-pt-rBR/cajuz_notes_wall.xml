@@ -2,7 +2,7 @@
     <string name="cajuz_wall_search">Buscar nas anotações</string>
     <string name="cajuz_wall_layout">Alternar entre mural e lista</string>
     <string name="cajuz_wall_capture">Escreva uma anotação…</string>
-    <string name="cajuz_wall_new_list">Nova lista</string>
+    <string name="cajuz_wall_new_list">Lista</string>
     <string name="cajuz_wall_no_results">Nenhuma anotação encontrada.</string>
     <string name="cajuz_wall_title">Anotações</string>
     <string name="cajuz_wall_pinned">Fixadas</string>
@@ -28,4 +28,5 @@
     <string name="carluz_note_stalled">Sincronização não confirmada</string>
     <string name="carluz_note_offline">Sem conexão</string>
     <string name="carluz_note_local">Salva só neste aparelho</string>
+    <string name="cajuz_wall_new_text">Texto</string>
 </resources>

@@ -1,6 +1,8 @@
 package com.wa.beastclient.ui.screens
 
 import androidx.annotation.StringRes
+import com.wa.beastclient.ui.components.CajuzFab
+import com.wa.beastclient.ui.components.cajuzFabInset
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -174,10 +176,12 @@ internal fun CajuzNotesWall(
             }
         }
     }
+    var createMenu by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
     LazyVerticalStaggeredGrid(
         columns = if (list) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(146.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = bottom + 18.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = bottom + 88.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp),
         verticalItemSpacing = 10.dp,
     ) {
@@ -193,22 +197,6 @@ internal fun CajuzNotesWall(
             }
         }
         above()
-        if (ready) item("capture", span = StaggeredGridItemSpan.FullLine) {
-            Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 2.dp, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ onNew(false) }, Modifier.weight(1f), enabled = !busy) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Rounded.Add, contentDescription = null)
-                            Text(stringResource(R.string.cajuz_wall_capture))
-                        }
-                    }
-                    IconButton({ onNew(true) }, enabled = !busy) {
-                        Icon(Icons.Rounded.Checklist, stringResource(R.string.cajuz_wall_new_list))
-                    }
-                }
-            }
-        }
         if (pinned.isNotEmpty()) {
             item("pinned", span = StaggeredGridItemSpan.FullLine) {
                 Text(stringResource(R.string.cajuz_wall_pinned), style = MaterialTheme.typography.labelLarge)
@@ -225,6 +213,19 @@ internal fun CajuzNotesWall(
             Text(stringResource(if (searchKey.isBlank()) R.string.cajuz_wall_empty else R.string.cajuz_wall_no_results),
                 Modifier.padding(10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+    if (ready && !busy) Box(Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottom)) {
+        CajuzFab(onClick = { createMenu = true }) {
+            Icon(Icons.Rounded.Add, stringResource(R.string.carluz_drive_new_note))
+        }
+        DropdownMenu(expanded = createMenu, onDismissRequest = { createMenu = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_wall_new_text)) },
+                onClick = { createMenu = false; onNew(false) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.cajuz_wall_new_list)) },
+                leadingIcon = { Icon(Icons.Rounded.Checklist, null) },
+                onClick = { createMenu = false; onNew(true) })
+        }
+    }
     }
 }
 

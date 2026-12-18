@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.google.*
 import com.wa.beastclient.domain.notes.CajuzNotesStore
+import com.wa.beastclient.domain.notes.CajuzNote
+import com.wa.beastclient.domain.notes.eligibleLegacyNotes
+import com.wa.beastclient.domain.notes.legacyNotesNotInDrive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -35,6 +38,7 @@ private data class DriveEdit(
     val data: Map<String, Any>,
     val basis: List<DriveOp> = emptyList(),
     val noteStyle: DriveNoteStyle = DriveNoteStyle(),
+    val local: CajuzNote? = null,
 )
 private fun DriveOp.field(key: String) = data?.get(key) as? String ?: ""
 private fun drivePosition(op: DriveOp) = (op.data?.get("position") as? Number)?.toDouble() ?: 0.0
@@ -62,8 +66,7 @@ internal fun GoogleDrivePane(
     var board by remember(journal) { mutableStateOf<String?>(null) }
     var edit by remember(journal) { mutableStateOf<DriveEdit?>(null) }
     var deletion by remember(journal) { mutableStateOf<DriveEdit?>(null) }
-    var copyLocal by remember(journal) { mutableStateOf(false) }
-    var copiedCount by remember(journal) { mutableStateOf<Int?>(null) }
+    var legacyNotes by remember(journal) { mutableStateOf(emptyList<CajuzNote>()) }
     val localStore = remember(context) { CajuzNotesStore(context) }
     var conflict by remember(journal) { mutableStateOf<List<DriveOp>?>(null) }
     suspend fun guard() { check(currentAccount(owner)) }
@@ -81,11 +84,42 @@ internal fun GoogleDrivePane(
             guard()
             journal.records().also { driveHeads(it.map(DriveRecord::op)) }
         }
+        if (notes) legacyNotes = withContext(Dispatchers.IO) {
+            guard()
+            localStore.load(accountScope).getOrThrow().filter { it.driveOwner == null || it.driveOwner == owner.subject }
+        }
+    }
+    suspend fun importAfterPull() = withContext(Dispatchers.IO) {
+        guard()
+        // Never recreate an entity with a remote history (including tombstones or conflicts).
+        val local = localStore.load(accountScope).getOrThrow()
+        val ids = journal.records().map { it.op.entityId }.toSet()
+        val candidates = eligibleLegacyNotes(local, owner.subject)
+        val claim = candidates.filter { it.driveOwner == null }.map { it.id }.toSet()
+        if (claim.isNotEmpty()) localStore.update(accountScope) { rows ->
+            rows.map { if (it.id in claim && it.driveOwner == null) it.copy(driveOwner = owner.subject) else it }
+        }.getOrThrow()
+        var queued = false
+        for (note in legacyNotesNotInDrive(candidates, ids)) {
+            guard()
+            sync.enqueue(DriveOp.create("note", entityId = note.id,
+                data = mapOf("title" to note.title, "body" to note.body), noteStyle = DriveNoteStyle(pinned = note.pinned)))
+            queued = true
+        }
+        queued
     }
     suspend fun refresh(access: VerifiedGoogleAccess?) {
         busy = true
         error = false
-        try { reload(); update(access); reload() }
+        try {
+            reload()
+            update(access)
+            if (notes && access != null && importAfterPull()) {
+                reload()
+                update(access)
+            }
+            reload()
+        }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             error = true
@@ -117,6 +151,10 @@ internal fun GoogleDrivePane(
     val allCards = active.filter { it.kind == "card" && it.field("boardId") == selectedBoard?.entityId }
     val activeNotes = active.filter { it.kind == "note" }.sortedBy { it.field("title") }
     val disputes = heads.filter { it.size > 1 && if (notes) it.first().kind == "note" else it.first().kind != "note" }
+    val visibleLegacy = remember(legacyNotes, records) {
+        val known = records.orEmpty().map { it.op.entityId }.toSet()
+        legacyNotesNotInDrive(legacyNotes, known).associateBy { it.id }
+    }
     val pending = records?.any { it.pending } == true
     val pendingNotes = remember(records) {
         records.orEmpty().filter { it.pending && it.op.kind == "note" }.map { it.op.entityId }.toSet()
@@ -128,6 +166,25 @@ internal fun GoogleDrivePane(
             busy = true
             error = false
             try {
+                val local = draft.local
+                if (local != null) {
+                    withContext(Dispatchers.IO) {
+                        guard()
+                        localStore.update(accountScope) { rows ->
+                            rows.mapNotNull { existing ->
+                                if (existing.id != local.id) existing
+                                else if (data == null) null
+                                else existing.copy(title = data.getValue("title") as String,
+                                    body = data.getValue("body") as String, pinned = noteStyle?.pinned ?: existing.pinned,
+                                    updated = System.currentTimeMillis())
+                            }
+                        }.getOrThrow()
+                    }
+                    edit = null
+                    deletion = null
+                    refresh(verified.takeIf { online })
+                    return@launch
+                }
                 val op = draft.basis.firstOrNull()?.let { base ->
                     DriveOp.create(draft.kind, base.entityId, draft.basis.map(DriveOp::opId), data, noteStyle)
                 } ?: DriveOp.create(draft.kind, data = data, noteStyle = noteStyle)
@@ -136,7 +193,7 @@ internal fun GoogleDrivePane(
                 deletion = null
                 conflict = null
                 reload()
-                update(verified)
+                update(verified.takeIf { online })
                 reload()
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = true }
@@ -144,40 +201,10 @@ internal fun GoogleDrivePane(
         }
     }
     fun draftFor(op: DriveOp) = DriveEdit(op.kind, op.data.orEmpty(), listOf(op), op.noteStyle ?: DriveNoteStyle())
-    fun importLocalNotes() {
-        if (busy || verified == null) return
-        busy = true
-        copyLocal = false
-        copiedCount = null
-        scope.launch {
-            try {
-                // Pull first so an edit, conflict or tombstone already in Drive prevents a duplicate copy.
-                update(verified)
-                copiedCount = withContext(Dispatchers.IO) {
-                    guard()
-                    val local = localStore.load(accountScope).getOrThrow()
-                    val known = journal.records().map { it.op.entityId }.toMutableSet()
-                    var queued = 0
-                    for (note in local) {
-                        guard()
-                        val stableId = runCatching { java.util.UUID.fromString(note.id).toString() }.getOrNull()
-                            ?.takeIf { it == note.id } ?: continue
-                        if (note.title.isBlank() && note.body.isBlank() || !known.add(stableId)) continue
-                        val operation = DriveOp.create("note", entityId = stableId, data = mapOf(
-                            "title" to note.title, "body" to note.body), noteStyle = DriveNoteStyle(pinned = note.pinned))
-                        sync.enqueue(operation)
-                        queued++
-                    }
-                    queued
-                }
-                reload()
-                update(verified)
-                reload()
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { error = true }
-            finally { busy = false }
-        }
-    }
+    fun noteDraft(id: String): DriveEdit = visibleLegacy[id]?.let {
+        DriveEdit("note", mapOf("title" to it.title, "body" to it.body),
+            noteStyle = DriveNoteStyle(pinned = it.pinned), local = it)
+    } ?: draftFor(activeNotes.first { it.entityId == id })
     fun revise(op: DriveOp) { edit = draftFor(op) }
     val refreshFromScreen = {
         if (verified == null || error) onConnect() else scope.launch { refresh(verified) }
@@ -187,7 +214,6 @@ internal fun GoogleDrivePane(
     Box(Modifier.fillMaxSize()) {
         CajuzPullRefreshBox(busy, !busy, refreshFromScreen, Modifier.fillMaxSize()) {
             if (notes) {
-                val byId = activeNotes.associateBy { it.entityId }
                 CajuzNotesWall(
                     notes = activeNotes.map { op ->
                         val status = when {
@@ -197,29 +223,22 @@ internal fun GoogleDrivePane(
                             else -> NoteDriveStatus.CONFIRMED
                         }
                         CajuzWallNote(op.entityId, op.field("title"), op.field("body"), op.noteStyle ?: DriveNoteStyle(), status)
+                    } + visibleLegacy.values.map { note ->
+                        CajuzWallNote(note.id, note.title, note.body, DriveNoteStyle(pinned = note.pinned),
+                            if (online) NoteDriveStatus.PENDING else NoteDriveStatus.OFFLINE)
                     },
                     bottom = bottomPadding, ready = records != null, busy = busy,
                     onNew = { checklist -> edit = DriveEdit("note", mapOf("title" to "", "body" to if (checklist) "- [ ] " else "")) },
-                    onOpen = { revise(byId.getValue(it.id)) },
+                    onOpen = { edit = noteDraft(it.id) },
                     onPin = {
-                        val note = byId.getValue(it.id)
-                        commit(draftFor(note), note.data, it.style.copy(pinned = !it.style.pinned))
+                        val draft = noteDraft(it.id)
+                        commit(draft, draft.data, it.style.copy(pinned = !it.style.pinned))
                     },
                     onToggle = { item, body ->
-                        val note = byId.getValue(item.id)
-                        commit(draftFor(note), note.data.orEmpty() + ("body" to body), item.style)
+                        val draft = noteDraft(item.id)
+                        commit(draft, draft.data + ("body" to body), item.style)
                     },
                 ) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                    Column {
-                        if (verified != null) TextButton(onClick = { copyLocal = true }, enabled = !busy) {
-                            Text(stringResource(R.string.carluz_notes_copy_local))
-                        }
-                        copiedCount?.takeUnless { error }?.let { count ->
-                            Text(stringResource(R.string.carluz_notes_copy_result, count))
-                        }
-                    }
-                }
                 if (busy) item("note-loading", span = StaggeredGridItemSpan.FullLine) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
@@ -312,7 +331,7 @@ internal fun GoogleDrivePane(
             var style by remember { mutableStateOf(draft.noteStyle) }
             val isNote = draft.kind == "note"
             var column by remember { mutableStateOf(draft.data["columnId"] as? String ?: "") }
-            val canDelete = draft.basis.size == 1 || draft.basis.any { it.deleted }
+            val canDelete = draft.local != null || draft.basis.size == 1 || draft.basis.any { it.deleted }
             val noteEditor = draft.kind == "note"
             CajuzDriveEditor(noteEditor, onDismissRequest = { if (!busy) edit = null },
                 title = {
@@ -350,7 +369,7 @@ internal fun GoogleDrivePane(
                                 }
                             }
                         }
-                        if (draft.basis.isNotEmpty() && canDelete) TextButton(onClick = { deletion = draft; edit = null }, enabled = !busy) {
+                        if (canDelete) TextButton(onClick = { deletion = draft; edit = null }, enabled = !busy) {
                             Text(stringResource(R.string.carluz_drive_delete))
                         }
                     }
@@ -370,13 +389,6 @@ internal fun GoogleDrivePane(
                 dismissButton = { TextButton(onClick = { edit = null }, enabled = !busy) { Text(stringResource(R.string.common_cancel)) } })
         }
     }
-    if (copyLocal) AlertDialog(
-        onDismissRequest = { copyLocal = false },
-        title = { Text(stringResource(R.string.carluz_notes_copy_local)) },
-        text = { Text(stringResource(R.string.carluz_notes_copy_explain)) },
-        confirmButton = { TextButton(onClick = ::importLocalNotes) { Text(stringResource(R.string.carluz_notes_copy_action)) } },
-        dismissButton = { TextButton(onClick = { copyLocal = false }) { Text(stringResource(R.string.common_cancel)) } },
-    )
     deletion?.let { draft ->
         AlertDialog(onDismissRequest = { if (!busy) deletion = null },
             title = { Text(stringResource(R.string.carluz_drive_delete_question)) },

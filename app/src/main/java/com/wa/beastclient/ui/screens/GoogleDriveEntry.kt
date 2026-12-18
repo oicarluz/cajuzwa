@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -64,17 +63,11 @@ internal fun GoogleDriveEntry(
             }
         }
         val selected = config
-        var showLocal by remember { mutableStateOf(false) }
-        BackHandler(enabled = showLocal) { showLocal = false }
         Column(Modifier.fillMaxSize()) {
             if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
             else if (selected != null && GoogleModule.DRIVE in selected.modules) {
-                if (error) Text(stringResource(R.string.carluz_drive_error))
-                if (notes) TextButton(onClick = { showLocal = !showLocal }) {
-                    Text(stringResource(if (showLocal) R.string.carluz_notes_show_drive else R.string.carluz_notes_show_local))
-                }
-                if (showLocal && notes) Box(Modifier.weight(1f)) { legacy() }
-                else Box(Modifier.weight(1f)) {
+                if (error && !notes) Text(stringResource(R.string.carluz_drive_error))
+                Box(Modifier.weight(1f)) {
                     GoogleDrivePane(account, selected.owner, notes, bottom, onOpenSettings, token, online, { renewal++ }) { expected ->
                         val latest = binding.settings()
                         latest?.owner?.subject == expected.subject && GoogleModule.DRIVE in latest.modules

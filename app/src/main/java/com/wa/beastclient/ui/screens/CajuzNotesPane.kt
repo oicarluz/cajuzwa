@@ -54,7 +54,7 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
         LaunchedEffect(attempt) {
             busy = true
             val result = withContext(Dispatchers.IO) { store.load(account) }
-            result.onSuccess { notes = it; loaded = true }.onFailure { failed = true }
+            result.onSuccess { notes = it.filter { note -> note.driveOwner == null }; loaded = true }.onFailure { failed = true }
             busy = false
         }
 
@@ -64,7 +64,7 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                 failed = false
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { store.update(account, edit) }
-                    result.onSuccess { notes = it; editor = null }.onFailure { failed = true }
+                    result.onSuccess { notes = it.filter { note -> note.driveOwner == null }; editor = null }.onFailure { failed = true }
                     busy = false
                 }
             }
