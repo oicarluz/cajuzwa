@@ -29,12 +29,17 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         } else journal.put(DriveRecord(op, pending = true))
     }
 
-    /** Refresh before preparing an edit; any concurrent remote write stays an independent head. */
+    /**
+     * With verified network access refresh first; otherwise journal against the same local head
+     * the editor displayed. Never reparent an offline edit over a remote revision on reconnect.
+     */
     suspend fun editTrip(
-        remote: DriveRemote, entityId: String, expectedParent: String, draft: DriveTrip,
+        remote: DriveRemote?, entityId: String, expectedParent: String, draft: DriveTrip,
         checkAccount: suspend () -> Unit,
     ) = mutex.withLock {
-        syncLocked(remote, checkAccount)
+        currentCoroutineContext().ensureActive()
+        checkAccount()
+        if (remote != null) syncLocked(remote, checkAccount)
         val current = projectDriveTrips(journal.records()).singleOrNull { it.key == entityId }?.editableVersion
         if (current == null || current.key != expectedParent) throw DriveTripStaleException()
         if (current.trip != draft) {

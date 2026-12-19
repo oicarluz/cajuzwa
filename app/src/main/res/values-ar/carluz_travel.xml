@@ -2,6 +2,6 @@
 <resources>
     <string name="carluz_travel_edit">تعديل الرحلة</string>
     <string name="carluz_travel_edit_stale">تغيّرت هذه الرحلة على جهاز آخر. أغلقها وافتحها مجددًا قبل الحفظ.</string>
-    <string name="carluz_travel_edit_offline">اتصل بـ Google Drive قبل حفظ التعديل.</string>
+    <string name="carluz_travel_edit_offline">يُحفظ على هذا الجهاز وتتم مزامنته عند إعادة الاتصال بخدمة Google Drive.</string>
     <string name="carluz_travel_deleted_version">نسخة محذوفة</string>
 </resources>

@@ -112,7 +112,7 @@ internal fun TravelDrivePane(
                 Card(
                     onClick = { saveFailed = false; staleEdit = false; editor = TravelEditor(entry) },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = online && access != null && entry.editableVersion != null,
+                    enabled = entry.editableVersion != null,
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         if (entry.conflict) Text(stringResource(R.string.carluz_travel_conflict),
@@ -145,7 +145,7 @@ internal fun TravelDrivePane(
         val previous = opened?.editableVersion
         val refreshed = trips?.singleOrNull { it.key == opened?.key }?.editableVersion
         val stale = staleEdit || (opened != null && refreshed?.key != previous?.key)
-        val editOffline = opened != null && (!online || access == null)
+        val localSave = !online || access == null
         var title by remember(form) { mutableStateOf(previous?.trip?.title.orEmpty()) }
         var origin by remember(form) { mutableStateOf(previous?.trip?.origin.orEmpty()) }
         var destination by remember(form) { mutableStateOf(previous?.trip?.destination.orEmpty()) }
@@ -166,17 +166,18 @@ internal fun TravelDrivePane(
                         label = { Text(stringResource(R.string.carluz_travel_destination)) })
                     val error = when {
                         stale -> R.string.carluz_travel_edit_stale
-                        editOffline -> R.string.carluz_travel_edit_offline
                         saveFailed -> R.string.carluz_travel_save_error
                         else -> null
                     }
                     if (error != null) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
+                    else if (localSave) Text(stringResource(R.string.carluz_travel_edit_offline),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton = {
-                TextButton(enabled = draft != null && !saving && !stale && !editOffline, onClick = {
+                TextButton(enabled = draft != null && !saving && !stale, onClick = {
                     val trip = draft ?: return@TextButton
-                    if (saving || stale || editOffline) return@TextButton
+                    if (saving || stale) return@TextButton
                     saving = true
                     scope.launch {
                         try {
@@ -184,9 +185,11 @@ internal fun TravelDrivePane(
                                 checkAccount()
                                 if (opened == null) sync.enqueue(trip.operation())
                                 else {
-                                    val verified = checkNotNull(access)
-                                    check(verified.owner.subject == owner.subject)
-                                    sync.editTrip(GoogleDriveTransport(verified.token, travel = true),
+                                    val remote = access?.takeIf { online }?.let { verified ->
+                                        check(verified.owner.subject == owner.subject)
+                                        GoogleDriveTransport(verified.token, travel = true)
+                                    }
+                                    sync.editTrip(remote,
                                         opened.key, checkNotNull(previous).key, trip, ::checkAccount)
                                 }
                             }

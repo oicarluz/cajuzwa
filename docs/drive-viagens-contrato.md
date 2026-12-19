@@ -18,3 +18,11 @@ Viagens é pessoal. O Android e o Carluz Web reutilizam o Google do projeto Carl
 
 ## Limite desta entrega
 Entrada via botão próprio Viagens na barra ou dock inferior. O espaço Privado usa apenas a conta conectada. Não existe promoção automática de privado para compartilhado. Casal é um espaço futuro: não usa appDataFolder privado como se fosse compartilhável e não recebe lançamentos até passar teste com duas contas convidadas. Nenhum convite real é enviado pela homologação.
+
+## Edição sem conexão no Android
+
+- Com o Drive já vinculado ao perfil, é possível abrir uma viagem privada disponível neste aparelho, editar nome/origem/destino e salvar. A edição tem o mesmo entityId, novo opId e a revisão exibida como único pai. Não depende de token para gravar localmente.
+- A fila persiste no diário criptografado específico do perfil e da identidade Google. Ao voltar à tela com rede validada e o Drive autorizado para a mesma conta, sincroniza automaticamente. Não envia de outra conta. Não é um serviço permanente em segundo plano.
+- Uma edição posterior do mesmo aparelho pode referenciar outra edição pendente. O estado continua pendente até a revisão e sua cadeia ancestral serem confirmadas no Drive. O número de cartões não muda.
+- Se o outro cliente editou a mesma revisão enquanto este estava offline, ambas permanecem no mesmo cartão como versões em conflito; não escolhe nem sobrescreve uma versão automaticamente.
+- Aceite: com dados fictícios e a viagem já em cache, corte a rede, edite e salve, encerre/reabra o app ainda sem rede e confirme o valor pendente; reconecte usando o mesmo perfil e verifique uma única viagem no Web. Repita fazendo uma edição concorrente no Web enquanto o Android está offline e verifique as duas versões. Desligue o acesso ao Drive e confirme que o diário privado não aparece nem é enviado até reautorizar a mesma conta.

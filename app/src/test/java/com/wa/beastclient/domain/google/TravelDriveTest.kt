@@ -120,6 +120,107 @@ class TravelDriveTest {
         assertEquals(3, drive.records.size)
     }
 
+    @Test fun offlineEditsSurviveRestartAndReconnectionWithoutDuplicateTrips() = runBlocking {
+        val file = java.io.File.createTempFile("carluz-travel", ".json")
+        try {
+            val journal = FileJournal(file)
+            val drive = MemoryDrive()
+            val original = trip.operation()
+            val first = trip.copy(origin = "Aracaju")
+            val last = first.copy(destination = "Fortaleza")
+            val sync = DriveSync(journal)
+            sync.enqueue(original)
+            sync.sync(drive) {}
+            sync.editTrip(null, original.entityId, original.opId, first) {}
+            val firstQueued = projectDriveTrips(journal.records()).single().editableVersion!!
+            assertTrue(firstQueued.pending)
+            sync.editTrip(null, original.entityId, firstQueued.key, last) {}
+            val restarted = FileJournal(file)
+            val local = projectDriveTrips(restarted.records()).single()
+            assertEquals(last, local.trip)
+            assertTrue(local.pending)
+            assertEquals(1, drive.records.size)
+            assertEquals(listOf(firstQueued.key), restarted.records().single { it.op.opId == local.editableVersion!!.key }.op.parents)
+
+            val reopened = DriveSync(restarted)
+            reopened.sync(drive) {}
+            reopened.sync(drive) {}
+            val web = MemoryJournal()
+            DriveSync(web).sync(drive) {}
+            assertEquals(3, drive.records.size)
+            assertFalse(projectDriveTrips(restarted.records()).single().pending)
+            assertEquals(last, projectDriveTrips(web.records()).single().trip)
+            assertEquals(original.entityId, projectDriveTrips(web.records()).single().key)
+        } finally { file.delete() }
+    }
+
+    @Test fun offlineEditKeepsBothBranchesAndRefusesAChangedBinding() = runBlocking {
+        val journal = MemoryJournal()
+        val sync = DriveSync(journal)
+        val original = trip.operation()
+        val drive = MemoryDrive()
+        sync.enqueue(original)
+        sync.sync(drive) {}
+
+        val forbidden = runCatching {
+            sync.editTrip(null, original.entityId, original.opId, trip.copy(origin = "Natal")) {
+                error("Google binding no longer active")
+            }
+        }
+        assertTrue(forbidden.isFailure)
+        assertFalse(journal.records().any { it.pending })
+
+        val offlineDraft = trip.copy(destination = "Fortaleza")
+        sync.editTrip(null, original.entityId, original.opId, offlineDraft) {}
+        val stale = runCatching {
+            sync.editTrip(null, original.entityId, original.opId, trip.copy(title = "Antigo")) {}
+        }
+        assertTrue(stale.exceptionOrNull() is DriveTripStaleException)
+        val webDraft = trip.copy(origin = "Aracaju")
+        drive.create(drive.reserve(), webDraft.editOperation(original.entityId, original.opId))
+        val anotherAccount = MemoryDrive()
+        val abandoned = runCatching { sync.sync(anotherAccount) { error("Google binding no longer active") } }
+        assertTrue(abandoned.isFailure)
+        assertTrue(anotherAccount.records.isEmpty())
+        assertTrue(projectDriveTrips(journal.records()).single().pending)
+
+        DriveSync(journal).sync(drive) {}
+        val after = projectDriveTrips(journal.records()).single()
+        assertTrue(after.conflict)
+        assertFalse(after.pending)
+        assertNull(after.editableVersion)
+        assertEquals(setOf(offlineDraft, webDraft), after.versions.map { it.trip }.toSet())
+        assertEquals(3, drive.records.size)
+    }
+
+    @Test fun headStaysPendingWhenAnAncestorIsNotConfirmed() {
+        val original = trip.operation()
+        val head = trip.copy(origin = "Aracaju").editOperation(original.entityId, original.opId)
+        val state = projectDriveTrips(listOf(DriveRecord(head, false), DriveRecord(original, true))).single()
+        assertEquals(head.opId, state.editableVersion?.key)
+        assertTrue(state.pending)
+    }
+
+    /** Exercise rehydration with a new instance and real serialization, without Android Keystore. */
+    private class FileJournal(private val file: java.io.File) : DriveJournal {
+        override fun records(): List<DriveRecord> {
+            val contents = file.readText()
+            if (contents.isEmpty()) return emptyList()
+            val rows = org.json.JSONArray(contents)
+            return (0 until rows.length()).map { index ->
+                val row = rows.getJSONObject(index)
+                DriveRecord(DriveOp.read(row.getJSONObject("op")), row.getBoolean("pending"), row.opt("fileId") as? String)
+            }
+        }
+        override fun put(record: DriveRecord) {
+            val merged = records().associateBy { it.op.opId } + (record.op.opId to record)
+            val rows = org.json.JSONArray()
+            for (row in merged.values) rows.put(JSONObject().put("op", row.op.json())
+                .put("pending", row.pending).put("fileId", row.fileId ?: JSONObject.NULL))
+            file.writeText(rows.toString())
+        }
+    }
+
     private class MemoryJournal : DriveJournal {
         private val rows = linkedMapOf<String, DriveRecord>()
         override fun records() = rows.values.toList()

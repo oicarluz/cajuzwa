@@ -17,6 +17,6 @@
     <string name="carluz_travel_save_error">Não foi possível salvar a viagem</string>
     <string name="carluz_travel_edit">Editar viagem</string>
     <string name="carluz_travel_edit_stale">Esta viagem mudou em outro dispositivo. Feche e reabra antes de salvar.</string>
-    <string name="carluz_travel_edit_offline">Conecte-se ao Google Drive antes de salvar a edição.</string>
+    <string name="carluz_travel_edit_offline">Salva neste aparelho e sincroniza quando o Google Drive reconectar.</string>
     <string name="carluz_travel_deleted_version">Versão excluída</string>
 </resources>

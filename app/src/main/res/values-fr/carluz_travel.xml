@@ -2,6 +2,6 @@
 <resources>
     <string name="carluz_travel_edit">Modifier le voyage</string>
     <string name="carluz_travel_edit_stale">Ce voyage a changé sur un autre appareil. Fermez-le et rouvrez-le avant de l’enregistrer.</string>
-    <string name="carluz_travel_edit_offline">Connectez-vous à Google Drive avant d’enregistrer la modification.</string>
+    <string name="carluz_travel_edit_offline">Enregistré sur cet appareil. Synchronisation à la reconnexion de Google Drive.</string>
     <string name="carluz_travel_deleted_version">Version supprimée</string>
 </resources>

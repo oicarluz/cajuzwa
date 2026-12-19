@@ -17,6 +17,6 @@
     <string name="carluz_travel_save_error">Could not save this trip</string>
     <string name="carluz_travel_edit">Edit trip</string>
     <string name="carluz_travel_edit_stale">This trip changed on another device. Close and reopen it before saving.</string>
-    <string name="carluz_travel_edit_offline">Connect to Google Drive before saving this edit.</string>
+    <string name="carluz_travel_edit_offline">Saved on this device. Syncs when Google Drive reconnects.</string>
     <string name="carluz_travel_deleted_version">Deleted version</string>
 </resources>

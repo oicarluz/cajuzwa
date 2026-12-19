@@ -46,15 +46,24 @@ internal data class DriveTripItem(val key: String, val versions: List<DriveTripV
     val trip: DriveTrip get() = versions.firstNotNullOf { it.trip }
     val pending: Boolean get() = versions.any { it.pending }
     val conflict: Boolean get() = versions.size > 1
-    val editableVersion: DriveTripVersion? get() = versions.singleOrNull()?.takeIf { !it.pending && it.trip != null }
+    val editableVersion: DriveTripVersion? get() = versions.singleOrNull()?.takeIf { it.trip != null }
 }
 
 internal class DriveTripStaleException : IllegalStateException("Travel revision changed")
 
 internal fun projectDriveTrips(records: List<DriveRecord>): List<DriveTripItem> {
     if (records.any { !DriveNamespace.TRAVEL.accepts(it.op.kind) }) throw DriveIntegrityException()
-    val pending = records.filter { it.pending }.map { it.op.opId }.toSet()
-    return driveHeads(records.map { it.op }).mapNotNull { heads ->
+    val ops = records.map { it.op }
+    val headsByEntity = driveHeads(ops)
+    val children = mutableMapOf<String, MutableList<String>>()
+    for (op in ops) for (parent in op.parents) children.getOrPut(parent) { mutableListOf() }.add(op.opId)
+    val pending = records.filter { it.pending }.map { it.op.opId }.toMutableSet()
+    val work = ArrayDeque(pending)
+    while (work.isNotEmpty()) {
+        for (child in children[work.removeFirst()].orEmpty()) if (pending.add(child)) work.addLast(child)
+    }
+    // A head uploaded before its parent is not yet visible to another client.
+    return headsByEntity.mapNotNull { heads ->
         val versions = heads.map { op ->
             DriveTripVersion(op.opId, op.data?.let { data ->
                 DriveTrip(data.getValue("title") as String, data.getValue("origin") as String,
