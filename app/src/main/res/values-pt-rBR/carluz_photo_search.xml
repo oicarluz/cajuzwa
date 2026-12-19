@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_photo_search">Buscar foto</string>
+    <string name="carluz_photo_query">Local ou atividade</string>
+    <string name="carluz_photo_source">Wikimedia Commons · fotos reutilizáveis</string>
+    <string name="carluz_photo_search_error">Não foi possível buscar fotos. Verifique a conexão e tente novamente.</string>
+    <string name="carluz_photo_empty">Nenhuma foto reutilizável encontrada. Tente outro termo.</string>
+    <string name="carluz_photo_license">Licença</string>
+    <string name="carluz_photo_add_pdf">Adicionar PDF</string>
+</resources>

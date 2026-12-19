@@ -51,7 +51,7 @@ internal fun TravelDetailScreen(
     val timings = timingOrder?.takeIf { it.editable }?.versions?.singleOrNull()?.legs.orEmpty()
     val agendaSync = remember(agendaJournal) { DriveSync(agendaJournal) }
     var agendaOrder by remember(trip.key) { mutableStateOf<DriveAgendaVersions?>(null) }
-    var photoIds by remember(trip.key) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var activityPhotos by remember(trip.key) { mutableStateOf<Map<String, TravelMediaRecord>>(emptyMap()) }
     var agendaWarning by remember(trip.key) { mutableStateOf(false) }
     var agendaRevision by remember(trip.key) { mutableIntStateOf(0) }
     var now by remember(trip.key) { mutableStateOf(Instant.now()) }
@@ -109,10 +109,14 @@ internal fun TravelDetailScreen(
                     catch (_: Exception) { null }
                 }
             }
-            photoIds = withContext(Dispatchers.IO) {
+            activityPhotos = withContext(Dispatchers.IO) {
                 try {
-                    mediaRepo.list(trip.key).filter { it.offline && it.info.targetKind == "activity" && it.info.mime.startsWith("image/") }
-                        .groupBy { it.info.targetId }.mapValues { it.value.first().info.attachmentId }
+                    access?.let {
+                        try { mediaRepo.sync(trip.key, TravelMediaRemote(it)) }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { /* cached images still work offline */ }
+                    }
+                    selectedActivityPhotos(mediaRepo.list(trip.key))
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { emptyMap() }
             }
@@ -147,8 +151,11 @@ internal fun TravelDetailScreen(
     val items = agendaOrder?.takeIf { it.editable }?.versions?.singleOrNull()?.items.orEmpty()
     val returnLeg = directReturnLeg(data)
     val hasReturn = timings.any { it.key == directReturnKey } || transport.containsKey(directReturnKey)
-    val rows = travelTimelineRows(data, if (hasReturn) route + returnLeg else route, timings, items, transport.toMap(), prices.toMap(), photoIds, now)
-    val cover = rememberTravelPhoto(mediaRepo, trip.key, coverId, mediaRevision)
+    val rows = travelTimelineRows(data, if (hasReturn) route + returnLeg else route, timings, items, transport.toMap(), prices.toMap(),
+        activityPhotos.mapValues { it.value.info.attachmentId }, now, activityPhotos.mapValues { it.value.info.name })
+    val cover = rememberTravelPhotoDisplay(mediaRepo, trip.key, coverId, mediaRevision, access)
+    val selectedPhoto = rememberTravelPhotoDisplay(mediaRepo, trip.key, activity?.id?.let { activityPhotos[it]?.info?.attachmentId },
+        mediaRevision + agendaRevision, access)
     val cities = listOf("origin" to data.origin) + route.map { it.key.to to it.to }.filter { it.first != "destination" } + ("destination" to data.destination)
     val canAgenda = agendaOrder?.editable == true && active && !busy
     fun requestRemoval(row: TravelTimelineRow) {
@@ -183,7 +190,8 @@ internal fun TravelDetailScreen(
                     }
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("travel-detail"),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TravelHero(data.title, (cities.map { it.second } + if (hasReturn) listOf(data.origin) else emptyList()).joinToString(" → "), travelPeriodLabel(start, end), cover, onCover = onCover)
+                        TravelHero(data.title, (cities.map { it.second } + if (hasReturn) listOf(data.origin) else emptyList()).joinToString(" → "), travelPeriodLabel(start, end), cover?.bitmap, onCover = onCover)
+                        TravelPhotoAttribution(cover?.name)
                         OutlinedButton(onClick = onReturn, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Rounded.Flight, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -197,7 +205,7 @@ internal fun TravelDetailScreen(
                             Text(stringResource(R.string.carluz_travel_retry), color = MaterialTheme.colorScheme.error)
                         }
                         TravelTimeline(rows, start, end, now,
-                            photo = { attachment -> rememberTravelPhoto(mediaRepo, trip.key, attachment, mediaRevision + agendaRevision) },
+                            photo = { attachment -> rememberTravelPhotoDisplay(mediaRepo, trip.key, attachment, mediaRevision + agendaRevision, access)?.bitmap },
                             onRow = { row ->
                                 if (row.agenda == null) onTiming()
                                 else if (canAgenda) { activity = row.agenda; activityError = false; activityOpen = true }
@@ -345,7 +353,7 @@ internal fun TravelDetailScreen(
     }
     if (activityOpen) TravelActivitySheet(activity, cities,
         start.ifBlank { java.time.LocalDate.now().toString() }, activity?.id?.let { prices[it] }.orEmpty(),
-        busy, activityError, onDismiss = { activityOpen = false; activity = null; agendaRevision++ },
+        busy, activityError, initialPhoto = selectedPhoto, onDismiss = { activityOpen = false; activity = null; agendaRevision++ },
         onFlight = { activityOpen = false; activity = null; agendaRevision++; onFlight() },
         onSave = { item, price, photo ->
             val expected = agendaOrder
@@ -385,7 +393,10 @@ internal fun TravelDetailScreen(
                                 tripDetailsHeads(journal.records(), trip.key)
                             }
                         }
-                        photo?.let { withContext(Dispatchers.IO) { cachePickedTravelPhoto(mediaRepo, trip.key, "activity", item.id, it) } }
+                        photo?.let {
+                            withContext(Dispatchers.IO) { latestGuard(); cachePickedTravelPhoto(mediaRepo, trip.key, "activity", item.id, it) }
+                            activityPhotos = withContext(Dispatchers.IO) { selectedActivityPhotos(mediaRepo.list(trip.key)) }
+                        }
                         activityOpen = false; activity = null; agendaRevision++; revision++
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { activityError = true }

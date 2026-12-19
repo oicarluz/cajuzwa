@@ -2,9 +2,6 @@ package com.wa.beastclient.ui.screens
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import android.content.ContentResolver
-import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.google.*
-import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -43,69 +39,57 @@ import kotlinx.coroutines.withContext
 
 internal data class PickedTravelPhoto(val name: String, val bytes: ByteArray, val preview: ImageBitmap)
 
-internal fun readPickedTravelPhoto(resolver: ContentResolver, uri: Uri): PickedTravelPhoto {
-    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-        if (it.moveToFirst()) it.getString(0) else null
-    } ?: "image"
-    val out = ByteArrayOutputStream()
-    var oversized = false
-    resolver.openInputStream(uri)?.use { stream ->
-        val buffer = ByteArray(8192)
-        while (true) {
-            val size = stream.read(buffer)
-            if (size < 0) break
-            if (out.size() + size > TRAVEL_MEDIA_MAX) { oversized = true; break }
-            out.write(buffer, 0, size)
-        }
-    } ?: throw DriveIntegrityException()
-    // Preserve the existing encrypted media limit; resize large gallery photos rather than reject them.
-    if (oversized && android.os.Build.VERSION.SDK_INT >= 28) {
-        val source = android.graphics.ImageDecoder.createSource(resolver, uri)
-        val bitmap = android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-            val width = info.size.width
-            val height = info.size.height
-            val scale = minOf(1.0, 1600.0 / maxOf(width, height))
-            decoder.setTargetSize((width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1))
-            decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
-        }
-        val jpeg = ByteArrayOutputStream()
-        try {
-            require(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, jpeg))
-        } finally { bitmap.recycle() }
-        val bytes = jpeg.toByteArray()
-        require(bytes.size <= TRAVEL_MEDIA_MAX && travelMediaMime(bytes)?.startsWith("image/") == true)
-        return PickedTravelPhoto(name.substringBeforeLast('.') + ".jpg", bytes, requireNotNull(decodeTravelMediaImage(bytes)))
-    }
-    require(!oversized)
-    val bytes = out.toByteArray()
-    require(travelMediaMime(bytes)?.startsWith("image/") == true)
-    return PickedTravelPhoto(name, bytes, requireNotNull(decodeTravelMediaImage(bytes)))
-}
-
 internal suspend fun cachePickedTravelPhoto(repo: TravelMediaRepository, tripId: String, kind: String, target: String, photo: PickedTravelPhoto): String {
     val hash = java.security.MessageDigest.getInstance("SHA-256").digest(photo.bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
-    fun match(row: TravelMediaRecord) = row.info.targetKind == kind && row.info.targetId == target && row.info.sha256 == hash && row.offline
+    fun match(row: TravelMediaRecord) = row.info.targetKind == kind && row.info.targetId == target &&
+        row.info.sha256 == hash && row.offline && (travelPhotoCredit(photo.name) == null || row.info.name == photo.name)
     repo.list(tripId).firstOrNull(::match)?.let { return it.info.attachmentId }
     repo.add(tripId, kind, target, photo.name, photo.bytes)
     return repo.list(tripId).first(::match).info.attachmentId
 }
 
+internal data class TravelPhotoDisplay(val bitmap: ImageBitmap, val name: String)
+
+// The newest web choice wins; old gallery attachments remain available in the media panel.
+internal fun selectedActivityPhotos(records: List<TravelMediaRecord>): Map<String, TravelMediaRecord> =
+    records.filter { it.info.targetKind == "activity" && it.info.mime.startsWith("image/") }
+        .groupBy { it.info.targetId }.mapValues { (_, rows) ->
+            rows.maxWith(compareBy<TravelMediaRecord>({ travelPhotoCredit(it.info.name)?.timestamp ?: 0L }, { it.info.attachmentId }))
+        }
+
 @Composable
-internal fun rememberTravelPhoto(repo: TravelMediaRepository, tripId: String, attachmentId: String?, revision: Int): ImageBitmap? {
-    var picture by remember(repo, tripId, attachmentId) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(repo, tripId, attachmentId, revision) {
-        picture = if (attachmentId == null) null else try {
+internal fun rememberTravelPhotoDisplay(repo: TravelMediaRepository, tripId: String, attachmentId: String?,
+                                       revision: Int, access: VerifiedGoogleAccess? = null): TravelPhotoDisplay? {
+    var picture by remember(repo, tripId, attachmentId) { mutableStateOf<TravelPhotoDisplay?>(null) }
+    LaunchedEffect(repo, tripId, attachmentId, revision, access) {
+        if (attachmentId == null) { picture = null; return@LaunchedEffect }
+        val loaded = try {
             withContext(Dispatchers.IO) {
-                val record = repo.list(tripId).singleOrNull {
-                    it.info.attachmentId == attachmentId && it.offline && it.info.mime.startsWith("image/")
+                val remote = access?.let(::TravelMediaRemote)
+                fun find(rows: List<TravelMediaRecord>) = rows.singleOrNull {
+                    it.info.attachmentId == attachmentId && it.info.mime.startsWith("image/")
                 }
-                record?.let { decodeTravelMediaImage(repo.content(it, null, pin = false)) }
+                var record = find(repo.list(tripId))
+                if (record == null && remote != null) {
+                    repo.sync(tripId, remote)
+                    record = find(repo.list(tripId))
+                }
+                val actual = record ?: return@withContext null
+                if (!actual.offline && remote == null) return@withContext null
+                decodeTravelMediaImage(repo.content(actual, remote, pin = true))?.let {
+                    TravelPhotoDisplay(it, actual.info.name)
+                }
             }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { null }
+        if (loaded != null) picture = loaded
     }
     return picture
 }
+
+@Composable
+internal fun rememberTravelPhoto(repo: TravelMediaRepository, tripId: String, attachmentId: String?, revision: Int): ImageBitmap? =
+    rememberTravelPhotoDisplay(repo, tripId, attachmentId, revision)?.bitmap
 
 internal fun travelDateLabel(date: String): String = runCatching {
     LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
@@ -141,7 +125,7 @@ internal fun TravelHero(title: String, route: String, period: String, image: Ima
                 shape = RoundedCornerShape(24.dp), color = theme.surface.copy(alpha = .92f)) {
                 Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.CameraAlt, null, Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Search, null, Modifier.size(18.dp))
                     Text(stringResource(R.string.carluz_travel_cover_label), style = MaterialTheme.typography.labelMedium)
                 }
             }
@@ -221,12 +205,14 @@ internal data class TravelTimelineRow(
     val id: String, val day: String, val city: String, val time: String, val title: String,
     val subtitle: String, val type: String, val past: Boolean, val instant: java.time.Instant?,
     val agenda: DriveAgendaItem? = null, val photoId: String? = null, val leg: DriveRouteLeg? = null,
+    val photoName: String? = null,
 )
 
 internal fun travelTimelineRows(
     trip: DriveTrip, route: List<DriveRouteLeg>, timings: List<DriveLegTiming>,
     agenda: List<DriveAgendaItem>, companies: Map<DriveLegKey, Pair<String, String>>,
     prices: Map<String, String>, photos: Map<String, String>, now: java.time.Instant,
+    photoNames: Map<String, String> = emptyMap(),
 ): List<TravelTimelineRow> {
     val cities = mapOf("origin" to trip.origin, "destination" to trip.destination) + route.associate { it.key.to to it.to }
     val pastIds = tripAgendaDays(agenda, now).pastByDay.values.flatten().map { it.id }.toSet()
@@ -250,7 +236,7 @@ internal fun travelTimelineRows(
             item.startLocal.substringAfter('T', ""), item.title,
             listOf(item.address, if (item.type == "stay") item.endLocal.replace('T', ' ') else "",
                 prices[item.id]?.takeIf(String::isNotBlank)?.let { "R$ $it" }.orEmpty()).filter(String::isNotBlank).joinToString(" · "),
-            item.type, item.id in pastIds, instant(item.startLocal, item.startOffset), item, photos[item.id])
+            item.type, item.id in pastIds, instant(item.startLocal, item.startOffset), item, photos[item.id], photoName = photoNames[item.id])
     }
     return (scheduled + activities).sortedWith(compareBy({ it.day.ifBlank { "9999" } }, { it.instant ?: java.time.Instant.MAX }, { it.id }))
 }
@@ -336,6 +322,7 @@ private fun TravelTimelineGroups(rows: List<TravelTimelineRow>, next: String?, p
                         Text(listOf(row.time, row.title).filter(String::isNotBlank).joinToString(" · "),
                             style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         if (row.subtitle.isNotBlank()) Text(row.subtitle, style = MaterialTheme.typography.bodySmall)
+                        if (bitmap != null) TravelPhotoAttribution(row.photoName, compact = true)
                     }
                     if (canRemove(row)) IconButton(onClick = { onRemove(row) }) {
                         Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.carluz_trip_agenda_delete),
@@ -353,10 +340,8 @@ internal fun TravelActivitySheet(
     original: DriveAgendaItem?, cities: List<Pair<String, String>>, initialDate: String, initialPrice: String,
     saving: Boolean, error: Boolean, onDismiss: () -> Unit,
     onSave: (DriveAgendaItem, String, PickedTravelPhoto?) -> Unit,
-    onFlight: (() -> Unit)? = null,
+    onFlight: (() -> Unit)? = null, initialPhoto: TravelPhotoDisplay? = null,
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val id = remember(original?.id) { original?.id ?: DriveAgendaItem.newId() }
     var type by remember(id) { mutableStateOf(original?.type ?: "activity") }
     var city by remember(id) { mutableStateOf(original?.stopId ?: cities.lastOrNull()?.first.orEmpty()) }
@@ -374,32 +359,20 @@ internal fun TravelActivitySheet(
     var more by remember(id) { mutableStateOf(false) }
     var menu by remember(id) { mutableStateOf(false) }
     var photo by remember(id) { mutableStateOf<PickedTravelPhoto?>(null) }
-    var loading by remember(id) { mutableStateOf(false) }
-    var mediaError by remember(id) { mutableStateOf(false) }
-    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null && !saving) {
-            loading = true
-            scope.launch {
-                try { photo = withContext(Dispatchers.IO) { readPickedTravelPhoto(context.contentResolver, uri) }; mediaError = false }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { mediaError = true }
-                finally { loading = false }
-            }
-        }
-    }
+    var searching by remember(id) { mutableStateOf(false) }
     val item = DriveAgendaItem(id, city, type, trimDriveTripField(title), trimDriveTripField(address), trimDriveTripField(link),
         startDate + if (startDate.isNotBlank() && startTime.isNotBlank()) "T$startTime" else "", if (startDate.isBlank()) "" else startOffset,
         endDate + if (endDate.isNotBlank() && endTime.isNotBlank()) "T$endTime" else "", if (endDate.isBlank()) "" else endOffset, done)
     val cents = travelPriceMinor(price)
     val valid = validDriveAgendaItem(item) && (original != null || startDate.isNotBlank()) &&
         (type != "stay" || price.isBlank() || cents != null)
-    ModalBottomSheet(onDismissRequest = { if (!saving && !loading) onDismiss() }) {
+    ModalBottomSheet(onDismissRequest = { if (!saving && !searching) onDismiss() }) {
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(if (original == null) R.string.carluz_trip_agenda_add else R.string.carluz_trip_agenda_edit),
                     Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(enabled = valid && !saving && !loading, onClick = { onSave(item, price, photo) }) {
+                TextButton(enabled = valid && !saving && !searching, onClick = { onSave(item, price, photo) }) {
                     Text(stringResource(R.string.carluz_travel_save))
                 }
             }
@@ -407,7 +380,7 @@ internal fun TravelActivitySheet(
                 FilterChip(type == "activity", { type = "activity" }, { Text(stringResource(R.string.carluz_trip_agenda_activity)) }, enabled = !saving)
                 FilterChip(type == "stay", { type = "stay" }, { Text(stringResource(R.string.carluz_trip_agenda_stay)) }, enabled = !saving)
                 if (onFlight != null) FilterChip(false, onFlight, { Text(stringResource(R.string.carluz_trip_agenda_flight)) },
-                    enabled = !saving && !loading)
+                    enabled = !saving && !searching)
             }
             OutlinedTextField(title, { title = it.take(DRIVE_TRIP_FIELD_LIMIT) }, Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.carluz_trip_agenda_name)) }, enabled = !saving, singleLine = true, shape = RoundedCornerShape(16.dp))
@@ -438,10 +411,14 @@ internal fun TravelActivitySheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip(onClick = { more = !more }, label = { Text(stringResource(R.string.carluz_trip_agenda_link)) },
                     leadingIcon = { Icon(Icons.Rounded.Link, null, Modifier.size(18.dp)) })
-                AssistChip(onClick = { if (!saving && !loading) picker.launch("image/*") }, label = { Text(stringResource(R.string.carluz_travel_media)) },
-                    leadingIcon = { Icon(Icons.Rounded.Image, null, Modifier.size(18.dp)) })
+                AssistChip(onClick = { searching = true }, enabled = !saving && !searching,
+                    label = { Text(stringResource(R.string.carluz_photo_search)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(18.dp)) })
             }
-            photo?.let { Image(it.preview, null, Modifier.fillMaxWidth().height(94.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop) }
+            (photo?.preview ?: initialPhoto?.bitmap)?.let {
+                Image(it, null, Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                TravelPhotoAttribution(photo?.name ?: initialPhoto?.name)
+            }
             if (more) {
                 OutlinedTextField(link, { link = it.take(2048) }, Modifier.fillMaxWidth(), enabled = !saving,
                     label = { Text(stringResource(R.string.carluz_trip_agenda_link)) }, singleLine = true)
@@ -459,11 +436,15 @@ internal fun TravelActivitySheet(
             if (original != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(done, { done = it }, enabled = !saving); Text(stringResource(R.string.carluz_trip_agenda_done))
             }
-            if (saving || loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (error || mediaError) Text(stringResource(if (mediaError) R.string.carluz_travel_media_bad_file else R.string.carluz_travel_save_error), color = MaterialTheme.colorScheme.error)
+            if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
             Spacer(Modifier.height(24.dp))
         }
     }
+    if (searching) TravelPhotoSearchDialog(
+        listOf(title, cities.firstOrNull { it.first == city }?.second.orEmpty()).filter(String::isNotBlank).distinct().joinToString(" "),
+        onDismiss = { searching = false },
+        onPick = { photo = it; searching = false },
+    )
 }
 
 internal fun travelPriceMinor(text: String): Long? = runCatching {

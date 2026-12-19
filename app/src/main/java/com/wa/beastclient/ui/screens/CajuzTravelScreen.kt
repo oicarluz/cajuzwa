@@ -1,7 +1,5 @@
 package com.wa.beastclient.ui.screens
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -300,22 +298,14 @@ internal fun TravelDrivePane(
     var coverExpectedHeads by rememberSaveable(account, owner.subject) { mutableStateOf<ArrayList<String>?>(null) }
     var coverBusy by remember(coverJournal) { mutableStateOf(false) }
     val coverError = stringResource(R.string.carluz_travel_save_error)
-    val coverBadFile = stringResource(R.string.carluz_travel_media_bad_file)
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    fun saveSearchedCover(photo: PickedTravelPhoto) {
         val target = coverTarget
         val expected = coverExpectedHeads
         coverTarget = null; coverExpectedHeads = null
-        if (uri != null && target != null && expected != null && !coverBusy) {
+        if (target != null && expected != null && !coverBusy) {
             coverBusy = true
             scope.launch {
                 try {
-                    val photo = try {
-                        withContext(Dispatchers.IO) { checkAccount(); readPickedTravelPhoto(context.contentResolver, uri) }
-                    } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) {
-                        android.widget.Toast.makeText(context, coverBadFile, android.widget.Toast.LENGTH_LONG).show()
-                        return@launch
-                    }
                     coverRecords = withContext(Dispatchers.IO) {
                         checkAccount()
                         check(projectDriveTrips(journal.records()).any { it.key == target && it.editableVersion != null })
@@ -330,7 +320,6 @@ internal fun TravelDrivePane(
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) {
                     android.widget.Toast.makeText(context, coverError, android.widget.Toast.LENGTH_LONG).show()
-                    coverRevision++
                 } finally { coverBusy = false }
             }
         }
@@ -345,11 +334,7 @@ internal fun TravelDrivePane(
         }
         coverTarget = tripId
         coverExpectedHeads = ArrayList(projected.heads)
-        try { coverPicker.launch("image/*") }
-        catch (_: Exception) {
-            coverTarget = null; coverExpectedHeads = null
-            android.widget.Toast.makeText(context, coverError, android.widget.Toast.LENGTH_LONG).show()
-        }
+
     }
     LaunchedEffect(coverJournal, access, online, coverRevision) {
         while (true) {
@@ -403,7 +388,7 @@ internal fun TravelDrivePane(
                     val cover = remember(coverRecords, entry.key) {
                         coverRecords?.let { runCatching { projectTripCover(it, entry.key) }.getOrNull() }
                     }
-                    val photo = rememberTravelPhoto(coverMedia, entry.key, cover?.attachmentId, coverRevision)
+                    val photo = rememberTravelPhotoDisplay(coverMedia, entry.key, cover?.attachmentId, coverRevision, access?.takeIf { online })
                     val details = remember(detailRecords, entry.key) { runCatching {
                         tripDetailsHeads(detailRecords, entry.key).singleOrNull()?.data
                     }.getOrNull() }
@@ -417,8 +402,9 @@ internal fun TravelDrivePane(
                     val route = listOf(entry.trip.origin) + order?.takeIf { it.editable }?.versions?.singleOrNull()?.stops.orEmpty().map { it.place } + entry.trip.destination +
                         if (hasReturn) listOf(entry.trip.origin) else emptyList()
                     TravelHero(entry.trip.title, route.joinToString(" → "), travelPeriodLabel(
-                        details?.get("startDate") as? String ?: "", details?.get("endDate") as? String ?: ""), photo,
+                        details?.get("startDate") as? String ?: "", details?.get("endDate") as? String ?: ""), photo?.bitmap,
                         Modifier.clickable { detailFor = entry.key }, compact = true, onCover = { chooseCover(entry.key) })
+                    TravelPhotoAttribution(photo?.name)
                     if (entry.pending) Text(stringResource(R.string.carluz_travel_pending),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else Card(modifier = Modifier.fillMaxWidth()) {
@@ -707,7 +693,7 @@ internal fun TravelDrivePane(
         val legs = remember(form) { mutableStateMapOf<DriveLegKey, TravelLegDraft>() }
         var expanded by remember(form) { mutableStateOf<DriveLegKey?>(null) }
         var photo by remember(form) { mutableStateOf<PickedTravelPhoto?>(null) }
-        var photoLoading by remember(form) { mutableStateOf(false) }
+        var searchingCover by remember(form) { mutableStateOf(false) }
         // On a partial write, keep the same IDs and frozen payload for a safe retry.
         var attempted by remember(form) { mutableStateOf(false) }
         val editing = !saving && !attempted
@@ -728,18 +714,7 @@ internal fun TravelDrivePane(
             tripDetailsOperation(newId, emptyList(), mapOf("startDate" to startDate, "endDate" to endDate,
                 "transports" to transports, "hotels" to emptyList<Any>()))
         }.getOrNull()
-        val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null && editing) {
-                photoLoading = true
-                scope.launch {
-                    try { photo = withContext(Dispatchers.IO) { checkAccount(); readPickedTravelPhoto(context.contentResolver, uri) }; saveFailed = false }
-                    catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { saveFailed = true }
-                    finally { photoLoading = false }
-                }
-            }
-        }
-        val canSave = draft != null && (opened != null || dates != null) && !saving && !stale && !photoLoading
+        val canSave = draft != null && (opened != null || dates != null) && !saving && !stale && !searchingCover
         fun persist() {
             val trip = draft ?: return
             if (!canSave) return
@@ -804,19 +779,19 @@ internal fun TravelDrivePane(
                         if (opened == null) {
                             // Shrink the cover in the keyboard viewport instead of hiding the current field.
                             val keyboard = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
-                            Surface(onClick = { picker.launch("image/*") }, enabled = editing && !photoLoading,
+                            Surface(onClick = { searchingCover = true }, enabled = editing && !searchingCover,
                                 shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                                 Box(Modifier.fillMaxWidth().height(if (keyboard) 80.dp else 148.dp), contentAlignment = Alignment.Center) {
                                     photo?.let { Image(it.preview, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
                                     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .9f)) {
                                         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Rounded.CameraAlt, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
-                                            Text(stringResource(R.string.carluz_travel_cover_label))
+                                            Icon(Icons.Rounded.Search, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+                                            Text(stringResource(R.string.carluz_photo_search))
                                         }
                                     }
                                 }
                             }
-                            if (photoLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            TravelPhotoAttribution(photo?.name)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TravelDateButton(startDate, R.string.carluz_travel_period_start, editing, { startDate = it }, Modifier.weight(1f))
                                 TravelDateButton(endDate, R.string.carluz_travel_period_end, editing, { endDate = it }, Modifier.weight(1f))
@@ -869,6 +844,17 @@ internal fun TravelDrivePane(
                 }
             }
         }
+        if (searchingCover) TravelPhotoSearchDialog(destination.ifBlank { title },
+            onDismiss = { searchingCover = false },
+            onPick = { photo = it; searchingCover = false; saveFailed = false },
+        )
+
     }
+    coverTarget?.let { target ->
+        val trip = trips.orEmpty().firstOrNull { it.key == target }?.trip
+        TravelPhotoSearchDialog(trip?.destination.orEmpty(),
+            onDismiss = { coverTarget = null; coverExpectedHeads = null }, onPick = ::saveSearchedCover)
+    }
+
 }
 

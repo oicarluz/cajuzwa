@@ -1,10 +1,6 @@
 package com.wa.beastclient.ui.screens
 
-import android.Manifest
-import android.content.ClipData
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -16,14 +12,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.google.*
@@ -57,6 +51,7 @@ internal fun CajuzTravelMediaDialog(
     var status by remember(repo,tripId){mutableStateOf<Int?>(null)}
     var revision by remember(repo,tripId){mutableIntStateOf(0)}
     var photo by remember(repo,tripId){mutableStateOf<ImageBitmap?>(null)}
+    var searchTarget by remember(repo,tripId){mutableStateOf<TravelMediaTarget?>(null)}
     val scope=rememberCoroutineScope()
     val pick=rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()){ uris ->
         val selected=target?.takeIf(targets::contains)
@@ -68,6 +63,7 @@ internal fun CajuzTravelMediaDialog(
                         for(uri in uris){
                             check()
                             val (name,bytes)=readTravelMediaUri(context.contentResolver,uri)
+                            if(travelMediaMime(bytes)!="application/pdf")throw DriveIntegrityException()
                             repo.add(tripId,selected.kind,selected.id,name,bytes)
                         }
                     }
@@ -75,70 +71,6 @@ internal fun CajuzTravelMediaDialog(
                 catch(_: Exception){status=R.string.carluz_travel_media_bad_file}
                 finally {busy=false; revision++}
             }
-        }
-    }
-    val cameraDir = remember(context) { File(context.cacheDir, "travel-camera") }
-    var capture by rememberSaveable(profile, owner.subject, tripId) { mutableStateOf<String?>(null) }
-    var captureTarget by rememberSaveable(profile, owner.subject, tripId) { mutableStateOf<String?>(null) }
-    val contract = remember {
-        object : ActivityResultContracts.TakePicture() {
-            override fun createIntent(context: Context, input: Uri) = super.createIntent(context, input).apply {
-                clipData = ClipData.newRawUri("Travel photo", input)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            }
-        }
-    }
-    val takePhoto = rememberLauncherForActivityResult(contract) { ok ->
-        val file = capture?.takeIf { Regex("trip-[A-Za-z0-9-]+\\.jpg").matches(it) }?.let { File(cameraDir,it) }
-        val savedTarget = captureTarget?.split(':', limit = 2)
-        val selected = savedTarget?.takeIf { it.size == 2 && validTravelMediaTarget(it[0], it[1]) }
-        capture = null; captureTarget = null
-        if (file != null) {
-            val uri = runCatching { FileProvider.getUriForFile(context,context.packageName+".fileprovider",file) }.getOrNull()
-            if (uri != null) context.revokeUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            if (ok && selected != null && file.length() in 12L..TRAVEL_MEDIA_MAX.toLong()) {
-                busy=true;status=null
-                scope.launch {
-                    try {
-                        withContext(Dispatchers.IO) {
-                            check()
-                            val bytes=file.inputStream().use { readTravelMediaBytes(it) }
-                            if (travelMediaMime(bytes)?.startsWith("image/") != true) throw DriveIntegrityException()
-                            repo.add(tripId,selected[0],selected[1],"Foto.jpg",bytes)
-                        }
-                    } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { status=R.string.carluz_travel_media_bad_file }
-                    finally { file.delete(); busy=false; revision++ }
-                }
-            } else {
-                file.delete()
-                if(ok)status=R.string.carluz_travel_media_bad_file
-            }
-        }
-    }
-    fun launchCamera() {
-        if(busy || capture!=null || captureTarget==null)return
-        var file: File? = null
-        try {
-            cameraDir.mkdirs()
-            cameraDir.listFiles()?.filter {
-                it.name.startsWith("trip-") && it.lastModified() < System.currentTimeMillis()-3_600_000
-            }?.forEach(File::delete)
-            val created=File.createTempFile("trip-", ".jpg", cameraDir)
-            file=created
-            capture=created.name
-            takePhoto.launch(FileProvider.getUriForFile(context,context.packageName+".fileprovider",created))
-        } catch (_: Exception) {
-            file?.delete();capture=null;captureTarget=null
-            status=R.string.carluz_travel_camera_error
-        }
-    }
-    // The app already declares CAMERA for calls and scanning. Android requires that
-    // existing runtime grant even when capture is delegated to a camera activity.
-    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if(allowed)launchCamera() else {
-            captureTarget=null
-            status=R.string.carluz_travel_camera_denied
         }
     }
     fun changeCover(id: String?) {
@@ -198,7 +130,7 @@ internal fun CajuzTravelMediaDialog(
             finally{busy=false;if(pin)revision++}
         }
     }
-    AlertDialog(onDismissRequest={if(!busy && capture==null)close()},
+    AlertDialog(onDismissRequest={if(!busy && searchTarget==null)close()},
         title={Text(stringResource(R.string.carluz_travel_media))},
         text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -213,17 +145,11 @@ internal fun CajuzTravelMediaDialog(
                         }) }
                     }
                 }
-                TextButton(onClick={pick.launch("*/*")},enabled=target?.let(targets::contains)==true&&!busy){
-                    Text(stringResource(R.string.carluz_travel_media_add))
+                TextButton(onClick={searchTarget=target?.takeIf(targets::contains)},enabled=target?.let(targets::contains)==true&&!busy){
+                    Text(stringResource(R.string.carluz_photo_search))
                 }
-                TextButton(onClick={
-                    val selected=target?.takeIf(targets::contains) ?: return@TextButton
-                    captureTarget=selected.kind+":"+selected.id
-                    if(ContextCompat.checkSelfPermission(context,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)
-                        launchCamera()
-                    else cameraPermission.launch(Manifest.permission.CAMERA)
-                },enabled=target?.let(targets::contains)==true&&!busy&&capture==null){
-                    Text(stringResource(R.string.carluz_travel_camera_take))
+                TextButton(onClick={pick.launch("application/pdf")},enabled=target?.let(targets::contains)==true&&!busy){
+                    Text(stringResource(R.string.carluz_photo_add_pdf))
                 }
                 if(coverConflict) Text(stringResource(R.string.carluz_travel_cover_conflict))
                 if((coverId!=null || coverConflict) && canEditCover) TextButton(onClick={changeCover(null)},enabled=!busy){
@@ -235,7 +161,8 @@ internal fun CajuzTravelMediaDialog(
                 val visible=rows.filter{it.info.targetKind==selected?.kind&&it.info.targetId==selected?.id}
                 if(visible.isEmpty())Text(stringResource(R.string.carluz_travel_media_empty))
                 for(row in visible){
-                    Text(row.info.name)
+                    if (travelPhotoCredit(row.info.name) != null) TravelPhotoAttribution(row.info.name)
+                    else Text(row.info.name)
                     Text(stringResource(when {
                         row.pending -> R.string.carluz_travel_media_pending
                         row.offline -> R.string.carluz_travel_media_offline
@@ -257,8 +184,26 @@ internal fun CajuzTravelMediaDialog(
                 photo?.let{Image(it,stringResource(R.string.carluz_travel_media),Modifier.fillMaxWidth().heightIn(max=280.dp))}
             }
         },
-        confirmButton={TextButton(onClick=close,enabled=!busy&&capture==null){Text(stringResource(android.R.string.ok))}},
+        confirmButton={TextButton(onClick=close,enabled=!busy&&searchTarget==null){Text(stringResource(android.R.string.ok))}},
     )
+    searchTarget?.let { selected ->
+        TravelPhotoSearchDialog(selected.label, onDismiss = { searchTarget = null }, onPick = { result ->
+            searchTarget = null
+            if (!busy && selected in targets) {
+                busy = true; status = null
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            check()
+                            cachePickedTravelPhoto(repo, tripId, selected.kind, selected.id, result)
+                        }
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { status = R.string.carluz_travel_media_bad_file }
+                    finally { busy = false; revision++ }
+                }
+            }
+        })
+    }
 }
 private fun readTravelMediaUri(resolver: android.content.ContentResolver,uri: Uri): Pair<String,ByteArray> {
     val name=resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{
