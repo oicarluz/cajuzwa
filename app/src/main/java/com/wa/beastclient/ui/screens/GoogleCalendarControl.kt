@@ -150,9 +150,17 @@ private fun GoogleCalendarEditor(
     var title by remember { mutableStateOf(event?.title.orEmpty()) }
     var location by remember { mutableStateOf(event?.location.orEmpty()) }
     var description by remember { mutableStateOf(event?.description.orEmpty()) }
-    var allDay by remember { mutableStateOf(true) }
-    var from by remember { mutableStateOf(day.toString()) }
-    var until by remember { mutableStateOf(day.toString()) }
+    var allDay by remember { mutableStateOf(event?.allDay ?: true) }
+    // Existing events open with their own times so an occurrence can be moved;
+    // all-day ends are exclusive in Google, inclusive in this editor.
+    fun initial(value: LocalDateTime?, fallback: LocalDate): String = when {
+        value == null -> fallback.toString()
+        event?.allDay == true -> value.toLocalDate().toString()
+        else -> value.toString().take(16)
+    }
+    var from by remember { mutableStateOf(initial(event?.start, day)) }
+    var until by remember { mutableStateOf(
+        initial(event?.end?.let { if (event.allDay) it.minusDays(1) else it }, day)) }
     var deletion by remember { mutableStateOf(false) }
     fun parse(value: String): LocalDateTime? = runCatching {
         if (allDay) LocalDate.parse(value).atStartOfDay()
@@ -160,9 +168,9 @@ private fun GoogleCalendarEditor(
     }.getOrNull()
     val start = parse(from)
     val end = parse(until)
-    val valid = title.isNotBlank() && (event != null || start != null && end != null &&
+    val valid = title.isNotBlank() && start != null && end != null &&
         (allDay && end >= start || !allDay && end > start &&
-            zone.rules.getValidOffsets(start).size == 1 && zone.rules.getValidOffsets(end).size == 1))
+            zone.rules.getValidOffsets(start).size == 1 && zone.rules.getValidOffsets(end).size == 1)
     AlertDialog(onDismissRequest = { if (!busy) close() },
         title = { Text(stringResource(if (deletion) R.string.carluz_google_event_delete_confirm
             else if (event == null) R.string.carluz_google_event_new else R.string.carluz_google_event_edit)) },
@@ -179,12 +187,13 @@ private fun GoogleCalendarEditor(
                 if (event == null) {
                     Row { Checkbox(allDay, { allDay = it; from = if (it) day.toString() else "${day}T09:00"; until = if (it) day.toString() else "${day}T10:00" }, enabled = !busy)
                         Text(stringResource(R.string.carluz_google_event_all_day)) }
-                    OutlinedTextField(from, { from = it.take(16) }, enabled = !busy,
-                        label = { Text(stringResource(R.string.carluz_google_event_start)) })
-                    OutlinedTextField(until, { until = it.take(16) }, enabled = !busy,
-                        label = { Text(stringResource(R.string.carluz_google_event_end)) })
-                    Text(if (allDay) "AAAA-MM-DD" else "AAAA-MM-DDTHH:MM")
-                } else {
+                }
+                OutlinedTextField(from, { from = it.take(16) }, enabled = !busy,
+                    label = { Text(stringResource(R.string.carluz_google_event_start)) })
+                OutlinedTextField(until, { until = it.take(16) }, enabled = !busy,
+                    label = { Text(stringResource(R.string.carluz_google_event_end)) })
+                Text(if (allDay) "AAAA-MM-DD" else "AAAA-MM-DDTHH:MM")
+                if (event != null) {
                     if (event.recurringEventId.isNotBlank()) Text("Só este evento da série")
                     Text(stringResource(R.string.carluz_google_event_existing_hint))
                     TextButton(onClick = { deletion = true }, enabled = !busy) {
@@ -198,12 +207,12 @@ private fun GoogleCalendarEditor(
         } },
         confirmButton = { TextButton(enabled = !busy && (valid || deletion), onClick = {
             val payload = JSONObject().put("summary", title.trim()).put("location", location).put("description", description)
-            if (event == null) {
-                fun time(value: LocalDateTime, inclusiveEnd: Boolean): JSONObject =
-                    if (allDay) JSONObject().put("date", value.toLocalDate().plusDays(if (inclusiveEnd) 1 else 0).toString())
-                    else JSONObject().put("dateTime", value.atZone(zone).toOffsetDateTime().toString()).put("timeZone", zone.id)
-                payload.put("start", time(requireNotNull(start), false)).put("end", time(requireNotNull(end), true))
-            }
+            // Always send start/end: on an occurrence this moves only that
+            // occurrence (Google turns it into an exception), never the series.
+            fun time(value: LocalDateTime, inclusiveEnd: Boolean): JSONObject =
+                if (allDay) JSONObject().put("date", value.toLocalDate().plusDays(if (inclusiveEnd) 1 else 0).toString())
+                else JSONObject().put("dateTime", value.atZone(zone).toOffsetDateTime().toString()).put("timeZone", zone.id)
+            payload.put("start", time(requireNotNull(start), false)).put("end", time(requireNotNull(end), true))
             commit(id, payload, deletion)
         }) { Text(stringResource(if (deletion) R.string.carluz_google_event_delete else R.string.carluz_google_event_save)) } }
     )
