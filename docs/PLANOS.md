@@ -44,6 +44,14 @@ A prioridade é poder confiar no calendário em qualquer aparelho. Primeiro, faz
 3. Trabalhe no próximo item executável sem pedir um novo comando ao Carluz. Se houver um bloqueio, registre o motivo, a evidência e o próximo passo e avance em outro item independente. Não marque um teste como concluído sem ter o resultado.
 4. Antes de fechar a rodada, releia o plano remoto, confira o que sobrou e registre o último ponto validado, com hashes e testes. Preserve as alterações do Sage e do Carluz ao atualizar o registro.
 
+### Fila ativa: próximas tarefas do Muse
+
+1. **Fechar as etapas 1–3 antes de marcar pronto (Android e Web).** Simule perda de resposta no POST; no retry, um 409 só confirma o envio depois de consultar o evento pelo ID no mesmo calendário e comparar os campos enviados. Se não corresponder, preserve o rascunho e mostre o conflito. Cubra criação e edição de série e o movimento/cancelamento de uma única ocorrência, preservando exceções. Não reescreva uma regra de recorrência complexa sem validar a combinação resultante. Registre o que foi efetivamente testado em cada cliente.
+2. **Na sequência, puxar a etapa 4 (Android e Web).** Seleção de calendários, cor por fonte e eventos do dia na Entrada, com mesmo horário e sem duplicar quando houver identidade comum. Use dados fictícios enquanto a conta real não puder ser testada.
+3. **Depois, seguir etapas 5 e 6 em rodadas separadas.** Navegação e leitura offline primeiro; depois, prazos do Kanban visíveis no Calendário sem gravar cópias no Google.
+
+Ao concluir uma rodada, registre a evidência dos dois clientes e puxe o próximo item já listado. Sage revisa os novos resultados e mantém a fila abastecida no GitHub. Não espere um novo comando do Carluz para avançar em itens já autorizados. Se a ferramenta pedir aprovação para uma escrita específica, respeite esse pedido e continue o trabalho que não depende dele.
+
 ### Registro
 
 - **Pronto para começar:** diagnóstico e primeira correção da Agenda na branch `muse/agenda`.
