@@ -5,7 +5,7 @@ Viagens é pessoal. O Android e o Carluz Web reutilizam o Google do projeto Carl
 - Espaço e pai: appDataFolder. appProperties.carluzSchema = travel-1.
 - Identidade da operação: UUID minúsculo opId. Identidade da viagem: outro UUID minúsculo entityId, estável entre clientes. O ID do arquivo Drive não é nenhuma dessas identidades.
 - Corpo: schema numérico 1, kind trip, parents (IDs da revisão), deleted booleano, data. Criação usa parents vazio e deleted false. data contém exatamente title, origin, destination como strings não vazias, aparadas, até 160 unidades UTF-16.
-- A primeira versão cria e lista. Não grava paradas, datas ou fotos; não se confunde viagem criada com roteiro completo.
+- Edição mantém entityId, gera novo opId e lista a revisão aberta como único parent. Atualize do Drive antes de editar. Se a revisão mudou ou existe mais de uma ponta, não sobrescreva. Exiba um item por viagem e preserve as versões concorrentes. Adie operações com ancestral ainda não carregado. Não grava paradas, datas ou fotos.
 - Só processar registros do espaço de Viagens. Nunca ler Anotações ou Finanças como viagem. Deduplicar por opId; entradas divergentes com mesmo ID são falha de integridade.
 - Clientes devem validar o vínculo Google antes de ler/enviar dados, sem mostrar conteúdo da conta anterior após troca/logout. Não confirmar sincronização se a operação está só no dispositivo.
 

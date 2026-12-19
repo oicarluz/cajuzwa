@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_travel_edit">Seyahati düzenle</string>
+    <string name="carluz_travel_edit_stale">Bu seyahat başka bir cihazda değişti. Kaydetmeden önce kapatıp yeniden açın.</string>
+    <string name="carluz_travel_edit_offline">Değişikliği kaydetmeden önce Google Drive bağlantısı kurun.</string>
+    <string name="carluz_travel_deleted_version">Silinen sürüm</string>
+</resources>

@@ -65,6 +65,61 @@ class TravelDriveTest {
         assertTrue(projectDriveTrips(outsider.records()).isEmpty())
     }
 
+    @Test fun androidAndWebEditsKeepOneStableTrip() = runBlocking {
+        val android = MemoryJournal()
+        val drive = MemoryDrive()
+        val sync = DriveSync(android)
+        val original = DriveTrip("Roteiro", "Aracaju", "Belém").operation()
+        val androidEdit = DriveTrip("Roteiro", "Recife", "Belém")
+        sync.enqueue(original)
+        sync.sync(drive) {}
+        sync.editTrip(drive, original.entityId, original.opId, androidEdit) {}
+        val queued = android.records().single { it.pending }.op
+        assertEquals(original.entityId, queued.entityId)
+        assertNotEquals(original.opId, queued.opId)
+        assertEquals(listOf(original.opId), queued.parents)
+        sync.sync(drive) {}
+
+        val webEdit = DriveOp.read(JSONObject("""{"schema":1,"opId":"7ab6771a-4578-44ba-af65-a428541a026e","entityId":"${original.entityId}","kind":"trip","parents":["${queued.opId}"],"deleted":false,"data":{"title":"Roteiro","origin":"Recife","destination":"Fortaleza"}}"""))
+        drive.create(drive.reserve(), webEdit)
+        sync.sync(drive) {}
+        sync.sync(drive) {}
+        val result = projectDriveTrips(android.records()).single()
+        assertEquals(original.entityId, result.key)
+        assertEquals(webEdit.opId, result.editableVersion?.key)
+        assertEquals(androidEdit.copy(destination = "Fortaleza"), result.trip)
+        assertEquals(3, drive.records.size)
+        val reversed = projectDriveTrips(listOf(DriveRecord(webEdit, false), DriveRecord(queued, false)))
+        assertTrue(reversed.isEmpty())
+    }
+
+    @Test fun staleEditRejectedAndConflictingVersionsRetained() = runBlocking {
+        val journal = MemoryJournal()
+        val drive = MemoryDrive()
+        val sync = DriveSync(journal)
+        val original = trip.operation()
+        sync.enqueue(original)
+        sync.sync(drive) {}
+        val webBranch = trip.copy(origin = "Natal").editOperation(original.entityId, original.opId)
+        drive.create(drive.reserve(), webBranch)
+        val stale = runCatching { sync.editTrip(drive, original.entityId, original.opId, trip.copy(title = "Nova")) {} }
+        assertTrue(stale.exceptionOrNull() is DriveTripStaleException)
+        assertEquals(webBranch.opId, projectDriveTrips(journal.records()).single().editableVersion?.key)
+        assertEquals(2, drive.records.size)
+        assertFalse(journal.records().any { it.pending })
+
+        val racingBranch = trip.copy(origin = "Aracaju").editOperation(original.entityId, original.opId)
+        drive.create(drive.reserve(), racingBranch)
+        sync.sync(drive) {}
+        val conflict = projectDriveTrips(journal.records()).single()
+        assertTrue(conflict.conflict)
+        assertNull(conflict.editableVersion)
+        assertEquals(setOf(webBranch.opId, racingBranch.opId), conflict.versions.map { it.key }.toSet())
+        val rejected = runCatching { sync.editTrip(drive, original.entityId, webBranch.opId, trip) {} }
+        assertTrue(rejected.exceptionOrNull() is DriveTripStaleException)
+        assertEquals(3, drive.records.size)
+    }
+
     private class MemoryJournal : DriveJournal {
         private val rows = linkedMapOf<String, DriveRecord>()
         override fun records() = rows.values.toList()

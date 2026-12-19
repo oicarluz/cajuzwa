@@ -43,6 +43,8 @@ internal fun CajuzTravelScreen(account: String, generation: Long, bottom: Dp, on
     }
 }
 
+private data class TravelEditor(val entry: DriveTripItem? = null)
+
 @Composable
 internal fun TravelDrivePane(
     account: String, owner: GoogleOwner, bottom: Dp, access: VerifiedGoogleAccess?,
@@ -55,7 +57,8 @@ internal fun TravelDrivePane(
     val guard by rememberUpdatedState(isCurrent)
     val renewAccess by rememberUpdatedState(renew)
     var trips by remember(journal) { mutableStateOf<List<DriveTripItem>?>(null) }
-    var editing by remember(journal) { mutableStateOf(false) }
+    var editor by remember(journal) { mutableStateOf<TravelEditor?>(null) }
+    var staleEdit by remember(journal) { mutableStateOf(false) }
     var saving by remember(journal) { mutableStateOf(false) }
     var saveFailed by remember(journal) { mutableStateOf(false) }
     var syncing by remember(journal) { mutableStateOf(false) }
@@ -106,32 +109,50 @@ internal fun TravelDrivePane(
                 Text(stringResource(R.string.carluz_travel_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(trips.orEmpty(), key = { it.key }) { entry ->
-                Card(Modifier.fillMaxWidth()) {
+                Card(
+                    onClick = { saveFailed = false; staleEdit = false; editor = TravelEditor(entry) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = online && access != null && entry.editableVersion != null,
+                ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(entry.trip.title, style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.carluz_travel_route, entry.trip.origin, entry.trip.destination),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (entry.pending || entry.conflict) Text(stringResource(
-                            if (entry.conflict) R.string.carluz_travel_conflict else R.string.carluz_travel_pending),
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (entry.conflict) Text(stringResource(R.string.carluz_travel_conflict),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                        entry.versions.forEach { version ->
+                            val trip = version.trip
+                            if (trip == null) {
+                                Text(stringResource(R.string.carluz_travel_deleted_version),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                Text(trip.title, style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.carluz_travel_route, trip.origin, trip.destination),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (version.pending) Text(stringResource(R.string.carluz_travel_pending),
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
         }
         if (trips != null) Box(Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottom)) {
-            CajuzFab(onClick = { saveFailed = false; editing = true }) {
+            CajuzFab(onClick = { saveFailed = false; staleEdit = false; editor = TravelEditor() }) {
                 Icon(Icons.Rounded.Add, stringResource(R.string.carluz_travel_add))
             }
         }
     }
-    if (editing) {
-        var title by remember { mutableStateOf("") }
-        var origin by remember { mutableStateOf("") }
-        var destination by remember { mutableStateOf("") }
+    editor?.let { form ->
+        val opened = form.entry
+        val previous = opened?.editableVersion
+        val refreshed = trips?.singleOrNull { it.key == opened?.key }?.editableVersion
+        val stale = staleEdit || (opened != null && refreshed?.key != previous?.key)
+        val editOffline = opened != null && (!online || access == null)
+        var title by remember(form) { mutableStateOf(previous?.trip?.title.orEmpty()) }
+        var origin by remember(form) { mutableStateOf(previous?.trip?.origin.orEmpty()) }
+        var destination by remember(form) { mutableStateOf(previous?.trip?.destination.orEmpty()) }
         val draft = DriveTrip.draft(title, origin, destination)
         AlertDialog(
-            onDismissRequest = { if (!saving) editing = false },
-            title = { Text(stringResource(R.string.carluz_travel_add)) },
+            onDismissRequest = { if (!saving) editor = null },
+            title = { Text(stringResource(if (opened == null) R.string.carluz_travel_add else R.string.carluz_travel_edit)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(title, { if (it.length <= DRIVE_TRIP_FIELD_LIMIT) title = it },
@@ -143,27 +164,46 @@ internal fun TravelDrivePane(
                     OutlinedTextField(destination, { if (it.length <= DRIVE_TRIP_FIELD_LIMIT) destination = it },
                         Modifier.fillMaxWidth(), singleLine = true, enabled = !saving,
                         label = { Text(stringResource(R.string.carluz_travel_destination)) })
-                    if (saveFailed) Text(stringResource(R.string.carluz_travel_save_error),
-                        color = MaterialTheme.colorScheme.error)
+                    val error = when {
+                        stale -> R.string.carluz_travel_edit_stale
+                        editOffline -> R.string.carluz_travel_edit_offline
+                        saveFailed -> R.string.carluz_travel_save_error
+                        else -> null
+                    }
+                    if (error != null) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
                 }
             },
             confirmButton = {
-                TextButton(enabled = draft != null && !saving, onClick = {
+                TextButton(enabled = draft != null && !saving && !stale && !editOffline, onClick = {
                     val trip = draft ?: return@TextButton
-                    if (saving) return@TextButton
+                    if (saving || stale || editOffline) return@TextButton
                     saving = true
                     scope.launch {
                         try {
-                            withContext(Dispatchers.IO) { checkAccount(); sync.enqueue(trip.operation()) }
-                            editing = false
+                            withContext(Dispatchers.IO) {
+                                checkAccount()
+                                if (opened == null) sync.enqueue(trip.operation())
+                                else {
+                                    val verified = checkNotNull(access)
+                                    check(verified.owner.subject == owner.subject)
+                                    sync.editTrip(GoogleDriveTransport(verified.token, travel = true),
+                                        opened.key, checkNotNull(previous).key, trip, ::checkAccount)
+                                }
+                            }
+                            editor = null
                             revision++
                         } catch (e: CancellationException) { throw e }
+                        catch (_: DriveTripStaleException) { staleEdit = true; revision++ }
+                        catch (e: DriveHttpException) {
+                            saveFailed = true
+                            if (e.status == 401) renewAccess()
+                        }
                         catch (_: Exception) { saveFailed = true }
                         finally { saving = false }
                     }
                 }) { Text(stringResource(R.string.carluz_travel_save)) }
             },
-            dismissButton = { TextButton(onClick = { editing = false }, enabled = !saving) {
+            dismissButton = { TextButton(onClick = { editor = null }, enabled = !saving) {
                 Text(stringResource(android.R.string.cancel))
             } },
         )

@@ -25,9 +25,12 @@ internal fun validDriveTripField(value: String): Boolean =
     value.length in 1..DRIVE_TRIP_FIELD_LIMIT && value == trimDriveTripField(value)
 
 internal data class DriveTrip(val title: String, val origin: String, val destination: String) {
-    fun operation() = DriveOp.create("trip", data = mapOf(
-        "title" to title, "origin" to origin, "destination" to destination,
-    ))
+    private fun payload() = mapOf("title" to title, "origin" to origin, "destination" to destination)
+
+    fun operation() = DriveOp.create("trip", data = payload())
+
+    fun editOperation(entityId: String, parent: String) =
+        DriveOp.create("trip", entityId, parents = listOf(parent), data = payload())
 
     companion object {
         fun draft(title: String, origin: String, destination: String): DriveTrip? {
@@ -37,17 +40,27 @@ internal data class DriveTrip(val title: String, val origin: String, val destina
     }
 }
 
-internal data class DriveTripItem(val key: String, val trip: DriveTrip, val pending: Boolean, val conflict: Boolean)
+internal data class DriveTripVersion(val key: String, val trip: DriveTrip?, val pending: Boolean)
+
+internal data class DriveTripItem(val key: String, val versions: List<DriveTripVersion>) {
+    val trip: DriveTrip get() = versions.firstNotNullOf { it.trip }
+    val pending: Boolean get() = versions.any { it.pending }
+    val conflict: Boolean get() = versions.size > 1
+    val editableVersion: DriveTripVersion? get() = versions.singleOrNull()?.takeIf { !it.pending && it.trip != null }
+}
+
+internal class DriveTripStaleException : IllegalStateException("Travel revision changed")
 
 internal fun projectDriveTrips(records: List<DriveRecord>): List<DriveTripItem> {
     if (records.any { !DriveNamespace.TRAVEL.accepts(it.op.kind) }) throw DriveIntegrityException()
     val pending = records.filter { it.pending }.map { it.op.opId }.toSet()
-    return driveHeads(records.map { it.op }).flatMap { heads ->
-        heads.mapNotNull { op ->
-            val data = op.data ?: return@mapNotNull null
-            DriveTripItem(op.opId, DriveTrip(data.getValue("title") as String,
-                data.getValue("origin") as String, data.getValue("destination") as String),
-                op.opId in pending, heads.size > 1)
+    return driveHeads(records.map { it.op }).mapNotNull { heads ->
+        val versions = heads.map { op ->
+            DriveTripVersion(op.opId, op.data?.let { data ->
+                DriveTrip(data.getValue("title") as String, data.getValue("origin") as String,
+                    data.getValue("destination") as String)
+            }, op.opId in pending)
         }
+        if (versions.all { it.trip == null }) null else DriveTripItem(heads.first().entityId, versions)
     }.sortedWith(compareBy({ it.trip.title }, { it.key }))
 }

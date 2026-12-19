@@ -29,7 +29,26 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         } else journal.put(DriveRecord(op, pending = true))
     }
 
+    /** Refresh before preparing an edit; any concurrent remote write stays an independent head. */
+    suspend fun editTrip(
+        remote: DriveRemote, entityId: String, expectedParent: String, draft: DriveTrip,
+        checkAccount: suspend () -> Unit,
+    ) = mutex.withLock {
+        syncLocked(remote, checkAccount)
+        val current = projectDriveTrips(journal.records()).singleOrNull { it.key == entityId }?.editableVersion
+        if (current == null || current.key != expectedParent) throw DriveTripStaleException()
+        if (current.trip != draft) {
+            currentCoroutineContext().ensureActive()
+            checkAccount()
+            journal.put(DriveRecord(draft.editOperation(entityId, expectedParent), pending = true))
+        }
+    }
+
     suspend fun sync(remote: DriveRemote, checkAccount: suspend () -> Unit) = mutex.withLock {
+        syncLocked(remote, checkAccount)
+    }
+
+    private suspend fun syncLocked(remote: DriveRemote, checkAccount: suspend () -> Unit) {
         suspend fun guard() {
             currentCoroutineContext().ensureActive()
             checkAccount()

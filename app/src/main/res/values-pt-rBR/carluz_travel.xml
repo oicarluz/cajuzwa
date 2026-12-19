@@ -15,4 +15,8 @@
     <string name="carluz_travel_empty">Nenhuma viagem ainda</string>
     <string name="carluz_travel_connect">Conecte o Google Drive no Perfil</string>
     <string name="carluz_travel_save_error">Não foi possível salvar a viagem</string>
+    <string name="carluz_travel_edit">Editar viagem</string>
+    <string name="carluz_travel_edit_stale">Esta viagem mudou em outro dispositivo. Feche e reabra antes de salvar.</string>
+    <string name="carluz_travel_edit_offline">Conecte-se ao Google Drive antes de salvar a edição.</string>
+    <string name="carluz_travel_deleted_version">Versão excluída</string>
 </resources>
