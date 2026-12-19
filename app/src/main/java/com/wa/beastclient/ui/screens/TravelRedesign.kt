@@ -48,15 +48,35 @@ internal fun readPickedTravelPhoto(resolver: ContentResolver, uri: Uri): PickedT
         if (it.moveToFirst()) it.getString(0) else null
     } ?: "image"
     val out = ByteArrayOutputStream()
+    var oversized = false
     resolver.openInputStream(uri)?.use { stream ->
         val buffer = ByteArray(8192)
         while (true) {
             val size = stream.read(buffer)
             if (size < 0) break
-            require(out.size() + size <= TRAVEL_MEDIA_MAX)
+            if (out.size() + size > TRAVEL_MEDIA_MAX) { oversized = true; break }
             out.write(buffer, 0, size)
         }
     } ?: throw DriveIntegrityException()
+    // Preserve the existing encrypted media limit; resize large gallery photos rather than reject them.
+    if (oversized && android.os.Build.VERSION.SDK_INT >= 28) {
+        val source = android.graphics.ImageDecoder.createSource(resolver, uri)
+        val bitmap = android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val width = info.size.width
+            val height = info.size.height
+            val scale = minOf(1.0, 1600.0 / maxOf(width, height))
+            decoder.setTargetSize((width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1))
+            decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+        val jpeg = ByteArrayOutputStream()
+        try {
+            require(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, jpeg))
+        } finally { bitmap.recycle() }
+        val bytes = jpeg.toByteArray()
+        require(bytes.size <= TRAVEL_MEDIA_MAX && travelMediaMime(bytes)?.startsWith("image/") == true)
+        return PickedTravelPhoto(name.substringBeforeLast('.') + ".jpg", bytes, requireNotNull(decodeTravelMediaImage(bytes)))
+    }
+    require(!oversized)
     val bytes = out.toByteArray()
     require(travelMediaMime(bytes)?.startsWith("image/") == true)
     return PickedTravelPhoto(name, bytes, requireNotNull(decodeTravelMediaImage(bytes)))
@@ -95,14 +115,14 @@ internal fun travelPeriodLabel(start: String, end: String): String =
     listOf(start, end).filter { it.isNotBlank() }.distinct().joinToString(" – ", transform = ::travelDateLabel)
 
 @Composable
-internal fun TravelHero(title: String, route: String, period: String, image: ImageBitmap?, modifier: Modifier = Modifier, compact: Boolean = false) {
+internal fun TravelHero(title: String, route: String, period: String, image: ImageBitmap?, modifier: Modifier = Modifier, compact: Boolean = false, onCover: (() -> Unit)? = null) {
     val theme = MaterialTheme.colorScheme
     Box(modifier.fillMaxWidth().height(if (compact) 146.dp else 216.dp).clip(RoundedCornerShape(24.dp))
         .background(Brush.linearGradient(listOf(theme.primaryContainer, theme.surfaceContainerHigh)))) {
         if (image != null) {
             Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .86f)))))
-        } else {
+        } else if (onCover == null) {
             Icon(Icons.Rounded.Place, null, Modifier.align(Alignment.TopEnd).padding(18.dp).size(40.dp),
                 tint = theme.onPrimaryContainer.copy(alpha = .48f))
         }
@@ -115,6 +135,16 @@ internal fun TravelHero(title: String, route: String, period: String, image: Ima
                 Text(period, color = color, style = MaterialTheme.typography.bodyMedium)
             }
             Text(route, color = color, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (onCover != null) {
+            Surface(onClick = onCover, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                shape = RoundedCornerShape(24.dp), color = theme.surface.copy(alpha = .92f)) {
+                Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.CameraAlt, null, Modifier.size(18.dp))
+                    Text(stringResource(R.string.carluz_travel_cover_label), style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
     }
 }
@@ -315,6 +345,7 @@ internal fun TravelActivitySheet(
     original: DriveAgendaItem?, cities: List<Pair<String, String>>, initialDate: String, initialPrice: String,
     saving: Boolean, error: Boolean, onDismiss: () -> Unit,
     onSave: (DriveAgendaItem, String, PickedTravelPhoto?) -> Unit,
+    onFlight: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -364,9 +395,11 @@ internal fun TravelActivitySheet(
                     Text(stringResource(R.string.carluz_travel_save))
                 }
             }
-            if (original == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (original == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(type == "activity", { type = "activity" }, { Text(stringResource(R.string.carluz_trip_agenda_activity)) }, enabled = !saving)
                 FilterChip(type == "stay", { type = "stay" }, { Text(stringResource(R.string.carluz_trip_agenda_stay)) }, enabled = !saving)
+                if (onFlight != null) FilterChip(false, onFlight, { Text(stringResource(R.string.carluz_trip_agenda_flight)) },
+                    enabled = !saving && !loading)
             }
             OutlinedTextField(title, { title = it.take(DRIVE_TRIP_FIELD_LIMIT) }, Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.carluz_trip_agenda_name)) }, enabled = !saving, singleLine = true, shape = RoundedCornerShape(16.dp))
