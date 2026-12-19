@@ -124,6 +124,7 @@ import androidx.compose.material.icons.rounded.Tune
 import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
 import com.wa.beastclient.domain.appearance.CAJUZ_TRAVEL_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_FINANCE_TAB_ID
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
 
 internal enum class ChromeSurfaceStyle {
@@ -887,6 +888,7 @@ fun WuppGlassNavBar(
     val navIsLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val tabEditingEnabled = onMoveTab != null || onHideTab != null || onEditTabs != null
     var menuTabId by remember { mutableStateOf<Int?>(null) }
+    val financeLabel = stringResource(R.string.carluz_finance)
     val editBarLabel = stringResource(R.string.nav_tab_edit_bar)
     val tabs = remember(
         separateGroupsAndChats,
@@ -901,6 +903,7 @@ fun WuppGlassNavBar(
         channelsLabel,
         agendaLabel,
         travelLabel,
+        financeLabel,
         pagerTabOrder,
         callsLabel,
         youLabel
@@ -918,6 +921,7 @@ fun WuppGlassNavBar(
                 6 -> channelsLabel
                 2 -> agendaLabel
                 CAJUZ_TRAVEL_TAB_ID -> travelLabel
+                CAJUZ_FINANCE_TAB_ID -> financeLabel
                 5 -> callsLabel
                 CAJUZ_PROFILE_TAB_ID -> youLabel
                 else -> chatsLabel

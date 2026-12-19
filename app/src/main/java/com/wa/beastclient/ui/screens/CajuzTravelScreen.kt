@@ -61,6 +61,12 @@ internal fun TravelDrivePane(
         EncryptedDriveJournal(context, account, owner.subject, DriveNamespace.TRAVEL_STOPS)
     }
     val stopSync = remember(stopJournal) { DriveSync(stopJournal) }
+    val detailJournal = remember(account, owner.subject) {
+        EncryptedDriveJournal(context, account, owner.subject, DriveNamespace.TRAVEL_DETAILS)
+    }
+    val detailSync = remember(detailJournal) { DriveSync(detailJournal) }
+    var detailFor by rememberSaveable(account, owner.subject) { mutableStateOf<String?>(null) }
+    var setupFor by rememberSaveable(account, owner.subject) { mutableStateOf<String?>(null) }
     var summaryFor by remember(stopJournal) { mutableStateOf<String?>(null) }
     var agendaFor by remember(stopJournal) { mutableStateOf<String?>(null) }
     var mediaFor by rememberSaveable(account, owner.subject) { mutableStateOf<String?>(null) }
@@ -260,7 +266,7 @@ internal fun TravelDrivePane(
             }
             items(trips.orEmpty(), key = { it.key }) { entry ->
                 Card(
-                    onClick = { saveFailed = false; staleEdit = false; editor = TravelEditor(entry) },
+                    onClick = { detailFor = entry.key },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = entry.editableVersion != null,
                 ) {
@@ -325,6 +331,38 @@ internal fun TravelDrivePane(
                 Icon(Icons.Rounded.Add, stringResource(R.string.carluz_travel_add))
             }
         }
+    }
+    val setupTrip = trips?.singleOrNull { it.key == setupFor }
+    if (setupTrip?.editableVersion != null && listOf(stopsFor, mediaFor, timingFor).all { it == null }) {
+        AlertDialog(
+            onDismissRequest = { detailFor = setupTrip.key; setupFor = null },
+            title = { Text(stringResource(R.string.carluz_travel_setup)) },
+            text = { Column {
+                TextButton(onClick = { mediaFor = setupTrip.key }) { Text(stringResource(R.string.carluz_travel_media)) }
+                TextButton(onClick = { stopsFor = setupTrip.key }) { Text(stringResource(R.string.carluz_travel_stops)) }
+                TextButton(onClick = { timingFor = setupTrip.key }) { Text(stringResource(R.string.carluz_travel_timing)) }
+            } },
+            confirmButton = { TextButton(onClick = { detailFor = setupTrip.key; setupFor = null }) {
+                Text(stringResource(R.string.carluz_travel_open_itinerary))
+            } },
+        )
+    }
+    val detailTrip = trips?.singleOrNull { it.key == detailFor }
+    if (detailTrip != null && detailTrip.editableVersion != null) {
+        TravelDetailScreen(
+            trip = detailTrip,
+            agendaJournal = remember(account, owner.subject) { EncryptedDriveJournal(context, account, owner.subject, DriveNamespace.TRAVEL_AGENDA) },
+            stopRecords = stopRecords.orEmpty(),
+            journal = detailJournal,
+            sync = detailSync,
+            access = access?.takeIf { online },
+            guard = ::checkAccount,
+            onClose = { detailFor = null },
+            onEdit = { saveFailed = false; staleEdit = false; editor = TravelEditor(detailTrip) },
+            onStops = { stopsFor = detailTrip.key }, onTiming = { timingFor = detailTrip.key },
+            onAgenda = { agendaFor = detailTrip.key }, onMedia = { mediaFor = detailTrip.key },
+            onSummary = { summaryFor = detailTrip.key },
+        )
     }
     val summaryTrip = summaryFor?.let { id -> trips?.find { it.key == id } }
     if (summaryTrip?.editableVersion != null) {
@@ -464,7 +502,14 @@ internal fun TravelDrivePane(
         var title by remember(form) { mutableStateOf(previous?.trip?.title.orEmpty()) }
         var origin by remember(form) { mutableStateOf(previous?.trip?.origin.orEmpty()) }
         var destination by remember(form) { mutableStateOf(previous?.trip?.destination.orEmpty()) }
+        var startDate by remember(form) { mutableStateOf("") }
+        var endDate by remember(form) { mutableStateOf("") }
+        val newId = remember(form) { java.util.UUID.randomUUID().toString() }
         val draft = DriveTrip.draft(title, origin, destination)
+        val dates = if (opened != null || startDate.isBlank() || endDate.isBlank()) null else runCatching {
+            tripDetailsOperation(newId, emptyList(), mapOf("startDate" to startDate.trim(), "endDate" to endDate.trim(),
+                "transports" to emptyList<Any>(), "hotels" to emptyList<Any>()))
+        }.getOrNull()
         AlertDialog(
             onDismissRequest = { if (!saving) editor = null },
             title = { Text(stringResource(if (opened == null) R.string.carluz_travel_add else R.string.carluz_travel_edit)) },
@@ -479,6 +524,12 @@ internal fun TravelDrivePane(
                     OutlinedTextField(destination, { if (it.length <= DRIVE_TRIP_FIELD_LIMIT) destination = it },
                         Modifier.fillMaxWidth(), singleLine = true, enabled = !saving,
                         label = { Text(stringResource(R.string.carluz_travel_destination)) })
+                    if (opened == null) {
+                        OutlinedTextField(startDate, { startDate = it.take(10) }, Modifier.fillMaxWidth(),
+                            singleLine = true, enabled = !saving, label = { Text(stringResource(R.string.carluz_travel_period_start)) })
+                        OutlinedTextField(endDate, { endDate = it.take(10) }, Modifier.fillMaxWidth(),
+                            singleLine = true, enabled = !saving, label = { Text(stringResource(R.string.carluz_travel_period_end)) })
+                    }
                     val error = when {
                         stale -> R.string.carluz_travel_edit_stale
                         saveFailed -> R.string.carluz_travel_save_error
@@ -490,16 +541,20 @@ internal fun TravelDrivePane(
                 }
             },
             confirmButton = {
-                TextButton(enabled = draft != null && !saving && !stale, onClick = {
+                TextButton(enabled = draft != null && (opened != null || dates != null) && !saving && !stale, onClick = {
                     val trip = draft ?: return@TextButton
                     if (saving || stale) return@TextButton
                     saving = true
                     scope.launch {
                         try {
+                            val created = if (opened == null) trip.operation(newId) else null
                             withContext(Dispatchers.IO) {
                                 checkAccount()
-                                if (opened == null) sync.enqueue(trip.operation())
-                                else {
+                                if (created != null) {
+                                    if (journal.records().none { it.op.entityId == newId }) sync.enqueue(created)
+                                    if (detailJournal.records().none { it.op.entityId == newId }) detailSync.enqueue(checkNotNull(dates))
+                                } else {
+                                    checkNotNull(opened)
                                     val remote = access?.takeIf { online }?.let { verified ->
                                         check(verified.owner.subject == owner.subject)
                                         GoogleDriveTransport(verified.token, travel = true)
@@ -507,6 +562,10 @@ internal fun TravelDrivePane(
                                     sync.editTrip(remote,
                                         opened.key, checkNotNull(previous).key, trip, ::checkAccount)
                                 }
+                            }
+                            if (created != null) {
+                                detailFor = null
+                                setupFor = created.entityId
                             }
                             editor = null
                             revision++

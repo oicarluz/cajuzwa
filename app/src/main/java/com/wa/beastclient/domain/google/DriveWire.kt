@@ -18,7 +18,7 @@ internal class DriveOp private constructor(
     fun json(): JSONObject = JSONObject(extras).apply {
         put("schema", 1).put("opId", opId).put("entityId", entityId).put("kind", kind)
             .put("parents", JSONArray(parents)).put("deleted", deleted)
-            .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, if ((kind == "tripStops" && key == "stops") || (kind == "tripTiming" && key == "legs") || (kind == "tripAgenda" && key == "items")) JSONArray(value as List<*>) else value) } } } ?: JSONObject.NULL)
+            .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, if ((kind == "tripStops" && key == "stops") || (kind == "tripTiming" && key == "legs") || (kind == "tripAgenda" && key == "items") || (kind == "tripDetails" && key in setOf("transports", "hotels"))) JSONArray(value as List<*>) else value) } } } ?: JSONObject.NULL)
     }
 
     fun sameContent(other: DriveOp): Boolean = extras == other.extras && opId == other.opId &&
@@ -32,6 +32,7 @@ internal class DriveOp private constructor(
             "tripStops" to listOf("stops"),
             "tripTiming" to listOf("legs"),
             "tripAgenda" to listOf("items"),
+            "tripDetails" to listOf("startDate", "endDate", "transports", "hotels"),
             "tripCover" to listOf("attachmentId"),
             "trip" to listOf("title", "origin", "destination"),
             "financeEntry" to listOf("title", "day", "direction", "cents"),
@@ -69,7 +70,7 @@ internal class DriveOp private constructor(
             val parents = (0 until array.length()).map { requireId(array.get(it)) }
             good(opId !in parents && parents.size == parents.distinct().size)
             val deleted = raw.opt("deleted") as? Boolean ?: throw DriveIntegrityException()
-            if (kind in setOf("tripStops", "tripTiming", "tripAgenda", "tripCover")) good(!deleted && parents.size <= DRIVE_TRAVEL_MERGE_LIMIT)
+            if (kind in setOf("tripStops", "tripTiming", "tripAgenda", "tripCover", "tripDetails")) good(!deleted && parents.size <= DRIVE_TRAVEL_MERGE_LIMIT)
             val payload = if (deleted) {
                 good(raw.has("data") && raw.isNull("data"))
                 null
@@ -94,6 +95,8 @@ internal class DriveOp private constructor(
                             good(leg.valid() && seen.add(leg.key))
                             fields
                         }
+                    } else if (kind == "tripDetails") {
+                        parseTripDetailField(key, field)
                     } else if (kind == "tripAgenda") {
                         parseDriveAgenda(field)
                     } else if (kind == "tripCover") {
@@ -134,6 +137,7 @@ internal class DriveOp private constructor(
                 good(tone in DriveNoteStyle.tones)
                 DriveNoteStyle(pinned, tone)
             } else null
+            if (kind == "tripDetails" && payload != null) requireTripDetails(payload)
             val metadata = JSONObject()
             raw.keys().asSequence().filterNot(keys::contains).forEach { metadata.put(it, raw.get(it)) }
             return DriveOp(opId, entityId, kind, parents, deleted, payload, extrasCanonical(metadata), style)
@@ -143,7 +147,7 @@ internal class DriveOp private constructor(
                    data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null): DriveOp = read(JSONObject()
             .put("schema", 1).put("opId", UUID.randomUUID().toString()).put("entityId", entityId)
             .put("kind", kind).put("parents", JSONArray(parents)).put("deleted", data == null)
-            .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, if ((kind == "tripStops" && key == "stops") || (kind == "tripTiming" && key == "legs") || (kind == "tripAgenda" && key == "items")) JSONArray(value as List<*>) else value) } } } ?: JSONObject.NULL)
+            .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, if ((kind == "tripStops" && key == "stops") || (kind == "tripTiming" && key == "legs") || (kind == "tripAgenda" && key == "items") || (kind == "tripDetails" && key in setOf("transports", "hotels"))) JSONArray(value as List<*>) else value) } } } ?: JSONObject.NULL)
             .apply {
                 if (data != null && noteStyle != null) put("noteStyle",
                     JSONObject().put("pinned", noteStyle.pinned).put("tone", noteStyle.tone))

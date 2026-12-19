@@ -7,6 +7,7 @@ internal enum class DriveNamespace(val schema: String, val journalSuffix: String
     TRAVEL_STOPS("travel-stops-1", "_travel_stops"),
     TRAVEL_TIMING("travel-timing-1", "_travel_timing"),
     TRAVEL_AGENDA("travel-agenda-1", "_travel_agenda"),
+    TRAVEL_DETAILS("travel-details-1", "_travel_details"),
     TRAVEL_COVER("travel-cover-1", "_travel_cover");
 
     fun accepts(kind: String): Boolean = when (this) {
@@ -16,6 +17,7 @@ internal enum class DriveNamespace(val schema: String, val journalSuffix: String
         TRAVEL_STOPS -> kind == "tripStops"
         TRAVEL_TIMING -> kind == "tripTiming"
         TRAVEL_AGENDA -> kind == "tripAgenda"
+        TRAVEL_DETAILS -> kind == "tripDetails"
         TRAVEL_COVER -> kind == "tripCover"
     }
 }
@@ -35,7 +37,8 @@ internal fun validDriveTripField(value: String): Boolean =
 internal data class DriveTrip(val title: String, val origin: String, val destination: String) {
     private fun payload() = mapOf("title" to title, "origin" to origin, "destination" to destination)
 
-    fun operation() = DriveOp.create("trip", data = payload())
+    fun operation(entityId: String? = null) = if (entityId == null) DriveOp.create("trip", data = payload())
+        else DriveOp.create("trip", entityId, data = payload())
 
     fun editOperation(entityId: String, parent: String) =
         DriveOp.create("trip", entityId, parents = listOf(parent), data = payload())

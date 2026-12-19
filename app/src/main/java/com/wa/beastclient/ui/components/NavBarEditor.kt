@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChatBubble
@@ -59,6 +60,7 @@ import sh.calvin.reorderable.ReorderableColumn
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_TRAVEL_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_FINANCE_TAB_ID
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.appearance.mergeNavTabSubset
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
@@ -71,6 +73,7 @@ internal fun navTabIcon(tabId: Int): ImageVector = when (tabId) {
     6 -> Icons.Rounded.Campaign
     2 -> Icons.Rounded.CalendarToday
     CAJUZ_TRAVEL_TAB_ID -> Icons.Rounded.Flight
+    CAJUZ_FINANCE_TAB_ID -> Icons.Rounded.AccountBalanceWallet
     5 -> Icons.Rounded.Call
     CAJUZ_PROFILE_TAB_ID -> Icons.Rounded.AccountCircle
     else -> Icons.Rounded.ChatBubble
@@ -83,6 +86,7 @@ internal fun navTabLabel(tabId: Int): String = when (tabId) {
     6 -> stringResource(R.string.nav_channels)
     2 -> stringResource(R.string.cajuz_nav_agenda)
     CAJUZ_TRAVEL_TAB_ID -> stringResource(R.string.carluz_travel)
+    CAJUZ_FINANCE_TAB_ID -> stringResource(R.string.carluz_finance)
     5 -> stringResource(R.string.nav_calls)
     CAJUZ_PROFILE_TAB_ID -> stringResource(R.string.cajuz_nav_profile)
     else -> stringResource(R.string.nav_chats)
@@ -120,7 +124,7 @@ fun NavBarEditorDialog(
     val appearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
 
     val storedOrder = sanitizeNavTabOrder(appearance.navTabOrder)
-    val ordered = if (mergeStatus && storedOrder == sanitizeNavTabOrder(emptyList())) listOf(0, 5, 6, 2, CAJUZ_TRAVEL_TAB_ID, 3) else storedOrder
+    val ordered = if (mergeStatus && storedOrder == sanitizeNavTabOrder(emptyList())) listOf(0, 5, 6, 2, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, 3) else storedOrder
     val savedRows = ordered.filter { it != 4 && (!mergeStatus || it != 1) && (it != 6 || channelsAvailable) }
     var rows by remember { mutableStateOf(savedRows) }
     var dragging by remember { mutableStateOf(false) }
