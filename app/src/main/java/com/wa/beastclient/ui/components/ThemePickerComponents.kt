@@ -3,11 +3,9 @@ package com.wa.beastclient.ui.components
 import com.wa.beastclient.core.i18n.appString
 
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,22 +26,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AcUnit
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.LocalFlorist
-import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.PhoneIphone
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -81,12 +70,12 @@ import androidx.compose.ui.unit.sp
 import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppAccentColor
-import com.wa.beastclient.ui.theme.WuppFontStyle
-import com.wa.beastclient.ui.theme.WuppThemeMode
-import com.wa.beastclient.ui.theme.colorsForTheme
-import com.wa.beastclient.ui.theme.look
+import com.wa.beastclient.ui.theme.CajuzAppearanceMode
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.wa.beastclient.ui.theme.contrastingContentColor
-import com.wa.beastclient.ui.theme.resolvePlatformDynamicColorScheme
 import com.wa.beastclient.ui.theme.WuppTextSize
 import com.wa.beastclient.ui.theme.WuppRadius
 import androidx.compose.ui.res.stringResource
@@ -96,272 +85,93 @@ import androidx.compose.ui.semantics.Role
 
 @Composable
 fun ThemeSelectorGrid(
-    selectedTheme: WuppThemeMode,
-    onSelectTheme: (WuppThemeMode) -> Unit,
     modifier: Modifier = Modifier,
     selectedAccent: WuppAccentColor = WuppAccentColor.DEFAULT,
     onSelectAccent: ((WuppAccentColor) -> Unit)? = null,
-    pureBlackOled: Boolean = false,
-    onTogglePureBlackOled: ((Boolean) -> Unit)? = null,
-    dynamicMaterialYou: Boolean = false,
-    onToggleDynamicMaterialYou: ((Boolean) -> Unit)? = null,
     bubbleCornerRadiusDp: Int = 17,
     onBubbleCornerRadiusChange: ((Int) -> Unit)? = null,
     bubbleTails: Boolean = true,
     onToggleBubbleTails: ((Boolean) -> Unit)? = null,
     bubbleTailOnTop: Boolean = false,
     onToggleBubbleTailOnTop: ((Boolean) -> Unit)? = null,
-    customOutgoingBubbleArgb: Long = 0L,
-    customIncomingBubbleArgb: Long = 0L,
-    onCustomBubbleColorsChange: ((Long, Long) -> Unit)? = null,
-    selectedFontStyle: WuppFontStyle = WuppFontStyle.ROBO_CLEAN,
-    hasImportedFont: Boolean = false,
-    onSelectFontStyle: ((WuppFontStyle) -> Unit)? = null,
-    onImportCustomFontUri: ((Uri) -> Unit)? = null,
+    appearanceMode: CajuzAppearanceMode = CajuzAppearanceMode.LIGHT,
+    onSelectAppearanceMode: ((CajuzAppearanceMode) -> Unit)? = null,
     extraContent: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalWaColors.current
-    val fontPickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            onImportCustomFontUri?.invoke(uri)
-        }
-    }
-
-    val bubbleSwatches = remember {
-        listOf(
-            0L to appString(R.string.theme_picker_theme),
-            0xFF0E5A4AL to appString(R.string.theme_picker_emerald),
-            0xFF1E3A8AL to appString(R.string.theme_picker_indigo),
-            0xFF6B21A8L to appString(R.string.theme_picker_plum),
-            0xFF831843L to appString(R.string.theme_picker_rose),
-            0xFF78350FL to appString(R.string.theme_picker_bronze),
-            0xFF15222BL to appString(R.string.theme_picker_slate),
-            0xFF0A0A0AL to appString(R.string.theme_picker_pitch)
-        )
-    }
-
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Horizontal scrollable or compact 2-col theme grid inside a constrained box when 10 themes exist
-        val rows = WuppThemeMode.entries.chunked(2)
-        rows.forEach { rowModes ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                rowModes.forEach { mode ->
-                    // Each card shows its theme's own icon pack, so the look is visible before picking.
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        com.wa.beastclient.ui.icons.LocalWuppIconPack provides mode.look().iconPack
-                    ) {
-                        ThemePreviewCard(
-                            mode = mode,
-                            selected = mode == selectedTheme,
-                            pureBlackOled = pureBlackOled,
-                            dynamicMaterialYou = dynamicMaterialYou,
-                            onClick = { onSelectTheme(mode) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
-
         extraContent?.invoke()
 
-        if (onToggleDynamicMaterialYou != null) {
-            val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(WuppRadius.Large))
-                    .background(colors.appSurface.copy(alpha = 0.55f))
-                    .toggleable(
-                        value = dynamicMaterialYou && dynamicSupported,
-                        enabled = dynamicSupported,
-                        role = Role.Switch,
-                        onValueChange = { onToggleDynamicMaterialYou?.invoke(it) }
-                    )
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        text = stringResource(R.string.ui_theme_picker_material_you_dynamic_colors),
-                        color = colors.textPrimary,
-                        fontSize = WuppTextSize.Body,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = if (dynamicSupported) {
-                            appString(R.string.theme_picker_syncs_backgrounds_buttons_bubbles_amp_accents)
-                        } else {
-                            appString(R.string.theme_picker_requires_android_12_or_newer)
-                        },
-                        color = colors.textSecondary,
-                        fontSize = WuppTextSize.Label
-                    )
-                }
-                Switch(
-                    checked = dynamicMaterialYou && dynamicSupported,
-                    enabled = dynamicSupported,
-                    onCheckedChange = null,
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = colors.accentGreen,
-                        checkedThumbColor = colors.accentGreen.contrastingContentColor()
-                    )
-                )
-            }
-        }
-
-        if (onTogglePureBlackOled != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(WuppRadius.Large))
-                    .background(colors.appSurface.copy(alpha = 0.55f))
-                    .toggleable(
-                        value = pureBlackOled,
-                        role = Role.Switch,
-                        onValueChange = { onTogglePureBlackOled?.invoke(it) }
-                    )
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.ui_theme_picker_pure_black_oled_mode),
-                        color = colors.textPrimary,
-                        fontSize = WuppTextSize.Body,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = stringResource(R.string.ui_theme_picker_true_000000_black_surfaces_chrome),
-                        color = colors.textSecondary,
-                        fontSize = WuppTextSize.Label
-                    )
-                }
-                Switch(
-                    checked = pureBlackOled,
-                    onCheckedChange = null,
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = colors.accentGreen,
-                        checkedThumbColor = Color.White
-                    )
-                )
-            }
-        }
-
         if (onSelectAccent != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = if (dynamicMaterialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        appString(R.string.theme_picker_accent_color_material_you_dynamic_active)
-                    } else {
-                        appString(R.string.theme_picker_accent_color, selectedAccent.label)
-                    },
-                    color = colors.textSecondary,
-                    fontSize = WuppTextSize.Label,
-                    fontWeight = FontWeight.Medium
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val context = LocalContext.current
-                    val themeBase = colorsForTheme(
-                        mode = selectedTheme,
-                        accent = WuppAccentColor.DEFAULT,
-                        pureBlackOled = pureBlackOled,
-                        dynamicScheme = if (dynamicMaterialYou) {
-                            resolvePlatformDynamicColorScheme(context, pureBlackOled || colorsForTheme(selectedTheme).isDark)
-                        } else {
-                            null
-                        }
-                    )
-                    WuppAccentColor.entries.forEach { accent ->
-                        val isSelected = accent == selectedAccent && !(dynamicMaterialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-                        val swatchColor = if (accent == WuppAccentColor.DEFAULT) {
-                            themeBase.brightGreen
-                        } else {
-                            Color(accent.brightArgb)
-                        }
+            Text(
+                text = stringResource(R.string.carluz_appearance_color),
+                color = colors.textPrimary,
+                fontSize = WuppTextSize.Body,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WuppAccentColor.carluzChoices.forEach { accent ->
+                    val selected = accent == selectedAccent
+                    val label = stringResource(accent.labelRes)
+                    val swatch = if (accent == WuppAccentColor.DEFAULT) {
+                        com.wa.beastclient.ui.theme.WaLightColors.brightGreen
+                    } else Color(accent.brightArgb)
+                    Box(
+                        modifier = Modifier.size(48.dp)
+                            .selectable(selected, role = Role.RadioButton, onClick = { onSelectAccent(accent) })
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(swatchColor)
+                            modifier = Modifier.size(34.dp)
+                                .background(swatch, CircleShape)
                                 .border(
-                                    width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) colors.textPrimary else colors.divider,
-                                    shape = CircleShape
-                                )
-                                .clickable {
-                                    if (dynamicMaterialYou) onToggleDynamicMaterialYou?.invoke(false)
-                                    onSelectAccent(accent)
-                                },
+                                    if (selected) 2.5.dp else 1.dp,
+                                    if (selected) colors.textPrimary else colors.divider,
+                                    CircleShape
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = accent.label,
-                                    tint = swatchColor.contrastingContentColor(),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            if (selected) Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = swatch.contrastingContentColor(),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
             }
         }
-
-        if (onCustomBubbleColorsChange != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.ui_theme_picker_outgoing_bubble_tint),
-                    color = colors.textSecondary,
-                    fontSize = WuppTextSize.Label,
-                    fontWeight = FontWeight.Medium
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val defaultPreview = colorsForTheme(selectedTheme, selectedAccent, pureBlackOled = pureBlackOled).outgoingBubble
-                    bubbleSwatches.forEach { (argb, label) ->
-                        val isSelected = customOutgoingBubbleArgb == argb
-                        val chipColor = if (argb == 0L) defaultPreview else Color(argb)
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(chipColor)
-                                .border(
-                                    width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) colors.brightGreen else colors.divider,
-                                    shape = CircleShape
-                                )
-                                .clickable { onCustomBubbleColorsChange(argb, customIncomingBubbleArgb) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (isSelected) {
-                                Icon(Icons.Rounded.CheckCircle, label, tint = Color.White, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
+        if (onSelectAppearanceMode != null) {
+            Text(
+                text = stringResource(R.string.carluz_appearance_mode),
+                color = colors.textPrimary,
+                fontSize = WuppTextSize.Body,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CajuzAppearanceMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = mode == appearanceMode,
+                        onClick = { onSelectAppearanceMode(mode) },
+                        label = { Text(stringResource(mode.labelRes)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            labelColor = colors.textPrimary,
+                            selectedContainerColor = colors.pillActiveBg,
+                            selectedLabelColor = colors.pillActiveText
+                        )
+                    )
                 }
             }
         }
@@ -476,351 +286,6 @@ fun ThemeSelectorGrid(
             }
         }
 
-        if (onSelectFontStyle != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = appString(R.string.theme_picker_typography, selectedFontStyle.label),
-                    color = colors.textSecondary,
-                    fontSize = WuppTextSize.Label,
-                    fontWeight = FontWeight.Medium
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    WuppFontStyle.entries.forEach { fontOpt ->
-                        if (fontOpt == WuppFontStyle.CUSTOM && !hasImportedFont && onImportCustomFontUri == null) return@forEach
-                        val isSelected = selectedFontStyle == fontOpt
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                if (fontOpt == WuppFontStyle.CUSTOM && !hasImportedFont && onImportCustomFontUri != null) {
-                                    AppLockManager.suspendNextBackgroundLock()
-                                    fontPickerLauncher.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "*/*"))
-                                } else {
-                                    onSelectFontStyle(fontOpt)
-                                }
-                            },
-                            label = { Text(fontOpt.label, fontSize = WuppTextSize.Label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.pillActiveBg,
-                                selectedLabelColor = colors.pillActiveText
-                            )
-                        )
-                    }
-                    if (onImportCustomFontUri != null) {
-                        OutlinedButton(
-                            onClick = {
-                                AppLockManager.suspendNextBackgroundLock()
-                                fontPickerLauncher.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "*/*"))
-                            },
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Icon(Icons.Rounded.TextFields, null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (hasImportedFont) appString(R.string.theme_picker_replace_ttf) else appString(R.string.theme_picker_import_ttf_otf), fontSize = WuppTextSize.Label)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ThemePickerDialog(
-    selectedTheme: WuppThemeMode,
-    onSelectTheme: (WuppThemeMode) -> Unit,
-    onDismiss: () -> Unit,
-    selectedAccent: WuppAccentColor = WuppAccentColor.DEFAULT,
-    onSelectAccent: ((WuppAccentColor) -> Unit)? = null,
-    pureBlackOled: Boolean = false,
-    onTogglePureBlackOled: ((Boolean) -> Unit)? = null,
-    dynamicMaterialYou: Boolean = false,
-    onToggleDynamicMaterialYou: ((Boolean) -> Unit)? = null,
-    bubbleCornerRadiusDp: Int = 17,
-    onBubbleCornerRadiusChange: ((Int) -> Unit)? = null,
-    bubbleTails: Boolean = true,
-    onToggleBubbleTails: ((Boolean) -> Unit)? = null,
-    bubbleTailOnTop: Boolean = false,
-    onToggleBubbleTailOnTop: ((Boolean) -> Unit)? = null,
-    customOutgoingBubbleArgb: Long = 0L,
-    customIncomingBubbleArgb: Long = 0L,
-    onCustomBubbleColorsChange: ((Long, Long) -> Unit)? = null,
-    selectedFontStyle: WuppFontStyle = WuppFontStyle.ROBO_CLEAN,
-    hasImportedFont: Boolean = false,
-    onSelectFontStyle: ((WuppFontStyle) -> Unit)? = null,
-    onImportCustomFontUri: ((Uri) -> Unit)? = null,
-    extraContent: (@Composable () -> Unit)? = null
-) {
-    val colors = LocalWaColors.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.elevatedBar,
-        titleContentColor = colors.textPrimary,
-        textContentColor = colors.textSecondary,
-        title = {
-            Text(
-                text = stringResource(R.string.ui_theme_picker_themes_oled_fonts),
-                fontWeight = FontWeight.SemiBold,
-                fontSize = WuppTextSize.Headline
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(420.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                ThemeSelectorGrid(
-                    selectedTheme = selectedTheme,
-                    onSelectTheme = onSelectTheme,
-                    selectedAccent = selectedAccent,
-                    onSelectAccent = onSelectAccent,
-                    pureBlackOled = pureBlackOled,
-                    onTogglePureBlackOled = onTogglePureBlackOled,
-                    dynamicMaterialYou = dynamicMaterialYou,
-                    onToggleDynamicMaterialYou = onToggleDynamicMaterialYou,
-                    bubbleCornerRadiusDp = bubbleCornerRadiusDp,
-                    onBubbleCornerRadiusChange = onBubbleCornerRadiusChange,
-                    bubbleTails = bubbleTails,
-                    onToggleBubbleTails = onToggleBubbleTails,
-                    bubbleTailOnTop = bubbleTailOnTop,
-                    onToggleBubbleTailOnTop = onToggleBubbleTailOnTop,
-                    customOutgoingBubbleArgb = customOutgoingBubbleArgb,
-                    customIncomingBubbleArgb = customIncomingBubbleArgb,
-                    onCustomBubbleColorsChange = onCustomBubbleColorsChange,
-                    selectedFontStyle = selectedFontStyle,
-                    hasImportedFont = hasImportedFont,
-                    onSelectFontStyle = onSelectFontStyle,
-                    onImportCustomFontUri = onImportCustomFontUri,
-                    extraContent = extraContent
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.common_done), color = colors.brightGreen)
-            }
-        }
-    )
-}
-
-@Composable
-private fun ThemePreviewCard(
-    mode: WuppThemeMode,
-    selected: Boolean,
-    pureBlackOled: Boolean = false,
-    dynamicMaterialYou: Boolean = false,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val appColors = LocalWaColors.current
-    val preview = colorsForTheme(
-        mode = mode,
-        pureBlackOled = pureBlackOled,
-        dynamicScheme = if (dynamicMaterialYou) {
-            resolvePlatformDynamicColorScheme(context, pureBlackOled || colorsForTheme(mode).isDark)
-        } else {
-            null
-        }
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) appColors.brightGreen else appColors.divider,
-        label = "themeBorder"
-    )
-    val cardBg by animateColorAsState(
-        targetValue = if (selected) appColors.pillActiveBg.copy(alpha = 0.42f) else appColors.appSurface.copy(alpha = 0.45f),
-        label = "themeCardBg"
-    )
-
-    val modeIcon = when (mode) {
-        WuppThemeMode.LIGHT -> Icons.Rounded.LightMode
-        WuppThemeMode.AMOLED -> Icons.Rounded.NightlightRound
-        WuppThemeMode.SYNTHWAVE -> Icons.Rounded.Bolt
-        WuppThemeMode.SAKURA -> Icons.Rounded.LocalFlorist
-        WuppThemeMode.NOIR_GOLD -> Icons.Rounded.WorkspacePremium
-        WuppThemeMode.PAPER_INK -> Icons.Rounded.Description
-        WuppThemeMode.GLACIER -> Icons.Rounded.AcUnit
-        WuppThemeMode.EMBER -> Icons.Rounded.LocalFireDepartment
-    }
-
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(WuppRadius.Large))
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = borderColor,
-                shape = RoundedCornerShape(WuppRadius.Large)
-            )
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(WuppRadius.Large),
-        color = cardBg
-    ) {
-        Column(
-            modifier = Modifier.padding(9.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Live miniature chat window preview in that theme's exact palette
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(74.dp)
-                    .clip(RoundedCornerShape(WuppRadius.Medium))
-                    .background(preview.chatCanvas)
-                    .border(
-                        width = 0.6.dp,
-                        color = preview.divider,
-                        shape = RoundedCornerShape(WuppRadius.Medium)
-                    )
-            ) {
-                if (mode == WuppThemeMode.SYNTHWAVE) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        Color(0x3D6D28D9),
-                                        Color.Transparent,
-                                        Color(0x2800E5B8)
-                                    )
-                                )
-                            )
-                    )
-                }
-
-                Column(modifier = Modifier.matchParentSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(preview.elevatedBar)
-                            .padding(horizontal = 7.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(preview.accentGreen)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(34.dp)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(preview.textPrimary.copy(alpha = 0.72f))
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(preview.brightGreen)
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 7.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(56.dp)
-                                .height(13.dp)
-                                .clip(RoundedCornerShape(WuppRadius.Small))
-                                .background(preview.incomingBubble)
-                                .padding(horizontal = 6.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(34.dp)
-                                    .height(3.5.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(preview.textSecondary.copy(alpha = 0.65f))
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .width(66.dp)
-                                    .height(14.dp)
-                                    .clip(RoundedCornerShape(WuppRadius.Small))
-                                    .background(preview.outgoingBubble)
-                                    .padding(horizontal = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(38.dp)
-                                        .height(3.5.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(preview.textPrimary.copy(alpha = 0.85f))
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.5.dp)
-                                        .clip(CircleShape)
-                                        .background(preview.blueTick)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = modeIcon,
-                    contentDescription = null,
-                    tint = if (selected) appColors.brightGreen else preview.accentGreen,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = mode.label,
-                    color = appColors.textPrimary,
-                    fontSize = WuppTextSize.Body,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (selected) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = appString(R.string.home_appearance_selected),
-                        tint = appColors.brightGreen,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            Text(
-                text = mode.tagline,
-                color = appColors.textSecondary,
-                fontSize = WuppTextSize.Caption,
-                lineHeight = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
     }
 }
 

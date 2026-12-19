@@ -30,3 +30,7 @@
 -keepclasseswithmembers class com.wa.beastclient.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# The IMAPS and MIME providers are selected by name from JavaMail resources.
+-keep class com.sun.mail.** { *; }
+-keep class com.sun.activation.** { *; }

@@ -1,0 +1,10 @@
+allprojects {
+    tasks.withType(Test).configureEach {
+        testLogging {
+            events "failed"
+            exceptionFormat "full"
+            showCauses true
+            showStackTraces true
+        }
+    }
+}

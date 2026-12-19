@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_inbox_caught_up">Tutto aggiornato</string>
+    <string name="cajuz_inbox_see_all">Vedi tutte</string>
+    <string name="cajuz_inbox_waiting_connection">In attesa di connessione</string>
+    <string name="cajuz_inbox_sync_failed">Impossibile sincronizzare la posta in arrivo.</string>
+</resources>

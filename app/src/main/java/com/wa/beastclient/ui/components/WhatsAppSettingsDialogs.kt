@@ -121,76 +121,62 @@ fun SettingsProfileHeaderCard(
     onClick: () -> Unit
 ) {
     val colors = LocalWaColors.current
-    val pillBg = if (colors.isDark) Color(0xFF1F2227) else Color(0xFFE9E9EE)
     val displayName = profile.pushName.ifBlank {
         profile.phone.ifBlank { appString(R.string.whats_app_settings_my_account) }
     }
-    val aboutLabel = profile.about.ifBlank { appString(R.string.whats_app_settings_what_s_new) }
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(WuppRadius.XXLarge))
+            .clip(RoundedCornerShape(WuppRadius.Large))
             .clickable(onClick = onClick)
-            .padding(top = 6.dp, bottom = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Floating iOS-style status/about thought pill
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = pillBg
-        ) {
-            Text(
-                text = aboutLabel,
-                color = colors.textSecondary,
-                fontSize = WuppTextSize.Body,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(3.dp))
         Box(
             modifier = Modifier
-                .size(7.dp)
+                .size(60.dp)
                 .clip(CircleShape)
-                .background(pillBg)
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Box(
-            modifier = Modifier
-                .size(98.dp)
-                .clip(CircleShape)
-                .border(2.dp, colors.accentGreen.copy(alpha = 0.42f), CircleShape)
-                .padding(3.dp),
+                .border(1.5.dp, colors.accentGreen.copy(alpha = 0.42f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             ContactAvatar(
                 jid = ownJid.ifBlank { profile.ownJid },
                 avatarPath = avatarPath,
                 isGroup = false,
-                size = 92.dp
+                size = 54.dp
             )
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = displayName,
-            color = colors.textPrimary,
-            fontSize = WuppTextSize.HeadlineLarge,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = tightLetterSpacing(displayName, (-0.4).sp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (profile.phone.isNotBlank() && profile.phone != displayName) {
-            Spacer(modifier = Modifier.height(2.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = profile.phone,
-                color = colors.textSecondary,
-                fontSize = WuppTextSize.BodySmall,
-                fontWeight = FontWeight.Medium
+                text = displayName,
+                color = colors.textPrimary,
+                fontSize = WuppTextSize.HeadlineLarge,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = tightLetterSpacing(displayName, (-0.4).sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+            if (profile.phone.isNotBlank() && profile.phone != displayName) {
+                Text(
+                    text = profile.phone,
+                    color = colors.textSecondary,
+                    fontSize = WuppTextSize.BodySmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (profile.about.isNotBlank()) {
+                Text(
+                    text = profile.about,
+                    color = colors.textSecondary,
+                    fontSize = WuppTextSize.BodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

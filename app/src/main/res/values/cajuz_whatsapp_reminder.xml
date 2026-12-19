@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_whatsapp_open_official">Open official WhatsApp</string>
+    <string name="carluz_whatsapp_official_unavailable">Could not open WhatsApp. Open the original app to reply.</string>
+    <string name="carluz_whatsapp_standard_unavailable">Could not open WhatsApp Messenger. The reminder is still active.</string>
+    <string name="carluz_whatsapp_reminder_detail">Reminder to use the original app</string>
+</resources>

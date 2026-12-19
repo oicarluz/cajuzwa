@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "opId": "10000000-0000-4000-8000-000000000001",
+  "entityId": "10000000-0000-4000-8000-000000000002",
+  "kind": "tripDetails",
+  "parents": [],
+  "deleted": false,
+  "data": {
+    "startDate": "2026-12-24",
+    "endDate": "2026-12-29",
+    "transports": [
+      {"from": "origin", "to": "10000000-0000-4000-8000-000000000003", "company": "Companhia A", "details": "Ônibus, embarque 08:30"},
+      {"from": "10000000-0000-4000-8000-000000000003", "to": "destination", "company": "Companhia B", "details": ""}
+    ],
+    "hotels": [
+      {"itemId": "10000000-0000-4000-8000-000000000004", "amountMinor": 24990, "currency": "BRL"},
+      {"itemId": "10000000-0000-4000-8000-000000000005", "amountMinor": 51900, "currency": "BRL"}
+    ]
+  }
+}

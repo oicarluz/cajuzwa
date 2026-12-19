@@ -19,8 +19,7 @@ import com.wa.beastclient.ui.theme.WuppAccentColor
 import com.wa.beastclient.ui.theme.WuppBubbleStyle
 import com.wa.beastclient.ui.theme.WuppClockFormat
 import com.wa.beastclient.ui.theme.WuppFontStyle
-import com.wa.beastclient.ui.theme.WuppThemeMode
-import com.wa.beastclient.ui.theme.colorsForTheme
+import com.wa.beastclient.ui.theme.CajuzAppearanceMode
 import com.wa.beastclient.ui.theme.WuppTickStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -200,35 +199,16 @@ data class GlobalStealthConfig(
     val disappearingImmunity: Boolean = true,
     /** Messages forwarded from Wupp go out as new messages, without WhatsApp's "Forwarded" label. */
     val hideForwardedFlag: Boolean = false,
-    val themeMode: WuppThemeMode = WuppThemeMode.AMOLED,
     val accentColor: WuppAccentColor = WuppAccentColor.DEFAULT,
-    val useSystemFont: Boolean = false,
-    val quickReactionEmojis: List<String> = StealthMatrixManager.DEFAULT_QUICK_REACTIONS,
-    val classicFlatLook: Boolean = false,
-    /** Smooth mode: "auto" (on for lower-end phones), "on" or "off". See DevicePerformance. */
-    val smoothMode: String = "auto",
-    val statusVerticalLayout: Boolean = false,
-    val alwaysShowContactBio: Boolean = true,
-    val compactChatRows: Boolean = false,
-    val showSecondsInTimestamps: Boolean = false,
-    val highRefreshRate: Boolean = true,
-    val clockFormat: WuppClockFormat = WuppClockFormat.SYSTEM,
-    val hideHomeCameraShortcut: Boolean = false,
+    val appearanceMode: CajuzAppearanceMode = CajuzAppearanceMode.LIGHT,
     /** Take photos and videos inside Wupp (CameraX). Off = hand off to the phone's camera app. */
     val useInAppCamera: Boolean = true,
     val offlineMode: Boolean = false,
-    val hideStealthStatusBadges: Boolean = false,
     val separateGroupsAndChats: Boolean = false,
-    val separateChannelsTab: Boolean = false,
-    val hideChannels: Boolean = false,
     val enterIsSend: Boolean = false,
     val chatFontScale: Float = 1.0f,
     /** How big stickers show in chats, in dp (#499). */
     val stickerSizeDp: Int = STICKER_SIZE_DEFAULT_DP,
-    /** Emoji look in chats: an [com.wa.beastclient.data.emoji.EmojiStyle] key (#497). */
-    val emojiStyle: String = "system",
-    /** Composer: camera on the left, attach (+) on the right (#483). */
-    val composerSwapCameraAndAttach: Boolean = false,
     /** Composer: attach (+) sits inside the message field, next to the sticker button (#483). */
     val composerAttachInsideField: Boolean = false,
     val notifyDmEnabled: Boolean = true,
@@ -259,17 +239,13 @@ data class GlobalStealthConfig(
     val suppressIncomingRingWhenOfficialInstalled: Boolean = false,
     val officialCallMuteConfirmed: Boolean = false,
     val antiCallMode: AntiCallMode = AntiCallMode.OFF,
+    // Retain the legacy preference for backups; CajuzWA does not apply this theme override.
     val pureBlackOled: Boolean = false,
-    val dynamicMaterialYou: Boolean = false,
-    val fontStyle: WuppFontStyle = WuppFontStyle.ROBO_CLEAN,
     val customFontPath: String = "",
     val bubbleCornerRadiusDp: Int = 15,
     val bubbleTails: Boolean = true,
     /** Tail on the first bubble's top corner (WhatsApp style) instead of the last bubble's bottom (#481). */
     val bubbleTailOnTop: Boolean = false,
-    val bubbleStyle: WuppBubbleStyle = WuppBubbleStyle.AUTO,
-    val tickStyle: WuppTickStyle = WuppTickStyle.AUTO,
-    val iconPack: WuppIconPack = WuppIconPack.AUTO,
     val customOutgoingBubbleArgb: Long = 0L,
     val customIncomingBubbleArgb: Long = 0L,
     val vaultLockEnabled: Boolean = false,
@@ -287,11 +263,6 @@ data class GlobalStealthConfig(
     val preferPhonebookContactNames: Boolean = false,
     val hideChatContactNames: Boolean = false,
     val hideChatProfilePictures: Boolean = false,
-    val chatPreviewOnLongPress: Boolean = false,
-    /** Statuses move on by themselves; off = each one stays until you tap (#363). */
-    val statusAutoAdvance: Boolean = true,
-    /** Ask before a tapped sticker is sent (#267). */
-    val confirmStickerSend: Boolean = false,
     /** Bundle chat notifications under one summary, like the official app (#351). */
     val groupMessageNotifications: Boolean = true,
     /** Shows the Ghost/Visible quick switch on the Chats screen (#315). */
@@ -315,6 +286,30 @@ data class GlobalStealthConfig(
     /** Home wallpaper blur in dp, 0..24 (Android 12+). */
     val homeWallpaperBlur: Float = 0f
 ) {
+    val useSystemFont: Boolean get() = false
+    val classicFlatLook: Boolean get() = false
+    val emojiStyle: String get() = "system"
+    val composerSwapCameraAndAttach: Boolean get() = false
+    val fontStyle: WuppFontStyle get() = WuppFontStyle.ROBO_CLEAN
+    val confirmStickerSend: Boolean get() = false
+    val statusAutoAdvance: Boolean get() = true
+    val alwaysShowContactBio: Boolean get() = true
+    val smoothMode: String get() = com.wa.beastclient.core.perf.DevicePerformance.SMOOTH_ON
+    val highRefreshRate: Boolean get() = true
+    val dynamicMaterialYou: Boolean get() = false
+    val compactChatRows: Boolean get() = false
+    val clockFormat: WuppClockFormat get() = WuppClockFormat.SYSTEM
+    val hideHomeCameraShortcut: Boolean get() = false
+    val hideStealthStatusBadges: Boolean get() = false
+    val separateChannelsTab: Boolean get() = true
+    val hideChannels: Boolean get() = false
+    val chatPreviewOnLongPress: Boolean get() = false
+    val showSecondsInTimestamps: Boolean get() = false
+    val iconPack: WuppIconPack get() = WuppIconPack.CLASSIC
+    val tickStyle: WuppTickStyle get() = WuppTickStyle.CLASSIC
+    val bubbleStyle: WuppBubbleStyle get() = WuppBubbleStyle.STACK
+    val quickReactionEmojis: List<String> get() = StealthMatrixManager.DEFAULT_QUICK_REACTIONS
+
     fun hidesNamesIn(chatJid: String): Boolean = hideChatContactNames || chatJid in perChatHideNames
     fun hidesDpsIn(chatJid: String): Boolean = hideChatProfilePictures || chatJid in perChatHideDps
     /** Keeps deleted and edited messages for this chat (Message History). */
@@ -411,7 +406,7 @@ object StealthMatrixManager {
     private const val KEY_DISAPPEARING_IMMUNITY = "disappearing_immunity"
     private const val KEY_HIDE_FORWARDED_FLAG = "hide_forwarded_flag"
     private const val KEY_DARK_THEME = "dark_theme"
-    private const val KEY_THEME_MODE = "app_theme_mode"
+    private const val KEY_APPEARANCE_MODE = "carluz_appearance_mode"
     private const val KEY_ACCENT_COLOR = "app_accent_color"
     private const val KEY_CHAT_WALLPAPER_URI = "chat_wallpaper_uri"
     private const val KEY_CHAT_WALLPAPER_DIM = "chat_wallpaper_dim"
@@ -426,10 +421,8 @@ object StealthMatrixManager {
     private const val KEY_QUICK_REACTIONS = "quick_reaction_emojis_json"
     private const val KEY_CLASSIC_LOOK = "classic_whatsapp_look"
     private const val KEY_SMOOTH_MODE = "smooth_mode"
-    private const val KEY_STATUS_VERTICAL = "status_vertical_layout"
     private const val KEY_ALWAYS_SHOW_BIO = "always_show_contact_bio"
     private const val KEY_COMPACT_CHAT_ROWS = "compact_chat_rows"
-    private const val KEY_SHOW_SECONDS_TIME = "show_seconds_timestamps"
     private const val KEY_HIGH_REFRESH_RATE = "high_refresh_rate"
     private const val KEY_CLOCK_FORMAT = "clock_format_mode"
     private const val KEY_HIDE_HOME_CAMERA = "hide_home_camera_shortcut"
@@ -504,7 +497,6 @@ object StealthMatrixManager {
     private const val KEY_PREFER_PHONEBOOK_NAMES = "prefer_phonebook_contact_names"
     private const val KEY_HIDE_CHAT_CONTACT_NAMES = "hide_chat_contact_names"
     private const val KEY_HIDE_CHAT_PROFILE_PICTURES = "hide_chat_profile_pictures"
-    private const val KEY_CHAT_PREVIEW_ON_LONG_PRESS = "chat_preview_on_long_press"
 
     private const val FOURTEEN_DAYS_MS = 14L * 24L * 60L * 60L * 1000L
     private const val WARNING_THRESHOLD_DAYS = 10
@@ -570,7 +562,7 @@ object StealthMatrixManager {
         }
     }
 
-    private fun readConfigFromPrefs(prefs: SharedPreferences, now: Long): GlobalStealthConfig =
+    internal fun readConfigFromPrefs(prefs: SharedPreferences, now: Long): GlobalStealthConfig =
         GlobalStealthConfig(
             ghostPresence = prefs.getBoolean(KEY_GHOST_PRESENCE, true),
             hideReadReceipts = prefs.getBoolean(KEY_HIDE_READ, false),
@@ -581,34 +573,15 @@ object StealthMatrixManager {
             ghostOutboundGuardPrompt = prefs.getBoolean(KEY_GHOST_GUARD_PROMPT, false),
             disappearingImmunity = prefs.getBoolean(KEY_DISAPPEARING_IMMUNITY, true),
             hideForwardedFlag = prefs.getBoolean(KEY_HIDE_FORWARDED_FLAG, false),
-            themeMode = WuppThemeMode.fromStorageKey(
-                prefs.getString(KEY_THEME_MODE, null),
-                prefs.getBoolean(KEY_DARK_THEME, true)
-            ),
-            accentColor = WuppAccentColor.fromStorageKey(prefs.getString(KEY_ACCENT_COLOR, null)),
-            useSystemFont = prefs.getBoolean(KEY_USE_SYSTEM_FONT, false),
-            quickReactionEmojis = parseQuickReactions(prefs.getString(KEY_QUICK_REACTIONS, null)),
-            classicFlatLook = prefs.getBoolean(KEY_CLASSIC_LOOK, false),
-            smoothMode = prefs.getString(KEY_SMOOTH_MODE, null) ?: "auto",
-            statusVerticalLayout = prefs.getBoolean(KEY_STATUS_VERTICAL, false),
-            alwaysShowContactBio = prefs.getBoolean(KEY_ALWAYS_SHOW_BIO, true),
-            compactChatRows = prefs.getBoolean(KEY_COMPACT_CHAT_ROWS, false),
-            showSecondsInTimestamps = prefs.getBoolean(KEY_SHOW_SECONDS_TIME, false),
-            highRefreshRate = prefs.getBoolean(KEY_HIGH_REFRESH_RATE, true),
-            clockFormat = WuppClockFormat.fromStorageKey(prefs.getString(KEY_CLOCK_FORMAT, null)),
-            hideHomeCameraShortcut = prefs.getBoolean(KEY_HIDE_HOME_CAMERA, false),
+            accentColor = WuppAccentColor.forCarluz(prefs.getString(KEY_ACCENT_COLOR, null)),
+            appearanceMode = CajuzAppearanceMode.fromStorageKey(prefs.getString(KEY_APPEARANCE_MODE, null)),
             useInAppCamera = prefs.getBoolean(KEY_USE_IN_APP_CAMERA, true),
             offlineMode = prefs.getBoolean(KEY_OFFLINE_MODE, false),
-            hideStealthStatusBadges = prefs.getBoolean(KEY_HIDE_STEALTH_BADGES, false),
             separateGroupsAndChats = prefs.getBoolean(KEY_SEPARATE_GROUPS_CHATS, false),
-            separateChannelsTab = prefs.getBoolean(KEY_SEPARATE_CHANNELS_TAB, false),
-            hideChannels = prefs.getBoolean(KEY_HIDE_CHANNELS, false),
             enterIsSend = prefs.getBoolean(KEY_ENTER_IS_SEND, false),
             chatFontScale = prefs.getFloat(KEY_CHAT_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.25f),
             stickerSizeDp = prefs.getInt(KEY_STICKER_SIZE_DP, STICKER_SIZE_DEFAULT_DP)
                 .coerceIn(STICKER_SIZE_MIN_DP, STICKER_SIZE_MAX_DP),
-            emojiStyle = prefs.getString(KEY_EMOJI_STYLE, "system").orEmpty().ifBlank { "system" },
-            composerSwapCameraAndAttach = prefs.getBoolean(KEY_COMPOSER_SWAP_CAMERA_ATTACH, false),
             composerAttachInsideField = prefs.getBoolean(KEY_COMPOSER_ATTACH_INSIDE, false),
             notifyDmEnabled = prefs.getBoolean(KEY_NOTIFY_DM, true),
             notifyGroupEnabled = prefs.getBoolean(KEY_NOTIFY_GROUP, true),
@@ -639,18 +612,10 @@ object StealthMatrixManager {
             officialCallMuteConfirmed = prefs.getBoolean(KEY_OFFICIAL_CALL_MUTE_CONFIRMED, false),
             antiCallMode = AntiCallMode.fromStorageKey(prefs.getString(KEY_ANTI_CALL_MODE, null)),
             pureBlackOled = prefs.getBoolean(KEY_PURE_BLACK_OLED, false),
-            dynamicMaterialYou = prefs.getBoolean(KEY_DYNAMIC_MATERIAL_YOU, false),
-            fontStyle = WuppFontStyle.fromStorageKey(
-                prefs.getString(KEY_FONT_STYLE, null),
-                prefs.getBoolean(KEY_USE_SYSTEM_FONT, false)
-            ),
             customFontPath = prefs.getString(KEY_CUSTOM_FONT_PATH, "") ?: "",
             bubbleCornerRadiusDp = prefs.getInt(KEY_BUBBLE_CORNER_RADIUS_DP, 15).coerceIn(4, 24),
             bubbleTails = prefs.getBoolean(KEY_BUBBLE_TAILS, true),
             bubbleTailOnTop = prefs.getBoolean(KEY_BUBBLE_TAIL_ON_TOP, false),
-            bubbleStyle = WuppBubbleStyle.fromStorageKey(prefs.getString(KEY_BUBBLE_STYLE, null)),
-            tickStyle = WuppTickStyle.fromStorageKey(prefs.getString(KEY_TICK_STYLE, null)),
-            iconPack = WuppIconPack.fromStorageKey(prefs.getString(KEY_ICON_PACK, null)),
             customOutgoingBubbleArgb = prefs.getLong(KEY_CUSTOM_OUTGOING_BUBBLE_ARGB, 0L),
             customIncomingBubbleArgb = prefs.getLong(KEY_CUSTOM_INCOMING_BUBBLE_ARGB, 0L),
             vaultLockEnabled = prefs.getBoolean(KEY_VAULT_LOCK_ENABLED, false),
@@ -665,9 +630,6 @@ object StealthMatrixManager {
             preferPhonebookContactNames = prefs.getBoolean(KEY_PREFER_PHONEBOOK_NAMES, false),
             hideChatContactNames = prefs.getBoolean(KEY_HIDE_CHAT_CONTACT_NAMES, false),
             hideChatProfilePictures = prefs.getBoolean(KEY_HIDE_CHAT_PROFILE_PICTURES, false),
-            chatPreviewOnLongPress = prefs.getBoolean(KEY_CHAT_PREVIEW_ON_LONG_PRESS, false),
-            statusAutoAdvance = prefs.getBoolean(KEY_STATUS_AUTO_ADVANCE, true),
-            confirmStickerSend = prefs.getBoolean(KEY_CONFIRM_STICKER_SEND, false),
             groupMessageNotifications = prefs.getBoolean(KEY_GROUP_MESSAGE_NOTIFICATIONS, true),
             ghostProfilesEnabled = prefs.getBoolean(KEY_GHOST_PROFILES_ENABLED, false),
             ghostProfileVisibleActive = prefs.getBoolean(KEY_GHOST_PROFILE_VISIBLE_ACTIVE, false),
@@ -705,20 +667,15 @@ object StealthMatrixManager {
                 .putBoolean(KEY_GHOST_GUARD_PROMPT, updated.ghostOutboundGuardPrompt)
                 .putBoolean(KEY_DISAPPEARING_IMMUNITY, updated.disappearingImmunity)
                 .putBoolean(KEY_HIDE_FORWARDED_FLAG, updated.hideForwardedFlag)
-                .putString(KEY_THEME_MODE, updated.themeMode.storageKey)
+                .putString(KEY_APPEARANCE_MODE, updated.appearanceMode.storageKey)
                 .putString(KEY_ACCENT_COLOR, updated.accentColor.storageKey)
-                .putBoolean(
-                    KEY_DARK_THEME,
-                    colorsForTheme(updated.themeMode).isDark
-                )
+                .putBoolean(KEY_DARK_THEME, false)
                 .putBoolean(KEY_USE_SYSTEM_FONT, updated.useSystemFont)
                 .putString(KEY_QUICK_REACTIONS, encodeQuickReactions(updated.quickReactionEmojis))
                 .putBoolean(KEY_CLASSIC_LOOK, updated.classicFlatLook)
                 .putString(KEY_SMOOTH_MODE, updated.smoothMode)
-                .putBoolean(KEY_STATUS_VERTICAL, updated.statusVerticalLayout)
                 .putBoolean(KEY_ALWAYS_SHOW_BIO, updated.alwaysShowContactBio)
                 .putBoolean(KEY_COMPACT_CHAT_ROWS, updated.compactChatRows)
-                .putBoolean(KEY_SHOW_SECONDS_TIME, updated.showSecondsInTimestamps)
                 .putBoolean(KEY_HIGH_REFRESH_RATE, updated.highRefreshRate)
                 .putString(KEY_CLOCK_FORMAT, updated.clockFormat.storageKey)
                 .putBoolean(KEY_HIDE_HOME_CAMERA, updated.hideHomeCameraShortcut)
@@ -786,7 +743,6 @@ object StealthMatrixManager {
                 .putBoolean(KEY_PREFER_PHONEBOOK_NAMES, updated.preferPhonebookContactNames)
                 .putBoolean(KEY_HIDE_CHAT_CONTACT_NAMES, updated.hideChatContactNames)
                 .putBoolean(KEY_HIDE_CHAT_PROFILE_PICTURES, updated.hideChatProfilePictures)
-                .putBoolean(KEY_CHAT_PREVIEW_ON_LONG_PRESS, updated.chatPreviewOnLongPress)
                 .putBoolean(KEY_STATUS_AUTO_ADVANCE, updated.statusAutoAdvance)
                 .putBoolean(KEY_CONFIRM_STICKER_SEND, updated.confirmStickerSend)
                 .putBoolean(KEY_GROUP_MESSAGE_NOTIFICATIONS, updated.groupMessageNotifications)
@@ -873,10 +829,6 @@ object StealthMatrixManager {
         if (applied == 0) return 0
 
         var parsed = readConfigFromPrefs(merged, System.currentTimeMillis())
-        if (parsed.fontStyle == WuppFontStyle.CUSTOM && parsed.customFontPath.isBlank()) {
-            // The imported font file is not on this phone; keep the current font instead.
-            parsed = parsed.copy(fontStyle = current.fontStyle, useSystemFont = current.useSystemFont)
-        }
         if (parsed.appLanguage != LocaleHelper.LANG_SYSTEM && parsed.appLanguage !in LocaleHelper.SUPPORTED_LANGUAGES) {
             parsed = parsed.copy(appLanguage = current.appLanguage)
         }

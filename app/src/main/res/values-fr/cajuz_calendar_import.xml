@@ -1,0 +1,8 @@
+<resources>
+    <string name="cajuz_import_details">Voir les détails</string>
+    <string name="cajuz_import_unknown">La source ne précise pas les événements manquants. Balayez vers le bas pour synchroniser.</string>
+    <string name="cajuz_import_recurring">Récurrence non prise en charge</string>
+    <string name="cajuz_import_invalid">Données incomplètes ou non valides</string>
+    <string name="cajuz_import_duplicate">Entrée en double</string>
+    <string name="cajuz_import_limit">Limite atteinte. Les autres événements ne sont pas vérifiés.</string>
+</resources>

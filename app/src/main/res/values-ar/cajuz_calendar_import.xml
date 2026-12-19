@@ -1,0 +1,8 @@
+<resources>
+    <string name="cajuz_import_details">عرض التفاصيل</string>
+    <string name="cajuz_import_unknown">لم يحدد المصدر الأحداث الناقصة. اسحب للأسفل للمزامنة.</string>
+    <string name="cajuz_import_recurring">التكرار غير مدعوم</string>
+    <string name="cajuz_import_invalid">بيانات الحدث ناقصة أو غير صالحة</string>
+    <string name="cajuz_import_duplicate">سجل مكرر</string>
+    <string name="cajuz_import_limit">تم بلوغ حد الاستيراد. تعذر التحقق من بقية الأحداث.</string>
+</resources>

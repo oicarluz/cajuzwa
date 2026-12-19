@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_profile_integrations">Integrazioni</string>
+    <string name="cajuz_profile_agenda_subtitle">Calendari iCal</string>
+    <string name="cajuz_personal_refresh">Aggiorna</string>
+</resources>

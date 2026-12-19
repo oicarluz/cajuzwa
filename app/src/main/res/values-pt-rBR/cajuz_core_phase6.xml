@@ -12,7 +12,7 @@
     <string name="ui_account_switcher_create_switch">Criar e alternar</string>
     <string name="ui_account_switcher_rename_account">Renomear conta</string>
     <string name="ui_account_switcher_account_label">Nome da conta</string>
-    <string name="ui_account_switcher_this_deletes_this_account_s">Isso exclui o banco de dados local da conta, as chaves da sessão vinculada e as mídias do cofre do CAJUZ WA neste aparelho. Não afeta o WhatsApp principal.</string>
+    <string name="ui_account_switcher_this_deletes_this_account_s">Isso exclui o banco de dados local da conta, as chaves da sessão vinculada e as mídias do cofre do Carluz WA neste aparelho. Não afeta o WhatsApp principal.</string>
     <string name="ui_contact_message_card_add_to_contacts">Adicionar aos contatos</string>
     <string name="ui_contact_qr_code_qr_code">Código QR</string>
     <string name="ui_contact_qr_code_link_an_account_first_so">Vincule uma conta primeiro para criar o código QR do seu número de telefone.</string>
@@ -36,7 +36,7 @@
     <string name="ui_git_hub_send_to_github">Enviar ao GitHub</string>
     <string name="ui_git_hub_summary">Resumo</string>
     <string name="ui_git_hub_details">Detalhes</string>
-    <string name="ui_git_hub_attach_wupp_device_info">Anexar informações do CAJUZ WA e do aparelho</string>
+    <string name="ui_git_hub_attach_wupp_device_info">Anexar informações do Carluz WA e do aparelho</string>
     <string name="ui_git_hub_open_github">Abrir GitHub</string>
     <string name="ui_git_hub_copy">Copiar</string>
     <string name="ui_git_hub_what_s_new">Novidades</string>
@@ -46,7 +46,7 @@
     <string name="ui_git_hub_retry_download">Tentar download novamente</string>
     <string name="ui_git_hub_install_now">Instalar agora</string>
     <string name="ui_git_hub_download_in_background">Baixar em segundo plano</string>
-    <string name="ui_git_hub_if_google_play_protect_shows">Se o Google Play Protect exibir um aviso sobre o CAJUZ WA, selecione a opção de verificar o aplicativo e avalie o resultado. A instalação de aplicativos do GitHub pode gerar avisos de segurança.</string>
+    <string name="ui_git_hub_if_google_play_protect_shows">Se o Google Play Protect exibir um aviso sobre o Carluz WA, selecione a opção de verificar o aplicativo e avalie o resultado. A instalação de aplicativos do GitHub pode gerar avisos de segurança.</string>
     <string name="ui_git_hub_download_to_device">Baixar para o aparelho</string>
     <string name="ui_git_hub_open_the_web">Abrir na web</string>
     <string name="ui_telegram_community_join_wupp_community">Participar da comunidade Wupp</string>
@@ -122,7 +122,7 @@
     <string name="git_hub_copied_report_to_clipboard">Relatório copiado para a área de transferência</string>
     <string name="git_hub_could_not_open_browser">Não foi possível abrir o navegador</string>
     <string name="git_hub_short_title_for">Título curto para %1$s</string>
-    <string name="git_hub_share_ui_ux_thoughts_performance_feedback">Compartilhe opiniões sobre interface, experiência, desempenho ou sugestões para o CAJUZ WA.</string>
+    <string name="git_hub_share_ui_ux_thoughts_performance_feedback">Compartilhe opiniões sobre interface, experiência, desempenho ou sugestões para o Carluz WA.</string>
     <string name="git_hub_feedback">Feedback</string>
     <string name="git_hub_describe_the_feature_how_it_should">Descreva o recurso, seu comportamento esperado ou qual funcionalidade do WhatsApp ele melhora.</string>
     <string name="git_hub_feature">Recurso</string>
@@ -131,7 +131,7 @@
     <string name="diagnostics_logs_logs_cleared">Registros limpos</string>
     <string name="diagnostics_logs_unable_to_create_shareable_log_file">Não foi possível criar um arquivo de registro compartilhável</string>
     <string name="diagnostics_logs_no_app_available_to_share_file">Nenhum aplicativo disponível para compartilhar o arquivo</string>
-    <string name="diagnostics_logs_share_wupp_logs">Compartilhar registros do CAJUZ WA</string>
+    <string name="diagnostics_logs_share_wupp_logs">Compartilhar registros do Carluz WA</string>
     <string name="diagnostics_logs_unable_to_save">Não foi possível salvar</string>
     <string name="diagnostics_logs_apply">Aplicar</string>
     <string name="diagnostics_logs_invalid_version">Versão inválida</string>
@@ -165,7 +165,7 @@
     <string name="invite_link_join">Entrar no grupo</string>
     <string name="invite_link_open">Abrir</string>
     <string name="invite_link_open_in_whatsapp">Abrir no WhatsApp</string>
-    <string name="invite_link_lookup_failed">O CAJUZ WA não conseguiu carregar este link. Você pode abri-lo no WhatsApp.</string>
+    <string name="invite_link_lookup_failed">O Carluz WA não conseguiu carregar este link. Você pode abri-lo no WhatsApp.</string>
     <string name="invite_link_offline">Desative o modo offline para seguir ou entrar</string>
     <string name="invite_link_join_failed">Não foi possível entrar. Tente novamente mais tarde.</string>
     <string name="invite_link_request_sent">Solicitação de entrada enviada. Um administrador precisa aprová-la.</string>
