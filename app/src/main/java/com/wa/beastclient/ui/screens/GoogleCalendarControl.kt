@@ -54,6 +54,7 @@ internal fun GoogleCalendarControl(
     var changed by remember { mutableIntStateOf(0) }
     var mutationBusy by remember { mutableStateOf(false) }
     var etags by remember { mutableStateOf(emptyMap<String, String>()) }
+    var saveError by remember { mutableStateOf(false) }
     suspend fun session(): VerifiedGoogleAccess {
         val config = binding.settings() ?: throw java.io.IOException("Google account not connected")
         if (GoogleModule.CALENDAR !in config.modules || config.calendar != calendar) throw java.io.IOException("Calendar not configured")
@@ -102,13 +103,14 @@ internal fun GoogleCalendarControl(
     if (currentCalendar != null && (creating || edit?.calendarId == "google:${currentCalendar.first}")) {
         val record = if (creating) null else edit
         key(currentCalendar.first, record?.id) {
-            GoogleCalendarEditor(record, selectedDay, zone, mutationBusy,
+            GoogleCalendarEditor(record, selectedDay, zone, mutationBusy, saveError,
                 close = { setCreating(false); closeEdit() },
                 commit = { draftId, fields, delete ->
                     val tag = record?.id?.let(etags::get)
                     if (record != null && tag == null) {
                         error = true
                     } else {
+                        saveError = false
                         mutationBusy = true
                         coroutine.launch {
                             try {
@@ -118,7 +120,16 @@ internal fun GoogleCalendarControl(
                                 else api.create(verified, currentCalendar.first, draftId, fields)
                                 setCreating(false); closeEdit(); changed++
                             } catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { error = true; setCreating(false); closeEdit(); changed++ }
+                            catch (e: GoogleApiError) {
+                                // Same client-chosen id: 409 on a create retry means
+                                // the lost first response already created the draft.
+                                if (record == null && !delete && e.status == 409) {
+                                    setCreating(false); closeEdit(); changed++
+                                } else { saveError = true; changed++ }
+                            }
+                            // Keep the editor (and its draft id) open on failure so
+                            // the user can retry without duplicating or retyping.
+                            catch (_: Exception) { saveError = true; changed++ }
                             finally { mutationBusy = false }
                         }
                     }
@@ -132,7 +143,7 @@ internal fun GoogleCalendarControl(
 
 @Composable
 private fun GoogleCalendarEditor(
-    event: CajuzCalendarEvent?, day: LocalDate, zone: ZoneId, busy: Boolean,
+    event: CajuzCalendarEvent?, day: LocalDate, zone: ZoneId, busy: Boolean, saveError: Boolean,
     close: () -> Unit, commit: (String, JSONObject, Boolean) -> Unit,
 ) {
     val id = remember { java.util.UUID.randomUUID().toString().replace("-", "") }
@@ -156,6 +167,7 @@ private fun GoogleCalendarEditor(
         title = { Text(stringResource(if (deletion) R.string.carluz_google_event_delete_confirm
             else if (event == null) R.string.carluz_google_event_new else R.string.carluz_google_event_edit)) },
         text = {
+            if (saveError) Text(stringResource(R.string.carluz_google_calendar_error))
             if (deletion) Text(event?.title.orEmpty())
             else Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(title, { title = it.take(300) }, enabled = !busy,
@@ -173,6 +185,7 @@ private fun GoogleCalendarEditor(
                         label = { Text(stringResource(R.string.carluz_google_event_end)) })
                     Text(if (allDay) "AAAA-MM-DD" else "AAAA-MM-DDTHH:MM")
                 } else {
+                    if (event.recurringEventId.isNotBlank()) Text("Só este evento da série")
                     Text(stringResource(R.string.carluz_google_event_existing_hint))
                     TextButton(onClick = { deletion = true }, enabled = !busy) {
                         Text(stringResource(R.string.carluz_google_event_delete))
@@ -214,5 +227,5 @@ private fun googleOccurrence(item: JSONObject, zone: ZoneId, calendar: Pair<Stri
     val (start, allDay) = parse("start") ?: return null
     return CajuzCalendarEvent(id, item.optString("summary"), item.optString("location"),
         item.optString("description"), start, parse("end")?.first, allDay,
-        calendar.second, "google:${calendar.first}")
+        calendar.second, "google:${calendar.first}", item.optString("recurringEventId"))
 }
