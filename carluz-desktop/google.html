@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carluz Web</title>
+<link rel="stylesheet" href="google.css">
+<header><strong>Carluz</strong><nav aria-label="Serviços"><span class="google-nav-group" role="group" aria-label="Agenda"><strong>Agenda</strong><a href="#calendar">Calendário</a><a href="#kanban">Kanban</a></span><a href="#travel">Viagens</a><a href="#notes">Anotações</a><a href="#account">Conta Google</a></nav><span id="account"></span></header>
+<main>
+  <div class="toolbar account-bar"><h1 id="title"></h1><button id="open-calendar" type="button" hidden>Abrir Calendário</button></div>
+  <div id="google-controls" hidden><button id="connect" type="button">Conectar Google</button><button id="disconnect" type="button">Desconectar conta</button></div>
+  <p id="status" role="status"></p><div id="workspace"></div>
+</main>
+<script type="module" src="google-ui.mjs"></script>
+</html>

@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "Carluz Web",
+  "version": "0.17.12",
+  "description": "Estrutura de trabalho do Carluz dentro do WhatsApp Web.",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "desktop.js",
+        "pills.js",
+        "workspace-panels.js",
+        "seams.js"
+      ],
+      "css": [
+        "whatsapp.css"
+      ],
+      "run_at": "document_end"
+    }
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA9AJPvNh+W7G5+t5TWeSfab5dHEHfTLYuRCPoqozbG3zqFtXha8xbBulP09Hhi+8WNWlVb8BC/auV0TI+N8NTU5weAditOru3HGASPfzr3jkucOGKkloSfd+HtqlNl215Z7HN18/QEPgYUeGNPeeicleKsAGzDffxWQGvqnQdF8UsnJ3pWGG0zUjBlf0HzUeDoNktbInp4KXMRdKdTc/F0zKcfOZPN2grrlYQ5ABI5F3SmXddJnyafX0fLNXzz126HyEHJHqIexHhYWrhKvIH8hOCj2XTMcoVQN0YwG41idy7LlQzfJ9ayjCmIXv8WcLR7TbiS9GvVp+2/i+MLg80oQIDAQAB",
+  "permissions": [
+    "identity",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.googleapis.com/*"
+  ],
+  "background": {
+    "service_worker": "google-launch.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Abrir Carluz Web"
+  },
+  "oauth2": {
+    "client_id": "754529981447-gvaufa9icmtkkk864kjr3k92q616f4aq.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/userinfo.email",
+      "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+      "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/calendar.events.freebusy",
+      "https://www.googleapis.com/auth/drive.appdata"
+    ]
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "google.html"
+      ],
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; frame-ancestors https://web.whatsapp.com 'self'"
+  }
+}

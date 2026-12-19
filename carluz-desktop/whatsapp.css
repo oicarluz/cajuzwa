@@ -1,0 +1,222 @@
+/* Keep the WhatsApp application mounted in place in its own workspace card. */
+html[data-carluz] { --cl-left:0px; --cl-gutter:12px; --cl-top:52px; --cl-toolbar:43px; --cl-dock-gap:max(4px, env(safe-area-inset-bottom)); --cl-bottom:calc(51px + var(--cl-dock-gap)); }
+html[data-carluz] #app {
+  position:fixed!important; inset:var(--cl-top) var(--cl-gutter) var(--cl-bottom) calc(var(--cl-left) + var(--cl-gutter))!important;
+  width:auto!important; height:auto!important; max-width:none!important; min-width:0!important;
+  max-height:none!important; margin:0!important;
+  border:1px solid var(--cl-line,#e1e2ee); border-radius:16px;
+  background:var(--cl-card,#fff); isolation:isolate; z-index:2;
+}
+html[data-carluz-view]:not([data-carluz-view="whatsapp"]) #app { visibility:hidden!important; pointer-events:none!important; }
+html[data-carluz] #app .app-wrapper-web { position:absolute!important; inset:0!important; width:100%!important; height:100%!important; overflow:visible!important; }
+html[data-carluz] #app .app-wrapper-web > .app { position:absolute!important; inset:0!important; width:100%!important; height:100%!important; max-width:none!important; margin:0!important; }
+
+/* CFS Chat: surface on the list, quiet timeline, rounded messages and composer. */
+html[data-carluz] #app {
+  --background-default:var(--cl-card)!important;
+  --background-default-hover:var(--cl-bg)!important;
+  --background-default-active:var(--cl-soft)!important;
+  --panel-header-background:var(--cl-card)!important;
+  --conversation-panel-background:var(--cl-bg)!important;
+  --compose-panel-background:var(--cl-card)!important;
+  --incoming-background:var(--cl-card)!important;
+  --outgoing-background:var(--cl-soft)!important;
+  --incoming-background-deeper:var(--cl-card)!important;
+  --outgoing-background-deeper:var(--cl-soft)!important;
+  --primary:var(--cl-text)!important;
+  --secondary:var(--cl-muted)!important;
+  --border-list:var(--cl-line)!important;
+  --unread-marker-background:var(--cl-accent)!important;
+}
+html[data-carluz] #app :is(#side,#pane-side),html[data-carluz] #app #main > :is(header,footer) {
+  background:var(--cl-card)!important;
+  color:var(--cl-text)!important;
+}
+html[data-carluz] #app #main {
+  background:var(--cl-bg)!important;
+  color:var(--cl-text)!important;
+}
+html[data-carluz] #app #main [data-asset-chat-background] {opacity:0!important;}
+html[data-carluz] #app #main .message-in .copyable-text {--message-primary:var(--cl-text);}
+html[data-carluz] #app #main :is(.message-in,.message-out) :is([data-pre-plain-text], [data-testid="msg-container"]) {
+  border-radius:12px;
+}
+html[data-carluz] #app #pane-side [role="row"]:hover {background:var(--cl-bg);}
+html[data-carluz] #app [data-carluz-rail-collapsed] {display:none!important;}
+
+/* WhatsApp needs no duplicate page title or surrounding card gutters. */
+html[data-carluz-view="whatsapp"] #app {
+  inset:calc(var(--cl-toolbar) + 8px) var(--cl-gutter) calc(var(--cl-bottom) + 4px) calc(var(--cl-left) + var(--cl-gutter))!important;
+  border:1px solid var(--cl-line)!important;
+  border-radius:14px!important;
+}
+html[data-carluz-view="whatsapp"] #app .app-wrapper-web,
+html[data-carluz-view="whatsapp"] #app .app-wrapper-web > .app {
+  inset:0!important;
+  margin:0!important;
+  width:100%!important;
+  height:100%!important;
+  max-width:none!important;
+}
+@media(max-width:920px) {
+  html[data-carluz]{--cl-top:50px;--cl-gutter:8px;}
+}
+
+/* Glass lives on the native filter controls. Messages keep a solid background. */
+html[data-carluz-view="whatsapp"] #app [data-carluz-glass] {
+  position:relative;
+  isolation:isolate;
+  border-radius:22px;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--cl-card) 82%,transparent),
+    color-mix(in srgb,var(--cl-soft) 56%,var(--cl-card)));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cl-line) 84%,transparent),
+    0 4px 13px color-mix(in srgb,var(--cl-text) 8%,transparent);
+  -webkit-backdrop-filter:blur(14px) saturate(135%);
+  backdrop-filter:blur(14px) saturate(135%);
+}
+html[data-carluz-view="whatsapp"] #app [data-carluz-glass-active]::before {
+  content:"";position:absolute;z-index:-1;pointer-events:none;
+  inset:0 auto auto 0;
+  width:var(--glass-w);height:var(--glass-h);
+  transform:translate(var(--glass-x),var(--glass-y));
+  border-radius:999px;
+  background:linear-gradient(154deg,var(--cl-card),var(--cl-soft));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cl-accent) 29%,var(--cl-line)),
+    inset 0 2px 2px color-mix(in srgb,var(--cl-card) 78%,transparent);
+  transition:transform 190ms cubic-bezier(.2,.8,.3,1),width 190ms,height 190ms;
+}
+html[data-carluz-view="whatsapp"] #app [data-carluz-glass-option] {
+  border-radius:999px!important;
+}
+html[data-carluz-view="whatsapp"] #app [data-carluz-glass-active] [data-carluz-glass-option]:is([aria-selected="true"],[aria-pressed="true"],[aria-current="true"],[data-state="active"]) {
+  color:var(--cl-accent)!important;
+  border-color:transparent!important;
+  background:transparent!important;
+}
+@media(prefers-reduced-motion:reduce){
+  html[data-carluz] #app [data-carluz-glass-active]::before {transition:none;}
+}
+html[data-carluz-view="whatsapp"] #app #side > header {
+  background:linear-gradient(155deg,var(--cl-card),color-mix(in srgb,var(--cl-soft) 36%,var(--cl-card)))!important;
+}
+html[data-carluz-view="whatsapp"] #app #pane-side [role="row"][aria-selected="true"] {
+  background:color-mix(in srgb,var(--cl-soft) 75%,var(--cl-card));
+}
+
+/* A non-chat module is a separate opaque scene, never a translucent overlay.
+   Opacity applies to the whole native stacking context, even if a child explicitly
+   sets visibility:visible; the mounted app and its draft remain intact. */
+html[data-carluz-view]:not([data-carluz-view="whatsapp"]) #app {
+  opacity:0!important;
+  transition:none!important;
+}
+html[data-carluz-view]:not([data-carluz-view="whatsapp"]) #app :is(dialog,[popover]) {
+  visibility:hidden!important;
+}
+html[data-carluz-view]:not([data-carluz-view="whatsapp"]) #carluz-workspace {
+  position:fixed;inset:0;z-index:2147483647;isolation:isolate;
+}
+
+/* Let the surfaces separate list and conversation, not strokes over the UI. */
+html[data-carluz-view="whatsapp"] #app :is(#side,#pane-side,#main,[data-testid="conversation-panel-wrapper"]) {
+  border-inline-width:0!important;
+  box-shadow:none!important;
+}
+html[data-carluz-view="whatsapp"] #app #pane-side [role="row"] {
+  border-block-end-color:transparent!important;
+}
+html[data-carluz-view="whatsapp"] #app :is(#side > header,#main > header,#main > footer) {
+  border-block-color:transparent!important;
+  box-shadow:none!important;
+}
+/* Keep the native separator's hit area in case it is a draggable handle. */
+html[data-carluz-view="whatsapp"] #app [role="separator"][aria-orientation="vertical"],
+html[data-carluz-view="whatsapp"] #app [role="separator"][aria-orientation="vertical"]::before,
+html[data-carluz-view="whatsapp"] #app [role="separator"][aria-orientation="vertical"]::after {
+  border-color:transparent!important;
+  background:none!important;
+  box-shadow:none!important;
+}
+
+/* Expand only the native Mídias / Documentos / Links panel, not other dialogs. */
+html[data-carluz-media-open][data-carluz-view="whatsapp"] [data-carluz-media-full] {
+  position:fixed!important;
+  inset:calc(var(--cl-toolbar) + 8px) var(--cl-gutter) calc(var(--cl-bottom) + 4px) calc(var(--cl-left) + var(--cl-gutter))!important;
+  width:calc(100dvw - var(--cl-left) - 2 * var(--cl-gutter))!important;
+  height:calc(100dvh - var(--cl-toolbar) - var(--cl-bottom) - 12px)!important;
+  min-width:0!important; min-height:0!important; max-width:none!important; max-height:none!important;
+  margin:0!important; border-radius:0!important;
+  transform:none!important; translate:none!important;
+  background-color:var(--cl-card)!important;
+}
+/* Preserve the native side panel while keeping the chat pane behind it out of view. */
+html[data-carluz-view="whatsapp"] #app [data-carluz-secondary-pane] {
+  translate:var(--cl-secondary-shift) 0!important;
+}
+html[data-carluz-view="whatsapp"] #app [data-carluz-covered-pane] {
+  opacity:0!important;pointer-events:none!important;
+}
+
+/* Some WhatsApp builds keep an explicit grid slot for their narrow native rail.
+   Preserve the grid item, collapse only that track, and keep the chat column fluid. */
+html[data-carluz] #app:has(> [data-carluz-zero-grid]),
+html[data-carluz] #app :has(> [data-carluz-zero-grid]) {
+  grid-template-columns:0 minmax(0,1fr)!important;
+  column-gap:0!important;
+}
+html[data-carluz] #app [data-carluz-rail-collapsed][data-carluz-zero-grid] {
+  display:block!important;
+  visibility:hidden!important;
+  opacity:0!important;
+  width:0!important;min-width:0!important;max-width:0!important;
+  overflow:hidden!important;pointer-events:none!important;
+}
+
+/* Suppress decorative divider paint only. Native handles remain hit-testable. */
+html[data-carluz-view="whatsapp"] #app [data-cl-seam],
+html[data-carluz-view="whatsapp"] #app [data-cl-seam-before]::before,
+html[data-carluz-view="whatsapp"] #app [data-cl-seam-after]::after {
+  background:transparent!important;
+  border-color:transparent!important;
+  outline-color:transparent!important;
+  box-shadow:none!important;
+}
+html[data-carluz-view="whatsapp"] #app :is(.app-wrapper-web,.app,[data-testid="wa-web-main-screen"]) {
+  border-inline-color:transparent!important;
+}
+
+/* The proxy strip forwards clicks; never delete the native filter controls. */
+html[data-carluz-view="whatsapp"] #app [data-carluz-native-pills]:not([data-carluz-pills-reveal]) {
+  position:absolute!important;
+  /* Preserve the native DOM/layout and event listeners. Hiding by visibility
+     can prevent the native client from accepting its own filter activation. */
+  opacity:0!important;
+  clip-path:inset(50%)!important;
+  pointer-events:none!important;
+}
+
+/* The old grid can draw full-height guides as positioned borders or as layers
+   attached next to the application root. Only their paint is neutralized. */
+html[data-carluz-view="whatsapp"] [data-cl-seam],
+html[data-carluz-view="whatsapp"] [data-cl-seam-before]::before,
+html[data-carluz-view="whatsapp"] [data-cl-seam-after]::after {
+  background:transparent!important;
+  border-color:transparent!important;
+  outline-color:transparent!important;
+  box-shadow:none!important;
+}
+html[data-carluz-view="whatsapp"] [data-cl-guide-left]{border-left-color:transparent!important;}
+html[data-carluz-view="whatsapp"] [data-cl-guide-right]{border-right-color:transparent!important;}
+
+@media(max-width:1180px){
+  html[data-carluz-view="whatsapp"]:not([data-cl-native-pane]):not(:has(#app [data-carluz-secondary-pane])){--cl-toolbar:76px}
+}
+html[data-carluz-view="whatsapp"] #app [data-carluz-intro-covered]{
+  visibility:hidden!important;pointer-events:none!important;
+}
+
+/* Dedicated notes scene: spacious glass header and dock, no other module affected. */
+html[data-carluz][data-carluz-view="notes"] {
+  --cl-gutter:20px;--cl-top:78px;--cl-dock-gap:max(8px,env(safe-area-inset-bottom));--cl-bottom:calc(68px + var(--cl-dock-gap));
+}
+@media(max-width:720px){html[data-carluz][data-carluz-view="notes"]{--cl-gutter:10px;--cl-top:65px;--cl-bottom:calc(60px + var(--cl-dock-gap));}}

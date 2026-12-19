@@ -4,7 +4,15 @@
 
 A prioridade é poder confiar no calendário em qualquer aparelho. Primeiro, fazer o mesmo compromisso aparecer uma vez, na hora certa e no calendário certo. Depois, melhorar a navegação e ligar o Kanban à rotina.
 
-**Divisão:** Muse executa a Agenda principal em `muse/agenda`. Sage mantém a ordem de trabalho, revisa os commits, verifica regressões e coordena a integração e as versões. Carluz não precisa autorizar cada etapa; só entra quando faltar acesso, houver uma decisão de produto sem alternativa conservadora ou uma ação irreversível.
+**Divisão:** Muse executa a Agenda principal **no CarluzWA e no Carluz Web**, sempre em `muse/agenda`. Sage mantém a ordem de trabalho, revisa os commits, verifica regressões e coordena a integração e as versões. Carluz não precisa autorizar cada etapa; só entra quando faltar acesso, houver uma decisão de produto sem alternativa conservadora ou uma ação irreversível.
+
+### Os dois clientes são uma entrega só
+
+- **Android:** código em `app/`, a partir do APK 0.1.100.
+- **Web:** extensão Carluz Web em `carluz-desktop/`, a partir da 0.17.12 já entregue. O ID, as permissões e a instalação existente continuam iguais.
+- Antes de cada etapa, localize o fluxo nos **dois** clientes. Implemente o comportamento equivalente, usando a interface apropriada a cada tela. Se um lado já cumpre o critério, mostre a evidência em vez de modificar código só por simetria.
+- A etapa só fica **concluída** com resultados separados para Android e Web e um percurso entre eles quando houver sincronização. Se um lado estiver bloqueado, use a outra plataforma para adiantamento, registre o que falta e mantenha a etapa em aberto. Nunca trate uma entrega de plataforma única como concluída.
+- A extensão em `muse/agenda` é uma base de trabalho, não um ZIP novo para publicar. Sage integra as duas partes depois de revisar. Não dispare compilação nem substitua o Web da viagem por esta cópia.
 
 ### Ponto de partida verificado no código
 
@@ -23,7 +31,7 @@ A prioridade é poder confiar no calendário em qualquer aparelho. Primeiro, faz
 
 ### Regra de trabalho
 
-- Muse começa pela etapa 1, corrige o que estiver ao alcance e segue pelas etapas seguintes sem pedir um novo comando a cada conclusão. Um bloqueio em conta real não impede testes fictícios nem o trabalho independente. Cada mudança pequena tem seu próprio commit; ao concluir uma etapa, atualizar este arquivo com hash, testes executados, evidências e pendências.
+- Muse começa pela etapa 1, corrige o que estiver ao alcance e segue pelas etapas seguintes sem pedir um novo comando a cada conclusão. Um bloqueio em conta real não impede testes fictícios nem o trabalho independente. Cada mudança pequena tem seu próprio commit; ao concluir uma etapa, atualizar este arquivo com hashes, cenário e resultado separados por cliente, evidência da ida e volta, e pendências.
 - Trabalhar só em `muse/agenda`. Não dar merge, não alterar workflows, não disparar GitHub Actions e não compilar APK. Nada de puxar Viagens, dock, autenticação Google, e-mail ou código da escola para o escopo.
 - Usar uma conta por pessoa e manter calendários pessoais separados. Nenhuma integração, convite, envio ou alteração em dados reais sem autorização. Não apresentar simulação como teste em aparelho ou conta Google.
 - Sage revê as diffs e roda o roteiro de aceitação antes de promover uma mudança. A compilação de Viagens das **05h de Aracaju** é independente e não leva alterações do Muse.
