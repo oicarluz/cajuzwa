@@ -20,7 +20,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.util.Locale
 
-private data class TimingForm(val edge: DriveRouteLeg, val parent: String?, val original: DriveLegTiming?)
+private data class TimingForm(val edge: DriveRouteLeg, val parent: String?, val original: DriveLegTiming?, val transport: Pair<String, String>)
 
 @Composable
 internal fun CajuzTravelTimingEditor(
@@ -28,6 +28,9 @@ internal fun CajuzTravelTimingEditor(
     syncError: Boolean, onRefresh: () -> Unit, onDismiss: () -> Unit,
     onSave: suspend (String?, DriveRouteLeg, DriveLegTiming?) -> Unit,
     onResolve: suspend (List<String>, String) -> Unit,
+    flightMode: Boolean = false,
+    transports: Map<DriveLegKey, Pair<String, String>> = emptyMap(),
+    onSaveTransport: suspend (DriveRouteLeg, Pair<String, String>, Pair<String, String>) -> Unit = { _, _, _ -> },
 ) {
     val scope = rememberCoroutineScope()
     var form by remember { mutableStateOf<TimingForm?>(null) }
@@ -40,10 +43,12 @@ internal fun CajuzTravelTimingEditor(
     val enabled = !loading && !saving
     var departDate by remember(draft) { mutableStateOf(draft?.original?.departLocal?.substringBefore('T').orEmpty()) }
     var departTime by remember(draft) { mutableStateOf(draft?.original?.departLocal?.substringAfter('T').orEmpty()) }
-    var departOffset by remember(draft) { mutableStateOf(draft?.original?.departOffset.orEmpty()) }
+    var departOffset by remember(draft) { mutableStateOf(draft?.original?.departOffset ?: "-03:00") }
     var arriveDate by remember(draft) { mutableStateOf(draft?.original?.arriveLocal?.substringBefore('T').orEmpty()) }
     var arriveTime by remember(draft) { mutableStateOf(draft?.original?.arriveLocal?.substringAfter('T').orEmpty()) }
-    var arriveOffset by remember(draft) { mutableStateOf(draft?.original?.arriveOffset.orEmpty()) }
+    var arriveOffset by remember(draft) { mutableStateOf(draft?.original?.arriveOffset ?: "-03:00") }
+    var company by remember(draft) { mutableStateOf(draft?.transport?.first.orEmpty()) }
+    var details by remember(draft) { mutableStateOf(draft?.transport?.second.orEmpty()) }
     val timing = draft?.edge?.key?.let {
         DriveLegTiming(it.from, it.to, "${departDate}T$departTime", departOffset, "${arriveDate}T$arriveTime", arriveOffset)
     }
@@ -55,6 +60,8 @@ internal fun CajuzTravelTimingEditor(
         failure = null
         scope.launch {
             try {
+                val updated = trimDriveTripField(company) to trimDriveTripField(details)
+                if (new != null && updated != snapshot.transport) onSaveTransport(snapshot.edge, snapshot.transport, updated)
                 onSave(snapshot.parent, snapshot.edge, new)
                 form = null
             } catch (e: CancellationException) { throw e }
@@ -68,7 +75,7 @@ internal fun CajuzTravelTimingEditor(
     AlertDialog(
         modifier = Modifier.testTag("carluz-travel-timing-editor"),
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text(stringResource(R.string.carluz_travel_timing)) },
+        title = { Text(stringResource(if (flightMode) R.string.carluz_trip_agenda_flight else R.string.carluz_travel_timing)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(trip.title, style = MaterialTheme.typography.titleMedium)
@@ -92,12 +99,18 @@ internal fun CajuzTravelTimingEditor(
                         TimingLegBlock(edge, previous)
                         if (editable) TextButton(enabled = enabled, onClick = {
                             failure = null
-                            form = TimingForm(edge, current?.opId, previous)
+                            form = TimingForm(edge, current?.opId, previous, transports[edge.key] ?: ("" to ""))
                         }) { Text(stringResource(if (previous == null) R.string.carluz_travel_timing_add else R.string.carluz_travel_edit)) }
                     }
                     if (current?.pending == true) Text(stringResource(R.string.carluz_travel_pending))
                 } else {
                     TimingLegBlock(draft.edge, null, showEmpty = false)
+                    OutlinedTextField(company, { company = it.take(160) }, Modifier.fillMaxWidth(),
+                        enabled = enabled && !stale, singleLine = true,
+                        label = { Text(stringResource(R.string.carluz_travel_company)) })
+                    OutlinedTextField(details, { details = it.take(600) }, Modifier.fillMaxWidth(),
+                        enabled = enabled && !stale,
+                        label = { Text(stringResource(R.string.carluz_travel_leg_info)) })
                     TimingFields(departDate, departTime, departOffset, enabled && !stale,
                         R.string.carluz_travel_timing_depart, { departDate = it }, { departTime = it }, { departOffset = it })
                     TimingFields(arriveDate, arriveTime, arriveOffset, enabled && !stale,
@@ -166,3 +179,4 @@ private fun TimingFields(
         enabled = enabled, singleLine = true, label = { Text(stringResource(R.string.carluz_travel_timing_offset)) },
         placeholder = { Text("-03:00") })
 }
+

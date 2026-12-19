@@ -1070,8 +1070,12 @@ fun HomeScreen(
 
     // Back steps out one level at a time, like WhatsApp: another tab goes to Chats first,
     // and an active search clears before the app closes. Handlers below take priority.
+    var returnFromProfile by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(currentTab) {
+        if (currentTab != CAJUZ_PROFILE_TAB_ID) returnFromProfile = currentTab
+    }
     BackHandler(enabled = currentTab != 0 && !archivedScreenOpen) {
-        onSelectTab(0)
+        onSelectTab(if (currentTab == CAJUZ_PROFILE_TAB_ID) returnFromProfile else 0)
     }
     BackHandler(enabled = currentTab == 0 &&
         (communitiesOpen || selectedListId != null || selectedChip == HomeFilterChip.LOCKED) && !archivedScreenOpen
@@ -1540,8 +1544,9 @@ fun HomeScreen(
                         contentAlignment = Alignment.CenterStart,
                         label = "home_tab_title"
                     ) { titleTab ->
-                        if (titleTab == 0 || titleTab == CAJUZ_AGENDA_TAB_ID) return@AnimatedContent
                         val titleText = when (titleTab) {
+                            0 -> stringResource(R.string.nav_chats)
+                            CAJUZ_AGENDA_TAB_ID -> stringResource(R.string.cajuz_nav_agenda)
                             4 -> stringResource(R.string.nav_groups)
                             1 -> stringResource(R.string.nav_updates)
                             6 -> stringResource(R.string.nav_channels)
@@ -1611,6 +1616,27 @@ fun HomeScreen(
                                         }
                                     }
                                 }
+                                if (titleTab != CAJUZ_PROFILE_TAB_ID) {
+                                    val profileLabel = stringResource(R.string.cajuz_nav_profile)
+                                    IconButton(
+                                        onClick = { onSelectTab(CAJUZ_PROFILE_TAB_ID) },
+                                        modifier = Modifier.size(48.dp).testTag("cajuz-header-profile")
+                                            .semantics { contentDescription = profileLabel }
+                                    ) {
+                                        if (profileNavJid != null) {
+                                            ContactAvatar(
+                                                jid = profileNavJid,
+                                                avatarPath = profileNavAvatar,
+                                                isGroup = false,
+                                                size = 34.dp,
+                                                hideAvatar = stealth.hideChatProfilePictures
+                                            )
+                                        } else {
+                                            Icon(Icons.Rounded.Person, null, tint = colors.textPrimary,
+                                                modifier = Modifier.size(26.dp))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1665,7 +1691,7 @@ fun HomeScreen(
                 navTabOrder = homeAppearance.navTabOrder,
                 onMoveTab = { tabId, step ->
                     HomeAppearanceManager.update { cfg ->
-                        cfg.copy(navTabOrder = moveNavTab(cfg.navTabOrder, activeTabOrder, tabId, step))
+                        cfg.copy(navTabOrder = moveNavTab(cfg.navTabOrder, activeTabOrder.filterNot { it == CAJUZ_PROFILE_TAB_ID }, tabId, step))
                     }
                 },
                 onHideTab = { tabId ->
@@ -1683,18 +1709,7 @@ fun HomeScreen(
                 channelsLabel = stringResource(R.string.nav_channels),
                 agendaLabel = stringResource(R.string.cajuz_nav_agenda),
                 callsLabel = stringResource(R.string.nav_calls),
-                profileIcon = if (profileNavJid != null) {
-                    { iconModifier: Modifier ->
-                        ContactAvatar(
-                            jid = profileNavJid,
-                            avatarPath = profileNavAvatar,
-                            isGroup = false,
-                            size = 24.dp,
-                            modifier = iconModifier,
-                            hideAvatar = stealth.hideChatProfilePictures
-                        )
-                    }
-                } else null,
+                includeProfile = false,
                 youLabel = stringResource(R.string.cajuz_nav_profile),
                 livePagerPosition = livePagerPosition,
                 pagerTabOrder = activeTabOrder
@@ -8058,7 +8073,7 @@ private fun ToolsVaultTab(
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.NavBar,
                             title = appString(R.string.nav_edit_title),
-                            subtitle = appString(R.string.home_of_tabs_visible, navOrderVisible.size, navOrderAll.size),
+                            subtitle = appString(R.string.home_of_tabs_visible, navOrderVisible.count { it != CAJUZ_PROFILE_TAB_ID }, navOrderAll.count { it != CAJUZ_PROFILE_TAB_ID }),
                             position = ExpressiveSegmentPosition.BOTTOM,
                             onClick = { onOpenNavBarEditor() }
                         )

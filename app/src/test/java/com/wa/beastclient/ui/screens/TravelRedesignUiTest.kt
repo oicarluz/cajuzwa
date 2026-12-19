@@ -64,6 +64,18 @@ class TravelRedesignUiTest {
         assertNull(travelPriceMinor("350,000"))
     }
 
+    @Test fun coverActionIsAvailableOnExistingTripCard() {
+        var coverPicked = false
+        ui.setContent {
+            MaterialTheme {
+                TravelHero("Belém", "Aracaju → Belém", "24 dez – 27 dez", null,
+                    modifier = Modifier, compact = true, onCover = { coverPicked = true })
+            }
+        }
+        ui.onNodeWithText("Capa da viagem").assertHasClickAction().performClick()
+        ui.runOnIdle { assertTrue(coverPicked) }
+    }
+
     @Test fun lightTimeline() = showTimeline(false)
     @Test fun darkTimeline() = showTimeline(true)
 

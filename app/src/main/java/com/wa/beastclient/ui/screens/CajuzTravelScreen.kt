@@ -87,6 +87,7 @@ internal fun TravelDrivePane(
     }
     val timingSync = remember(timingJournal) { DriveSync(timingJournal) }
     var timingFor by remember(timingJournal) { mutableStateOf<String?>(null) }
+    var flightMode by remember(timingJournal) { mutableStateOf(false) }
     var timingRecords by remember(timingJournal) { mutableStateOf<List<DriveRecord>?>(null) }
     var timingRevision by remember(timingJournal) { mutableIntStateOf(0) }
     var timingLoading by remember(timingJournal) { mutableStateOf(false) }
@@ -248,6 +249,61 @@ internal fun TravelDrivePane(
     val mediaRemote = access?.takeIf { online && it.owner.subject == owner.subject }?.let(::TravelMediaRemote)
     val coverRemote = access?.takeIf { online && it.owner.subject == owner.subject }
         ?.let { GoogleDriveTransport(it.token, travelCover = true) }
+    var coverTarget by rememberSaveable(account, owner.subject) { mutableStateOf<String?>(null) }
+    var coverExpectedHeads by rememberSaveable(account, owner.subject) { mutableStateOf<ArrayList<String>?>(null) }
+    var coverBusy by remember(coverJournal) { mutableStateOf(false) }
+    val coverError = stringResource(R.string.carluz_travel_save_error)
+    val coverBadFile = stringResource(R.string.carluz_travel_media_bad_file)
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val target = coverTarget
+        val expected = coverExpectedHeads
+        coverTarget = null; coverExpectedHeads = null
+        if (uri != null && target != null && expected != null && !coverBusy) {
+            coverBusy = true
+            scope.launch {
+                try {
+                    val photo = try {
+                        withContext(Dispatchers.IO) { checkAccount(); readPickedTravelPhoto(context.contentResolver, uri) }
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) {
+                        android.widget.Toast.makeText(context, coverBadFile, android.widget.Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    coverRecords = withContext(Dispatchers.IO) {
+                        checkAccount()
+                        check(projectDriveTrips(journal.records()).any { it.key == target && it.editableVersion != null })
+                        val projection = projectTripCover(coverJournal.records(), target)
+                        if (projection.incomplete || projection.versions.size > 1 || projection.heads != expected.sorted()) throw DriveTripStaleException()
+                        val attachment = cachePickedTravelPhoto(coverMedia, target, "stop", "destination", photo)
+                        coverSync.editTripCover(coverRemote, target, expected, attachment, ::checkAccount)
+                        checkAccount()
+                        coverJournal.records()
+                    }
+                    coverRevision++
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) {
+                    android.widget.Toast.makeText(context, coverError, android.widget.Toast.LENGTH_LONG).show()
+                    coverRevision++
+                } finally { coverBusy = false }
+            }
+        }
+    }
+    fun chooseCover(tripId: String) {
+        if (coverBusy || coverTarget != null) return
+        val projected = coverRecords?.let { runCatching { projectTripCover(it, tripId) }.getOrNull() }
+        if (projected == null || projected.incomplete || projected.versions.size > 1) {
+            // The existing media panel exposes conflict resolution and the sync/retry status.
+            mediaFor = tripId
+            return
+        }
+        coverTarget = tripId
+        coverExpectedHeads = ArrayList(projected.heads)
+        try { coverPicker.launch("image/*") }
+        catch (_: Exception) {
+            coverTarget = null; coverExpectedHeads = null
+            android.widget.Toast.makeText(context, coverError, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     LaunchedEffect(coverJournal, access, online, coverRevision) {
         while (true) {
             try {
@@ -286,7 +342,7 @@ internal fun TravelDrivePane(
     Box(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom + 88.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (syncing) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (syncing || coverBusy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (loadFailed) item {
                 TextButton(onClick = { revision++ }) { Text(stringResource(R.string.carluz_travel_retry)) }
             } else if (online && access == null) item {
@@ -310,7 +366,7 @@ internal fun TravelDrivePane(
                     val route = listOf(entry.trip.origin) + order?.takeIf { it.editable }?.versions?.singleOrNull()?.stops.orEmpty().map { it.place } + entry.trip.destination
                     TravelHero(entry.trip.title, route.joinToString(" → "), travelPeriodLabel(
                         details?.get("startDate") as? String ?: "", details?.get("endDate") as? String ?: ""), photo,
-                        Modifier.clickable { detailFor = entry.key }, compact = true)
+                        Modifier.clickable { detailFor = entry.key }, compact = true, onCover = { chooseCover(entry.key) })
                     if (entry.pending) Text(stringResource(R.string.carluz_travel_pending),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else Card(modifier = Modifier.fillMaxWidth()) {
@@ -367,7 +423,8 @@ internal fun TravelDrivePane(
             guard = ::checkAccount,
             onClose = { detailFor = null },
             onEdit = { saveFailed = false; staleEdit = false; editor = TravelEditor(detailTrip) },
-            onStops = { stopsFor = detailTrip.key }, onTiming = { timingFor = detailTrip.key },
+            onStops = { stopsFor = detailTrip.key }, onTiming = { flightMode = false; timingFor = detailTrip.key },
+            onCover = { chooseCover(detailTrip.key) }, onFlight = { flightMode = true; timingFor = detailTrip.key },
             onAgenda = { agendaFor = detailTrip.key }, onMedia = { mediaFor = detailTrip.key },
             onSummary = { summaryFor = detailTrip.key },
         )
@@ -413,8 +470,52 @@ internal fun TravelDrivePane(
         val timing = remember(timingRecords, id) {
             timingRecords?.let { runCatching { projectDriveTiming(it, id) }.getOrNull() }
         }
+        val transportHeads = remember(detailRecords, id) { runCatching { tripDetailsHeads(detailRecords, id) }.getOrNull() }
+        val transportMap = remember(transportHeads) {
+            (transportHeads?.singleOrNull()?.data?.get("transports") as? List<*>)?.filterIsInstance<Map<*, *>>()
+                .orEmpty().mapNotNull { row ->
+                    val from = row["from"] as? String ?: return@mapNotNull null
+                    val to = row["to"] as? String ?: return@mapNotNull null
+                    DriveLegKey(from, to) to ((row["company"] as? String).orEmpty() to (row["details"] as? String).orEmpty())
+                }.toMap()
+        }
         key(id) {
             CajuzTravelTimingEditor(
+                flightMode = flightMode,
+                transports = transportMap,
+                onSaveTransport = { edge, expected, updated ->
+                    detailRecords = withContext(Dispatchers.IO) {
+                        checkAccount()
+                        stopRemote()?.let { stopSync.sync(it, ::checkAccount) }
+                        val freshTrip = projectDriveTrips(journal.records()).find { it.key == id }?.editableVersion?.trip
+                            ?: throw DriveTripStaleException()
+                        if (!stopJournal.hasSyncedSnapshot() ||
+                            edge !in travelRouteLegs(freshTrip, projectDriveStops(stopJournal.records(), id)).orEmpty())
+                            throw DriveTripStaleException()
+                        val remote = access?.takeIf { online && it.owner.subject == owner.subject }
+                            ?.let { GoogleDriveTransport(it.token, travelDetails = true) }
+                        remote?.let { detailSync.sync(it, ::checkAccount) }
+                        val heads = tripDetailsHeads(detailJournal.records(), id)
+                        if (heads.size > 1) throw DriveTripStaleException()
+                        val fields = heads.singleOrNull()?.data.orEmpty()
+                        val old = (fields["transports"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+                        val row = old.singleOrNull { it["from"] == edge.key.from && it["to"] == edge.key.to }
+                        val current = (row?.get("company") as? String).orEmpty() to (row?.get("details") as? String).orEmpty()
+                        if (current != expected && current != updated) throw DriveTripStaleException()
+                        if (current != updated) {
+                            val other = old.filterNot { it["from"] == edge.key.from && it["to"] == edge.key.to }
+                            val next = if (updated.first.isBlank() && updated.second.isBlank()) other else other +
+                                mapOf("from" to edge.key.from, "to" to edge.key.to, "company" to updated.first, "details" to updated.second)
+                            val op = tripDetailsOperation(id, heads.map(DriveOp::opId), mapOf(
+                                "startDate" to (fields["startDate"] ?: ""), "endDate" to (fields["endDate"] ?: ""),
+                                "transports" to next, "hotels" to (fields["hotels"] ?: emptyList<Any>())))
+                            checkAccount()
+                            check(tripDetailsHeads(detailJournal.records(), id).map(DriveOp::opId).sorted() == heads.map(DriveOp::opId).sorted())
+                            detailSync.enqueue(op)
+                        }
+                        detailJournal.records().also { checkAccount() }
+                    }
+                },
                 trip = scheduledTrip.trip, route = route, order = timing,
                 loading = timingLoading || stopLoading, syncError = timingSyncError || stopSyncError,
                 onRefresh = { timingRevision++; stopRevision++ }, onDismiss = { timingFor = null },

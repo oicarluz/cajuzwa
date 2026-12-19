@@ -882,7 +882,8 @@ fun WuppGlassNavBar(
     livePagerPosition: (() -> Float?)? = null,
     pagerTabOrder: List<Int> = emptyList(),
     modifier: Modifier = Modifier,
-    profileIcon: (@Composable (Modifier) -> Unit)? = null
+    profileIcon: (@Composable (Modifier) -> Unit)? = null,
+    includeProfile: Boolean = true
 ) {
     val colors = LocalWaColors.current
     val navIsLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -906,7 +907,8 @@ fun WuppGlassNavBar(
         financeLabel,
         pagerTabOrder,
         callsLabel,
-        youLabel
+        youLabel,
+        includeProfile
     ) {
         val visible = pagerTabOrder.ifEmpty { sanitizeNavTabOrder(navTabOrder) }.mapNotNull { id ->
             val available = when (id) {
@@ -914,7 +916,7 @@ fun WuppGlassNavBar(
                 6 -> separateChannelsTab
                 else -> true
             }
-            if (!available || id != CAJUZ_PROFILE_TAB_ID && id in hiddenNavTabs) return@mapNotNull null
+            if (!available || (!includeProfile && id == CAJUZ_PROFILE_TAB_ID) || id != CAJUZ_PROFILE_TAB_ID && id in hiddenNavTabs) return@mapNotNull null
             val label = when (id) {
                 4 -> groupsLabel
                 1 -> updatesLabel
@@ -1449,7 +1451,7 @@ fun WuppGlassNavBar(
             }
 
             // Floating refractive Liquid Glass active tab pill with lens + chromatic aberration
-            Box(
+            if (tabs.any { it.index == currentTab } || isScrubbing) Box(
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(indicatorWidth)
@@ -1570,3 +1572,4 @@ private fun NavTabLongPressMenu(
         }
     }
 }
+

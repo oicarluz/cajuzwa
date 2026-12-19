@@ -34,6 +34,7 @@ internal fun TravelDetailScreen(
     access: VerifiedGoogleAccess?, guard: suspend () -> Unit,
     onClose: () -> Unit, onEdit: () -> Unit, onStops: () -> Unit, onTiming: () -> Unit,
     onAgenda: () -> Unit, onMedia: () -> Unit, onSummary: () -> Unit,
+    onCover: (() -> Unit)? = null, onFlight: () -> Unit = onTiming,
 ) {
     val data = trip.editableVersion?.trip ?: return
     val route = remember(data, stopRecords) { runCatching { travelRouteLegs(data, projectDriveStops(stopRecords, trip.key)).orEmpty() }.getOrDefault(emptyList()) }
@@ -161,7 +162,7 @@ internal fun TravelDetailScreen(
                     }
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("travel-detail"),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TravelHero(data.title, cities.map { it.second }.joinToString(" → "), travelPeriodLabel(start, end), cover)
+                        TravelHero(data.title, cities.map { it.second }.joinToString(" → "), travelPeriodLabel(start, end), cover, onCover = onCover)
                         if (heads == null || agendaOrder == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                         if (heads.orEmpty().size > 1 || agendaOrder?.editable == false) TextButton(onClick = onAgenda) {
                             Text(stringResource(R.string.carluz_trip_agenda_conflict), color = MaterialTheme.colorScheme.error)
@@ -264,6 +265,7 @@ internal fun TravelDetailScreen(
     if (activityOpen) TravelActivitySheet(activity, cities,
         start.ifBlank { java.time.LocalDate.now().toString() }, activity?.id?.let { prices[it] }.orEmpty(),
         busy, activityError, onDismiss = { activityOpen = false; activity = null; agendaRevision++ },
+        onFlight = { activityOpen = false; activity = null; agendaRevision++; onFlight() },
         onSave = { item, price, photo ->
             val expected = agendaOrder
             if (expected == null || !expected.editable || !active || busy) activityError = true
