@@ -3,12 +3,20 @@ package com.wa.beastclient.domain.google
 internal enum class DriveNamespace(val schema: String, val journalSuffix: String) {
     NOTES("1", ""),
     FINANCE("finance-1", "_finance"),
-    TRAVEL("travel-1", "_travel");
+    TRAVEL("travel-1", "_travel"),
+    TRAVEL_STOPS("travel-stops-1", "_travel_stops"),
+    TRAVEL_TIMING("travel-timing-1", "_travel_timing"),
+    TRAVEL_AGENDA("travel-agenda-1", "_travel_agenda"),
+    TRAVEL_COVER("travel-cover-1", "_travel_cover");
 
     fun accepts(kind: String): Boolean = when (this) {
         NOTES -> kind in setOf("note", "board", "column", "card")
         FINANCE -> kind == "financeEntry"
         TRAVEL -> kind == "trip"
+        TRAVEL_STOPS -> kind == "tripStops"
+        TRAVEL_TIMING -> kind == "tripTiming"
+        TRAVEL_AGENDA -> kind == "tripAgenda"
+        TRAVEL_COVER -> kind == "tripCover"
     }
 }
 

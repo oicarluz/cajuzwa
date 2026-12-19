@@ -29,6 +29,16 @@ internal class EncryptedDriveJournal private constructor(
     private constructor(parent: File, namespace: String) : this(
         File(parent, namespace), namespace, { create -> androidKey(namespace, create) })
 
+    internal fun hasSyncedSnapshot(): Boolean = synchronized(globalLock) {
+        File(directory, ".synced").isFile
+    }
+
+    internal fun markSyncedSnapshot() = synchronized(globalLock) {
+        if (!directory.isDirectory && !directory.mkdirs()) throw DriveIntegrityException()
+        File(directory, ".synced").createNewFile()
+        Unit
+    }
+
     override fun records(): List<DriveRecord> = synchronized(globalLock) {
         if (!directory.exists()) return@synchronized emptyList()
         val ids = (directory.list() ?: throw DriveIntegrityException())

@@ -18,7 +18,7 @@ internal class DriveOp private constructor(
     fun json(): JSONObject = JSONObject(extras).apply {
         put("schema", 1).put("opId", opId).put("entityId", entityId).put("kind", kind)
             .put("parents", JSONArray(parents)).put("deleted", deleted)
-            .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, value) } } } ?: JSONObject.NULL)
+            .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, if ((kind == "tripStops" && key == "stops") || (kind == "tripTiming" && key == "legs") || (kind == "tripAgenda" && key == "items")) JSONArray(value as List<*>) else value) } } } ?: JSONObject.NULL)
     }
 
     fun sameContent(other: DriveOp): Boolean = extras == other.extras && opId == other.opId &&
@@ -29,6 +29,10 @@ internal class DriveOp private constructor(
         private val id = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
         private val keys = setOf("schema", "opId", "entityId", "kind", "parents", "deleted", "data")
         private val fields = mapOf(
+            "tripStops" to listOf("stops"),
+            "tripTiming" to listOf("legs"),
+            "tripAgenda" to listOf("items"),
+            "tripCover" to listOf("attachmentId"),
             "trip" to listOf("title", "origin", "destination"),
             "financeEntry" to listOf("title", "day", "direction", "cents"),
             "note" to listOf("title", "body"),
@@ -65,6 +69,7 @@ internal class DriveOp private constructor(
             val parents = (0 until array.length()).map { requireId(array.get(it)) }
             good(opId !in parents && parents.size == parents.distinct().size)
             val deleted = raw.opt("deleted") as? Boolean ?: throw DriveIntegrityException()
+            if (kind in setOf("tripStops", "tripTiming", "tripAgenda", "tripCover")) good(!deleted && parents.size <= DRIVE_TRAVEL_MERGE_LIMIT)
             val payload = if (deleted) {
                 good(raw.has("data") && raw.isNull("data"))
                 null
@@ -76,6 +81,35 @@ internal class DriveOp private constructor(
                     if (kind == "trip") {
                         (field as? String)?.takeIf(::validDriveTripField)
                             ?: throw DriveIntegrityException()
+                    } else if (kind == "tripTiming") {
+                        val legs = field as? JSONArray ?: throw DriveIntegrityException()
+                        val seen = hashSetOf<DriveLegKey>()
+                        (0 until legs.length()).map { i ->
+                            val rawLeg = legs.optJSONObject(i) ?: throw DriveIntegrityException()
+                            good(rawLeg.keys().asSequence().toSet() == DriveLegTiming.keys)
+                            val fields = DriveLegTiming.keys.associateWith { field ->
+                                rawLeg.opt(field) as? String ?: throw DriveIntegrityException()
+                            }
+                            val leg = DriveLegTiming.decode(fields)
+                            good(leg.valid() && seen.add(leg.key))
+                            fields
+                        }
+                    } else if (kind == "tripAgenda") {
+                        parseDriveAgenda(field)
+                    } else if (kind == "tripCover") {
+                        if (field === JSONObject.NULL) JSONObject.NULL else requireId(field)
+                    } else if (kind == "tripStops") {
+                        val stops = field as? JSONArray ?: throw DriveIntegrityException()
+                        val seen = hashSetOf<String>()
+                        (0 until stops.length()).map { i ->
+                            val stop = stops.optJSONObject(i) ?: throw DriveIntegrityException()
+                            good(stop.keys().asSequence().toSet() == setOf("id", "place"))
+                            val id = requireId(stop.opt("id"))
+                            good(seen.add(id))
+                            val place = (stop.opt("place") as? String)?.takeIf(::validDriveTripField)
+                                ?: throw DriveIntegrityException()
+                            mapOf("id" to id, "place" to place)
+                        }
                     } else when (key) {
                         "boardId", "columnId" -> requireId(field)
                         "day" -> (field as? String)?.takeIf { parseFinanceDate(it) != null } ?: throw DriveIntegrityException()
@@ -109,7 +143,7 @@ internal class DriveOp private constructor(
                    data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null): DriveOp = read(JSONObject()
             .put("schema", 1).put("opId", UUID.randomUUID().toString()).put("entityId", entityId)
             .put("kind", kind).put("parents", JSONArray(parents)).put("deleted", data == null)
-            .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, value) } } } ?: JSONObject.NULL)
+            .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, if ((kind == "tripStops" && key == "stops") || (kind == "tripTiming" && key == "legs") || (kind == "tripAgenda" && key == "items")) JSONArray(value as List<*>) else value) } } } ?: JSONObject.NULL)
             .apply {
                 if (data != null && noteStyle != null) put("noteStyle",
                     JSONObject().put("pinned", noteStyle.pinned).put("tone", noteStyle.tone))

@@ -49,6 +49,99 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         }
     }
 
+    /** Store a whole stop list atomically, retaining the parent seen by this editor. */
+    suspend fun editStops(
+        remote: DriveRemote?, tripId: String, expectedParent: String?, stops: List<DriveStop>,
+        checkAccount: suspend () -> Unit,
+    ) = mutex.withLock {
+        currentCoroutineContext().ensureActive()
+        checkAccount()
+        if (remote != null) syncLocked(remote, checkAccount)
+        val order = projectDriveStops(journal.records(), tripId)
+        val latest = order.versions.singleOrNull()
+        if (!order.editable || latest?.opId != expectedParent) throw DriveTripStaleException()
+        if (latest?.stops.orEmpty() != stops) {
+            val op = stopOrderOperation(tripId, expectedParent, stops)
+            if (op.json().toString().encodeToByteArray().size > 262_144) throw DriveStopSizeException()
+            currentCoroutineContext().ensureActive()
+            checkAccount()
+            journal.put(DriveRecord(op, pending = true))
+        }
+    }
+
+    /** Save one directed edge without dropping saved times for any other (also off-route) edge. */
+    suspend fun editTiming(
+        remote: DriveRemote?, tripId: String, expectedParent: String?, edge: DriveLegKey, timing: DriveLegTiming?,
+        checkAccount: suspend () -> Unit, checkRoute: suspend () -> Unit,
+    ) = mutex.withLock {
+        currentCoroutineContext().ensureActive()
+        checkAccount()
+        if (remote != null) syncLocked(remote, checkAccount)
+        val order = projectDriveTiming(journal.records(), tripId)
+        val latest = order.versions.singleOrNull()
+        if (!order.editable || latest?.opId != expectedParent) throw DriveTripStaleException()
+        if (timing != null && (timing.key != edge || !timing.valid())) throw DriveIntegrityException()
+        checkRoute()
+        val old = latest?.legs.orEmpty()
+        val other = old.filterNot { it.key == edge }
+        if (old.firstOrNull { it.key == edge } != timing) {
+            val op = timingOrderOperation(tripId, expectedParent, other + listOfNotNull(timing))
+            if (op.json().toString().encodeToByteArray().size > 262_144) throw DriveTimingSizeException()
+            currentCoroutineContext().ensureActive()
+            checkAccount()
+            journal.put(DriveRecord(op, pending = true))
+        }
+    }
+
+    suspend fun editAgenda(
+        remote: DriveRemote?, tripId: String, expectedParent: String?, items: List<DriveAgendaItem>,
+        checkAccount: suspend () -> Unit,
+    ) = mutex.withLock {
+        currentCoroutineContext().ensureActive()
+        checkAccount()
+        if (remote != null) syncLocked(remote, checkAccount)
+        val agenda = projectDriveAgenda(journal.records(), tripId)
+        val latest = agenda.versions.singleOrNull()
+        if (!agenda.editable || latest?.opId != expectedParent) throw DriveTripStaleException()
+        if (latest?.items.orEmpty() != items) {
+            val op = agendaOperation(tripId, expectedParent, items)
+            if (op.json().toString().encodeToByteArray().size > 262_144) throw DriveAgendaSizeException()
+            currentCoroutineContext().ensureActive()
+            checkAccount()
+            journal.put(DriveRecord(op, pending = true))
+        }
+    }
+
+    suspend fun editTripCover(
+        remote: DriveRemote?, tripId: String, expectedHeads: List<String>, attachmentId: String?,
+        checkAccount: suspend () -> Unit,
+    ) = mutex.withLock {
+        currentCoroutineContext().ensureActive()
+        checkAccount()
+        if (remote != null) syncLocked(remote, checkAccount)
+        val cover = projectTripCover(journal.records(), tripId)
+        if (cover.incomplete || cover.heads != expectedHeads.sorted()) throw DriveTripStaleException()
+        if (cover.versions.size > 1 || cover.attachmentId != attachmentId) {
+            val op = tripCoverOperation(tripId, cover.heads, attachmentId)
+            currentCoroutineContext().ensureActive()
+            checkAccount()
+            journal.put(DriveRecord(op, pending = true))
+        }
+    }
+
+    suspend fun resolveTravelConflict(
+        remote: DriveRemote?, kind: String, entityId: String,
+        expectedHeads: List<String>, chosen: String, checkAccount: suspend () -> Unit,
+    ) = mutex.withLock {
+        currentCoroutineContext().ensureActive()
+        checkAccount()
+        if (remote != null) syncLocked(remote, checkAccount)
+        val merge = travelConflictOperation(journal.records(), kind, entityId, expectedHeads, chosen)
+        currentCoroutineContext().ensureActive()
+        checkAccount()
+        journal.put(DriveRecord(merge, pending = true))
+    }
+
     suspend fun sync(remote: DriveRemote, checkAccount: suspend () -> Unit) = mutex.withLock {
         syncLocked(remote, checkAccount)
     }

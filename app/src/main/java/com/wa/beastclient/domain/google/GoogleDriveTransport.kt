@@ -16,11 +16,18 @@ internal class DriveHttpException(val status: Int) : IllegalStateException("Goog
 
 /** Use only with a bearer obtained after checking the selected Google account. */
 internal class GoogleDriveTransport(private val bearer: String, finance: Boolean = false,
-                                    travel: Boolean = false) : DriveRemote {
-    init { require(!(finance && travel)) }
+                                    travel: Boolean = false, travelStops: Boolean = false,
+                                    travelTiming: Boolean = false,
+                                    travelAgenda: Boolean = false,
+                                    travelCover: Boolean = false) : DriveRemote {
+    init { require(listOf(finance, travel, travelStops, travelTiming, travelAgenda, travelCover).count { it } <= 1) }
     private val namespace = when {
         finance -> DriveNamespace.FINANCE
         travel -> DriveNamespace.TRAVEL
+        travelStops -> DriveNamespace.TRAVEL_STOPS
+        travelTiming -> DriveNamespace.TRAVEL_TIMING
+        travelAgenda -> DriveNamespace.TRAVEL_AGENDA
+        travelCover -> DriveNamespace.TRAVEL_COVER
         else -> DriveNamespace.NOTES
     }
     companion object {

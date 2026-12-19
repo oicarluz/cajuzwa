@@ -1,0 +1,19 @@
+<resources>
+    <string name="carluz_travel_summary">Itinerary</string>
+    <string name="carluz_travel_summary_local">Saved details on this device</string>
+    <string name="carluz_travel_summary_offline">Offline • saved details</string>
+    <string name="carluz_travel_summary_unavailable">Not available on this device yet</string>
+    <string name="carluz_travel_summary_conflict">Resolve the conflicting versions to view this section.</string>
+    <string name="carluz_travel_summary_incomplete">Saved history is incomplete.</string>
+    <string name="carluz_travel_summary_next_leg">Next leg</string>
+    <string name="carluz_travel_summary_current_leg">Leg underway</string>
+    <string name="carluz_travel_summary_no_leg">No upcoming leg in the saved details.</string>
+    <string name="carluz_travel_summary_appointments">Upcoming appointments</string>
+    <string name="carluz_travel_summary_no_appointment">No upcoming appointment in the saved details.</string>
+    <string name="carluz_travel_summary_route">Route</string>
+    <string name="carluz_travel_summary_scheduled">Scheduled legs</string>
+    <string name="carluz_travel_summary_no_scheduled">No scheduled legs in the saved details.</string>
+    <string name="carluz_travel_summary_copy">Copy itinerary</string>
+    <string name="carluz_travel_summary_copied">Itinerary copied.</string>
+    <string name="carluz_travel_summary_copy_failed">Unable to copy itinerary.</string>
+</resources>
