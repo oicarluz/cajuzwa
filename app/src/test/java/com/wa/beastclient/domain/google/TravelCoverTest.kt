@@ -3,7 +3,12 @@ package com.wa.beastclient.domain.google
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class TravelCoverTest {
     private val trip = "10000000-0000-4000-8000-000000000001"
     private val other = "10000000-0000-4000-8000-000000000002"

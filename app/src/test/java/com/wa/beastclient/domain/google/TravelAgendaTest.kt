@@ -3,8 +3,13 @@ package com.wa.beastclient.domain.google
 import java.time.Instant
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlinx.coroutines.runBlocking
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class TravelAgendaTest {
     private val trip = "10000000-0000-4000-8000-000000000000"
     private fun item(name: String = "Hotel") = DriveAgendaItem(
