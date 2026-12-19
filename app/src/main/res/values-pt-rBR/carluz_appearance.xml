@@ -1,0 +1,7 @@
+<resources>
+    <string name="carluz_appearance_color">Cor do tema e do destaque</string>
+    <string name="carluz_appearance_mode">Modo de aparência</string>
+    <string name="carluz_appearance_dark">Escuro</string>
+    <string name="carluz_appearance_system">Seguir o sistema</string>
+    <string name="carluz_legacy_mail_drafts">Recuperar rascunhos locais de e-mail</string>
+</resources>

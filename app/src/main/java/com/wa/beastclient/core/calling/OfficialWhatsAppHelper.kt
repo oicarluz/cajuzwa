@@ -8,7 +8,18 @@ import android.provider.Settings
 import com.wa.beastclient.domain.stealth.AntiCallMode
 
 internal object OfficialWhatsAppHelper {
-    private val OFFICIAL_PACKAGES = listOf("com.whatsapp", "com.whatsapp.w4b")
+    private const val STANDARD_PACKAGE = "com.whatsapp"
+    private val OFFICIAL_PACKAGES = listOf(STANDARD_PACKAGE, "com.whatsapp.w4b")
+
+    /** No chooser, browser fallback, or attempt to open the Business app for this reminder. */
+    fun openStandardApp(context: Context): Boolean = runCatching {
+        val launch = context.packageManager.getLaunchIntentForPackage(STANDARD_PACKAGE)
+            ?: return@runCatching false
+        if (launch.component?.packageName != STANDARD_PACKAGE) return@runCatching false
+        if (context !is Activity) launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(launch)
+        true
+    }.getOrDefault(false)
 
     /** Returns the installed official WhatsApp (or Business) package name, or null if absent. */
     fun findInstalledPackage(context: Context): String? {

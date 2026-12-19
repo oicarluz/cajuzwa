@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_instagram_label">Instagram</string>
+    <string name="cajuz_instagram_direct">Direct</string>
+    <string name="cajuz_instagram_conversation">Conversa</string>
+    <string name="cajuz_instagram_back">Voltar</string>
+    <string name="cajuz_instagram_open">Conectar conta de teste</string>
+    <string name="cajuz_instagram_retry">Atualizar</string>
+    <string name="cajuz_instagram_unsupported">Seu Android System WebView ainda não permite isolar essa sessão.</string>
+    <string name="cajuz_instagram_native_error">Não consegui carregar o Direct. Tente conectar de novo.</string>
+    <string name="cajuz_instagram_empty">Nenhuma conversa retornada.</string>
+    <string name="cajuz_instagram_nontext">Mensagem sem texto</string>
+    <string name="cajuz_instagram_login_title">Login do Instagram</string>
+    <string name="cajuz_instagram_login_timeout">O formulário de login do Instagram não abriu (IG-L01).</string>
+    <string name="cajuz_instagram_sync_error">Não foi possível sincronizar o Direct (%1$s).</string>
+    <string name="cajuz_instagram_local_copy">Mostrando o conteúdo já carregado nesta sessão.</string>
+</resources>

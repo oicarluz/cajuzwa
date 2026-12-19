@@ -1,0 +1,6 @@
+<resources>
+    <string name="carluz_travel_keep_version">Keep this version</string>
+    <string name="carluz_travel_keep_confirm">Keep version</string>
+    <string name="carluz_travel_conflict_explain">This version becomes current. The others stay in the edit history.</string>
+    <string name="carluz_travel_conflict_changed">The versions changed. Reopen the conflict and choose again.</string>
+</resources>

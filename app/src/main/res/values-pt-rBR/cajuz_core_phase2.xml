@@ -59,7 +59,7 @@
     <string name="applock_hide_recents_title">Ocultar conteúdo nos aplicativos recentes</string>
     <string name="applock_hide_recents_subtitle">Oculta a prévia do aplicativo nos recentes do Android 13 ou superior</string>
     <string name="settings_allow_screenshots_title">Permitir capturas de tela</string>
-    <string name="settings_allow_screenshots_subtitle">Permitir capturas de tela em todo o CAJUZ WA</string>
+    <string name="settings_allow_screenshots_subtitle">Permitir capturas de tela em todo o Carluz WA</string>
     <string name="applock_hide_locked_chats_title">Ocultar conversas bloqueadas atrás do bloqueio do aplicativo</string>
     <string name="applock_hide_locked_chats_subtitle">Oculta conversas bloqueadas e silencia notificações e chamadas até o desbloqueio</string>
     <string name="applock_set_pin_title">Definir PIN personalizado</string>

@@ -34,8 +34,8 @@ internal fun decodeRemoteLabels(raw: String): RemoteLabelSnapshot = runCatching 
             val id = l.getString("id")
             val name = l.getString("name")
             require(id.isNotBlank() && seen.add(id))
-            if (!l.optBoolean("custom", false) || (!l.isNull("active") && !l.optBoolean("active", true))) continue
-            require(name.isNotBlank())
+            // WhatsApp Business ships named labels that are not flagged custom.
+            if (name.isBlank() || (!l.isNull("active") && !l.optBoolean("active", true))) continue
             add(RemoteLabel(id, name, if (l.isNull("color")) null else l.getInt("color"), byId[id].orEmpty().toList()))
         }
     }

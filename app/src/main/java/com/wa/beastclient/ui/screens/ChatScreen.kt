@@ -469,6 +469,13 @@ fun ChatScreen(
     // status on the first frame (no blank-then-jump while the database answers).
     val chat by remember(chatJid) { viewModel.observeChat(chatJid) }
         .collectAsStateWithLifecycle(initialValue = remember(chatJid) { viewModel.cachedChat(chatJid) })
+    val productivityGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
+    val productivityHiddenChats by viewModel.hiddenLockedJids.collectAsStateWithLifecycle()
+    val productivityChatIsPublic = chat?.isLocked == false && !isAppLocked &&
+        chatJid !in productivityHiddenChats && chatJid.substringBefore('@').substringBefore(':') !in productivityHiddenChats
+    var noteTarget by remember(chatJid, productivityAccount, productivityGeneration, productivityChatIsPublic) {
+        mutableStateOf<MessageEntity?>(null)
+    }
     val contact by remember(chatJid) { viewModel.observeContact(chatJid) }.collectAsStateWithLifecycle(initialValue = null)
     val pinnedMessages by remember(chatJid) { viewModel.observePinnedMessages(chatJid) }.collectAsStateWithLifecycle(initialValue = emptyList())
     var pinDurationDialogTarget by remember(chatJid) { mutableStateOf<MessageEntity?>(null) }
@@ -1160,37 +1167,27 @@ fun ChatScreen(
         if (quotedIds.isNotEmpty()) viewModel.resolveQuotedSendersLocally(quotedIds)
     }
 
-    val initialDraft = remember(chatJid) { viewModel.getChatDraft(chatJid) }
-    var draftValue by rememberSaveable(chatJid, stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(
-            TextFieldValue(
-                text = initialDraft,
-                selection = TextRange(initialDraft.length)
-            )
+    val draftGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
+    val draftState = remember(chatJid, productivityAccount, draftGeneration) {
+        val initial = com.wa.beastclient.domain.drafts.ChatDraftManager.getDraft(chatJid, productivityAccount)
+        mutableStateOf(TextFieldValue(text = initial, selection = TextRange(initial.length)))
+    }
+    val draftValue by draftState
+    var draftEditedHere by remember(draftState) { mutableStateOf(false) }
+    fun updateDraft(value: TextFieldValue) {
+        if (draftState.value.text != value.text) draftEditedHere = true
+        draftState.value = value
+        com.wa.beastclient.domain.drafts.ChatDraftManager.saveDraft(
+            chatJid, value.text, productivityAccount, draftGeneration,
         )
     }
-    val latestDraftText by androidx.compose.runtime.rememberUpdatedState(draftValue.text)
-    LaunchedEffect(chatJid, draftValue.text) {
-        viewModel.saveChatDraft(chatJid, draftValue.text)
-    }
-    DisposableEffect(chatJid, lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                viewModel.saveChatDraft(chatJid, latestDraftText)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.saveChatDraft(chatJid, latestDraftText)
-        }
-    }
-    var ghostMentionEveryone by remember { mutableStateOf(false) }
     // Link preview for the first link in the draft. Fetched from the website itself
     // after a short pause in typing; the user can remove it before sending.
-    val draftLinkUrl = remember(draftValue.text) { LinkPreviewFetcher.firstUrl(draftValue.text) }
-    var draftLinkPreview by remember(chatJid) { mutableStateOf<LinkPreviewData?>(null) }
-    var dismissedLinkUrl by remember(chatJid) { mutableStateOf<String?>(null) }
+    val draftLinkUrl = remember(draftEditedHere, draftValue.text, chat?.isLocked) {
+        if (draftEditedHere && chat?.isLocked == false) LinkPreviewFetcher.firstUrl(draftValue.text) else null
+    }
+    var draftLinkPreview by remember(draftState) { mutableStateOf<LinkPreviewData?>(null) }
+    var dismissedLinkUrl by remember(draftState) { mutableStateOf<String?>(null) }
     LaunchedEffect(draftLinkUrl, dismissedLinkUrl) {
         if (draftLinkPreview?.url != draftLinkUrl) draftLinkPreview = null
         if (draftLinkUrl == null || draftLinkUrl == dismissedLinkUrl) {
@@ -1203,6 +1200,7 @@ fun ChatScreen(
     val activeDraftLinkPreview = draftLinkPreview?.takeIf {
         it.url == draftLinkUrl && draftLinkUrl != dismissedLinkUrl
     }
+    var ghostMentionEveryone by remember(chatJid, productivityAccount) { mutableStateOf(false) }
     val isGroupThread = chat?.isGroup == true || chatJid.endsWith("@g.us")
     val pendingMentions = remember(chatJid) { mutableMapOf<String, String>() }
     var groupMembers by remember(chatJid) { mutableStateOf<List<String>>(emptyList()) }
@@ -1462,8 +1460,7 @@ fun ChatScreen(
                     quoted = replyTarget
                 )
                 replyTarget = null
-                draftValue = TextFieldValue("")
-                viewModel.saveChatDraft(chatJid, "")
+                updateDraft(TextFieldValue(""))
                 scope.launch { listState.animateScrollToItem(0) }
             }
         }
@@ -1620,6 +1617,33 @@ fun ChatScreen(
         }
     }
 
+    val reminderAllowed = com.wa.beastclient.domain.reminders.canRemindChat(productivityChatIsPublic, isChannel)
+    var reminderOpen by remember(chatJid, productivityAccount, productivityGeneration, reminderAllowed) { mutableStateOf(false) }
+    var reminderBusy by remember(chatJid, productivityAccount, productivityGeneration) { mutableStateOf(false) }
+    if (reminderOpen && reminderAllowed) {
+        com.wa.beastclient.ui.components.ChatReminderDialog(
+            busy = reminderBusy,
+            onDismiss = { reminderOpen = false },
+            onSchedule = { at ->
+                if (!reminderBusy && viewModel.activeAccountId.value == productivityAccount &&
+                    !viewModel.isAppLocked.value) {
+                    reminderBusy = true
+                    scope.launch {
+                        val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.wa.beastclient.domain.reminders.ChatReminderStore.schedule(
+                                context, productivityAccount, chatJid, at
+                            )
+                        }
+                        reminderBusy = false
+                        if (saved) reminderOpen = false
+                        Toast.makeText(context, appString(if (saved) R.string.cajuz_reminder_saved
+                            else R.string.cajuz_reminder_failed), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        )
+    }
+
     var selectTextTarget by remember(chatJid) { mutableStateOf<MessageEntity?>(null) }
     selectTextTarget?.let { target ->
         com.wa.beastclient.ui.components.SelectMessageTextSheet(
@@ -1631,6 +1655,11 @@ fun ChatScreen(
             },
             onDismiss = { selectTextTarget = null }
         )
+    }
+
+    noteTarget?.takeIf { productivityChatIsPublic && !isChannel && productivityAccount.isNotBlank() }?.let { target ->
+        CajuzNoteFromMessageDialog(account = productivityAccount,
+            message = target.body, onClose = { noteTarget = null })
     }
 
     val triggerSingleMessageAction: (MessageEntity, Boolean, SelectionBarAction) -> Unit = { selectedMsg, isSelectedDoc, action ->
@@ -1673,6 +1702,18 @@ fun ChatScreen(
             SelectionBarAction.COPY -> {
                 clipboard.setText(AnnotatedString(selectedMsg.body))
                 Toast.makeText(context, appString(R.string.chat_message_copied), Toast.LENGTH_SHORT).show()
+                actionMenuTarget = null
+                showMoreReactionEmojis = false
+            }
+            SelectionBarAction.REMIND_CHAT -> {
+                if (reminderAllowed) reminderOpen = true
+                actionMenuTarget = null
+                showMoreReactionEmojis = false
+            }
+            SelectionBarAction.SAVE_NOTE -> {
+                if (productivityAccount.isNotBlank() && productivityChatIsPublic && canSavePersonalNoteFromMessage(selectedMsg, isChannel)) {
+                    noteTarget = selectedMsg
+                }
                 actionMenuTarget = null
                 showMoreReactionEmojis = false
             }
@@ -1744,6 +1785,8 @@ fun ChatScreen(
             SelectionBarAction.PIN_UNPIN -> Icons.Rounded.PushPin
             SelectionBarAction.EDIT -> Icons.Rounded.Edit
             SelectionBarAction.COPY -> Icons.Rounded.ContentCopy
+            SelectionBarAction.REMIND_CHAT -> Icons.Rounded.Schedule
+            SelectionBarAction.SAVE_NOTE -> Icons.Rounded.EventNote
             SelectionBarAction.SAVE_MEDIA -> Icons.Rounded.Download
             SelectionBarAction.MESSAGE_INFO -> Icons.Rounded.Info
             SelectionBarAction.EDIT_HISTORY -> Icons.Rounded.History
@@ -1764,6 +1807,8 @@ fun ChatScreen(
             }
             SelectionBarAction.EDIT -> appString(R.string.scheduled_messages_edit)
             SelectionBarAction.COPY -> appString(R.string.ui_git_hub_copy)
+            SelectionBarAction.REMIND_CHAT -> appString(R.string.cajuz_reminder_action)
+            SelectionBarAction.SAVE_NOTE -> appString(R.string.cajuz_notes_from_message)
             SelectionBarAction.SAVE_MEDIA -> if (isSelectedDoc) {
                 context.getString(R.string.chat_doc_save_downloads)
             } else {
@@ -3462,13 +3507,21 @@ fun ChatScreen(
                                     target.isEdited,
                                     isChannel,
                                     isGroupAnnounceLocked,
-                                    isTargetDoc
+                                    isTargetDoc,
+                                    false,
+                                    reminderAllowed,
+                                    productivityChatIsPublic && productivityAccount.isNotBlank(),
+                                    target.isViewOnce,
+                                    target.isEphemeral,
+                                    target.isDeletedBySender,
                                 ) {
                                     resolveFloatingContextActions(
                                         msg = target,
                                         isChannel = isChannel,
                                         isGroupAnnounceLocked = isGroupComposerBlocked,
-                                        isDocument = isTargetDoc
+                                        isDocument = isTargetDoc,
+                                        allowReminder = reminderAllowed,
+                                        allowNote = productivityChatIsPublic && productivityAccount.isNotBlank(),
                                     )
                                 }
                                 val maxMenuHeightDp = with(overlayDensity) {
@@ -4115,7 +4168,7 @@ fun ChatScreen(
                                                                     cursorIndex = draftValue.selection.end,
                                                                     displayName = "everyone"
                                                                 )
-                                                                draftValue = TextFieldValue(newText, TextRange(newCursor))
+                                                                updateDraft(TextFieldValue(newText, TextRange(newCursor)))
                                                                 ghostMentionEveryone = true
                                                             }
                                                             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -4150,7 +4203,7 @@ fun ChatScreen(
                                                                 displayName = display
                                                             )
                                                             pendingMentions["@$display"] = mJid
-                                                            draftValue = TextFieldValue(newText, TextRange(newCursor))
+                                                            updateDraft(TextFieldValue(newText, TextRange(newCursor)))
                                                         }
                                                         .padding(horizontal = 14.dp, vertical = 8.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
@@ -4451,11 +4504,10 @@ fun ChatScreen(
                                                                 explicitMentionsCsv = explicitCsv,
                                                                 linkPreview = activeDraftLinkPreview
                                                             )
-                                                            draftValue = TextFieldValue("")
+                                                            updateDraft(TextFieldValue(""))
                                                             draftLinkPreview = null
                                                             dismissedLinkUrl = null
                                                             pendingMentions.clear()
-                                                            viewModel.saveChatDraft(chatJid, "")
                                                             replyTarget = null
                                                             ghostMentionEveryone = false
                                                             scope.launch { listState.animateScrollToItem(0) }
@@ -4468,7 +4520,7 @@ fun ChatScreen(
                                                 ) {
                                                     BasicTextField(
                                                         value = draftValue,
-                                                        onValueChange = { draftValue = it },
+                                                        onValueChange = { updateDraft(it) },
                                                         enabled = true,
                                                         interactionSource = draftInteractionSource,
                                                         textStyle = TextStyle(
@@ -4599,11 +4651,10 @@ fun ChatScreen(
                                                                 explicitMentionsCsv = explicitCsv,
                                                                 linkPreview = activeDraftLinkPreview
                                                             )
-                                                            draftValue = TextFieldValue("")
+                                                            updateDraft(TextFieldValue(""))
                                                             draftLinkPreview = null
                                                             dismissedLinkUrl = null
                                                             pendingMentions.clear()
-                                                            viewModel.saveChatDraft(chatJid, "")
                                                             replyTarget = null
                                                             ghostMentionEveryone = false
                                                             scope.launch { listState.animateScrollToItem(0) }
@@ -4891,10 +4942,10 @@ fun ChatScreen(
                                     isDockExpanded = false
                                 },
                                 onEmojiSelected = { emoji ->
-                                    draftValue = insertTextAtSelection(draftValue, emoji)
+                                    updateDraft(insertTextAtSelection(draftValue, emoji))
                                 },
                                 onBackspace = {
-                                    draftValue = deleteBeforeSelection(draftValue)
+                                    updateDraft(deleteBeforeSelection(draftValue))
                                 },
                                 recentStickers = recentStickers,
                                 favoriteStickers = favoriteStickers,
@@ -5132,7 +5183,7 @@ fun ChatScreen(
             reload = { ProductivityStore.replies(context, productivityAccount) },
             onInsert = { text ->
                 if (viewModel.activeAccountId.value == productivityAccount) {
-                    draftValue = insertTextAtSelection(draftValue, text)
+                    updateDraft(insertTextAtSelection(draftValue, text))
                 }
                 productivityDialog = null
             },
@@ -5164,7 +5215,7 @@ fun ChatScreen(
                 } else {
                     viewModel.scheduleMessage(msg)
                     if (draftValue.text.isNotBlank() && draftValue.text == msg.text) {
-                        draftValue = androidx.compose.ui.text.input.TextFieldValue("")
+                        updateDraft(androidx.compose.ui.text.input.TextFieldValue(""))
                     }
                 }
                 showScheduleDialog = false
@@ -5189,8 +5240,7 @@ fun ChatScreen(
                             scheduledEpochMs = epochMs
                         )
                     )
-                    draftValue = androidx.compose.ui.text.input.TextFieldValue("")
-                    viewModel.saveChatDraft(chatJid, "")
+                    updateDraft(androidx.compose.ui.text.input.TextFieldValue(""))
                     Toast.makeText(
                         context,
                         appString(
@@ -5281,7 +5331,7 @@ fun ChatScreen(
                         allowUnsavedColdStart = allowUnsavedColdStartFlag
                     )
                     replyTarget = null
-                    draftValue = androidx.compose.ui.text.input.TextFieldValue("")
+                    updateDraft(androidx.compose.ui.text.input.TextFieldValue(""))
                     scope.launch { listState.animateScrollToItem(0) }
                 }
             }
@@ -6252,8 +6302,7 @@ fun ChatScreen(
                         quoted = replyTarget
                     )
                     replyTarget = null
-                    draftValue = TextFieldValue("")
-                    viewModel.saveChatDraft(chatJid, "")
+                    updateDraft(TextFieldValue(""))
                     scope.launch { listState.animateScrollToItem(0) }
                 }
             }
@@ -6644,6 +6693,8 @@ internal enum class SelectionBarAction {
     OPEN_DOCUMENT,
     /** Opens the text in a sheet where any part of it can be selected and copied (#465). */
     SELECT_TEXT,
+    REMIND_CHAT,
+    SAVE_NOTE,
     DELETE
 }
 
@@ -6691,11 +6742,18 @@ internal fun resolveSelectionBarLayout(
     return SelectionBarLayout(directActions = direct, overflowActions = overflow)
 }
 
+internal fun canSavePersonalNoteFromMessage(message: MessageEntity, isChannel: Boolean): Boolean =
+    !isChannel && message.msgType.equals("TEXT", true) && message.body.isNotBlank() &&
+        !message.isViewOnce && !message.isEphemeral && !message.isDeletedBySender
+
 internal fun resolveFloatingContextActions(
     msg: MessageEntity,
     isChannel: Boolean,
     isGroupAnnounceLocked: Boolean,
-    isDocument: Boolean
+    isDocument: Boolean,
+    @Suppress("UNUSED_PARAMETER") allowTask: Boolean = false,
+    allowReminder: Boolean = false,
+    allowNote: Boolean = false,
 ): Pair<List<SelectionBarAction>, List<SelectionBarAction>> {
     val primary = buildList {
         if (!isChannel && !isGroupAnnounceLocked) add(SelectionBarAction.REPLY)
@@ -6703,6 +6761,8 @@ internal fun resolveFloatingContextActions(
             add(SelectionBarAction.FORWARD)
         }
         if (msg.body.isNotBlank()) add(SelectionBarAction.COPY)
+        if (allowReminder && !isChannel && !msg.isDeletedBySender) add(SelectionBarAction.REMIND_CHAT)
+        if (allowNote && canSavePersonalNoteFromMessage(msg, isChannel)) add(SelectionBarAction.SAVE_NOTE)
         if (msg.isFromMe && msg.msgType == "TEXT") add(SelectionBarAction.EDIT)
         add(SelectionBarAction.DELETE)
         add(SelectionBarAction.MESSAGE_INFO)
@@ -8473,6 +8533,17 @@ private fun ContextMenuActionGlyph(
                     close()
                 }
                 drawPath(path = p, color = tint, style = stroke)
+            }
+            SelectionBarAction.REMIND_CHAT -> {
+                drawCircle(tint, w * .31f, center = Offset(w * .5f, h * .5f), style = stroke)
+                drawLine(tint, Offset(w * .5f, h * .29f), Offset(w * .5f, h * .51f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * .5f, h * .51f), Offset(w * .65f, h * .59f), sw, StrokeCap.Round)
+            }
+            SelectionBarAction.SAVE_NOTE -> {
+                drawRoundRect(tint, Offset(w * .2f, h * .18f), Size(w * .59f, h * .64f),
+                    CornerRadius(w * .07f), style = stroke)
+                drawLine(tint, Offset(w * .34f, h * .44f), Offset(w * .65f, h * .44f), sw)
+                drawLine(tint, Offset(w * .34f, h * .61f), Offset(w * .55f, h * .61f), sw)
             }
             SelectionBarAction.COPY -> {
                 // Two crisp overlapping outlined pages

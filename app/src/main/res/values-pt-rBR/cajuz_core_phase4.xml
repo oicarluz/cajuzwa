@@ -44,12 +44,12 @@
     <string name="theme_picker_theme">Tema</string>
     <string name="settings_backup_couldn_t_open_the_file">Não foi possível abrir o arquivo</string>
     <string name="home_both_qr_code_and_phone_number">• A vinculação por código QR e por número de telefone voltará a funcionar.</string>
-    <string name="home_wupp_will_sign_out_this_session">• O CAJUZ WA encerrará esta sessão e abrirá a tela de vinculação para conectar novamente.\n</string>
-    <string name="home_turning_off_view_once_media_switches">Desativar a mídia de visualização única retorna o CAJUZ WA à vinculação padrão.\n\n</string>
+    <string name="home_wupp_will_sign_out_this_session">• O Carluz WA encerrará esta sessão e abrirá a tela de vinculação para conectar novamente.\n</string>
+    <string name="home_turning_off_view_once_media_switches">Desativar a mídia de visualização única retorna o Carluz WA à vinculação padrão.\n\n</string>
     <string name="home_experimental_linking_as_android_can_carry">• Experimental: vincular como Android pode aumentar o risco de sinalização da conta pelo WhatsApp em relação à vinculação padrão.</string>
     <string name="home_your_local_chats_and_saved_media">• Suas conversas locais e mídias salvas permanecem neste aparelho.\n</string>
     <string name="home_re_linking_uses_qr_code_only">• A nova vinculação utiliza apenas código QR (a vinculação por número está desativada neste modo).\n</string>
-    <string name="home_wupp_will_sign_out_this_session_2">• O CAJUZ WA encerrará esta sessão e abrirá a tela de código QR.\n</string>
+    <string name="home_wupp_will_sign_out_this_session_2">• O Carluz WA encerrará esta sessão e abrirá a tela de código QR.\n</string>
     <string name="home_to_receive_and_save_view_once">Para receber e salvar fotos, vídeos e áudios de visualização única, é necessário vincular novamente sua conta como um dispositivo Android.\n\n</string>
     <string name="home_turn_off_view_once_media">Desativar mídia de visualização única?</string>
     <string name="home_enable_view_once_media">Ativar mídia de visualização única?</string>
@@ -81,9 +81,9 @@
     <string name="home_recovered_deleted_messages_and_edit_timelines">Mensagens excluídas recuperadas e histórico de edições</string>
     <string name="home_automatically_saves_dual_sided_call_audio">Salva automaticamente o áudio de ambos os lados da chamada no cofre de mídia local.</string>
     <string name="home_auto_record_in_app_calls">Gravar chamadas do aplicativo automaticamente</string>
-    <string name="home_enables_whatsapp_s_official_silence_unknown">Ativa a configuração oficial de silenciamento de chamadas desconhecidas do WhatsApp na conta, junto ao filtro local do CAJUZ WA. Números não salvos não tocam nem exibem alertas e não são recusados nem sinalizados como indisponíveis; contatos salvos tocam normalmente.</string>
+    <string name="home_enables_whatsapp_s_official_silence_unknown">Ativa a configuração oficial de silenciamento de chamadas desconhecidas do WhatsApp na conta, junto ao filtro local do Carluz WA. Números não salvos não tocam nem exibem alertas e não são recusados nem sinalizados como indisponíveis; contatos salvos tocam normalmente.</string>
     <string name="home_quietly_silence_unsaved_numbers_without_declining">Silenciar números não salvos sem recusar chamadas; contatos salvos tocam normalmente</string>
-    <string name="home_silences_wupp_s_incoming_ringtone_and">Silencia o toque e o alerta de chamadas do CAJUZ WA quando o WhatsApp oficial está instalado neste aparelho.</string>
+    <string name="home_silences_wupp_s_incoming_ringtone_and">Silencia o toque e o alerta de chamadas do Carluz WA quando o WhatsApp oficial está instalado neste aparelho.</string>
     <string name="home_let_official_whatsapp_ring_instead">Deixar o WhatsApp oficial tocar</string>
     <string name="home_in_app_calling_setup_amp_mode">Configuração e modo de chamadas do aplicativo</string>
     <string name="home_paused_while_offline_mode_is_enabled">Pausado enquanto o modo offline estiver ativo</string>
@@ -101,7 +101,7 @@
     <string name="home_keep_received_messages_unread_when_opening">Manter mensagens recebidas como não lidas ao abrir a conversa e enviar confirmações de leitura ao responder.</string>
     <string name="home_read_incoming_messages_privately_without_sending">Ler mensagens recebidas sem enviar confirmações de leitura ao remetente.</string>
     <string name="home_asks_for_confirmation_before_sending_messages">Solicita confirmação antes de enviar mensagens, mídias ou reações quando o modo Fantasma está ativo.</string>
-    <string name="home_keeps_your_online_status_typing_indicator">Mantém ocultos o estado online, o indicador de digitação e o visto por último mesmo ao enviar mensagens. Como o CAJUZ WA permanece passivo em segundo plano, remetentes podem ver apenas um tique se o WhatsApp oficial estiver offline.</string>
+    <string name="home_keeps_your_online_status_typing_indicator">Mantém ocultos o estado online, o indicador de digitação e o visto por último mesmo ao enviar mensagens. Como o Carluz WA permanece passivo em segundo plano, remetentes podem ver apenas um tique se o WhatsApp oficial estiver offline.</string>
     <string name="home_ghost_mode_freeze_last_seen">Modo Fantasma (congelar visto por último)</string>
     <string name="home_disconnects_whatsapp_sync_while_keeping_internet">Desconecta a sincronização do WhatsApp sem interromper a internet dos demais aplicativos.</string>
     <string name="home_sticker_studio">Estúdio de figurinhas (%1$s)</string>
@@ -113,7 +113,7 @@
     <string name="home_view_all">Ver todos (%1$s)</string>
     <string name="home_show_less">Ver menos</string>
     <string name="home_open_whatsapp">Abrir WhatsApp</string>
-    <string name="home_whatsapp_only_allows_creating_new_communities">O WhatsApp permite criar comunidades apenas pelo aplicativo principal. Crie a comunidade lá e ela será sincronizada automaticamente com o CAJUZ WA.</string>
+    <string name="home_whatsapp_only_allows_creating_new_communities">O WhatsApp permite criar comunidades apenas pelo aplicativo principal. Crie a comunidade lá e ela será sincronizada automaticamente com o Carluz WA.</string>
     <string name="home_channel_updates">Atualizações de canais</string>
     <string name="home_add_status">Adicionar status</string>
     <string name="home_text_status">Status de texto</string>
@@ -197,10 +197,10 @@
     <string name="settings_backup_this_isn_t_valid_json">Este JSON é inválido.</string>
     <string name="settings_backup_this_file_is_too_big_to">Este arquivo é grande demais para ser uma exportação de configurações.</string>
     <string name="settings_backup_the_json_is_empty">O JSON está vazio.</string>
-    <string name="home_delete_chat_sync_one">Exclui esta conversa do CAJUZ WA e sincroniza a exclusão com o WhatsApp no aparelho principal.</string>
-    <string name="home_delete_chat_sync_many">Exclui estas conversas do CAJUZ WA e sincroniza a exclusão com o WhatsApp no aparelho principal.</string>
-    <string name="home_delete_chat_local_one">As mensagens desta conversa serão removidas apenas do cache local do CAJUZ WA.</string>
-    <string name="home_delete_chat_local_many">As mensagens destas conversas serão removidas apenas do cache local do CAJUZ WA.</string>
+    <string name="home_delete_chat_sync_one">Exclui esta conversa do Carluz WA e sincroniza a exclusão com o WhatsApp no aparelho principal.</string>
+    <string name="home_delete_chat_sync_many">Exclui estas conversas do Carluz WA e sincroniza a exclusão com o WhatsApp no aparelho principal.</string>
+    <string name="home_delete_chat_local_one">As mensagens desta conversa serão removidas apenas do cache local do Carluz WA.</string>
+    <string name="home_delete_chat_local_many">As mensagens destas conversas serão removidas apenas do cache local do Carluz WA.</string>
     <string name="home_one_chat_hidden">1 conversa oculta</string>
     <string name="home_chats_hidden">%1$s conversas ocultas</string>
     <string name="home_follow_device_clock">Seguir o aparelho (%1$s)</string>
@@ -220,4 +220,6 @@
     <string name="home_layout_preset_cards_subtitle">Cada conversa em seu próprio cartão com prévia de 2 linhas</string>
     <string name="home_layout_preset_editorial_label">Editorial</string>
     <string name="home_layout_preset_editorial_subtitle">Sem avatares, nomes grandes com serifa e barra indicando não lidas</string>
+    <string name="cajuz_personalization_list">Lista de conversas</string>
+    <string name="cajuz_personalization_navigation">Navegação e contatos</string>
 </resources>

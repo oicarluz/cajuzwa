@@ -29,9 +29,9 @@
     <string name="wa_realtime_deleted_locally_but_whatsapp_isn_t">Excluído localmente, mas o WhatsApp não está conectado</string>
     <string name="wa_realtime_download_this_media_before_forwarding">Baixe esta mídia antes de encaminhar</string>
     <string name="wa_realtime_invalid_status_sender_jid">Identificador do remetente do status inválido</string>
-    <string name="wa_realtime_open_wupp_and_reconnect_before_sending">Abra o CAJUZ WA e reconecte antes de enviar a localização</string>
-    <string name="wa_realtime_open_wupp_and_reconnect_before_sending_2">Abra o CAJUZ WA e reconecte antes de enviar o contato</string>
-    <string name="wa_realtime_open_wupp_and_reconnect_before_replying">Abra o CAJUZ WA e reconecte antes de responder</string>
+    <string name="wa_realtime_open_wupp_and_reconnect_before_sending">Abra o Carluz WA e reconecte antes de enviar a localização</string>
+    <string name="wa_realtime_open_wupp_and_reconnect_before_sending_2">Abra o Carluz WA e reconecte antes de enviar o contato</string>
+    <string name="wa_realtime_open_wupp_and_reconnect_before_replying">Abra o Carluz WA e reconecte antes de responder</string>
     <string name="wa_realtime_download_failed">Falha no download</string>
     <string name="wa_realtime_whatsapp_withheld_keys_on_primary_phone">O WhatsApp reteve as chaves no celular principal</string>
     <string name="wa_realtime_offline_go_live_to_download">Offline — conecte-se para baixar</string>
@@ -104,7 +104,7 @@
     <string name="anti_call_mode_silence_unsaved_subtitle">Silenciar chamadas de números não salvos sem recusá-las; contatos salvos tocam normalmente</string>
     <string name="anti_call_mode_silence_unsaved_badgelabel">SILENCIAR DESCONHECIDOS</string>
     <string name="anti_call_mode_silence_all_title">Silenciar todas as chamadas</string>
-    <string name="anti_call_mode_silence_all_subtitle">Ocultar toque e aviso no CAJUZ WA sem recusar a chamada</string>
+    <string name="anti_call_mode_silence_all_subtitle">Ocultar toque e aviso no Carluz WA sem recusar a chamada</string>
     <string name="anti_call_mode_silence_all_badgelabel">SILENCIAR</string>
     <string name="anti_call_mode_reject_all_title">Recusar todas as chamadas automaticamente</string>
     <string name="anti_call_mode_reject_all_subtitle">Recusar automaticamente todas as chamadas recebidas do WhatsApp</string>
@@ -139,10 +139,10 @@
     <string name="stealth_matrix_private_chat">Conversa privada</string>
     <string name="stealth_matrix_private_group">Grupo privado</string>
     <string name="wupp_updater_tap_to_review_changelog_and_download">Toque para conferir as alterações e baixar a atualização.</string>
-    <string name="wupp_updater_notifies_when_a_new_wupp_release">Notifica quando uma nova versão do CAJUZ WA é publicada no GitHub</string>
-    <string name="wupp_updater_wupp_updates">Atualizações do CAJUZ WA</string>
+    <string name="wupp_updater_notifies_when_a_new_wupp_release">Notifica quando uma nova versão do Carluz WA é publicada no GitHub</string>
+    <string name="wupp_updater_wupp_updates">Atualizações do Carluz WA</string>
     <string name="wupp_updater_apk_file_not_found">Arquivo APK não encontrado: %1$s</string>
-    <string name="wupp_updater_allow_install_unknown_apps_for_wupp">A instalação exige autorização para instalar aplicativos desconhecidos pelo CAJUZ WA. Verifique a procedência e a assinatura antes de instalar.</string>
+    <string name="wupp_updater_allow_install_unknown_apps_for_wupp">A instalação exige autorização para instalar aplicativos desconhecidos pelo Carluz WA. Verifique a procedência e a assinatura antes de instalar.</string>
     <string name="wupp_updater_could_not_open_downloads_output_stream">Não foi possível abrir o fluxo de gravação em Downloads</string>
     <string name="wupp_updater_could_not_create_file_in_downloads">Não foi possível criar o arquivo em Downloads</string>
     <string name="wupp_updater_downloaded_apk_file_is_missing">Arquivo APK baixado ausente</string>

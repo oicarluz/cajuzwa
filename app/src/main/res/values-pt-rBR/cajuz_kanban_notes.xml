@@ -1,0 +1,20 @@
+<resources>
+    <string name="cajuz_kanban">Kanban</string>
+    <string name="cajuz_kanban_move">Mover para…</string>
+    <string name="cajuz_kanban_conflict">O quadro mudou ou não foi possível confirmar a mudança. Atualize antes de tentar de novo.</string>
+    <string name="cajuz_kanban_empty">Nenhuma tarefa nesta coluna.</string>
+    <string name="cajuz_notes">Notas</string>
+    <string name="cajuz_notes_new">Nova anotação</string>
+    <string name="cajuz_notes_empty">Nenhuma anotação guardada neste aparelho.</string>
+    <string name="cajuz_notes_title">Título</string>
+    <string name="cajuz_notes_body">Nota</string>
+    <string name="cajuz_notes_pin">Fixar nota</string>
+    <string name="cajuz_notes_unpin">Desafixar nota</string>
+    <string name="cajuz_notes_convert">Criar tarefa com esta nota</string>
+    <string name="cajuz_notes_problem">Não foi possível abrir ou salvar as notas. Tente novamente.</string>
+    <string name="cajuz_notes_no_account">Abra uma conta no Carluz WA para usar notas privadas.</string>
+    <string name="cajuz_notes_pinned">Fixada</string>
+    <string name="cajuz_notes_from_message">Salvar como nota</string>
+    <string name="cajuz_notes_delete">Excluir nota</string>
+    <string name="cajuz_notes_delete_confirm">Excluir esta nota deste aparelho?</string>
+</resources>

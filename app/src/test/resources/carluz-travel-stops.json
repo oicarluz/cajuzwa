@@ -1,0 +1,6 @@
+{
+  "trip": {"schema":1,"opId":"00000000-0000-4000-8000-000000000001","entityId":"00000000-0000-4000-8000-000000000010","kind":"trip","parents":[],"deleted":false,"data":{"title":"Viagem fictícia","origin":"Aracaju","destination":"Belém"}},
+  "origin": {"schema":1,"opId":"00000000-0000-4000-8000-000000000101","entityId":"00000000-0000-4000-8000-000000000010","kind":"tripStops","parents":[],"deleted":false,"data":{"stops":[{"id":"00000000-0000-4000-8000-000000000901","place":"Recife"},{"id":"00000000-0000-4000-8000-000000000902","place":"Fortaleza"}]}},
+  "reorderedFromOtherClient": {"schema":1,"opId":"00000000-0000-4000-8000-000000000102","entityId":"00000000-0000-4000-8000-000000000010","kind":"tripStops","parents":["00000000-0000-4000-8000-000000000101"],"deleted":false,"data":{"stops":[{"id":"00000000-0000-4000-8000-000000000902","place":"Fortaleza"},{"id":"00000000-0000-4000-8000-000000000901","place":"Recife"}]}},
+  "removedConcurrently": {"schema":1,"opId":"00000000-0000-4000-8000-000000000103","entityId":"00000000-0000-4000-8000-000000000010","kind":"tripStops","parents":["00000000-0000-4000-8000-000000000101"],"deleted":false,"data":{"stops":[{"id":"00000000-0000-4000-8000-000000000902","place":"Fortaleza"}]}}
+}

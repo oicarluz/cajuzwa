@@ -1,0 +1,20 @@
+<resources>
+    <string name="carluz_finance">Finanças</string>
+    <string name="carluz_finance_personal">Pessoal</string>
+    <string name="carluz_finance_couple">Casal</string>
+    <string name="carluz_finance_couple_pending">O compartilhamento entre duas contas Google ainda não está disponível nesta versão.</string>
+    <string name="carluz_finance_connect">Conecte o Drive nos Ajustes do Google para usar Finanças pessoais.</string>
+    <string name="carluz_finance_previous">Anterior</string>
+    <string name="carluz_finance_next">Próximo</string>
+    <string name="carluz_finance_balance">Saldo: %1$s</string>
+    <string name="carluz_finance_totals">Entradas %1$s · Saídas %2$s</string>
+    <string name="carluz_finance_retry">Verificar conexão Google</string>
+    <string name="carluz_finance_waiting">Aguardando sincronização com o Drive</string>
+    <string name="carluz_finance_empty">Nenhum lançamento neste mês</string>
+    <string name="carluz_finance_add">Novo lançamento</string>
+    <string name="carluz_finance_expense">Saída</string>
+    <string name="carluz_finance_income">Entrada</string>
+    <string name="carluz_finance_title">Descrição</string>
+    <string name="carluz_finance_amount">Valor (R$)</string>
+    <string name="carluz_finance_day">Data (AAAA-MM-DD)</string>
+</resources>

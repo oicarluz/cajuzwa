@@ -17,13 +17,16 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Flight
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material3.AlertDialog
 import com.wa.beastclient.ui.icons.Icon
 import androidx.compose.material3.Switch
@@ -56,6 +59,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.calvin.reorderable.ReorderableColumn
 import com.wa.beastclient.R
+import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_TRAVEL_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_FINANCE_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_NOTES_TAB_ID
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.appearance.mergeNavTabSubset
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
@@ -66,9 +73,12 @@ internal fun navTabIcon(tabId: Int): ImageVector = when (tabId) {
     4 -> Icons.Rounded.Groups
     1 -> Icons.Rounded.DataUsage
     6 -> Icons.Rounded.Campaign
-    2 -> Icons.Rounded.Hub
+    2 -> Icons.Rounded.CalendarToday
+    CAJUZ_TRAVEL_TAB_ID -> Icons.Rounded.Flight
+    CAJUZ_FINANCE_TAB_ID -> Icons.Rounded.AccountBalanceWallet
+    CAJUZ_NOTES_TAB_ID -> Icons.Rounded.EditNote
     5 -> Icons.Rounded.Call
-    3 -> Icons.Rounded.AccountCircle
+    CAJUZ_PROFILE_TAB_ID -> Icons.Rounded.AccountCircle
     else -> Icons.Rounded.ChatBubble
 }
 
@@ -77,9 +87,12 @@ internal fun navTabLabel(tabId: Int): String = when (tabId) {
     4 -> stringResource(R.string.nav_groups)
     1 -> stringResource(R.string.nav_updates)
     6 -> stringResource(R.string.nav_channels)
-    2 -> stringResource(R.string.nav_communities)
+    2 -> stringResource(R.string.cajuz_nav_agenda)
+    CAJUZ_TRAVEL_TAB_ID -> stringResource(R.string.carluz_travel)
+    CAJUZ_FINANCE_TAB_ID -> stringResource(R.string.carluz_finance)
+    CAJUZ_NOTES_TAB_ID -> stringResource(R.string.cajuz_notes)
     5 -> stringResource(R.string.nav_calls)
-    3 -> stringResource(R.string.nav_you)
+    CAJUZ_PROFILE_TAB_ID -> stringResource(R.string.cajuz_nav_profile)
     else -> stringResource(R.string.nav_chats)
 }
 
@@ -88,6 +101,7 @@ internal fun navTabLabel(tabId: Int): String = when (tabId) {
  * split, so showing or hiding it also flips that setting through [onSetSeparateGroups].
  */
 fun setNavTabVisible(tabId: Int, visible: Boolean, onSetSeparateGroups: (Boolean) -> Unit) {
+    if (tabId == CAJUZ_PROFILE_TAB_ID && !visible) return
     if (tabId == 4) onSetSeparateGroups(visible)
     HomeAppearanceManager.update { cfg ->
         cfg.copy(hiddenNavTabs = if (visible) cfg.hiddenNavTabs - tabId else cfg.hiddenNavTabs + tabId)
@@ -106,13 +120,16 @@ fun NavBarEditorDialog(
     separateGroupsAndChats: Boolean,
     channelsAvailable: Boolean,
     onSetSeparateGroups: (Boolean) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    mergeStatus: Boolean = false,
 ) {
     val colors = LocalWaColors.current
     val haptics = LocalHapticFeedback.current
     val appearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
 
-    val savedRows = sanitizeNavTabOrder(appearance.navTabOrder).filter { it != 6 || channelsAvailable }
+    val storedOrder = sanitizeNavTabOrder(appearance.navTabOrder)
+    val ordered = if (mergeStatus && storedOrder == sanitizeNavTabOrder(emptyList())) listOf(0, 5, 6, 2, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, 3) else storedOrder
+    val savedRows = ordered.filter { it != CAJUZ_PROFILE_TAB_ID && it != 4 && (!mergeStatus || it != 1) && (it != 6 || channelsAvailable) }
     var rows by remember { mutableStateOf(savedRows) }
     var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(savedRows) {
@@ -220,7 +237,7 @@ fun NavBarEditorDialog(
                                     .fillMaxHeight()
                                     .toggleable(
                                         value = visible,
-                                        enabled = !(visible && visibleCount <= 1),
+                                        enabled = tabId != CAJUZ_PROFILE_TAB_ID && !(visible && visibleCount <= 1),
                                         role = Role.Switch,
                                         onValueChange = { checked ->
                                             setNavTabVisible(tabId, checked, onSetSeparateGroups)
@@ -244,7 +261,7 @@ fun NavBarEditorDialog(
                                 )
                                 Switch(
                                     checked = visible,
-                                    enabled = !(visible && visibleCount <= 1),
+                                    enabled = tabId != CAJUZ_PROFILE_TAB_ID && !(visible && visibleCount <= 1),
                                     onCheckedChange = null,
                                     colors = SwitchDefaults.colors(
                                         checkedTrackColor = colors.accentGreen,
@@ -276,3 +293,4 @@ fun NavBarEditorDialog(
         }
     )
 }
+

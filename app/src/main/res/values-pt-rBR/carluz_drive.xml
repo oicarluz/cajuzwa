@@ -1,0 +1,21 @@
+<resources>
+    <string name="carluz_drive_previous">Dados anteriores</string>
+    <string name="carluz_drive_personal">Meu Google Drive</string>
+    <string name="carluz_drive_connect">Conectar Drive</string>
+    <string name="carluz_drive_pending">Sincronização pendente</string>
+    <string name="carluz_drive_error">Não foi possível sincronizar com o Drive.</string>
+    <string name="carluz_drive_sync">Sincronizar</string>
+    <string name="carluz_drive_conflict">Escolher versão</string>
+    <string name="carluz_drive_edit_board">Editar quadro</string>
+    <string name="carluz_drive_new_column">Nova coluna</string>
+    <string name="carluz_drive_new_card">Novo cartão</string>
+    <string name="carluz_drive_new_note">Nova anotação</string>
+    <string name="carluz_drive_new_board">Novo quadro</string>
+    <string name="carluz_drive_new">Criar</string>
+    <string name="carluz_drive_edit">Editar</string>
+    <string name="carluz_drive_title">Título</string>
+    <string name="carluz_drive_body">Texto</string>
+    <string name="carluz_drive_delete">Excluir</string>
+    <string name="carluz_drive_delete_question">Excluir este item?</string>
+    <string name="carluz_drive_save">Salvar</string>
+</resources>

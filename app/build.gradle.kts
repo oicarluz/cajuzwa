@@ -147,6 +147,7 @@ android {
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            pickFirsts += "/META-INF/{LICENSE,NOTICE,LICENSE.txt,NOTICE.txt,LICENSE.md,NOTICE.md}"
         }
     }
 }
@@ -193,6 +194,7 @@ dependencies {
     implementation("androidx.compose.animation:animation")
 
     implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.core:core-telecom:1.1.0")
     implementation("androidx.graphics:graphics-shapes:1.1.0")
     implementation("androidx.emoji2:emoji2-emojipicker:1.7.0")
@@ -235,6 +237,10 @@ dependencies {
 
     implementation("com.airbnb.android:lottie-compose:6.4.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
+    implementation("org.jsoup:jsoup:1.24.1")
+    implementation("com.sun.mail:android-mail:1.6.8")
+    implementation("com.sun.mail:android-activation:1.6.8")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("io.coil-kt.coil3:coil-gif:3.6.3")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
