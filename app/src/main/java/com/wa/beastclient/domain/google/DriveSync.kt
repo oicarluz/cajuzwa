@@ -49,6 +49,18 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         }
     }
 
+    /** Delete by tombstone, keeping the original history and protecting against stale confirmation. */
+    suspend fun deleteTrip(remote: DriveRemote?, entityId: String, expectedParent: String,
+                           checkAccount: suspend () -> Unit) = mutex.withLock {
+        currentCoroutineContext().ensureActive()
+        checkAccount()
+        if (remote != null) syncLocked(remote, checkAccount)
+        val current = projectDriveTrips(journal.records()).singleOrNull { it.key == entityId }?.editableVersion
+        if (current?.key != expectedParent) throw DriveTripStaleException()
+        checkAccount()
+        journal.put(DriveRecord(DriveOp.create("trip", entityId, listOf(expectedParent), data = null), pending = true))
+    }
+
     /** Store a whole stop list atomically, retaining the parent seen by this editor. */
     suspend fun editStops(
         remote: DriveRemote?, tripId: String, expectedParent: String?, stops: List<DriveStop>,

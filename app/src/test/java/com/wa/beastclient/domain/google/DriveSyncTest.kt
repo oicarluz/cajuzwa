@@ -41,6 +41,66 @@ class DriveSyncTest {
         else DriveOp.create("note", previous.entityId, listOf(previous.opId),
             mapOf("title" to title, "body" to "Exemplo"))
 
+    @Test fun deletingTripQueuesTombstoneAndSyncsWithoutRecreatingTrip() = runBlocking {
+        val journal = Journal()
+        val cloud = Cloud()
+        val sync = DriveSync(journal)
+        val trip = DriveTrip("Belém", "Aracaju", "Belém").operation()
+        sync.enqueue(trip)
+        sync.sync(cloud) {}
+        sync.deleteTrip(null, trip.entityId, trip.opId) {}
+        assertTrue(projectDriveTrips(journal.records()).isEmpty())
+        assertTrue(journal.records().any { it.pending && it.op.deleted })
+        sync.sync(cloud) {}
+        val second = Journal()
+        DriveSync(second).sync(cloud) {}
+        assertTrue(projectDriveTrips(second.records()).isEmpty())
+        assertTrue(second.records().any { it.op.deleted })
+    }
+
+    @Test fun staleTripCannotBeDeleted() = runBlocking {
+        val journal = Journal()
+        val sync = DriveSync(journal)
+        val trip = DriveTrip("Belém", "Aracaju", "Belém").operation()
+        sync.enqueue(trip)
+        sync.editTrip(null, trip.entityId, trip.opId, DriveTrip("Férias", "Aracaju", "Belém")) {}
+        assertTrue(runCatching { sync.deleteTrip(null, trip.entityId, trip.opId) {} }.exceptionOrNull() is DriveTripStaleException)
+        assertEquals("Férias", projectDriveTrips(journal.records()).single().trip.title)
+    }
+
+    @Test fun directReturnKeepsOutboundTimingAndUsesCompatibleWireIds() = runBlocking {
+        val trip = DriveTrip("Belém", "Aracaju", "Belém")
+        val id = trip.operation().entityId
+        val stopOrder = DriveStopOrder(emptyList(), false)
+        val legs = travelRouteWithReturn(trip, stopOrder)!!
+        assertEquals(listOf("Aracaju" to "Belém", "Belém" to "Aracaju"), legs.map { it.from to it.to })
+        val outbound = DriveLegTiming("origin", "destination", "2026-12-24T08:00", "-03:00", "2026-12-24T12:00", "-03:00")
+        val back = DriveLegTiming(directReturnKey.from, directReturnKey.to, "2026-12-27T12:00", "-03:00", "2026-12-27T16:00", "-03:00")
+        assertTrue(back.valid())
+        val op = timingOrderOperation(id, null, listOf(outbound, back))
+        val projected = projectDriveTiming(listOf(DriveRecord(DriveOp.read(op.json()), true)), id)
+        assertEquals(listOf(outbound, back), projected.versions.single().legs)
+    }
+
+    @Test fun kanbanMovePreservesCardContentAcrossSync() = runBlocking {
+        val board = DriveOp.create("board", data = mapOf("title" to "Projetos"))
+        val todo = DriveOp.create("column", data = mapOf("boardId" to board.entityId, "title" to "A fazer", "position" to 1024))
+        val done = DriveOp.create("column", data = mapOf("boardId" to board.entityId, "title" to "Concluído", "position" to 2048))
+        val card = DriveOp.create("card", data = mapOf("boardId" to board.entityId, "columnId" to todo.entityId,
+            "title" to "Enviar proposta", "body" to "Revisar valores", "position" to 1024))
+        val move = DriveOp.create("card", card.entityId, listOf(card.opId), card.data!! + mapOf("columnId" to done.entityId, "position" to 2048))
+        val journal = Journal()
+        val sync = DriveSync(journal)
+        for (op in listOf(board, todo, done, card, move)) sync.enqueue(op)
+        val cloud = Cloud()
+        sync.sync(cloud) {}
+        val restored = Journal()
+        DriveSync(restored).sync(cloud) {}
+        val result = driveHeads(restored.records().map(DriveRecord::op)).flatten().single { it.kind == "card" }
+        assertEquals(done.entityId, result.data?.get("columnId"))
+        assertEquals("Revisar valores", result.data?.get("body"))
+    }
+
     @Test fun personalFinanceCannotBeSentThroughNotesTransport() = runBlocking {
         val entry = DriveOp.create("financeEntry", data = mapOf(
             "title" to "Cafe", "day" to "2026-12-18", "direction" to "expense", "cents" to "101"))

@@ -56,6 +56,15 @@ internal fun travelRouteLegs(trip: DriveTrip, order: DriveStopOrder): List<Drive
     return nodes.zipWithNext { (from, a), (to, b) -> DriveRouteLeg(DriveLegKey(from, to), a, b) }
 }
 
+// Separate edge IDs preserve all existing outbound stop, activity and transport associations.
+internal val directReturnKey = DriveLegKey(
+    "d07a0a17-9ba1-4a21-82a1-3d458b686d01", "d07a0a17-9ba1-4a21-82a1-3d458b686d02"
+)
+internal fun directReturnLeg(trip: DriveTrip) = DriveRouteLeg(directReturnKey, trip.destination, trip.origin)
+
+internal fun travelRouteWithReturn(trip: DriveTrip, order: DriveStopOrder): List<DriveRouteLeg>? =
+    travelRouteLegs(trip, order)?.plus(directReturnLeg(trip))
+
 internal data class DriveTimingVersion(val opId: String, val legs: List<DriveLegTiming>, val pending: Boolean)
 internal data class DriveTimingOrder(val versions: List<DriveTimingVersion>, val incomplete: Boolean) {
     val editable get() = !incomplete && versions.size <= 1

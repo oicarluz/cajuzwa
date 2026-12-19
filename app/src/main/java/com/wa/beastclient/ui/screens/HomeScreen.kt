@@ -276,6 +276,7 @@ import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.appearance.CAJUZ_AGENDA_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_TRAVEL_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_FINANCE_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_NOTES_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
@@ -450,7 +451,7 @@ internal fun resolveHomeTabOrder(
     mergeStatus: Boolean = false,
 ): List<Int> {
     val sorted = sanitizeNavTabOrder(navTabOrder)
-    val full = (if (mergeStatus && sorted == DEFAULT_NAV_TAB_ORDER) listOf(0, 4, 5, 6, 2, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, 3) else sorted).filter { id ->
+    val full = (if (mergeStatus && sorted == DEFAULT_NAV_TAB_ORDER) listOf(0, 4, 5, 6, 2, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, 3) else sorted).filter { id ->
         when (id) {
             1 -> !mergeStatus
             4 -> separateGroupsAndChats
@@ -1468,7 +1469,7 @@ fun HomeScreen(
                                             val allVisible = when (chromeTab) {
                                                 1, 6 -> channels
                                                 4 -> groupsChats
-                                                CAJUZ_AGENDA_TAB_ID, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID -> emptyList()
+                                                CAJUZ_AGENDA_TAB_ID, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID -> emptyList()
                                                 0 -> when (conversationTarget) {
                                                     ConversationDestination.Communities ->
                                                         visibleCajuzCommunityChats(allChats, hiddenLockedJids)
@@ -1553,6 +1554,7 @@ fun HomeScreen(
                             CAJUZ_PROFILE_TAB_ID -> stringResource(R.string.cajuz_nav_profile)
                             CAJUZ_TRAVEL_TAB_ID -> stringResource(R.string.carluz_travel)
                             CAJUZ_FINANCE_TAB_ID -> stringResource(R.string.carluz_finance)
+                            CAJUZ_NOTES_TAB_ID -> stringResource(R.string.cajuz_notes)
                             5 -> stringResource(R.string.cajuz_calls_and_status_title)
                             else -> stringResource(R.string.nav_calls)
                         }
@@ -2212,6 +2214,13 @@ fun HomeScreen(
                                 onOpenTaskProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                                 onOpenGoogleProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                             )
+
+                            tabIndex == CAJUZ_NOTES_TAB_ID -> {
+                                if (currentTab == CAJUZ_NOTES_TAB_ID) CajuzNotesPane(
+                                    followUpAccount.orEmpty(), pinAccountGeneration, contentBottomPad,
+                                    onOpenProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
+                                )
+                            }
 
                             tabIndex == CAJUZ_FINANCE_TAB_ID -> {
                                 if (currentTab == CAJUZ_FINANCE_TAB_ID) CajuzFinanceScreen(

@@ -37,7 +37,8 @@ internal fun projectTravelSummary(
     val routeStatus = status(stops?.incomplete, stops?.versions?.size)
     val timingStatus = status(timing?.incomplete, timing?.versions?.size)
     val agendaStatus = status(agenda?.incomplete, agenda?.versions?.size)
-    val route = stops?.let { travelRouteLegs(trip, it) }
+    val hasReturn = timing?.versions?.singleOrNull()?.legs.orEmpty().any { it.key == directReturnKey }
+    val route = stops?.let { if (hasReturn) travelRouteWithReturn(trip, it) else travelRouteLegs(trip, it) }
     val edges = route.orEmpty().associateBy { it.key }
     val sortByDeparture = compareBy<TravelSummaryLeg> { it.timing.departureInstant() }
     val scheduled = if (timingStatus == TravelSummaryStatus.Ready)

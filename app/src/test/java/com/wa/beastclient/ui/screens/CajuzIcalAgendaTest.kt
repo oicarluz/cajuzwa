@@ -254,7 +254,7 @@ class CajuzIcalAgendaTest {
         assertTrue(runCatching { CajuzCalendarParser.parse(" ".repeat(CajuzCalendarParser.MAX_BYTES + 1), zone) }.isFailure)
     }
 
-    @Test fun opensDetailsAndMovesFromCalendarToUpcomingBySwipeOrTap() {
+    @Test fun opensDetailsAndMovesFromCalendarToKanbanBySwipeOrTap() {
         val source = TestSource(true)
         ui.setContent {
             CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
@@ -266,10 +266,14 @@ class CajuzIcalAgendaTest {
         ui.onNodeWithText("Parágrafo\nSegunda linha").assertIsDisplayed()
         ui.onNodeWithText("Fechar").performClick()
         ui.onNodeWithTag("cajuz-agenda-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
-        ui.onNodeWithText("Próximos eventos").assertIsSelected()
+        ui.onNodeWithText("Kanban").assertIsSelected()
+        ui.onNodeWithText("Próximos eventos").assertDoesNotExist()
+        ui.onNodeWithText("Notas").assertDoesNotExist()
+        ui.onNodeWithText("Calendário").performClick().assertIsSelected()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("16"))
+        ui.onNodeWithText("16").performClick()
         ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Reunião com a equipe"))
         ui.onNodeWithText("Reunião com a equipe").assertIsDisplayed()
-        ui.onNodeWithText("Calendário").performClick().assertIsSelected()
     }
 
     @Test fun optInScreenHasNoDemoDataAndMakesNoRequestUntilConnected() {
@@ -386,7 +390,9 @@ class CajuzIcalAgendaTest {
             CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, accountScope = account,
                 sourceOverride = if (account == "old") old else next, today = LocalDate.of(2026, 12, 12), nowOverride = LocalDateTime.of(2026, 12, 12, 8, 0))
         }
-        ui.onNodeWithText("Próximos eventos").performClick()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("16"))
+        ui.onNodeWithText("16").performClick()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Reunião com a equipe"))
         ui.onNodeWithText("Reunião com a equipe").assertIsDisplayed()
         ui.runOnIdle { account = "next" }
         ui.onNodeWithText("Nenhuma agenda conectada.").assertIsDisplayed()
@@ -413,9 +419,10 @@ class CajuzIcalAgendaTest {
         ui.onNodeWithText("Mostrando os últimos eventos carregados.").assertIsDisplayed()
         assertEquals(1, source.downloads[first.address])
         assertEquals(1, source.downloads[second.address])
-        ui.onNodeWithText("Próximos eventos").performClick()
         ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Evento preservado"))
         ui.onNodeWithText("Evento preservado").assertIsDisplayed()
+        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("16"))
+        ui.onNodeWithText("16").performClick()
         ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Reunião com a equipe"))
         ui.onNodeWithText("Reunião com a equipe").assertIsDisplayed()
         ui.runOnIdle { source.failedAddress = null }

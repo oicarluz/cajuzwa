@@ -313,21 +313,24 @@ internal const val CAJUZ_AGENDA_TAB_ID = 2
 internal const val CAJUZ_PROFILE_TAB_ID = 3
 internal const val CAJUZ_TRAVEL_TAB_ID = 9
 internal const val CAJUZ_FINANCE_TAB_ID = 10
+internal const val CAJUZ_NOTES_TAB_ID = 11
 
-internal val VALID_NAV_TAB_IDS = setOf(0, 4, 1, 6, 2, 5, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_PROFILE_TAB_ID)
+internal val VALID_NAV_TAB_IDS = setOf(0, 4, 1, 6, 2, 5, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_PROFILE_TAB_ID)
 
-/** Bottom bar tab IDs in their default left-to-right order: Chats, Groups, Updates, Channels, Agenda, Calls, Trips, Finances, You. */
-val DEFAULT_NAV_TAB_ORDER: List<Int> = listOf(0, 4, 1, 6, 2, 5, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_PROFILE_TAB_ID)
+/** Bottom bar tab IDs in their default left-to-right order: Chats, Groups, Updates, Channels, Agenda, Calls, Trips, Finances, Notes, You. */
+val DEFAULT_NAV_TAB_ORDER: List<Int> = listOf(0, 4, 1, 6, 2, 5, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_PROFILE_TAB_ID)
 
 /** Keeps known tab IDs once each, in the saved order, and appends any missing ones in default order. */
 internal fun sanitizeNavTabOrder(raw: List<Int>): List<Int> {
     val clean = LinkedHashSet<Int>()
     raw.forEach { if (it in VALID_NAV_TAB_IDS) clean.add(it) }
-    val beforeFinance = DEFAULT_NAV_TAB_ORDER.filterNot { it == CAJUZ_FINANCE_TAB_ID }
-    if (clean.toList() == beforeFinance || clean.toList() == beforeFinance.filterNot { it == CAJUZ_TRAVEL_TAB_ID }) {
+    val priorDefault = listOf(0, 4, 1, 6, 2, 5, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_PROFILE_TAB_ID)
+    val beforeFinance = priorDefault.filterNot { it == CAJUZ_FINANCE_TAB_ID }
+    if (clean.isEmpty() || clean.toList() == priorDefault || clean.toList() == beforeFinance || clean.toList() == beforeFinance.filterNot { it == CAJUZ_TRAVEL_TAB_ID }) {
         return DEFAULT_NAV_TAB_ORDER
     }
-    DEFAULT_NAV_TAB_ORDER.forEach { clean.add(it) }
+    priorDefault.forEach { clean.add(it) }
+    clean.add(CAJUZ_NOTES_TAB_ID)
     return clean.toList()
 }
 

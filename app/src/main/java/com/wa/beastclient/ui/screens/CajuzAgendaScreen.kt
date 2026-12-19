@@ -74,7 +74,6 @@ import com.wa.beastclient.domain.agenda.IcalProblem
 import com.wa.beastclient.domain.agenda.icalProblem
 import com.wa.beastclient.domain.agenda.inboxCalendarEvents
 import com.wa.beastclient.domain.agenda.nextCalendarEventToday
-import com.wa.beastclient.domain.agenda.upcomingCalendarEvents
 import com.wa.beastclient.domain.agenda.readCajuzCalendars
 import com.wa.beastclient.domain.agenda.restoreCajuzCalendarOutcomes
 import com.wa.beastclient.ui.theme.LocalWaColors
@@ -94,7 +93,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
-private enum class AgendaSection { CALENDAR, UPCOMING, TASKS, NOTES }
+private enum class AgendaSection { CALENDAR, TASKS }
 private class AgendaSectionSlide(val direction: Float)
 private data class AgendaRefresh(val nonce: Int = 0, val onlyCalendar: String? = null)
 private val calendarTints = listOf(0xFF567BB3, 0xFF388271, 0xFFAC6841, 0xFF8863AA, 0xFFB65B79, 0xFF668041, 0xFFAA862F, 0xFF597F8C)
@@ -148,7 +147,7 @@ private fun CajuzAgendaContent(
     val colors = LocalWaColors.current
     val zone = ZoneId.systemDefault()
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
-    var section by rememberSaveable { mutableStateOf(AgendaSection.CALENDAR) }
+    var section by remember { mutableStateOf(AgendaSection.CALENDAR) }
     val visibleClock = isActive && section < AgendaSection.TASKS
     val now by produceState(nowOverride ?: LocalDateTime.now(zone), visibleClock, zone, nowOverride) {
         if (nowOverride != null) value = nowOverride
@@ -238,8 +237,7 @@ private fun CajuzAgendaContent(
     val visible = remember(entries, section, selectedDay, now) {
         when (section) {
             AgendaSection.CALENDAR -> entries.filter { it.occursOn(selectedDay) }
-            AgendaSection.UPCOMING -> upcomingCalendarEvents(entries, now)
-            AgendaSection.TASKS, AgendaSection.NOTES -> emptyList()
+            AgendaSection.TASKS -> emptyList()
         }
     }
     val dayFormat = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
@@ -309,9 +307,7 @@ private fun CajuzAgendaContent(
             items(AgendaSection.entries, key = { it.name }) { tab ->
                 val label = when (tab) {
                     AgendaSection.CALENDAR -> R.string.cajuz_ical_calendar
-                    AgendaSection.UPCOMING -> R.string.cajuz_ical_upcoming
                     AgendaSection.TASKS -> R.string.cajuz_kanban
-                    AgendaSection.NOTES -> R.string.cajuz_notes
                 }
                 AgendaChip(stringResource(label), section == tab, reducedMotion) { selectSection(tab) }
             }
@@ -325,7 +321,7 @@ private fun CajuzAgendaContent(
         }
         Box(
             Modifier.fillMaxWidth().weight(1f).clipToBounds()
-                .swipeHomeSections(isActive && detail == null && !showImportDetails && !showSyncStatus) { step ->
+                .swipeHomeSections(isActive && section == AgendaSection.CALENDAR && detail == null && !showImportDetails && !showSyncStatus) { step ->
                     AgendaSection.entries.getOrNull(section.ordinal + step)?.let(selectSection)
                 }
         ) {
@@ -333,12 +329,6 @@ private fun CajuzAgendaContent(
                 Box(Modifier.fillMaxSize().then(bodyMotion)) {
                     CajuzPersonalKanbanPane(accountScope = accountScope, accountGeneration = accountGeneration,
                         isActive = isActive, bottomPadding = bottomPadding, onOpenProfile = onOpenTaskProfile, onOpenGoogleProfile = onOpenGoogleProfile)
-                }
-                return@Box
-            }
-            if (section == AgendaSection.NOTES) {
-                Box(Modifier.fillMaxSize().then(bodyMotion)) {
-                    if (isActive) CajuzNotesPane(accountScope, accountGeneration, bottomPadding, onOpenTaskProfile, onOpenGoogleProfile)
                 }
                 return@Box
             }

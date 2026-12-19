@@ -3,7 +3,7 @@
     <string name="cajuz_kanban_move">Mover para…</string>
     <string name="cajuz_kanban_conflict">O quadro mudou ou não foi possível confirmar a mudança. Atualize antes de tentar de novo.</string>
     <string name="cajuz_kanban_empty">Nenhuma tarefa nesta coluna.</string>
-    <string name="cajuz_notes">Anotações</string>
+    <string name="cajuz_notes">Notas</string>
     <string name="cajuz_notes_new">Nova anotação</string>
     <string name="cajuz_notes_empty">Nenhuma anotação guardada neste aparelho.</string>
     <string name="cajuz_notes_title">Título</string>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="carluz_travel_plan_return">Pianifica il ritorno</string>
+    <string name="carluz_travel_delete">Elimina viaggio</string>
+    <string name="carluz_travel_delete_confirm">Eliminare questo viaggio?</string>
+    <string name="carluz_kanban_todo">Da fare</string>
+    <string name="carluz_kanban_doing">In corso</string>
+    <string name="carluz_kanban_done">Completato</string>
+    <string name="carluz_kanban_empty">Crea la tua prima bacheca</string>
+    <string name="carluz_kanban_search">Cerca attività</string>
+    <string name="carluz_kanban_move_previous">Sposta nella colonna precedente</string>
+    <string name="carluz_kanban_move_next">Sposta nella colonna successiva</string>
+    <string name="carluz_kanban_no_cards">Nessuna attività</string>
+    <string name="carluz_kanban_no_match">Nessun risultato</string>
+    <string name="carluz_kanban_remove_children">Sposta o elimina prima gli elementi di questo gruppo.</string>
+</resources>
