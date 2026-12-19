@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_travel">Trips</string>
+    <string name="carluz_travel_private">Private</string>
+    <string name="carluz_travel_couple">Couple</string>
+    <string name="carluz_travel_add">New trip</string>
+    <string name="carluz_travel_name">Trip name</string>
+    <string name="carluz_travel_origin">Origin</string>
+    <string name="carluz_travel_destination">Destination</string>
+    <string name="carluz_travel_route">%1$s → %2$s</string>
+    <string name="carluz_travel_save">Save trip</string>
+    <string name="carluz_travel_retry">Try syncing again</string>
+    <string name="carluz_travel_pending">Waiting to sync</string>
+    <string name="carluz_travel_conflict">Two versions of this trip</string>
+    <string name="carluz_travel_empty">No trips yet</string>
+    <string name="carluz_travel_connect">Connect Google Drive in Profile</string>
+    <string name="carluz_travel_save_error">Could not save this trip</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_travel">Viagens</string>
+    <string name="carluz_travel_private">Privado</string>
+    <string name="carluz_travel_couple">Casal</string>
+    <string name="carluz_travel_add">Nova viagem</string>
+    <string name="carluz_travel_name">Nome da viagem</string>
+    <string name="carluz_travel_origin">De onde saio</string>
+    <string name="carluz_travel_destination">Para onde vou</string>
+    <string name="carluz_travel_route">%1$s → %2$s</string>
+    <string name="carluz_travel_save">Salvar viagem</string>
+    <string name="carluz_travel_retry">Tentar sincronizar de novo</string>
+    <string name="carluz_travel_pending">Aguardando sincronização</string>
+    <string name="carluz_travel_conflict">Duas versões desta viagem</string>
+    <string name="carluz_travel_empty">Nenhuma viagem ainda</string>
+    <string name="carluz_travel_connect">Conecte o Google Drive no Perfil</string>
+    <string name="carluz_travel_save_error">Não foi possível salvar a viagem</string>
+</resources>

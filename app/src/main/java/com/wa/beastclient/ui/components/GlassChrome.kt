@@ -123,6 +123,7 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Tune
 import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
+import com.wa.beastclient.domain.appearance.CAJUZ_TRAVEL_TAB_ID
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
 
 internal enum class ChromeSurfaceStyle {
@@ -857,6 +858,7 @@ fun WuppGlassNavBar(
     updatesLabel: String = appString(R.string.nav_updates),
     channelsLabel: String = appString(R.string.nav_channels),
     agendaLabel: String = appString(R.string.cajuz_nav_agenda),
+    travelLabel: String = appString(R.string.carluz_travel),
     callsLabel: String = appString(R.string.nav_calls),
     youLabel: String = appString(R.string.cajuz_nav_profile),
     trailingActionIcon: ImageVector? = null,
@@ -898,6 +900,7 @@ fun WuppGlassNavBar(
         updatesLabel,
         channelsLabel,
         agendaLabel,
+        travelLabel,
         pagerTabOrder,
         callsLabel,
         youLabel
@@ -914,6 +917,7 @@ fun WuppGlassNavBar(
                 1 -> updatesLabel
                 6 -> channelsLabel
                 2 -> agendaLabel
+                CAJUZ_TRAVEL_TAB_ID -> travelLabel
                 5 -> callsLabel
                 CAJUZ_PROFILE_TAB_ID -> youLabel
                 else -> chatsLabel

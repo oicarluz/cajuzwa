@@ -15,7 +15,14 @@ import java.util.concurrent.TimeUnit
 internal class DriveHttpException(val status: Int) : IllegalStateException("Google Drive request failed ($status)")
 
 /** Use only with a bearer obtained after checking the selected Google account. */
-internal class GoogleDriveTransport(private val bearer: String, private val finance: Boolean = false) : DriveRemote {
+internal class GoogleDriveTransport(private val bearer: String, finance: Boolean = false,
+                                    travel: Boolean = false) : DriveRemote {
+    init { require(!(finance && travel)) }
+    private val namespace = when {
+        finance -> DriveNamespace.FINANCE
+        travel -> DriveNamespace.TRAVEL
+        else -> DriveNamespace.NOTES
+    }
     companion object {
         const val SCOPE = "https://www.googleapis.com/auth/drive.appdata"
         private const val host = "https://www.googleapis.com/"
@@ -50,7 +57,7 @@ internal class GoogleDriveTransport(private val bearer: String, private val fina
     override suspend fun list(page: String?): DrivePage {
         val query = mutableMapOf(
             "spaces" to "appDataFolder", "pageSize" to "100",
-            "q" to "appProperties has { key='carluzSchema' and value='${if (finance) "finance-1" else "1"}' } and trashed = false",
+            "q" to "appProperties has { key='carluzSchema' and value='${namespace.schema}' } and trashed = false",
             "fields" to "nextPageToken,files(id,appProperties)",
         )
         page?.let { query["pageToken"] = it }
@@ -67,7 +74,7 @@ internal class GoogleDriveTransport(private val bearer: String, private val fina
         DriveOp.read(requireNotNull(request(files + fileId, mapOf("alt" to "media")))).also(::checkNamespace)
 
     private fun checkNamespace(op: DriveOp) {
-        if ((op.kind == "financeEntry") != finance) throw DriveIntegrityException()
+        if (!namespace.accepts(op.kind)) throw DriveIntegrityException()
     }
 
     override suspend fun reserve(): String =
@@ -78,7 +85,7 @@ internal class GoogleDriveTransport(private val bearer: String, private val fina
         checkNamespace(op)
         val metadata = JSONObject().put("id", fileId).put("name", "op-${op.opId}.json")
             .put("parents", org.json.JSONArray(listOf("appDataFolder"))).put("mimeType", "application/json")
-            .put("appProperties", JSONObject().put("carluzSchema", if (finance) "finance-1" else "1").put("carluzOpId", op.opId))
+            .put("appProperties", JSONObject().put("carluzSchema", namespace.schema).put("carluzOpId", op.opId))
         val boundary = "carluz_${UUID.randomUUID()}"
         val body = listOf("--$boundary", "Content-Type: $json", "", metadata.toString(),
             "--$boundary", "Content-Type: $json", "", op.json().toString(), "--$boundary--", "")

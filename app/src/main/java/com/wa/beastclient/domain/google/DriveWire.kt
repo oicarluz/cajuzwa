@@ -29,6 +29,7 @@ internal class DriveOp private constructor(
         private val id = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
         private val keys = setOf("schema", "opId", "entityId", "kind", "parents", "deleted", "data")
         private val fields = mapOf(
+            "trip" to listOf("title", "origin", "destination"),
             "financeEntry" to listOf("title", "day", "direction", "cents"),
             "note" to listOf("title", "body"),
             "board" to listOf("title"),
@@ -72,7 +73,10 @@ internal class DriveOp private constructor(
                 good(data.keys().asSequence().toSet() == shape.toSet())
                 shape.associateWith { key ->
                     val field = data.get(key)
-                    when (key) {
+                    if (kind == "trip") {
+                        (field as? String)?.takeIf(::validDriveTripField)
+                            ?: throw DriveIntegrityException()
+                    } else when (key) {
                         "boardId", "columnId" -> requireId(field)
                         "day" -> (field as? String)?.takeIf { parseFinanceDate(it) != null } ?: throw DriveIntegrityException()
                         "direction" -> (field as? String)?.takeIf { it == "income" || it == "expense" } ?: throw DriveIntegrityException()
