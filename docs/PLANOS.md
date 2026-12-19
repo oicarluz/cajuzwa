@@ -29,7 +29,14 @@ A prioridade é poder confiar no calendário em qualquer aparelho. Primeiro, faz
 - Sage revê as diffs e roda o roteiro de aceitação antes de promover uma mudança. A compilação de Viagens das **05h de Aracaju** é independente e não leva alterações do Muse.
 - Um resumo de entrega deve responder em poucas linhas: o que mudou, como reproduzir o teste e o que não foi validado.
 
+### Antes de cada rodada e antes de encerrar
+
+1. Atualize a referência da branch (`git fetch origin muse/agenda`) e leia o `docs/PLANOS.md` que está no GitHub, não só a cópia do primeiro prompt. Não descarte mudanças locais para fazer essa conferência.
+2. Compare o plano atualizado com os commits e os testes já feitos. Procure instruções adicionadas depois da sua última leitura, itens que ficaram sem evidência e etapas que você pulou. Se uma regra mudou, siga a versão mais recente e ajuste o que estiver incompleto.
+3. Trabalhe no próximo item executável sem pedir um novo comando ao Carluz. Se houver um bloqueio, registre o motivo, a evidência e o próximo passo e avance em outro item independente. Não marque um teste como concluído sem ter o resultado.
+4. Antes de fechar a rodada, releia o plano remoto, confira o que sobrou e registre o último ponto validado, com hashes e testes. Preserve as alterações do Sage e do Carluz ao atualizar o registro.
+
 ### Registro
 
-- **Em execução:** diagnóstico e primeira correção da Agenda na branch `muse/agenda`.
+- **Pronto para começar:** diagnóstico e primeira correção da Agenda na branch `muse/agenda`.
 - **Aguardando evidência:** sincronização real da mesma conta entre Android e Edge, isolamento de outra conta e tratamento de resposta perdida.
