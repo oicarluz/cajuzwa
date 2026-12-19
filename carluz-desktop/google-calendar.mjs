@@ -241,7 +241,7 @@ export async function calendarView({root, api, state}) {
       return;
     }
     const form = el('form');
-    form.append(el('h2',event ? series ? 'Editar série' : 'Editar evento' : 'Novo evento'));
+    form.append(el('h2',event ? series ? 'Editar toda a série' : event.recurringEventId ? 'Editar só este evento' : 'Editar evento' : 'Novo evento'));
     const picker = el('select');
     for (const item of writable) picker.append(el('option',item.summary,{value:item.id}));
     picker.value=calendar?.id || writable.find(item=>state.selected.has(item.id))?.id || writable[0].id;
@@ -279,20 +279,36 @@ export async function calendarView({root, api, state}) {
     }));
     form.append(el('button','Salvar',{type:'submit'}),button('Fechar editor',async()=>detail.replaceChildren()));
     if (event) {
-      form.append(button(series ? 'Cancelar série inteira' : 'Cancelar evento',async () => {
+      form.append(button(series ? 'Cancelar toda a série' : event.recurringEventId ? 'Cancelar só este evento' : 'Cancelar evento',async () => {
         if (!await confirmAction(series ? 'Cancelar toda a série no Google Agenda?' : 'Cancelar este evento no Google Agenda?')) return;
         await api(eventPath(calendar.id,event.id),{method:'DELETE',headers:event.etag?{'If-Match':event.etag}:{}});
         detail.replaceChildren();
         await load();
       }));
     }
+    const draftId = event ? null : [...crypto.getRandomValues(new Uint8Array(16))]
+      .map(byte => byte.toString(16).padStart(2,'0')).join('');
     form.addEventListener('submit', e => {
       e.preventDefault();
       void run(async () => {
         if(!title.value.trim())throw Error('Informe o título do evento.');
         const body = {summary:title.value.trim(),description:description.value,...eventTimes(day.checked,start.value,end.value,zone.value.trim())};
-        if (recurrence.value) body.recurrence = recurrence.value === 'none' ? [] : ['RRULE:FREQ='+recurrence.value];
-        await api(eventPath(picker.value,event?.id),{method:event?'PATCH':'POST',body,headers:event?.etag?{'If-Match':event.etag}:{}});
+        if (recurrence.value === 'none') body.recurrence = [];
+        else if (recurrence.value) {
+          const existing = event?.recurrence || [];
+          body.recurrence = existing.some(rule => rule.startsWith('RRULE:'))
+            ? existing.map(rule => rule.startsWith('RRULE:')
+              ? rule.replace(/FREQ=[A-Z]+/,'FREQ='+recurrence.value) : rule)
+            : ['RRULE:FREQ='+recurrence.value];
+        }
+        if (!event) { body.id = draftId; picker.disabled = true; }
+        try {
+          await api(eventPath(picker.value,event?.id),{method:event?'PATCH':'POST',body,headers:event?.etag?{'If-Match':event.etag}:{}});
+        } catch (error) {
+          // Same client-chosen id: a 409 on retry means the lost first
+          // response had already created this draft; do not duplicate it.
+          if (event || error.code !== 409) throw error;
+        }
         state.selected.add(picker.value);
         detail.replaceChildren();
         await load();
