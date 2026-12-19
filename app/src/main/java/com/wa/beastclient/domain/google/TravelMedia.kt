@@ -15,6 +15,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileNotFoundException
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -116,13 +117,18 @@ internal class TravelMediaLocal(context: Context, profile: String, subject: Stri
         if (stream.channel.size() !in 1L..n.toLong()) throw DriveIntegrityException()
         stream.readBytes()
     }
+    private fun hasLocalBytes(file: AtomicFile): Boolean = try {
+        file.openRead().use { stream -> stream.channel.size() in 1L..TRAVEL_MEDIA_MAX.toLong() }
+    } catch (_: FileNotFoundException) {
+        false
+    }
     fun rows(trip: String): List<TravelMediaRecord> = folder(trip).list().orEmpty().asSequence()
         .map { it.removeSuffix(".bak").removeSuffix(".new") }.filter { it.endsWith(".json") }
         .map { it.removeSuffix(".json") }.filter(uid::matches).distinct().map { id ->
             val o=JSONObject(boundedRead(entry(trip,id,".json"),16384).decodeToString())
             val info=TravelMediaInfo.parse(o.getJSONObject("meta"),trip,false)
             if (id!=info.attachmentId) throw DriveIntegrityException()
-            TravelMediaRecord(info,o.getBoolean("pending"),entry(trip,id,".bin").exists())
+            TravelMediaRecord(info,o.getBoolean("pending"),hasLocalBytes(entry(trip,id,".bin")))
         }.toList()
     fun put(info: TravelMediaInfo, pending: Boolean) {
         val metadata=JSONObject().put("meta",info.meta()).put("pending",pending)
