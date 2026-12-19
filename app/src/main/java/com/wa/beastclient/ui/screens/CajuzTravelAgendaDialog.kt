@@ -32,6 +32,7 @@ internal fun TravelAgendaPane(
     account: String, owner: GoogleOwner, access: VerifiedGoogleAccess?, online: Boolean,
     selected: DriveTripItem?, stops: DriveStopOrder?, onDismiss: () -> Unit,
     renew: () -> Unit, isCurrent: suspend (GoogleOwner) -> Boolean,
+    detailJournal: EncryptedDriveJournal, detailSync: DriveSync,
 ) {
     val context = LocalContext.current.applicationContext
     val journal = remember(account, owner.subject) {
@@ -88,9 +89,27 @@ internal fun TravelAgendaPane(
                 revision++
             },
             onSave = { parent, items ->
-                withContext(Dispatchers.IO) { sync.editAgenda(remote(), selected.key, parent, items, ::checkAccount) }
-                records = read()
-                revision++
+                try {
+                    withContext(Dispatchers.IO) {
+                        checkAccount()
+                        val removedHotel = agenda?.versions?.singleOrNull()?.items.orEmpty()
+                            .singleOrNull { old -> old.type == "stay" && items.none { it.id == old.id } }
+                        val heads = if (removedHotel != null) {
+                            access?.takeIf { online && it.owner.subject == owner.subject }?.let {
+                                detailSync.sync(GoogleDriveTransport(it.token, travelDetails = true), ::checkAccount)
+                            }
+                            tripDetailsHeads(detailJournal.records(), selected.key).also {
+                                if (it.size > 1) throw DriveTripStaleException()
+                            }.map(DriveOp::opId)
+                        } else emptyList()
+                        sync.editAgenda(remote(), selected.key, parent, items, ::checkAccount)
+                        if (removedHotel != null) detailSync.removeTripDetailsReference(selected.key, heads,
+                            hotelId = removedHotel.id, checkAccount = ::checkAccount)
+                    }
+                } finally {
+                    records = read()
+                    revision++
+                }
             },
         )
     }
@@ -116,6 +135,7 @@ private fun TripAgendaDialog(
     var editor by remember { mutableStateOf<AgendaEditor?>(null) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
+    var confirmRemoval by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(Instant.now()) }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
     val eligible = agenda?.editable == true && (!loading || latest != null)
@@ -181,7 +201,7 @@ private fun TripAgendaDialog(
                     AgendaForm(form.item, !saving && !stale) { editor = form.copy(item = it) }
                     if (stale) Text(stringResource(R.string.carluz_travel_edit_stale), color = MaterialTheme.colorScheme.error)
                     if (original != null) IconButton(
-                        onClick = { persist(form.parent, latest?.items.orEmpty().filterNot { it.id == original.id }) },
+                        onClick = { confirmRemoval = true },
                         enabled = !saving && !stale,
                     ) { Icon(Icons.Rounded.Delete, stringResource(R.string.carluz_trip_agenda_delete)) }
                 } else if (agenda?.versions.orEmpty().size > 1) {
@@ -260,6 +280,18 @@ private fun TripAgendaDialog(
         dismissButton = {
             if (form != null) TextButton(onClick = { editor = null }, enabled = !saving) { Text(stringResource(android.R.string.cancel)) }
         },
+    )
+    if (confirmRemoval && form != null && original != null) AlertDialog(
+        onDismissRequest = { confirmRemoval = false },
+        title = { Text(stringResource(R.string.carluz_trip_agenda_delete_confirm)) },
+        text = { Text(original.title) },
+        confirmButton = {
+            TextButton(enabled = !saving && !stale, onClick = {
+                confirmRemoval = false
+                persist(form.parent, latest?.items.orEmpty().filterNot { it.id == original.id })
+            }) { Text(stringResource(R.string.carluz_trip_agenda_delete), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { confirmRemoval = false }) { Text(stringResource(android.R.string.cancel)) } },
     )
 }
 

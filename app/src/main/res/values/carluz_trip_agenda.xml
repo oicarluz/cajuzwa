@@ -28,4 +28,5 @@
     <string name="carluz_trip_agenda_flight_checkin">Flight check-in</string>
     <string name="carluz_trip_agenda_boarding">Boarding</string>
     <string name="carluz_trip_agenda_departure">Departure</string>
+    <string name="carluz_trip_agenda_delete_confirm">Remove this item from the itinerary?</string>
 </resources>

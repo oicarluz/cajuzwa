@@ -28,4 +28,5 @@
     <string name="carluz_trip_agenda_flight_checkin">Check-in do voo</string>
     <string name="carluz_trip_agenda_boarding">Embarque</string>
     <string name="carluz_trip_agenda_departure">Partida</string>
+    <string name="carluz_trip_agenda_delete_confirm">Remover este item do roteiro?</string>
 </resources>

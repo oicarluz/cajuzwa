@@ -25,23 +25,30 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private data class TravelRemoval(
+    val row: TravelTimelineRow, val agendaParent: String?, val timingParent: String?,
+    val detailHeads: List<String>, val transport: Pair<String, String>,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TravelDetailScreen(
     trip: DriveTripItem, agendaJournal: EncryptedDriveJournal, stopRecords: List<DriveRecord>,
-    timingRecords: List<DriveRecord>, coverId: String?, mediaRepo: TravelMediaRepository, mediaRevision: Int,
+    timingRecords: List<DriveRecord>?, coverId: String?, mediaRepo: TravelMediaRepository, mediaRevision: Int,
     active: Boolean, journal: EncryptedDriveJournal, sync: DriveSync,
     access: VerifiedGoogleAccess?, guard: suspend () -> Unit,
     onClose: () -> Unit, onEdit: () -> Unit, onStops: () -> Unit, onTiming: () -> Unit,
     onAgenda: () -> Unit, onMedia: () -> Unit, onSummary: () -> Unit,
     onCover: (() -> Unit)? = null, onFlight: () -> Unit = onTiming,
     onReturn: () -> Unit = onTiming, onDelete: (() -> Unit)? = null,
+    onRemoveFlight: suspend (DriveRouteLeg, String?, Pair<String, String>) -> Unit,
 ) {
     val data = trip.editableVersion?.trip ?: return
     val route = remember(data, stopRecords) { runCatching { travelRouteLegs(data, projectDriveStops(stopRecords, trip.key)).orEmpty() }.getOrDefault(emptyList()) }
-    val timings = remember(timingRecords, trip.key) { runCatching {
-        projectDriveTiming(timingRecords, trip.key).takeIf { it.editable }?.versions?.singleOrNull()?.legs.orEmpty()
-    }.getOrDefault(emptyList()) }
+    val timingOrder = remember(timingRecords, trip.key) {
+        timingRecords?.let { runCatching { projectDriveTiming(it, trip.key) }.getOrNull() }
+    }
+    val timings = timingOrder?.takeIf { it.editable }?.versions?.singleOrNull()?.legs.orEmpty()
     val agendaSync = remember(agendaJournal) { DriveSync(agendaJournal) }
     var agendaOrder by remember(trip.key) { mutableStateOf<DriveAgendaVersions?>(null) }
     var photoIds by remember(trip.key) { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -53,6 +60,8 @@ internal fun TravelDetailScreen(
     var activityOpen by remember(trip.key) { mutableStateOf(false) }
     var activity by remember(trip.key) { mutableStateOf<DriveAgendaItem?>(null) }
     var activityError by remember(trip.key) { mutableStateOf(false) }
+    var removal by remember(trip.key) { mutableStateOf<TravelRemoval?>(null) }
+    var removalError by remember(trip.key) { mutableStateOf(false) }
     val clock = rememberCoroutineScope()
     val latestGuard by rememberUpdatedState(guard)
     var heads by remember(trip.key) { mutableStateOf<List<DriveOp>?>(null) }
@@ -80,8 +89,8 @@ internal fun TravelDetailScreen(
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { warning = R.string.carluz_travel_retry }
     }
-    LaunchedEffect(trip.key, access, active, agendaRevision, mediaRevision, activityOpen) {
-        if (!active || activityOpen) return@LaunchedEffect
+    LaunchedEffect(trip.key, access, active, agendaRevision, mediaRevision, activityOpen, removal) {
+        if (!active || activityOpen || removal != null) return@LaunchedEffect
         while (true) {
             try {
                 agendaOrder = withContext(Dispatchers.IO) {
@@ -142,6 +151,12 @@ internal fun TravelDetailScreen(
     val cover = rememberTravelPhoto(mediaRepo, trip.key, coverId, mediaRevision)
     val cities = listOf("origin" to data.origin) + route.map { it.key.to to it.to }.filter { it.first != "destination" } + ("destination" to data.destination)
     val canAgenda = agendaOrder?.editable == true && active && !busy
+    fun requestRemoval(row: TravelTimelineRow) {
+        removalError = false
+        removal = TravelRemoval(row, agendaOrder?.versions?.singleOrNull()?.opId,
+            timingOrder?.versions?.singleOrNull()?.opId, heads.orEmpty().map(DriveOp::opId),
+            row.leg?.let { transport[it.key] } ?: ("" to ""))
+    }
     Dialog(onDismissRequest = { if (!busy) onClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
@@ -187,7 +202,15 @@ internal fun TravelDetailScreen(
                                 if (row.agenda == null) onTiming()
                                 else if (canAgenda) { activity = row.agenda; activityError = false; activityOpen = true }
                                 else onAgenda()
-                            })
+                            },
+                            canRemove = { row ->
+                                active && !busy && when {
+                                    row.agenda?.type == "stay" -> canAgenda && canEdit
+                                    row.agenda != null -> canAgenda
+                                    row.leg != null -> canEdit && timingOrder?.editable == true
+                                    else -> false
+                                }
+                            }, onRemove = ::requestRemoval)
                         Spacer(Modifier.height(96.dp))
                     }
                 }
@@ -198,6 +221,53 @@ internal fun TravelDetailScreen(
                 }
             }
         }
+    }
+    removal?.let { target ->
+        AlertDialog(
+            onDismissRequest = { if (!busy) removal = null },
+            title = { Text(stringResource(R.string.carluz_trip_agenda_delete_confirm)) },
+            text = {
+                Column {
+                    Text(target.row.title)
+                    if (removalError) Text(stringResource(R.string.carluz_travel_save_error), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = active && !busy && !removalError, onClick = {
+                    busy = true
+                    clock.launch {
+                        try {
+                            val item = target.row.agenda
+                            val edge = target.row.leg
+                            if (item != null) {
+                                val expected = agendaOrder?.versions?.singleOrNull() ?: throw DriveTripStaleException()
+                                if (expected.opId != target.agendaParent || !expected.items.contains(item))
+                                    throw DriveTripStaleException()
+                                withContext(Dispatchers.IO) {
+                                    latestGuard()
+                                    if (item.type == "stay") {
+                                        remote()?.let { sync.sync(it, latestGuard) }
+                                        val current = tripDetailsHeads(journal.records(), trip.key)
+                                        if (current.size > 1 || current.map(DriveOp::opId).sorted() != target.detailHeads.sorted())
+                                            throw DriveTripStaleException()
+                                    }
+                                    agendaSync.editAgenda(access?.let { GoogleDriveTransport(it.token, travelAgenda = true) },
+                                        trip.key, target.agendaParent, expected.items.filterNot { it.id == item.id }, latestGuard)
+                                    if (item.type == "stay") sync.removeTripDetailsReference(trip.key, target.detailHeads,
+                                        hotelId = item.id, checkAccount = latestGuard)
+                                }
+                            } else if (edge != null) {
+                                onRemoveFlight(edge, target.timingParent, target.transport)
+                            }
+                            removal = null
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { removalError = true }
+                        finally { busy = false; agendaRevision++; revision++ }
+                    }
+                }) { Text(stringResource(R.string.carluz_trip_agenda_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { removal = null }) { Text(stringResource(android.R.string.cancel)) } },
+        )
     }
     if (editingDetails) ModalBottomSheet(onDismissRequest = { if (!busy) { editingDetails = false; revision++ } }) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),

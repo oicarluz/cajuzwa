@@ -31,11 +31,13 @@ internal fun CajuzTravelTimingEditor(
     flightMode: Boolean = false,
     transports: Map<DriveLegKey, Pair<String, String>> = emptyMap(),
     onSaveTransport: suspend (DriveRouteLeg, Pair<String, String>, Pair<String, String>) -> Unit = { _, _, _ -> },
+    onRemoveFlight: suspend (String?, DriveRouteLeg, Pair<String, String>) -> Unit = { parent, edge, _ -> onSave(parent, edge, null) },
 ) {
     val scope = rememberCoroutineScope()
     var form by remember { mutableStateOf<TimingForm?>(null) }
     var saving by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<Int?>(null) }
+    var confirmRemoval by remember { mutableStateOf(false) }
     val current = order?.versions?.singleOrNull()
     val draft = form
     val editable = route != null && order?.editable == true
@@ -61,8 +63,11 @@ internal fun CajuzTravelTimingEditor(
         scope.launch {
             try {
                 val updated = trimDriveTripField(company) to trimDriveTripField(details)
-                if (new != null && updated != snapshot.transport) onSaveTransport(snapshot.edge, snapshot.transport, updated)
-                onSave(snapshot.parent, snapshot.edge, new)
+                if (new == null) onRemoveFlight(snapshot.parent, snapshot.edge, snapshot.transport)
+                else {
+                    if (updated != snapshot.transport) onSaveTransport(snapshot.edge, snapshot.transport, updated)
+                    onSave(snapshot.parent, snapshot.edge, new)
+                }
                 form = null
             } catch (e: CancellationException) { throw e }
             catch (_: DriveTripStaleException) { failure = R.string.carluz_travel_timing_stale; onRefresh() }
@@ -117,9 +122,10 @@ internal fun CajuzTravelTimingEditor(
                         R.string.carluz_travel_timing_arrive, { arriveDate = it }, { arriveTime = it }, { arriveOffset = it })
                     if (!valid) Text(stringResource(R.string.carluz_travel_timing_rules),
                         style = MaterialTheme.typography.labelSmall)
-                    if (draft.original != null) TextButton(enabled = enabled && !stale, onClick = { persist(null) }) {
-                        Text(stringResource(R.string.carluz_travel_timing_remove))
-                    }
+                    if (draft.original != null || draft.transport.first.isNotBlank() || draft.transport.second.isNotBlank())
+                        TextButton(enabled = enabled && !stale, onClick = { confirmRemoval = true }) {
+                            Text(stringResource(R.string.carluz_trip_agenda_delete), color = MaterialTheme.colorScheme.error)
+                        }
                 }
                 if (stale) Text(stringResource(R.string.carluz_travel_timing_stale), color = MaterialTheme.colorScheme.error)
                 failure?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
@@ -140,6 +146,17 @@ internal fun CajuzTravelTimingEditor(
                 if (draft == null) onDismiss() else { form = null; failure = null }
             }) { Text(stringResource(android.R.string.cancel)) }
         },
+    )
+    if (confirmRemoval && draft != null) AlertDialog(
+        onDismissRequest = { confirmRemoval = false },
+        title = { Text(stringResource(R.string.carluz_trip_agenda_delete_confirm)) },
+        text = { Text("${draft.edge.from} → ${draft.edge.to}") },
+        confirmButton = {
+            TextButton(enabled = enabled && !stale, onClick = { confirmRemoval = false; persist(null) }) {
+                Text(stringResource(R.string.carluz_trip_agenda_delete), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = { confirmRemoval = false }) { Text(stringResource(android.R.string.cancel)) } },
     )
 }
 

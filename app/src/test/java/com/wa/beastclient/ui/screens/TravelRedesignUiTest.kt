@@ -64,6 +64,16 @@ class TravelRedesignUiTest {
         assertNull(travelPriceMinor("350,000"))
     }
 
+    @Test fun unscheduledFlightCanStillBeRemovedAndOtherRowsRemain() {
+        val route = listOf(DriveRouteLeg(DriveLegKey("origin", "destination"), trip.origin, trip.destination))
+        val transport = mapOf(route.single().key to ("LATAM" to "LA 123"))
+        val rows = travelTimelineRows(trip, route, emptyList(), stays, transport, emptyMap(), emptyMap(), clock)
+        assertEquals(route.single(), rows.single { it.type == "flight" }.leg)
+        assertEquals(3, rows.size)
+        val removed = travelTimelineRows(trip, route, emptyList(), stays, emptyMap(), emptyMap(), emptyMap(), clock)
+        assertEquals(setOf(activityId, hotelId), removed.map { it.id }.toSet())
+    }
+
     @Test fun coverActionIsAvailableOnExistingTripCard() {
         var coverPicked = false
         ui.setContent {

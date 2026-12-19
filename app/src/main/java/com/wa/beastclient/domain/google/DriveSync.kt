@@ -124,6 +124,32 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         }
     }
 
+    /** Remove only the selected transport or hotel metadata, preserving the trip period and other entries. */
+    suspend fun removeTripDetailsReference(
+        tripId: String, expectedHeads: List<String>, hotelId: String? = null, leg: DriveLegKey? = null,
+        checkAccount: suspend () -> Unit,
+    ) = mutex.withLock {
+        require((hotelId == null) != (leg == null))
+        currentCoroutineContext().ensureActive()
+        checkAccount()
+        val heads = tripDetailsHeads(journal.records(), tripId)
+        if (heads.size > 1 || heads.map(DriveOp::opId).sorted() != expectedHeads.sorted())
+            throw DriveTripStaleException()
+        val fields = heads.singleOrNull()?.data ?: return@withLock
+        val key = if (hotelId != null) "hotels" else "transports"
+        val old = (fields[key] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+        val kept = old.filterNot {
+            if (hotelId != null) it["itemId"] == hotelId
+            else it["from"] == leg?.from && it["to"] == leg?.to
+        }
+        if (old != kept) {
+            val op = tripDetailsOperation(tripId, expectedHeads, fields + (key to kept))
+            currentCoroutineContext().ensureActive()
+            checkAccount()
+            journal.put(DriveRecord(op, pending = true))
+        }
+    }
+
     suspend fun editTripCover(
         remote: DriveRemote?, tripId: String, expectedHeads: List<String>, attachmentId: String?,
         checkAccount: suspend () -> Unit,

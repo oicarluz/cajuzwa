@@ -465,6 +465,33 @@ class TravelDriveTest {
         assertFailsStale { sync.editTiming(null, tripId, second.opId, outbound.key, null, {}, {}) }
     }
 
+    @Test fun removingOneFlightAndHotelKeepsOtherTripDetailsAndRejectsStaleDeletes() = runBlocking {
+        val tripId = trip.operation().entityId
+        val hotelId = DriveAgendaItem.newId()
+        val otherHotelId = DriveAgendaItem.newId()
+        val outbound = mapOf("from" to "origin", "to" to "destination", "company" to "A", "details" to "123")
+        val inbound = mapOf("from" to directReturnKey.from, "to" to directReturnKey.to, "company" to "B", "details" to "456")
+        val selectedHotel = mapOf("itemId" to hotelId, "amountMinor" to 10000L, "currency" to "BRL")
+        val otherHotel = mapOf("itemId" to otherHotelId, "amountMinor" to 20000L, "currency" to "BRL")
+        val journal = MemoryJournal()
+        val sync = DriveSync(journal)
+        val initial = tripDetailsOperation(tripId, emptyList(), mapOf(
+            "startDate" to "2026-12-24", "endDate" to "2026-12-27",
+            "transports" to listOf(outbound, inbound), "hotels" to listOf(selectedHotel, otherHotel)))
+        sync.enqueue(initial)
+        sync.removeTripDetailsReference(tripId, listOf(initial.opId), leg = directReturnKey) {}
+        val noReturn = tripDetailsHeads(journal.records(), tripId).single()
+        assertEquals(listOf(outbound), noReturn.data?.get("transports"))
+        assertEquals(listOf(selectedHotel, otherHotel), noReturn.data?.get("hotels"))
+        assertFailsStale { sync.removeTripDetailsReference(tripId, listOf(initial.opId), hotelId = hotelId) {} }
+        sync.removeTripDetailsReference(tripId, listOf(noReturn.opId), hotelId = hotelId) {}
+        val result = tripDetailsHeads(journal.records(), tripId).single()
+        assertEquals(listOf(otherHotel), result.data?.get("hotels"))
+        assertEquals(listOf(outbound), result.data?.get("transports"))
+        assertEquals("2026-12-24", result.data?.get("startDate"))
+        assertEquals("2026-12-27", result.data?.get("endDate"))
+    }
+
     private suspend fun assertFailsStale(block: suspend () -> Unit) {
         assertTrue(runCatching { block() }.exceptionOrNull() is DriveTripStaleException)
     }

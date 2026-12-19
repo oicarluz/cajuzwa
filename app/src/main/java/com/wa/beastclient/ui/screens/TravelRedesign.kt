@@ -220,7 +220,7 @@ internal fun TravelRouteNode(label: Int, value: String, active: Boolean, onChang
 internal data class TravelTimelineRow(
     val id: String, val day: String, val city: String, val time: String, val title: String,
     val subtitle: String, val type: String, val past: Boolean, val instant: java.time.Instant?,
-    val agenda: DriveAgendaItem? = null, val photoId: String? = null,
+    val agenda: DriveAgendaItem? = null, val photoId: String? = null, val leg: DriveRouteLeg? = null,
 )
 
 internal fun travelTimelineRows(
@@ -235,12 +235,15 @@ internal fun travelTimelineRows(
             .toInstant(java.time.ZoneOffset.of(offset))
     }.getOrNull()
     val scheduled = route.mapNotNull { leg ->
-        val timing = timings.firstOrNull { it.key == leg.key } ?: return@mapNotNull null
-        val departure = timing.departureInstant() ?: return@mapNotNull null
-        TravelTimelineRow("leg:${leg.key.from}:${leg.key.to}", timing.departLocal.take(10), leg.from,
-            timing.departLocal.substringAfter('T'), "${leg.from} → ${leg.to}",
-            listOf(companies[leg.key]?.first.orEmpty(), timing.arriveLocal.replace('T', ' ')).filter(String::isNotBlank).joinToString(" · "),
-            "flight", timing.arrivalInstant()?.let { !now.isBefore(it) } == true, departure)
+        val timing = timings.firstOrNull { it.key == leg.key }
+        val company = companies[leg.key]
+        if (timing == null && company == null) return@mapNotNull null
+        val departure = timing?.departureInstant()
+        TravelTimelineRow("leg:${leg.key.from}:${leg.key.to}", timing?.departLocal?.take(10).orEmpty(), leg.from,
+            timing?.departLocal?.substringAfter('T').orEmpty(), "${leg.from} → ${leg.to}",
+            listOf(company?.first.orEmpty(), company?.second.orEmpty(), timing?.arriveLocal?.replace('T', ' ').orEmpty())
+                .filter(String::isNotBlank).joinToString(" · "),
+            "flight", timing?.arrivalInstant()?.let { !now.isBefore(it) } == true, departure, leg = leg)
     }
     val activities = agenda.map { item ->
         TravelTimelineRow(item.id, item.startLocal.take(10), cities[item.stopId].orEmpty(),
@@ -256,6 +259,7 @@ internal fun travelTimelineRows(
 internal fun TravelTimeline(
     rows: List<TravelTimelineRow>, start: String, end: String, now: java.time.Instant,
     photo: @Composable (String?) -> ImageBitmap?, onRow: (TravelTimelineRow) -> Unit,
+    canRemove: (TravelTimelineRow) -> Boolean = { false }, onRemove: (TravelTimelineRow) -> Unit = {},
 ) {
     var chosenDay by remember(start, end) { mutableStateOf<String?>(null) }
     var showPast by remember { mutableStateOf(false) }
@@ -286,7 +290,7 @@ internal fun TravelTimeline(
     val past = visible.filter { it.past }
     if (upcoming.isEmpty()) Text(stringResource(R.string.carluz_travel_summary_no_appointment),
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-    TravelTimelineGroups(upcoming, next, photo, onRow)
+    TravelTimelineGroups(upcoming, next, photo, onRow, canRemove, onRemove)
     if (past.isNotEmpty()) {
         Surface(onClick = { showPast = !showPast }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -296,13 +300,13 @@ internal fun TravelTimeline(
                 Icon(if (showPast) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null)
             }
         }
-        if (showPast) TravelTimelineGroups(past, null, photo, onRow)
+        if (showPast) TravelTimelineGroups(past, null, photo, onRow, canRemove, onRemove)
     }
 }
 
 @Composable
 private fun TravelTimelineGroups(rows: List<TravelTimelineRow>, next: String?, photo: @Composable (String?) -> ImageBitmap?,
-    onRow: (TravelTimelineRow) -> Unit) {
+    onRow: (TravelTimelineRow) -> Unit, canRemove: (TravelTimelineRow) -> Boolean, onRemove: (TravelTimelineRow) -> Unit) {
     rows.forEachIndexed { index, row -> key(row.id) {
         val previous = rows.getOrNull(index - 1)
         if (previous == null || previous.day != row.day || previous.city != row.city) {
@@ -332,6 +336,10 @@ private fun TravelTimelineGroups(rows: List<TravelTimelineRow>, next: String?, p
                         Text(listOf(row.time, row.title).filter(String::isNotBlank).joinToString(" · "),
                             style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         if (row.subtitle.isNotBlank()) Text(row.subtitle, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (canRemove(row)) IconButton(onClick = { onRemove(row) }) {
+                        Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.carluz_trip_agenda_delete),
+                            tint = MaterialTheme.colorScheme.error)
                     }
                 }
             }
