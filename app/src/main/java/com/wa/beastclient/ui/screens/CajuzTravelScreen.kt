@@ -1,13 +1,19 @@
 package com.wa.beastclient.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,9 +39,10 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun CajuzTravelScreen(account: String, generation: Long, bottom: Dp, onGoogle: () -> Unit) {
     Column(Modifier.fillMaxSize().testTag("cajuz-travel")) {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(true, {}, { Text(stringResource(R.string.carluz_travel_private)) })
-            FilterChip(false, {}, { Text(stringResource(R.string.carluz_travel_couple)) }, enabled = false)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+            FilterChip(true, {}, { Text(stringResource(R.string.carluz_travel_private)) }, shape = RoundedCornerShape(24.dp))
+            FilterChip(false, {}, { Text(stringResource(R.string.carluz_travel_couple)) }, enabled = false,
+                leadingIcon = { Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp)) }, shape = RoundedCornerShape(24.dp))
         }
         Box(Modifier.weight(1f)) {
             GoogleDriveEntry(account, generation, false, bottom, onGoogle, travel = true) {
@@ -66,7 +73,6 @@ internal fun TravelDrivePane(
     }
     val detailSync = remember(detailJournal) { DriveSync(detailJournal) }
     var detailFor by rememberSaveable(account, owner.subject) { mutableStateOf<String?>(null) }
-    var setupFor by rememberSaveable(account, owner.subject) { mutableStateOf<String?>(null) }
     var summaryFor by remember(stopJournal) { mutableStateOf<String?>(null) }
     var agendaFor by remember(stopJournal) { mutableStateOf<String?>(null) }
     var mediaFor by rememberSaveable(account, owner.subject) { mutableStateOf<String?>(null) }
@@ -90,6 +96,7 @@ internal fun TravelDrivePane(
     val scope = rememberCoroutineScope()
     val guard by rememberUpdatedState(isCurrent)
     val renewAccess by rememberUpdatedState(renew)
+    var detailRecords by remember(detailJournal) { mutableStateOf<List<DriveRecord>>(emptyList()) }
     var trips by remember(journal) { mutableStateOf<List<DriveTripItem>?>(null) }
     var editor by remember(journal) { mutableStateOf<TravelEditor?>(null) }
     var staleEdit by remember(journal) { mutableStateOf(false) }
@@ -127,6 +134,30 @@ internal fun TravelDrivePane(
                 finally { syncing = false }
                 delay(30_000)
             }
+        }
+    }
+
+    LaunchedEffect(detailJournal, access, online, revision) {
+        while (true) {
+            try {
+                detailRecords = withContext(Dispatchers.IO) {
+                    checkAccount()
+                    if (online && access != null) {
+                        check(access.owner.subject == owner.subject)
+                        detailSync.sync(GoogleDriveTransport(access.token, travelDetails = true), ::checkAccount)
+                    }
+                    detailJournal.records().also { checkAccount() }
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                detailRecords = withContext(Dispatchers.IO) {
+                    try { checkAccount(); detailJournal.records() }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { emptyList() }
+                }
+            }
+            if (!online || access == null) break
+            delay(30_000)
         }
     }
 
@@ -196,7 +227,7 @@ internal fun TravelDrivePane(
             timingRecords = withContext(Dispatchers.IO) {
                 try {
                     checkAccount()
-                    if (timingJournal.hasSyncedSnapshot()) timingJournal.records().also { checkAccount() } else null
+                    timingJournal.records().takeIf { it.isNotEmpty() || timingJournal.hasSyncedSnapshot() }.also { checkAccount() }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { null }
             }
@@ -265,19 +296,25 @@ internal fun TravelDrivePane(
                 Text(stringResource(R.string.carluz_travel_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(trips.orEmpty(), key = { it.key }) { entry ->
-                Card(
-                    onClick = { detailFor = entry.key },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = entry.editableVersion != null,
-                ) {
+                if (!entry.conflict && entry.editableVersion != null) {
+                    val cover = remember(coverRecords, entry.key) {
+                        coverRecords?.let { runCatching { projectTripCover(it, entry.key) }.getOrNull() }
+                    }
+                    val photo = rememberTravelPhoto(coverMedia, entry.key, cover?.attachmentId, coverRevision)
+                    val details = remember(detailRecords, entry.key) { runCatching {
+                        tripDetailsHeads(detailRecords, entry.key).singleOrNull()?.data
+                    }.getOrNull() }
+                    val order = remember(stopRecords, entry.key) {
+                        stopRecords?.let { runCatching { projectDriveStops(it, entry.key) }.getOrNull() }
+                    }
+                    val route = listOf(entry.trip.origin) + order?.takeIf { it.editable }?.versions?.singleOrNull()?.stops.orEmpty().map { it.place } + entry.trip.destination
+                    TravelHero(entry.trip.title, route.joinToString(" → "), travelPeriodLabel(
+                        details?.get("startDate") as? String ?: "", details?.get("endDate") as? String ?: ""), photo,
+                        Modifier.clickable { detailFor = entry.key }, compact = true)
+                    if (entry.pending) Text(stringResource(R.string.carluz_travel_pending),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        val cover = remember(coverRecords, entry.key) {
-                            coverRecords?.let { runCatching { projectTripCover(it, entry.key) }.getOrNull() }
-                        }
-                        val attachment = cover?.attachmentId
-                        if (attachment != null && !entry.conflict) {
-                            TravelCoverPreview(coverMedia, entry.key, attachment, coverRevision)
-                        }
                         if (entry.conflict) Text(stringResource(R.string.carluz_travel_conflict),
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                         entry.versions.forEach { version ->
@@ -304,24 +341,6 @@ internal fun TravelDrivePane(
                                 }
                             }
                         }
-                        if (entry.editableVersion != null) {
-                            TextButton(onClick = { summaryFor = entry.key },
-                                modifier = Modifier.testTag("travel-summary-open")) {
-                                Text(stringResource(R.string.carluz_travel_summary))
-                            }
-                        }
-                        if (entry.editableVersion != null) Row {
-                            TextButton(onClick = { stopsFor = entry.key }) { Text(stringResource(R.string.carluz_travel_stops)) }
-                            TextButton(onClick = { timingFor = entry.key }) { Text(stringResource(R.string.carluz_travel_timing)) }
-                        }
-                        if (entry.editableVersion != null) Row {
-                            TextButton(onClick = { agendaFor = entry.key }) {
-                                Text(stringResource(R.string.carluz_trip_agenda_title))
-                            }
-                            TextButton(onClick = { mediaFor = entry.key }) {
-                                Text(stringResource(R.string.carluz_travel_media))
-                            }
-                        }
                     }
                 }
             }
@@ -332,27 +351,16 @@ internal fun TravelDrivePane(
             }
         }
     }
-    val setupTrip = trips?.singleOrNull { it.key == setupFor }
-    if (setupTrip?.editableVersion != null && listOf(stopsFor, mediaFor, timingFor).all { it == null }) {
-        AlertDialog(
-            onDismissRequest = { detailFor = setupTrip.key; setupFor = null },
-            title = { Text(stringResource(R.string.carluz_travel_setup)) },
-            text = { Column {
-                TextButton(onClick = { mediaFor = setupTrip.key }) { Text(stringResource(R.string.carluz_travel_media)) }
-                TextButton(onClick = { stopsFor = setupTrip.key }) { Text(stringResource(R.string.carluz_travel_stops)) }
-                TextButton(onClick = { timingFor = setupTrip.key }) { Text(stringResource(R.string.carluz_travel_timing)) }
-            } },
-            confirmButton = { TextButton(onClick = { detailFor = setupTrip.key; setupFor = null }) {
-                Text(stringResource(R.string.carluz_travel_open_itinerary))
-            } },
-        )
-    }
     val detailTrip = trips?.singleOrNull { it.key == detailFor }
     if (detailTrip != null && detailTrip.editableVersion != null) {
         TravelDetailScreen(
             trip = detailTrip,
             agendaJournal = remember(account, owner.subject) { EncryptedDriveJournal(context, account, owner.subject, DriveNamespace.TRAVEL_AGENDA) },
             stopRecords = stopRecords.orEmpty(),
+            timingRecords = timingRecords.orEmpty(),
+            coverId = coverRecords?.let { runCatching { projectTripCover(it, detailTrip.key).attachmentId }.getOrNull() },
+            mediaRepo = coverMedia, mediaRevision = coverRevision,
+            active = listOf(stopsFor, timingFor, agendaFor, mediaFor, summaryFor).all { it == null } && editor == null,
             journal = detailJournal,
             sync = detailSync,
             access = access?.takeIf { online },
@@ -472,7 +480,7 @@ internal fun TravelDrivePane(
             coverRecords?.let { runCatching { projectTripCover(it, mediaTrip.key) }.getOrNull() }
         }
         CajuzTravelMediaDialog(mediaTrip.key, mediaTrip.trip.title, targets, account, owner, access, online,
-            ::checkAccount, close = { mediaFor = null }, coverId = currentCover?.attachmentId,
+            ::checkAccount, close = { mediaFor = null; coverRevision++ }, coverId = currentCover?.attachmentId,
             coverConflict = (currentCover?.versions?.size ?: 0) > 1,
             canEditCover = currentCover != null && !currentCover.incomplete,
             setCover = { newId ->
@@ -505,106 +513,160 @@ internal fun TravelDrivePane(
         var startDate by remember(form) { mutableStateOf("") }
         var endDate by remember(form) { mutableStateOf("") }
         val newId = remember(form) { java.util.UUID.randomUUID().toString() }
-        val draft = DriveTrip.draft(title, origin, destination)
-        val dates = if (opened != null || startDate.isBlank() || endDate.isBlank()) null else runCatching {
-            tripDetailsOperation(newId, emptyList(), mapOf("startDate" to startDate.trim(), "endDate" to endDate.trim(),
-                "transports" to emptyList<Any>(), "hotels" to emptyList<Any>()))
+        val stops = remember(form) { mutableStateListOf<DriveStop>() }
+        val legs = remember(form) { mutableStateMapOf<DriveLegKey, TravelLegDraft>() }
+        var expanded by remember(form) { mutableStateOf<DriveLegKey?>(null) }
+        var photo by remember(form) { mutableStateOf<PickedTravelPhoto?>(null) }
+        var photoLoading by remember(form) { mutableStateOf(false) }
+        // On a partial write, keep the same IDs and frozen payload for a safe retry.
+        var attempted by remember(form) { mutableStateOf(false) }
+        val editing = !saving && !attempted
+        val nodes = listOf("origin" to origin) + stops.map { it.id to it.place } + listOf("destination" to destination)
+        val edgeKeys = nodes.zipWithNext { a, b -> DriveLegKey(a.first, b.first) }
+        val normalizedStops = stops.map { it.copy(place = trimDriveTripField(it.place)) }
+        val timings = edgeKeys.mapNotNull { edge -> legs[edge]?.takeIf { it.hasTime }?.timing(edge) }
+        val transports = edgeKeys.mapNotNull { edge ->
+            legs[edge]?.takeIf { it.company.isNotBlank() || it.details.isNotBlank() }?.let {
+                mapOf("from" to edge.from, "to" to edge.to, "company" to trimDriveTripField(it.company), "details" to trimDriveTripField(it.details))
+            }
+        }
+        val draft = DriveTrip.draft(if (opened == null) title.ifBlank { destination } else title, origin, destination)
+        val validRoute = normalizedStops.all { validDriveTripField(it.place) } && timings.all { it.valid() }
+        val dates = if (opened != null || startDate.isBlank() || endDate.isBlank() || !validRoute) null else runCatching {
+            tripDetailsOperation(newId, emptyList(), mapOf("startDate" to startDate, "endDate" to endDate,
+                "transports" to transports, "hotels" to emptyList<Any>()))
         }.getOrNull()
-        AlertDialog(
-            onDismissRequest = { if (!saving) editor = null },
-            title = { Text(stringResource(if (opened == null) R.string.carluz_travel_add else R.string.carluz_travel_edit)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(title, { if (it.length <= DRIVE_TRIP_FIELD_LIMIT) title = it },
-                        Modifier.fillMaxWidth(), singleLine = true, enabled = !saving,
-                        label = { Text(stringResource(R.string.carluz_travel_name)) })
-                    OutlinedTextField(origin, { if (it.length <= DRIVE_TRIP_FIELD_LIMIT) origin = it },
-                        Modifier.fillMaxWidth(), singleLine = true, enabled = !saving,
-                        label = { Text(stringResource(R.string.carluz_travel_origin)) })
-                    OutlinedTextField(destination, { if (it.length <= DRIVE_TRIP_FIELD_LIMIT) destination = it },
-                        Modifier.fillMaxWidth(), singleLine = true, enabled = !saving,
-                        label = { Text(stringResource(R.string.carluz_travel_destination)) })
-                    if (opened == null) {
-                        OutlinedTextField(startDate, { startDate = it.take(10) }, Modifier.fillMaxWidth(),
-                            singleLine = true, enabled = !saving, label = { Text(stringResource(R.string.carluz_travel_period_start)) })
-                        OutlinedTextField(endDate, { endDate = it.take(10) }, Modifier.fillMaxWidth(),
-                            singleLine = true, enabled = !saving, label = { Text(stringResource(R.string.carluz_travel_period_end)) })
-                    }
-                    val error = when {
-                        stale -> R.string.carluz_travel_edit_stale
-                        saveFailed -> R.string.carluz_travel_save_error
-                        else -> null
-                    }
-                    if (error != null) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
-                    else if (localSave) Text(stringResource(R.string.carluz_travel_edit_offline),
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null && editing) {
+                photoLoading = true
+                scope.launch {
+                    try { photo = withContext(Dispatchers.IO) { checkAccount(); readPickedTravelPhoto(context.contentResolver, uri) }; saveFailed = false }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { saveFailed = true }
+                    finally { photoLoading = false }
                 }
-            },
-            confirmButton = {
-                TextButton(enabled = draft != null && (opened != null || dates != null) && !saving && !stale, onClick = {
-                    val trip = draft ?: return@TextButton
-                    if (saving || stale) return@TextButton
-                    saving = true
-                    scope.launch {
-                        try {
-                            val created = if (opened == null) trip.operation(newId) else null
-                            withContext(Dispatchers.IO) {
+            }
+        }
+        val canSave = draft != null && (opened != null || dates != null) && !saving && !stale && !photoLoading
+        fun persist() {
+            val trip = draft ?: return
+            if (!canSave) return
+            saving = true
+            attempted = true
+            scope.launch {
+                try {
+                    val created = if (opened == null) trip.operation(newId) else null
+                    withContext(Dispatchers.IO) {
+                        checkAccount()
+                        if (created != null) {
+                            // Save related records before making the trip visible, and preserve stable IDs on retry.
+                            if (detailJournal.records().none { it.op.entityId == newId }) detailSync.enqueue(checkNotNull(dates))
+                            checkAccount()
+                            if (stopJournal.records().none { it.op.entityId == newId })
+                                stopSync.enqueue(stopOrderOperation(newId, null, normalizedStops))
+                            checkAccount()
+                            if (timingJournal.records().none { it.op.entityId == newId })
+                                timingSync.enqueue(timingOrderOperation(newId, null, timings))
+                            photo?.let {
+                                val id = cachePickedTravelPhoto(coverMedia, newId, "stop", "destination", it)
                                 checkAccount()
-                                if (created != null) {
-                                    if (journal.records().none { it.op.entityId == newId }) sync.enqueue(created)
-                                    if (detailJournal.records().none { it.op.entityId == newId }) detailSync.enqueue(checkNotNull(dates))
-                                } else {
-                                    checkNotNull(opened)
-                                    val remote = access?.takeIf { online }?.let { verified ->
-                                        check(verified.owner.subject == owner.subject)
-                                        GoogleDriveTransport(verified.token, travel = true)
+                                val current = projectTripCover(coverJournal.records(), newId)
+                                if (current.attachmentId != id)
+                                    coverSync.editTripCover(null, newId, current.heads, id, ::checkAccount)
+                            }
+                            checkAccount()
+                            if (journal.records().none { it.op.entityId == newId }) sync.enqueue(created)
+                        } else {
+                            checkNotNull(opened)
+                            val remote = access?.takeIf { online && it.owner.subject == owner.subject }
+                                ?.let { GoogleDriveTransport(it.token, travel = true) }
+                            sync.editTrip(remote, opened.key, checkNotNull(previous).key, trip, ::checkAccount)
+                        }
+                    }
+                    trips = read()
+                    detailRecords = withContext(Dispatchers.IO) { checkAccount(); detailJournal.records() }
+                    stopRecords = withContext(Dispatchers.IO) { checkAccount(); stopJournal.records() }
+                    timingRecords = withContext(Dispatchers.IO) { checkAccount(); timingJournal.records() }
+                    coverRecords = withContext(Dispatchers.IO) { checkAccount(); coverJournal.records() }
+                    if (created != null) detailFor = created.entityId
+                    editor = null
+                    stopRevision++; timingRevision++; coverRevision++; revision++
+                } catch (e: CancellationException) { throw e }
+                catch (_: DriveTripStaleException) { staleEdit = true; revision++ }
+                catch (e: DriveHttpException) { saveFailed = true; if (e.status == 401) renewAccess() }
+                catch (_: Exception) { saveFailed = true }
+                finally { saving = false }
+            }
+        }
+        Dialog(onDismissRequest = { if (!saving) editor = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { editor = null }, enabled = !saving) { Icon(Icons.Rounded.ArrowBack, stringResource(android.R.string.cancel)) }
+                        Text(stringResource(if (opened == null) R.string.carluz_travel_add else R.string.carluz_travel_edit),
+                            Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        TextButton(onClick = ::persist, enabled = canSave) { Text(stringResource(R.string.carluz_travel_save)) }
+                    }
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (opened == null) {
+                            // Shrink the cover in the keyboard viewport instead of hiding the current field.
+                            val keyboard = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+                            Surface(onClick = { picker.launch("image/*") }, enabled = editing && !photoLoading,
+                                shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                Box(Modifier.fillMaxWidth().height(if (keyboard) 80.dp else 148.dp), contentAlignment = Alignment.Center) {
+                                    photo?.let { Image(it.preview, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
+                                    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .9f)) {
+                                        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.CameraAlt, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+                                            Text(stringResource(R.string.carluz_travel_cover_label))
+                                        }
                                     }
-                                    sync.editTrip(remote,
-                                        opened.key, checkNotNull(previous).key, trip, ::checkAccount)
                                 }
                             }
-                            if (created != null) {
-                                detailFor = null
-                                setupFor = created.entityId
+                            if (photoLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TravelDateButton(startDate, R.string.carluz_travel_period_start, editing, { startDate = it }, Modifier.weight(1f))
+                                TravelDateButton(endDate, R.string.carluz_travel_period_end, editing, { endDate = it }, Modifier.weight(1f))
                             }
-                            editor = null
-                            revision++
-                        } catch (e: CancellationException) { throw e }
-                        catch (_: DriveTripStaleException) { staleEdit = true; revision++ }
-                        catch (e: DriveHttpException) {
-                            saveFailed = true
-                            if (e.status == 401) renewAccess()
                         }
-                        catch (_: Exception) { saveFailed = true }
-                        finally { saving = false }
+                        OutlinedTextField(title, { title = it.take(DRIVE_TRIP_FIELD_LIMIT) }, Modifier.fillMaxWidth(), singleLine = true,
+                            enabled = editing, label = { Text(stringResource(R.string.carluz_travel_name)) }, shape = RoundedCornerShape(16.dp))
+                        nodes.forEachIndexed { index, node ->
+                            key(node.first) {
+                                TravelRouteNode(
+                                    when (node.first) { "origin" -> R.string.carluz_travel_origin; "destination" -> R.string.carluz_travel_destination; else -> R.string.carluz_travel_stop_place },
+                                    node.second, editing, { value ->
+                                        when (node.first) {
+                                            "origin" -> origin = value
+                                            "destination" -> destination = value
+                                            else -> stops.indexOfFirst { it.id == node.first }.takeIf { it >= 0 }?.let { stops[it] = stops[it].copy(place = value) }
+                                        }
+                                    }, if (node.first == "origin" || node.first == "destination") null else { { stops.removeAll { it.id == node.first } } }
+                                )
+                                if (opened == null && index < edgeKeys.size) {
+                                    val edge = edgeKeys[index]
+                                    Column(Modifier.padding(start = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        val leg = legs[edge] ?: TravelLegDraft()
+                                        AssistChip(onClick = { expanded = if (expanded == edge) null else edge },
+                                            label = { Text(leg.company.ifBlank { stringResource(R.string.carluz_travel_company) }) },
+                                            leadingIcon = { Icon(Icons.Rounded.Flight, null, Modifier.size(18.dp)) },
+                                            trailingIcon = { Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp)) })
+                                        if (expanded == edge) TravelLegFields(leg, editing) { legs[edge] = it }
+                                    }
+                                }
+                            }
+                        }
+                        if (opened == null) TextButton(enabled = editing && stops.size < 50, onClick = {
+                            stops.add(DriveStop(java.util.UUID.randomUUID().toString(), ""))
+                        }) { Icon(Icons.Rounded.Add, null); Text(stringResource(R.string.carluz_travel_stop_add)) }
+                        if (stale || saveFailed) Text(stringResource(if (stale) R.string.carluz_travel_edit_stale else R.string.carluz_travel_save_error), color = MaterialTheme.colorScheme.error)
+                        else if (localSave) Text(stringResource(R.string.carluz_travel_edit_offline), style = MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.height(16.dp))
                     }
-                }) { Text(stringResource(R.string.carluz_travel_save)) }
-            },
-            dismissButton = { TextButton(onClick = { editor = null }, enabled = !saving) {
-                Text(stringResource(android.R.string.cancel))
-            } },
-        )
-    }
-}
-
-
-@Composable
-private fun TravelCoverPreview(repo: TravelMediaRepository, tripId: String, attachmentId: String, revision: Int) {
-    // Use cached image bytes only. The list does not fetch full photos from Drive.
-    var picture by remember(repo, tripId, attachmentId) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(repo, tripId, attachmentId, revision) {
-        picture = try {
-            withContext(Dispatchers.IO) {
-                val record = repo.list(tripId).singleOrNull {
-                    it.info.attachmentId == attachmentId && it.offline && it.info.mime.startsWith("image/")
                 }
-                record?.let { decodeTravelMediaImage(repo.content(it, null, pin = false)) }
             }
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { null }
-    }
-    picture?.let {
-        Image(it, stringResource(R.string.carluz_travel_cover_label),
-            Modifier.fillMaxWidth().height(128.dp), contentScale = ContentScale.Crop)
+        }
     }
 }
+
