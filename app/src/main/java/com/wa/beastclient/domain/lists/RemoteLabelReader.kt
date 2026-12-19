@@ -8,8 +8,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Serialize native reads from the editor and periodic refresh. Only explicit user refresh
- * may rebuild an uninitialized baseline. Automatic refresh reads the committed local projection. */
+/** Serialize native reads. Periodic refresh reads the local projection; initial setup
+ * may request one baseline read for an uninitialized account. */
 internal object RemoteLabelReader {
     private val lock = Mutex()
     suspend fun read(context: Context, accountId: String, generation: Long, rebuild: Boolean): RemoteLabelSnapshot =

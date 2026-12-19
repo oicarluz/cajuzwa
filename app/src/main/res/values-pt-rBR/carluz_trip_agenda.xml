@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="carluz_trip_agenda_title">Atividades e hotéis</string>
+  <string name="carluz_trip_agenda_activity">Atividade</string>
+  <string name="carluz_trip_agenda_stay">Hotel</string>
+  <string name="carluz_trip_agenda_add">Nova atividade ou hotel</string>
+  <string name="carluz_trip_agenda_edit">Editar item</string>
+  <string name="carluz_trip_agenda_delete">Remover item</string>
+  <string name="carluz_trip_agenda_name">Nome</string>
+  <string name="carluz_trip_agenda_address">Endereço</string>
+  <string name="carluz_trip_agenda_link">Link</string>
+  <string name="carluz_trip_agenda_link_open">Abrir link</string>
+  <string name="carluz_trip_agenda_start">Início (AAAA-MM-DD HH:mm)</string>
+  <string name="carluz_trip_agenda_end">Término (AAAA-MM-DD HH:mm)</string>
+  <string name="carluz_trip_agenda_check_in">Check-in (AAAA-MM-DD HH:mm)</string>
+  <string name="carluz_trip_agenda_check_out">Check-out (AAAA-MM-DD HH:mm)</string>
+  <string name="carluz_trip_agenda_offset">Fuso UTC (ex.: -03:00)</string>
+  <string name="carluz_trip_agenda_done">Concluído</string>
+  <string name="carluz_trip_agenda_missing_stop">Parada removida ou indisponível</string>
+  <string name="carluz_trip_agenda_route_pending">Algumas paradas não estão disponíveis. Os itens cadastrados foram mantidos.</string>
+  <string name="carluz_trip_agenda_past">Já aconteceu</string>
+  <string name="carluz_trip_agenda_no_date">Sem data</string>
+  <string name="carluz_trip_agenda_day">%1$s %2$s · %3$d</string>
+  <string name="carluz_trip_agenda_conflict">As versões salvas são diferentes. Nenhuma foi sobrescrita.</string>
+    <string name="carluz_trip_agenda_next">A seguir</string>
+    <string name="carluz_trip_agenda_underway">Em andamento</string>
+    <string name="carluz_trip_agenda_flight">Voo</string>
+    <string name="carluz_trip_agenda_flight_checkin">Check-in do voo</string>
+    <string name="carluz_trip_agenda_boarding">Embarque</string>
+    <string name="carluz_trip_agenda_departure">Partida</string>
+</resources>

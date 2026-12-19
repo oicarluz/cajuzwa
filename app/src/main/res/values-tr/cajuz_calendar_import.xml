@@ -1,0 +1,8 @@
+<resources>
+    <string name="cajuz_import_details">Ayrıntıları göster</string>
+    <string name="cajuz_import_unknown">Kaynak eksik etkinlikleri belirtmedi. Eşitlemek için aşağı çekin.</string>
+    <string name="cajuz_import_recurring">Tekrarlama desteklenmiyor</string>
+    <string name="cajuz_import_invalid">Eksik veya geçersiz etkinlik bilgileri</string>
+    <string name="cajuz_import_duplicate">Yinelenen kayıt</string>
+    <string name="cajuz_import_limit">İçe aktarma sınırına ulaşıldı. Diğer etkinlikler denetlenemedi.</string>
+</resources>

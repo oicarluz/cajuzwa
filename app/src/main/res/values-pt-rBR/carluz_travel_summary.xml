@@ -1,0 +1,19 @@
+<resources>
+    <string name="carluz_travel_summary">Roteiro</string>
+    <string name="carluz_travel_summary_local">Dados salvos neste aparelho</string>
+    <string name="carluz_travel_summary_offline">Sem internet • dados salvos</string>
+    <string name="carluz_travel_summary_unavailable">Ainda não disponível neste aparelho.</string>
+    <string name="carluz_travel_summary_conflict">Resolva o conflito de versões para ver esta seção.</string>
+    <string name="carluz_travel_summary_incomplete">O histórico salvo está incompleto.</string>
+    <string name="carluz_travel_summary_next_leg">Próximo trecho</string>
+    <string name="carluz_travel_summary_current_leg">Trecho em andamento</string>
+    <string name="carluz_travel_summary_no_leg">Nenhum próximo trecho nos dados salvos.</string>
+    <string name="carluz_travel_summary_appointments">Próximos compromissos</string>
+    <string name="carluz_travel_summary_no_appointment">Nenhum próximo compromisso nos dados salvos.</string>
+    <string name="carluz_travel_summary_route">Trajeto</string>
+    <string name="carluz_travel_summary_scheduled">Trechos com horário</string>
+    <string name="carluz_travel_summary_no_scheduled">Nenhum trecho com horário nos dados salvos.</string>
+    <string name="carluz_travel_summary_copy">Copiar roteiro</string>
+    <string name="carluz_travel_summary_copied">Roteiro copiado.</string>
+    <string name="carluz_travel_summary_copy_failed">Não foi possível copiar o roteiro.</string>
+</resources>

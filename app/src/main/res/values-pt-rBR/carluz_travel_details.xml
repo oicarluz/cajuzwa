@@ -1,0 +1,10 @@
+<resources>
+    <string name="carluz_travel_period_start">Início (AAAA-MM-DD)</string>
+    <string name="carluz_travel_period_end">Fim (AAAA-MM-DD)</string>
+    <string name="carluz_travel_company">Companhia de transporte</string>
+    <string name="carluz_travel_leg_info">Informações do trecho</string>
+    <string name="carluz_travel_details_invalid">Informe um período válido e revise os trechos.</string>
+    <string name="carluz_travel_hotel_price">Valor da hospedagem (R$)</string>
+    <string name="carluz_travel_setup">Capa e escalas</string>
+    <string name="carluz_travel_open_itinerary">Abrir roteiro</string>
+</resources>

@@ -1,0 +1,2 @@
+# 0.1.84 — limpeza física
+Remoção de adaptadores e telas escolares, recursos, testes exclusivos e código de rede. Notas locais movidas para pacote pessoal sem alterar alias, caminho, formato ou chave. Ações de salvar nota e lembretes preservadas; criação de tarefa escolar retirada. Dados remotos e credenciais antigas não apagados. Auditoria textual obrigatória no CI; ainda é necessário validar o binário e testar em dispositivo. Nenhuma alteração no motor WhatsApp.

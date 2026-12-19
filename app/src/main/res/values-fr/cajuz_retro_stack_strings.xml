@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_retro_open_blocks">Jouer à Empile-Caisses</string>
+    <string name="cajuz_retro_blocks">Empile-Caisses</string>
+    <string name="cajuz_retro_stack_score">Points : %1$d · Lignes : %2$d</string>
+    <string name="cajuz_retro_crushed">Une caisse est tombée sur toi !</string>
+    <string name="cajuz_retro_stack_full">Les caisses ont atteint le plafond !</string>
+    <string name="cajuz_retro_stack_controls">Pousse les caisses, saute et complète les lignes.</string>
+    <string name="cajuz_retro_jump">Sauter</string>
+</resources>

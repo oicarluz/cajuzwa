@@ -55,11 +55,11 @@ import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.drafts.ChatDraftManager
 import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.ChatListStore
+import com.wa.beastclient.domain.lists.verifiedWhatsAppChatLists
 import com.wa.beastclient.domain.lists.ActiveRemoteLabels
 import com.wa.beastclient.domain.lists.RemoteLabelReader
 import com.wa.beastclient.domain.lists.RemoteLabelRefreshKey
 import com.wa.beastclient.domain.lists.canAcceptRemoteRefresh
-import com.wa.beastclient.domain.lists.RemoteLabelSnapshot
 import com.wa.beastclient.domain.lists.RemoteLabelState
 import com.wa.beastclient.domain.lists.RemoteLabelPolicyStore
 import com.wa.beastclient.domain.lists.remoteChatLists
@@ -88,10 +88,12 @@ import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.components.StagedOutboundMedia
 import com.wa.beastclient.ui.components.probeVideoMetadata
 import com.wa.beastclient.ui.theme.LocaleHelper
-import com.wa.beastclient.ui.theme.WuppThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOn
 import com.wa.beastclient.core.flow.throttleLatest
 import java.util.concurrent.ConcurrentHashMap
@@ -265,9 +267,14 @@ internal fun filterHomeThreads(
     followUps: Map<String, FollowUpState> = emptyMap()
 ): List<ChatEntity> {
     val pnToLid = if (listJids != null && lidToPn.isNotEmpty()) lidToPn.entries.associate { (k, v) -> v to k } else emptyMap()
+    val protectedAliases = if (chip == HomeFilterChip.LOCKED) emptySet() else
+        com.wa.beastclient.ui.screens.cajuzSearchProtectedIdentities(
+            chats.asSequence().filter { it.isLocked }.map { it.jid }.toList(), lidToPn
+        )
     val chatThreads = chats.filter {
         // Communities live in their own tab; if that tab is hidden they show here instead (#395).
         (!it.isCommunityParent || (includeCommunityParents && it.isGroup)) &&
+            com.wa.beastclient.ui.screens.searchIdentity(it.jid) !in protectedAliases &&
             !it.jid.endsWith("@newsletter") &&
             it.jid != "status@broadcast" &&
             !it.jid.endsWith("@broadcast") &&
@@ -280,23 +287,20 @@ internal fun filterHomeThreads(
     } else {
         chip
     }
-    // Inbox is the intersection of labeled and unread chats. Label selection and search
-    // bypass this rule; neither modifies WhatsApp read state or label membership.
+    // Inbox follows read state, regardless of label membership. A selected label or search
+    // remains an independent way to browse conversations.
     val restrictInbox = effectiveChip == HomeFilterChip.INBOX && listJids == null && query.isBlank()
-    fun canonical(jid: String) = lidToPn[jid]?.takeIf { it.isNotBlank() } ?: jid
-    val labeledJids = if (restrictInbox) smartLists.flatMap { it.chatJids }.map(::canonical).toHashSet() else emptySet()
     val byChip = when (effectiveChip) {
         HomeFilterChip.INBOX -> chatThreads.filter { chat ->
-            (!hideLocked || !chat.isLocked) && (!restrictInbox ||
-                (chat.unreadCount > 0 && canonical(chat.jid) in labeledJids))
+            !chat.isLocked && (!restrictInbox || chat.unreadCount > 0)
         }
-        HomeFilterChip.ALL -> chatThreads.filter { !hideLocked || !it.isLocked }
-        HomeFilterChip.UNREAD -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.unreadCount > 0 }
-        HomeFilterChip.FAVORITES -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.isFavorite }
-        HomeFilterChip.GROUPS -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.isGroup }
+        HomeFilterChip.ALL -> chatThreads.filter { !it.isLocked }
+        HomeFilterChip.UNREAD -> chatThreads.filter { !it.isLocked && it.unreadCount > 0 }
+        HomeFilterChip.FAVORITES -> chatThreads.filter { !it.isLocked && it.isFavorite }
+        HomeFilterChip.GROUPS -> chatThreads.filter { !it.isLocked && it.isGroup }
         HomeFilterChip.LOCKED -> if (hideLocked) emptyList() else chatThreads.filter { it.isLocked }
-        HomeFilterChip.DELETED -> chatThreads.filter { (!hideLocked || !it.isLocked) && (it.hasDeletedMessages || it.lastMessageIsDeleted) }
-        HomeFilterChip.EDITED -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.hasEditedMessages }
+        HomeFilterChip.DELETED -> chatThreads.filter { !it.isLocked && (it.hasDeletedMessages || it.lastMessageIsDeleted) }
+        HomeFilterChip.EDITED -> chatThreads.filter { !it.isLocked && it.hasEditedMessages }
     }.let { rows ->
         // One of your own lists (#279). A chat saved under its phone number still matches after
         // it moves to its @lid id, and the other way round.
@@ -468,71 +472,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val localChatLists: StateFlow<List<ChatList>> = ChatListStore.observe(appContext)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     private val remoteLabels = MutableStateFlow<ActiveRemoteLabels?>(null)
-    private val remotePolicyRevision = MutableStateFlow(0L)
-    val remoteLabelsEnabled: StateFlow<Boolean> = combine(remoteLabels, activeAccountId, accountGeneration) { remote, account, generation ->
-        remote != null && remote.accountId == account && remote.generation == generation
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    val chatLists: StateFlow<List<ChatList>> = combine(localChatLists, remoteLabels, activeAccountId, accountGeneration, bridgeStatus) { local, remote, account, generation, status ->
-        if (remote == null || remote.accountId != account || remote.generation != generation) {
-            val identity = AccountManager.getActiveAccount().ownJid
-            if (RemoteLabelPolicyStore.isEnabled(appContext, account, identity)) emptyList() else local
-        }
-        else if (status.connectionState != "CONNECTED" || !status.isLoggedIn ||
-            AccountManager.getActiveAccount().ownJid != remote.identity) emptyList()
-        else remote.lists
+    val chatLists: StateFlow<List<ChatList>> = combine(remoteLabels, activeAccountId, accountGeneration, accounts) { remote, account, generation, registered ->
+        verifiedWhatsAppChatLists(remote, account, generation, registered.firstOrNull { it.id == account }?.ownJid.orEmpty())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    internal fun applyRemoteLabels(account: String, generation: Long, identity: String, snapshot: RemoteLabelSnapshot, policies: Map<String, InboxVisibility>): Boolean {
-        if (snapshot.state != RemoteLabelState.SYNCED || identity.isBlank() ||
-            activeAccountId.value != account || accountGeneration.value != generation ||
-            AccountManager.getActiveAccount().ownJid != identity ||
-            bridgeStatus.value.connectionState != "CONNECTED" || !bridgeStatus.value.isLoggedIn) return false
-        if (!RemoteLabelPolicyStore.save(appContext, account, generation, identity, policies)) return false
-        // The dialog's snapshot may be stale while the user edits policies.
-        // Suspend filtering until the refresh loop reads current verified memberships.
-        remoteLabels.value = ActiveRemoteLabels(account, generation, identity, emptyList())
-        remotePolicyRevision.value += 1
-        _selectedListId.value = null
-        _selectedGroupsListId.value = null
-        _selectedFilter.value = HomeFilterChip.INBOX
-        _selectedGroupsFilter.value = HomeFilterChip.INBOX
-        return true
-    }
-
-    internal fun invalidateRemoteLabels(account: String, generation: Long) {
-        val current = remoteLabels.value ?: return
-        if (current.accountId == account && current.generation == generation)
-            remoteLabels.value = current.copy(lists = emptyList())
-    }
-
-    internal fun disableRemoteLabels() {
-        val account = activeAccountId.value
-        val generation = accountGeneration.value
-        val identity = AccountManager.getActiveAccount().ownJid
-        if (!RemoteLabelPolicyStore.disable(appContext, account, generation, identity)) {
-            showToast(appString(R.string.cajuz_productivity_save_failed))
-            return
-        }
-        remoteLabels.value = null
-        remotePolicyRevision.value += 1
-        _selectedListId.value = null
-        _selectedGroupsListId.value = null
-    }
 
     private fun currentRemoteRefreshKey(): RemoteLabelRefreshKey =
         RemoteLabelRefreshKey(activeAccountId.value, accountGeneration.value,
             AccountManager.getActiveAccount().ownJid,
-            bridgeStatus.value.connectionState == "CONNECTED" && bridgeStatus.value.isLoggedIn,
-            remotePolicyRevision.value)
+            bridgeStatus.value.connectionState == "CONNECTED" && bridgeStatus.value.isLoggedIn)
 
     private fun reconcileRemoteProjection(key: RemoteLabelRefreshKey, lists: List<ChatList>) {
         remoteLabels.value = ActiveRemoteLabels(key.accountId, key.generation, key.identity, lists)
         val ids = lists.mapTo(hashSetOf()) { it.id }
-        if (_selectedListId.value?.let { isRemoteChatListId(it) && it !in ids } == true) {
+        if (_selectedListId.value?.let { it !in ids && (isRemoteChatListId(it) || lists.isNotEmpty()) } == true) {
             _selectedListId.value = null
             _selectedFilter.value = HomeFilterChip.INBOX
         }
-        if (_selectedGroupsListId.value?.let { isRemoteChatListId(it) && it !in ids } == true) {
+        if (_selectedGroupsListId.value?.let { it !in ids && (isRemoteChatListId(it) || lists.isNotEmpty()) } == true) {
             _selectedGroupsListId.value = null
             _selectedGroupsFilter.value = HomeFilterChip.INBOX
         }
@@ -550,7 +506,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _homeSearchQuery = MutableStateFlow("")
     val homeSearchQuery: StateFlow<String> = _homeSearchQuery.asStateFlow()
 
-    private val _rawFtsSearchResults = MutableStateFlow<List<MessageEntity>>(emptyList())
 
     private val _bulkVerifyOutput = MutableStateFlow<String?>(null)
     val bulkVerifyOutput: StateFlow<String?> = _bulkVerifyOutput.asStateFlow()
@@ -610,28 +565,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             combine(activeAccountId, accountGeneration, accounts,
                 bridgeStatus.map { it.connectionState == "CONNECTED" && it.isLoggedIn }.distinctUntilChanged(),
-                remotePolicyRevision
-            ) { account, generation, registered, connected, revision ->
-                RemoteLabelRefreshKey(account, generation, registered.firstOrNull { it.id == account }?.ownJid.orEmpty(), connected, revision)
+            ) { account, generation, registered, connected ->
+                RemoteLabelRefreshKey(account, generation, registered.firstOrNull { it.id == account }?.ownJid.orEmpty(), connected)
             }.distinctUntilChanged().collectLatest { key ->
                 if (key != currentRemoteRefreshKey()) return@collectLatest
-                if (!RemoteLabelPolicyStore.isEnabled(appContext, key.accountId, key.identity)) {
-                    remoteLabels.value = null
-                    return@collectLatest
-                }
                 val prior = remoteLabels.value
-                if (!key.connected || prior == null || prior.accountId != key.accountId ||
-                    prior.generation != key.generation || prior.identity != key.identity) {
+                if (prior != null && (prior.accountId != key.accountId ||
+                    prior.generation != key.generation || prior.identity != key.identity)) {
                     reconcileRemoteProjection(key, emptyList())
                 }
-                if (!key.connected) return@collectLatest
-                while (canAcceptRemoteRefresh(key, currentRemoteRefreshKey()) &&
-                    RemoteLabelPolicyStore.isEnabled(appContext, key.accountId, key.identity)) {
-                    val result = RemoteLabelReader.read(appContext, key.accountId, key.generation, rebuild = false)
-                    if (!canAcceptRemoteRefresh(key, currentRemoteRefreshKey()) ||
-                        !RemoteLabelPolicyStore.isEnabled(appContext, key.accountId, key.identity)) break
-                    val policies = RemoteLabelPolicyStore.read(appContext, key.accountId, key.identity)
-                    reconcileRemoteProjection(key, remoteChatLists(result, policies))
+                var nextBaselineAt = 0L
+                while (canAcceptRemoteRefresh(key, currentRemoteRefreshKey())) {
+                    var result = RemoteLabelReader.read(appContext, key.accountId, key.generation, rebuild = false)
+                    if (!canAcceptRemoteRefresh(key, currentRemoteRefreshKey())) break
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (result.state == RemoteLabelState.UNINITIALIZED && now >= nextBaselineAt) {
+                        nextBaselineAt = now + 120_000L
+                        result = RemoteLabelReader.read(appContext, key.accountId, key.generation, rebuild = true)
+                    }
+                    if (!canAcceptRemoteRefresh(key, currentRemoteRefreshKey())) break
+                    // A transient native error must not erase the same session's verified labels.
+                    if (result.state == RemoteLabelState.SYNCED) {
+                        val policies = RemoteLabelPolicyStore.read(appContext, key.accountId, key.identity)
+                        reconcileRemoteProjection(key, remoteChatLists(result, policies))
+                    }
                     delay(15_000L)
                 }
             }
@@ -641,7 +598,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 synchronized(pagerFlowCache) {
                     pagerFlowCache.clear()
                 }
-                _rawFtsSearchResults.value = emptyList()
                 _homeSearchQuery.value = ""
                 _bulkVerifyOutput.value = null
                 AppLockManager.setLockedChatsRevealed(false)
@@ -669,11 +625,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .map { StealthMatrixManager.computeHeartbeatStatus(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StealthMatrixManager.computeHeartbeatStatus())
 
-    private val allChatsIncludingArchived: StateFlow<List<ChatEntity>> = activeDaoFlow
-        .flatMapLatest { it.observeChats(true) }
-        .throttleLatest(DB_LIST_THROTTLE_MS)
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    private data class HomeThreadSnapshot(
+        val generation: Long,
+        val rows: List<ChatEntity> = emptyList(),
+        val loaded: Boolean = false,
+        val failed: Boolean = false
+    )
+
+    private val homeThreads: StateFlow<HomeThreadSnapshot> = accountGeneration
+        .flatMapLatest { generation ->
+            flow {
+                emit(HomeThreadSnapshot(generation))
+                emitAll(dao.observeChats(true).map { HomeThreadSnapshot(generation, it, loaded = true) })
+            }.catch { emit(HomeThreadSnapshot(generation, failed = true)) }
+        }.throttleLatest(DB_LIST_THROTTLE_MS).flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Lazily, HomeThreadSnapshot(-1))
+
+    private val allChatsIncludingArchived: StateFlow<List<ChatEntity>> = homeThreads
+        .map { it.rows }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     init {
         // Settings restored from a backup can name chats that were not synced yet. Apply those
@@ -705,13 +674,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    val hiddenLockedJids: StateFlow<Set<String>> = combine(
-        allChatsIncludingArchived,
-        appLockConfig,
-        lockedChatsRevealed
-    ) { chats, lockCfg, revealed ->
-        if (!AppLockManager.shouldHideLockedChats(lockCfg, revealed)) emptySet()
-        else chats.asSequence()
+    val hiddenLockedJids: StateFlow<Set<String>> = allChatsIncludingArchived.map { chats ->
+        chats.asSequence()
             .filter { it.isLocked }
             .flatMap { chat ->
                 val bare = chat.jid.substringBefore("@").substringBefore(":")
@@ -720,13 +684,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .toSet()
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Lazily, emptySet())
 
-    val ftsSearchResults: StateFlow<List<MessageEntity>> = combine(
-        _rawFtsSearchResults,
-        hiddenLockedJids
-    ) { hits, hiddenJids ->
-        if (hiddenJids.isEmpty()) hits
-        else hits.filter { it.chatJid !in hiddenJids && it.chatJid.substringBefore("@").substringBefore(":") !in hiddenJids }
-    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    /** Status search reads local results without changing the Conversations filter or scroll state. */
+    internal fun observeCajuzSearch(query: String): Flow<com.wa.beastclient.ui.screens.CajuzSearchResults> {
+        val cleaned = query.trim()
+        if (cleaned.isEmpty()) return flowOf(com.wa.beastclient.ui.screens.CajuzSearchResults())
+        val words = Regex("[\\p{L}\\p{N}]+").findAll(cleaned).take(12)
+            .map { it.value }.filter { it.length >= 2 }.joinToString(" ") { "$it*" }
+        return activeDaoFlow.flatMapLatest { searchDao ->
+            val hits = if (words.isEmpty()) flowOf(emptyList()) else
+                searchDao.observeHomeMessageSearch(words).catch { emit(emptyList()) }
+            combine(searchDao.observeChats(true), searchDao.observeContacts(), hits) { threads, contacts, messages ->
+                com.wa.beastclient.ui.screens.buildCajuzSearchResults(
+                    cleaned, threads, contacts, messages, WaRealtimeService.persistedLidToPn
+                )
+            }
+        }.catch { emit(com.wa.beastclient.ui.screens.CajuzSearchResults()) }.flowOn(Dispatchers.Default)
+    }
+
+    private data class StatusSearchInput(val generation: Long, val query: String)
+    internal data class StatusSearchProjection(
+        val generation: Long,
+        val query: String,
+        val results: com.wa.beastclient.ui.screens.CajuzSearchResults
+    )
+
+    private val _statusSearchInput = MutableStateFlow(StatusSearchInput(-1, ""))
+    internal val statusSearchQuery = combine(_statusSearchInput, accountGeneration) { input, generation ->
+        input.query.takeIf { input.generation == generation }.orEmpty()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    internal fun updateStatusSearch(query: String) {
+        _statusSearchInput.value = StatusSearchInput(accountGeneration.value, query.take(180))
+    }
+    internal val statusSearchProjection: StateFlow<StatusSearchProjection?> =
+        combine(_statusSearchInput, accountGeneration) { input, generation ->
+            input.takeIf { it.generation == generation && it.query.isNotBlank() }
+        }.flatMapLatest { input ->
+            if (input == null) flowOf<StatusSearchProjection?>(null)
+            else flow<StatusSearchProjection?> {
+                // Cancel superseded work and don't replace the last good result on route disposal.
+                kotlinx.coroutines.delay(120)
+                emitAll(observeCajuzSearch(input.query).map { StatusSearchProjection(input.generation, input.query, it) })
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val allContacts: StateFlow<List<ContactEntity>> = activeDaoFlow
         .flatMapLatest { it.observeContacts() }
@@ -830,12 +829,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     /** Chats-only / groups-only / everything, depending on which tab opened the Archived screen. */
-    val archivedScreenGroupFilter: StateFlow<Boolean?> = combine(
-        _archivedScreenGroupFilter,
-        stealthConfig
-    ) { requested, stealth ->
-        resolveArchivedGroupFilter(stealth.separateGroupsAndChats, requested)
-    }.stateIn(viewModelScope, SharingStarted.Lazily, null)
+    val archivedScreenGroupFilter: StateFlow<Boolean?> = _archivedScreenGroupFilter.asStateFlow()
 
     /** What the Archived screen lists right now. */
     val archivedChats: StateFlow<List<ChatEntity>> = combine(
@@ -867,58 +861,83 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .distinctUntilChanged()
 
     private val homeFilterCriteria = combine(
-        allChats,
-        _homeSearchQuery,
+        homeThreads,
         appLockConfig,
         lockedChatsRevealed,
         localPinnedChats
-    ) { chats, query, lockCfg, revealed, localPins ->
-        QuadFilterState(inheritCommunityAvatars(applyLocalPins(chats, localPins, WaRealtimeService.persistedLidToPn)), query, AppLockManager.shouldHideLockedChats(lockCfg, revealed))
+    ) { snapshot, lockCfg, revealed, localPins ->
+        QuadFilterState(
+            inheritCommunityAvatars(applyLocalPins(snapshot.rows, localPins, WaRealtimeService.persistedLidToPn)),
+            "",
+            AppLockManager.shouldHideLockedChats(lockCfg, revealed),
+            snapshot,
+            com.wa.beastclient.ui.screens.cajuzSearchProtectedIdentities(
+                snapshot.rows.filter { it.isLocked }.map { it.jid }, WaRealtimeService.persistedLidToPn
+            )
+        )
     }
 
     private data class QuadFilterState(
         val chats: List<ChatEntity>,
         val query: String,
-        val hideLocked: Boolean
+        val hideLocked: Boolean,
+        val snapshot: HomeThreadSnapshot,
+        val protectedIdentities: Set<String>
     )
 
-    /** True when the Communities tab is hidden, so communities join the chat/group lists. */
-    private val communitiesTabHidden = com.wa.beastclient.domain.appearance.HomeAppearanceManager.config
-        .map { COMMUNITIES_TAB_ID in it.hiddenNavTabs }
+    /** If Chats is hidden, its Communities view is unavailable and parents can join Groups. */
+    private val communitiesViewUnavailable = com.wa.beastclient.domain.appearance.HomeAppearanceManager.config
+        .map { 0 in it.hiddenNavTabs }
         .distinctUntilChanged()
 
     /** The chats of the selected list, or null when no list is selected (or it was deleted). */
     private fun selectedListJids(lists: List<ChatList>, id: String?): Set<String>? =
         id?.let { wanted -> lists.firstOrNull { it.id == wanted }?.chatJids?.toSet() ?: if (isRemoteChatListId(wanted)) emptySet() else null }
 
-    val filteredChats: StateFlow<List<ChatEntity>> = combine(
+    data class HomeChatProjection(
+        val chip: HomeFilterChip,
+        val labelId: String?,
+        val rows: List<ChatEntity>,
+        val generation: Long = -1,
+        val loaded: Boolean = false,
+        val failed: Boolean = false,
+        val hasCachedThreads: Boolean = false
+    )
+
+    val filteredChats: StateFlow<HomeChatProjection> = combine(
         homeFilterCriteria,
         _selectedFilter,
-        stealthConfig,
-        communitiesTabHidden,
-        combine(chatLists, _selectedListId, followUps) { lists, id, states -> Triple(lists, selectedListJids(lists, id), states) }
-    ) { state, chip, stealth, showCommunities, listSelection ->
-        val groupFilter = if (stealth.separateGroupsAndChats) false else null
-        filterHomeThreads(
-            state.chats, chip, state.query, state.hideLocked,
-            groupFilter = groupFilter,
-            includeCommunityParents = showCommunities,
-            listJids = listSelection.second,
+        communitiesViewUnavailable,
+        combine(chatLists, _selectedListId, followUps) { lists, id, states -> Triple(lists, id, states) }
+    ) { state, chip, showCommunities, listSelection ->
+        // Build the guard from archived records too: a visible alias can belong to a locked archive.
+        val safeRows = if (chip == HomeFilterChip.LOCKED) state.chats else state.chats.filterNot { thread ->
+            thread.isArchived || com.wa.beastclient.ui.screens.searchIdentity(thread.jid) in state.protectedIdentities
+        }
+        val rows = filterHomeThreads(
+            safeRows,
+            chip, state.query, state.hideLocked,
+            includeCommunityParents = chip == HomeFilterChip.LOCKED || showCommunities,
+            listJids = selectedListJids(listSelection.first, listSelection.second),
             lidToPn = WaRealtimeService.persistedLidToPn,
             smartLists = listSelection.first,
             followUps = listSelection.third
         )
-    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+        HomeChatProjection(chip, listSelection.second, rows,
+            generation = state.snapshot.generation, loaded = state.snapshot.loaded,
+            failed = state.snapshot.failed, hasCachedThreads = state.snapshot.rows.isNotEmpty())
+    }.stateIn(viewModelScope, SharingStarted.Lazily, HomeChatProjection(HomeFilterChip.INBOX, null, emptyList()))
 
     val homeUnreadCounts: StateFlow<HomeUnreadCounts> = combine(
         homeFilterCriteria,
-        stealthConfig,
-        communitiesTabHidden
-    ) { state, stealth, showCommunities ->
+        communitiesViewUnavailable
+    ) { state, showCommunities ->
         computeHomeUnreadCounts(
-            chats = state.chats,
+            chats = state.chats.filterNot {
+                it.isArchived || com.wa.beastclient.ui.screens.searchIdentity(it.jid) in state.protectedIdentities
+            },
             hideLocked = state.hideLocked,
-            separateGroupsAndChats = stealth.separateGroupsAndChats,
+            separateGroupsAndChats = false,
             includeCommunityParents = showCommunities
         )
     }.distinctUntilChanged()
@@ -928,11 +947,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val filteredGroups: StateFlow<List<ChatEntity>> = combine(
         homeFilterCriteria,
         _selectedGroupsFilter,
-        communitiesTabHidden,
+        communitiesViewUnavailable,
         combine(chatLists, _selectedGroupsListId, followUps) { lists, id, states -> Triple(lists, selectedListJids(lists, id), states) }
     ) { state, chip, showCommunities, listSelection ->
         filterHomeThreads(
-            state.chats, chip, state.query, state.hideLocked,
+            state.chats.filter { chip == HomeFilterChip.LOCKED || !it.isArchived },
+            chip, state.query, state.hideLocked,
             groupFilter = true,
             includeCommunityParents = showCommunities,
             listJids = listSelection.second,
@@ -1082,28 +1102,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateHomeSearch(query: String) {
-        if (AppLockManager.config.value.hasSecretCode &&
-            !AppLockManager.lockedChatsRevealed.value &&
-            AppLockManager.verifySecretCode(query)
-        ) {
-            _homeSearchQuery.value = ""
-            _rawFtsSearchResults.value = emptyList()
-            _selectedFilter.value = HomeFilterChip.LOCKED
-            _selectedGroupsFilter.value = HomeFilterChip.LOCKED
-            return
-        }
         _homeSearchQuery.value = query
-        viewModelScope.launch(Dispatchers.IO) {
-            val cleaned = query.trim().replace("\"", "")
-            if (cleaned.length < 2) {
-                _rawFtsSearchResults.value = emptyList()
-            } else {
-                val results = runCatching {
-                    dao.searchMessagesFts("$cleaned*")
-                }.getOrDefault(emptyList())
-                _rawFtsSearchResults.value = results
-            }
-        }
     }
 
     val activeUnreadDivider: StateFlow<com.wa.beastclient.core.service.UnreadDividerState?> =
@@ -1336,29 +1335,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { WaRealtimeService.setGhostPresence(next) }
     }
 
-    fun setThemeMode(themeMode: WuppThemeMode) {
-        StealthMatrixManager.updateConfig { it.copy(themeMode = themeMode) }
+    fun setAppearanceMode(mode: com.wa.beastclient.ui.theme.CajuzAppearanceMode) {
+        StealthMatrixManager.updateConfig { it.copy(appearanceMode = mode) }
     }
 
     fun setAccentColor(accentColor: com.wa.beastclient.ui.theme.WuppAccentColor) {
         StealthMatrixManager.updateConfig { it.copy(accentColor = accentColor) }
-    }
-
-    fun setUseSystemFont(enabled: Boolean) {
-        StealthMatrixManager.updateConfig {
-            it.copy(
-                useSystemFont = enabled,
-                fontStyle = if (enabled) com.wa.beastclient.ui.theme.WuppFontStyle.SYSTEM else com.wa.beastclient.ui.theme.WuppFontStyle.ROBO_CLEAN
-            )
-        }
-    }
-
-    fun setPureBlackOled(enabled: Boolean) {
-        StealthMatrixManager.updateConfig { it.copy(pureBlackOled = enabled) }
-    }
-
-    fun setDynamicMaterialYou(enabled: Boolean) {
-        StealthMatrixManager.updateConfig { it.copy(dynamicMaterialYou = enabled) }
     }
 
     fun setAntiCallMode(mode: com.wa.beastclient.domain.stealth.AntiCallMode) {
@@ -1409,63 +1391,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setFontStyle(style: com.wa.beastclient.ui.theme.WuppFontStyle) {
-        StealthMatrixManager.updateConfig {
-            it.copy(
-                fontStyle = style,
-                useSystemFont = style == com.wa.beastclient.ui.theme.WuppFontStyle.SYSTEM
-            )
-        }
-    }
-
-    fun importCustomFontFromUri(uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val fontsDir = File(appContext.filesDir, "fonts").apply { mkdirs() }
-            val dest = File(fontsDir, "custom_user_font_${System.currentTimeMillis()}.ttf")
-            val ok = runCatching {
-                appContext.contentResolver.openInputStream(uri)?.use { input ->
-                    dest.outputStream().use { out -> input.copyTo(out) }
-                }
-                dest.exists() && dest.length() > 100L &&
-                    android.graphics.Typeface.createFromFile(dest) != null
-            }.getOrDefault(false)
-            if (ok) {
-                fontsDir.listFiles()?.forEach { old ->
-                    if (old.absolutePath != dest.absolutePath) old.delete()
-                }
-                StealthMatrixManager.updateConfig {
-                    it.copy(
-                        fontStyle = com.wa.beastclient.ui.theme.WuppFontStyle.CUSTOM,
-                        customFontPath = dest.absolutePath,
-                        useSystemFont = false
-                    )
-                }
-                showToast(appString(R.string.main_view_model_custom_font_applied))
-            } else {
-                dest.delete()
-                showToast(appString(R.string.main_view_model_unsupported_font_file_use_ttf_or))
-            }
-        }
-    }
-
     fun setBubbleCornerRadiusDp(radiusDp: Int) {
         StealthMatrixManager.updateConfig { it.copy(bubbleCornerRadiusDp = radiusDp.coerceIn(4, 24)) }
     }
 
     fun setBubbleTails(enabled: Boolean) {
         StealthMatrixManager.updateConfig { it.copy(bubbleTails = enabled) }
-    }
-
-    fun setBubbleStyle(style: com.wa.beastclient.ui.theme.WuppBubbleStyle) {
-        StealthMatrixManager.updateConfig { it.copy(bubbleStyle = style) }
-    }
-
-    fun setTickStyle(style: com.wa.beastclient.ui.theme.WuppTickStyle) {
-        StealthMatrixManager.updateConfig { it.copy(tickStyle = style) }
-    }
-
-    fun setIconPack(pack: com.wa.beastclient.ui.icons.WuppIconPack) {
-        StealthMatrixManager.updateConfig { it.copy(iconPack = pack) }
     }
 
     fun setCustomBubbleColors(outgoingArgb: Long, incomingArgb: Long) {
@@ -1505,18 +1436,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteCustomSticker(id: String) {
         if (customStickerStore.deleteSticker(id)) {
             showToast(appString(R.string.main_view_model_sticker_deleted_from_my_stickers))
-        }
-    }
-
-    fun setQuickReactionEmojis(emojis: List<String>) {
-        StealthMatrixManager.updateConfig {
-            it.copy(quickReactionEmojis = StealthMatrixManager.sanitizeQuickReactions(emojis))
-        }
-    }
-
-    fun resetQuickReactionEmojis() {
-        StealthMatrixManager.updateConfig {
-            it.copy(quickReactionEmojis = StealthMatrixManager.DEFAULT_QUICK_REACTIONS)
         }
     }
 
@@ -1722,13 +1641,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setChatLock(chatJid: String, locked: Boolean) {
+        val generation = accountGeneration.value
+        val account = activeAccountId.value
+        val targetDao = dao
         viewModelScope.launch(Dispatchers.IO) {
-            dao.updateChatLock(chatJid, locked)
+            if (generation != accountGeneration.value || account != activeAccountId.value ||
+                (!locked && !lockedChatsRevealed.value)
+            ) return@launch
+            targetDao.updateChatLock(chatJid, locked)
             if (locked) {
                 WaRealtimeService.cancelChatNotification(appContext, chatJid)
                 com.wa.beastclient.core.shortcuts.AppShortcutManager.disableChatShortcuts(
                     context = appContext,
-                    accountId = activeAccountId.value,
+                    accountId = account,
                     chatJids = listOf(chatJid)
                 )
             }
@@ -3979,9 +3904,6 @@ internal fun resolveFavoriteStickerEntities(
 
     return result
 }
-
-/** Bottom bar id of the Communities tab (see DEFAULT_NAV_TAB_ORDER). */
-internal const val COMMUNITIES_TAB_ID = 2
 
 /** Gap between messages when sending one text to several chats: 2 to 4.5 seconds (#396). */
 internal fun multiSendGapMs(random: kotlin.random.Random): Long = random.nextLong(2_000L, 4_500L)

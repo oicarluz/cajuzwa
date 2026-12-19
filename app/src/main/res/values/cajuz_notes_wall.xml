@@ -1,0 +1,34 @@
+<resources>
+    <string name="cajuz_wall_search">Search notes</string>
+    <string name="cajuz_wall_layout">Switch between grid and list</string>
+    <string name="cajuz_wall_capture">Write a note…</string>
+    <string name="cajuz_wall_new_list">Checklist</string>
+    <string name="cajuz_wall_no_results">No matching notes.</string>
+    <string name="cajuz_wall_title">Notes</string>
+    <string name="cajuz_wall_pinned">Pinned</string>
+    <string name="cajuz_wall_empty">Your notes will appear here.</string>
+    <string name="cajuz_wall_untitled">Untitled</string>
+    <string name="cajuz_wall_item">List item</string>
+    <string name="cajuz_wall_add_item">Add item</string>
+    <string name="cajuz_wall_remove_item">Remove item</string>
+    <string name="cajuz_wall_make_list">Make a checklist</string>
+    <string name="cajuz_wall_plain">Default</string>
+    <string name="cajuz_wall_rose">Rose</string>
+    <string name="cajuz_wall_lilac">Lilac</string>
+    <string name="cajuz_wall_mint">Mint</string>
+    <string name="cajuz_wall_sand">Sand</string>
+    <string name="carluz_notes_copy_local">Copy notes from this device</string>
+    <string name="carluz_notes_copy_explain">Copies only notes not yet recorded in this connected Google account. Originals stay on this device.</string>
+    <string name="carluz_notes_copy_action">Copy</string>
+    <string name="carluz_notes_copy_result">Copied notes: %1$d</string>
+    <string name="carluz_notes_show_local">On this device</string>
+    <string name="carluz_notes_show_drive">Back to Google Drive</string>
+    <string name="carluz_note_synced">Saved to Google Drive</string>
+    <string name="carluz_note_pending">Waiting to sync</string>
+    <string name="carluz_note_stalled">Sync not confirmed</string>
+    <string name="carluz_note_offline">No connection</string>
+    <string name="carluz_note_local">Stored only on this device</string>
+    <string name="cajuz_wall_new_text">Text</string>
+    <string name="cajuz_wall_save_back">Save and go back</string>
+    <string name="cajuz_wall_color">Note color</string>
+</resources>

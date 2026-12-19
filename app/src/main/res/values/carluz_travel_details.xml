@@ -1,0 +1,10 @@
+<resources>
+    <string name="carluz_travel_period_start">Start (YYYY-MM-DD)</string>
+    <string name="carluz_travel_period_end">End (YYYY-MM-DD)</string>
+    <string name="carluz_travel_company">Transport company</string>
+    <string name="carluz_travel_leg_info">Leg information</string>
+    <string name="carluz_travel_details_invalid">Enter a valid trip period and transport information.</string>
+    <string name="carluz_travel_hotel_price">Lodging cost (BRL)</string>
+    <string name="carluz_travel_setup">Cover and stops</string>
+    <string name="carluz_travel_open_itinerary">Open itinerary</string>
+</resources>

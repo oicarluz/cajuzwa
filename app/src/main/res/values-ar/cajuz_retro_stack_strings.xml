@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_retro_open_blocks">العب تكديس الصناديق</string>
+    <string name="cajuz_retro_blocks">تكديس الصناديق</string>
+    <string name="cajuz_retro_stack_score">النقاط: %1$d · الصفوف: %2$d</string>
+    <string name="cajuz_retro_crushed">سقط عليك صندوق!</string>
+    <string name="cajuz_retro_stack_full">وصلت الصناديق إلى الأعلى!</string>
+    <string name="cajuz_retro_stack_controls">ادفع الصناديق واقفز وأكمل الصفوف.</string>
+    <string name="cajuz_retro_jump">اقفز</string>
+</resources>

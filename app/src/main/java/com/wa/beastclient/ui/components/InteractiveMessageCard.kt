@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wa.beastclient.core.calling.OfficialWhatsAppHelper
 import com.wa.beastclient.R
 import com.wa.beastclient.core.i18n.appString
 import com.wa.beastclient.data.db.MessageEntity
@@ -196,8 +198,7 @@ internal fun isSafeWebLink(url: String): Boolean {
 /**
  * A business message with buttons (banks, shops, airlines, delivery services): its picture,
  * text, side-scrolling cards and buttons. Link buttons open the link, "Copy code" copies the
- * code and call buttons offer to call; none of these send anything to WhatsApp. Replies and
- * options lists are shown, and answered from the phone.
+ * code and call buttons offer to call; none of these send anything to WhatsApp. Replies and list options open the official conversation without sending a response.
  */
 @Composable
 internal fun InteractiveMessageCard(
@@ -211,6 +212,7 @@ internal fun InteractiveMessageCard(
     onOpenPicture: () -> Unit,
     onToggleSelect: () -> Unit,
     onLongClick: () -> Unit,
+    openOfficialConversation: (Context, String) -> Boolean = OfficialWhatsAppHelper::openChat,
     metaCluster: @Composable () -> Unit
 ) {
     val colors = LocalWaColors.current
@@ -219,6 +221,10 @@ internal fun InteractiveMessageCard(
     val fontScale = LocalWuppChatFontScale.current
     var openList by remember(msg.id) { mutableStateOf<InteractiveOptionList?>(null) }
 
+    val openOfficialChat: () -> Unit = {
+        if (openOfficialConversation(context, msg.chatJid)) openList = null
+        else showShortToast(context, R.string.carluz_whatsapp_official_unavailable)
+    }
     val onButton: (InteractiveButton) -> Unit = { button ->
         if (isSelectionMode) {
             onToggleSelect()
@@ -227,8 +233,7 @@ internal fun InteractiveMessageCard(
                 InteractiveButton.Kind.URL -> openLinkInWuppFirst(context, uriHandler, button.value)
                 InteractiveButton.Kind.COPY -> copyInteractiveCode(context, button.label, button.value)
                 InteractiveButton.Kind.CALL -> showPhoneNumberActions(context, button.value)
-                InteractiveButton.Kind.REPLY -> showShortToast(context, R.string.interactive_reply_on_phone)
-                InteractiveButton.Kind.OTHER -> showShortToast(context, R.string.interactive_button_on_phone)
+                InteractiveButton.Kind.REPLY, InteractiveButton.Kind.OTHER -> openOfficialChat()
             }
         }
     }
@@ -316,7 +321,7 @@ internal fun InteractiveMessageCard(
     }
 
     openList?.let { list ->
-        InteractiveListDialog(list = list, onDismiss = { openList = null })
+        InteractiveListDialog(list = list, onOpenOfficial = openOfficialChat, onDismiss = { openList = null })
     }
 }
 
@@ -593,7 +598,7 @@ private fun InteractiveCarousel(
 
 /** The options of a list, to read. Picking one is done on the phone. */
 @Composable
-private fun InteractiveListDialog(list: InteractiveOptionList, onDismiss: () -> Unit) {
+private fun InteractiveListDialog(list: InteractiveOptionList, onOpenOfficial: () -> Unit, onDismiss: () -> Unit) {
     val colors = LocalWaColors.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -621,7 +626,7 @@ private fun InteractiveListDialog(list: InteractiveOptionList, onDismiss: () -> 
                             )
                         }
                         section.rows.forEach { row ->
-                            Column {
+                            Column(Modifier.fillMaxWidth().clickable(onClick = onOpenOfficial).padding(vertical = 4.dp)) {
                                 Text(text = row.title, color = colors.textPrimary, fontSize = WuppTextSize.Body)
                                 if (row.description.isNotEmpty()) {
                                     Text(
@@ -642,10 +647,11 @@ private fun InteractiveListDialog(list: InteractiveOptionList, onDismiss: () -> 
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.common_close), color = colors.accentGreen)
+            TextButton(onClick = onOpenOfficial) {
+                Text(stringResource(R.string.carluz_whatsapp_open_official), color = colors.accentGreen)
             }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) } },
         containerColor = colors.elevatedBar
     )
 }

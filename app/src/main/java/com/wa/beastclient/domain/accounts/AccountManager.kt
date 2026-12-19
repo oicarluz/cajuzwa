@@ -249,7 +249,8 @@ object AccountManager {
             val dir = File(context.applicationContext.filesDir, "accounts/$cleanId")
             if (dir.exists()) dir.deleteRecursively()
         }
-        ACCOUNT_PREF_BASES.forEach { base ->
+        com.wa.beastclient.domain.drafts.ChatDraftManager.forgetAccount(context, cleanId)
+        (ACCOUNT_PREF_BASES + OFFICIAL_WHATSAPP_REMINDER_PREFS).forEach { base ->
             runCatching {
                 getScopedPreferences(context, base, cleanId).edit().clear().commit()
             }
