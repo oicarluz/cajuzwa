@@ -27,6 +27,7 @@ internal fun projectTravelSummary(
     agenda: DriveAgendaVersions?,
     now: Instant,
     tripPending: Boolean,
+    returnStops: DriveStopOrder = DriveStopOrder(emptyList(), false),
 ): TravelSummary {
     fun status(incomplete: Boolean?, count: Int?) = when {
         incomplete == null || count == null -> TravelSummaryStatus.Missing
@@ -34,11 +35,15 @@ internal fun projectTravelSummary(
         count > 1 -> TravelSummaryStatus.Conflict
         else -> TravelSummaryStatus.Ready
     }
-    val routeStatus = status(stops?.incomplete, stops?.versions?.size)
+    val outboundStatus = status(stops?.incomplete, stops?.versions?.size)
+    val returnStatus = status(returnStops.incomplete, returnStops.versions.size)
+    val routeStatus = if (outboundStatus != TravelSummaryStatus.Ready) outboundStatus else returnStatus
     val timingStatus = status(timing?.incomplete, timing?.versions?.size)
     val agendaStatus = status(agenda?.incomplete, agenda?.versions?.size)
-    val hasReturn = timing?.versions?.singleOrNull()?.legs.orEmpty().any { it.key == directReturnKey }
-    val route = stops?.let { if (hasReturn) travelRouteWithReturn(trip, it) else travelRouteLegs(trip, it) }
+    val hasReturn = plannedReturn(trip, returnStops, timing?.versions?.singleOrNull()?.legs.orEmpty().map { it.key }.toSet())
+    val route = stops?.takeIf { routeStatus == TravelSummaryStatus.Ready }?.let {
+        if (hasReturn) travelRouteWithReturn(trip, it, returnStops) else travelRouteLegs(trip, it)
+    }
     val edges = route.orEmpty().associateBy { it.key }
     val sortByDeparture = compareBy<TravelSummaryLeg> { it.timing.departureInstant() }
     val scheduled = if (timingStatus == TravelSummaryStatus.Ready)
@@ -51,7 +56,7 @@ internal fun projectTravelSummary(
     else emptyList()
 
     val remaining = scheduled.filter { it.timing.arrivalInstant()?.let { arrive -> now < arrive } == true }
-    val stopIds = stops?.versions?.singleOrNull()?.stops.orEmpty()
+    val stopIds = (stops?.versions?.singleOrNull()?.stops.orEmpty() + returnStops.versions.singleOrNull()?.stops.orEmpty())
         .takeIf { routeStatus == TravelSummaryStatus.Ready }.orEmpty().map { it.id }.toSet()
     val commitments = if (agendaStatus == TravelSummaryStatus.Ready)
         tripAgendaDays(agenda?.versions?.singleOrNull()?.items.orEmpty(), now).current
@@ -62,7 +67,7 @@ internal fun projectTravelSummary(
     return TravelSummary(route?.let { legs -> legs.firstOrNull()?.let { first -> listOf(first.from) + legs.map { it.to } } },
         routeStatus, timingStatus, agendaStatus,
         remaining.firstOrNull { it.underway } ?: remaining.firstOrNull(), scheduled, commitments,
-        tripPending || stops?.versions.orEmpty().any { it.pending } ||
+        tripPending || stops?.versions.orEmpty().any { it.pending } || returnStops.versions.any { it.pending } ||
             timing?.versions.orEmpty().any { it.pending } || agenda?.versions.orEmpty().any { it.pending })
 }
 

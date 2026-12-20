@@ -29,6 +29,8 @@ internal fun CajuzTravelTimingEditor(
     onSave: suspend (String?, DriveRouteLeg, DriveLegTiming?) -> Unit,
     onResolve: suspend (List<String>, String) -> Unit,
     flightMode: Boolean = false,
+    returning: Boolean = false,
+    onEditReturnStops: (() -> Unit)? = null,
     transports: Map<DriveLegKey, Pair<String, String>> = emptyMap(),
     onSaveTransport: suspend (DriveRouteLeg, Pair<String, String>, Pair<String, String>) -> Unit = { _, _, _ -> },
     onRemoveFlight: suspend (String?, DriveRouteLeg, Pair<String, String>) -> Unit = { parent, edge, _ -> onSave(parent, edge, null) },
@@ -85,10 +87,15 @@ internal fun CajuzTravelTimingEditor(
     AlertDialog(
         modifier = Modifier.testTag("carluz-travel-timing-editor"),
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text(stringResource(if (flightMode) R.string.carluz_trip_agenda_flight else R.string.carluz_travel_timing)) },
+        title = { Text(stringResource(if (returning) R.string.carluz_travel_plan_return else if (flightMode) R.string.carluz_trip_agenda_flight else R.string.carluz_travel_timing)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(trip.title, style = MaterialTheme.typography.titleMedium)
+                if (draft == null && onEditReturnStops != null) {
+                    OutlinedButton(onClick = onEditReturnStops, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.carluz_return_stops))
+                    }
+                }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (route == null && !loading) Text(stringResource(R.string.carluz_travel_timing_route_pending))
                 if (order?.incomplete == true && !loading) Text(stringResource(R.string.carluz_travel_stops_incomplete))

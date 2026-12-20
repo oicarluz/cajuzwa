@@ -12,4 +12,8 @@
     <string name="carluz_kanban_no_cards">Aucune tâche</string>
     <string name="carluz_kanban_no_match">Aucun résultat</string>
     <string name="carluz_kanban_remove_children">Déplacez ou supprimez d’abord les éléments de ce groupe.</string>
+    <string name="carluz_return_stops">Escales du retour</string>
+    <string name="carluz_return_stop_add">Ajouter une escale de retour</string>
+    <string name="carluz_return_stops_in_use">Supprimez les vols ou activités liés aux escales ou trajets modifiés avant de modifier le retour.</string>
+    <string name="carluz_return_stops_schedule">Le nouvel ordre est incompatible avec les horaires enregistrés.</string>
 </resources>

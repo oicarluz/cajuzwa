@@ -12,4 +12,8 @@
     <string name="carluz_kanban_no_cards">No tasks yet</string>
     <string name="carluz_kanban_no_match">No matching tasks</string>
     <string name="carluz_kanban_remove_children">Move or delete the items in this group first.</string>
+    <string name="carluz_return_stops">Return stops</string>
+    <string name="carluz_return_stop_add">Add return stop</string>
+    <string name="carluz_return_stops_in_use">Remove flights or activities linked to the changed stops or legs before editing the return.</string>
+    <string name="carluz_return_stops_schedule">The new order conflicts with the saved schedule.</string>
 </resources>

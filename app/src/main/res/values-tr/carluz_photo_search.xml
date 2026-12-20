@@ -7,4 +7,6 @@
     <string name="carluz_photo_empty">Yeniden kullanılabilir fotoğraf bulunamadı. Başka bir arama deneyin.</string>
     <string name="carluz_photo_license">Lisans</string>
     <string name="carluz_photo_add_pdf">PDF ekle</string>
+    <string name="carluz_photo_pick">Fotoğraf seç</string>
+    <string name="carluz_photo_pick_error">Fotoğraf içe aktarılamadı. Başka bir fotoğraf seç.</string>
 </resources>

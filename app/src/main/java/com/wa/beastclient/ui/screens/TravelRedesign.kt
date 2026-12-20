@@ -42,7 +42,7 @@ internal data class PickedTravelPhoto(val name: String, val bytes: ByteArray, va
 internal suspend fun cachePickedTravelPhoto(repo: TravelMediaRepository, tripId: String, kind: String, target: String, photo: PickedTravelPhoto): String {
     val hash = java.security.MessageDigest.getInstance("SHA-256").digest(photo.bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
     fun match(row: TravelMediaRecord) = row.info.targetKind == kind && row.info.targetId == target &&
-        row.info.sha256 == hash && row.offline && (travelPhotoCredit(photo.name) == null || row.info.name == photo.name)
+        row.info.sha256 == hash && row.offline && (travelPhotoSelectionTime(photo.name) == 0L || row.info.name == photo.name)
     repo.list(tripId).firstOrNull(::match)?.let { return it.info.attachmentId }
     repo.add(tripId, kind, target, photo.name, photo.bytes)
     return repo.list(tripId).first(::match).info.attachmentId
@@ -50,11 +50,11 @@ internal suspend fun cachePickedTravelPhoto(repo: TravelMediaRepository, tripId:
 
 internal data class TravelPhotoDisplay(val bitmap: ImageBitmap, val name: String)
 
-// The newest web choice wins; old gallery attachments remain available in the media panel.
+// The newest selected image wins; previous attachments and source credits remain available.
 internal fun selectedActivityPhotos(records: List<TravelMediaRecord>): Map<String, TravelMediaRecord> =
     records.filter { it.info.targetKind == "activity" && it.info.mime.startsWith("image/") }
         .groupBy { it.info.targetId }.mapValues { (_, rows) ->
-            rows.maxWith(compareBy<TravelMediaRecord>({ travelPhotoCredit(it.info.name)?.timestamp ?: 0L }, { it.info.attachmentId }))
+            rows.maxWith(compareBy<TravelMediaRecord>({ travelPhotoSelectionTime(it.info.name) }, { it.info.attachmentId }))
         }
 
 @Composable
@@ -446,8 +446,8 @@ internal fun TravelActivitySheet(
                 AssistChip(onClick = { more = !more }, label = { Text(stringResource(R.string.carluz_trip_agenda_link)) },
                     leadingIcon = { Icon(Icons.Rounded.Link, null, Modifier.size(18.dp)) })
                 AssistChip(onClick = { searching = true }, enabled = !saving && !searching,
-                    label = { Text(stringResource(R.string.carluz_photo_search)) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(18.dp)) })
+                    label = { Text(stringResource(R.string.carluz_photo_pick)) },
+                    leadingIcon = { Icon(Icons.Rounded.Image, null, Modifier.size(18.dp)) })
             }
             (photo?.preview ?: initialPhoto?.bitmap)?.let {
                 Image(it, null, Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
@@ -477,8 +477,7 @@ internal fun TravelActivitySheet(
             Spacer(Modifier.height(24.dp))
         }
     }
-    if (searching) TravelPhotoSearchDialog(
-        listOf(title, cities.firstOrNull { it.first == city }?.second.orEmpty()).filter(String::isNotBlank).distinct().joinToString(" "),
+    if (searching) TravelPhotoPickerDialog(
         onDismiss = { searching = false },
         onPick = { photo = it; searching = false },
     )

@@ -74,6 +74,11 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
     suspend fun editStops(
         remote: DriveRemote?, tripId: String, expectedParent: String?, stops: List<DriveStop>,
         checkAccount: suspend () -> Unit,
+    ) = editStopsValidated(remote, tripId, expectedParent, stops, checkAccount) { _, _ -> }
+
+    suspend fun editStopsValidated(
+        remote: DriveRemote?, tripId: String, expectedParent: String?, stops: List<DriveStop>,
+        checkAccount: suspend () -> Unit, validate: suspend (List<DriveStop>, List<DriveStop>) -> Unit,
     ) = mutex.withLock {
         currentCoroutineContext().ensureActive()
         checkAccount()
@@ -82,6 +87,7 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         val latest = order.versions.singleOrNull()
         if (!order.editable || latest?.opId != expectedParent) throw DriveTripStaleException()
         if (latest?.stops.orEmpty() != stops) {
+            validate(latest?.stops.orEmpty(), stops)
             val op = stopOrderOperation(tripId, expectedParent, stops)
             if (op.json().toString().encodeToByteArray().size > 262_144) throw DriveStopSizeException()
             currentCoroutineContext().ensureActive()

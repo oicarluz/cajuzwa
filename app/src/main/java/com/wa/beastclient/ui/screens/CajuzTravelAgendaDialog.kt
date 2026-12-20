@@ -35,6 +35,7 @@ internal fun TravelAgendaPane(
     detailJournal: EncryptedDriveJournal, detailSync: DriveSync,
     journal: EncryptedDriveJournal, sync: DriveSync,
     saveSchedule: suspend (String, String?, List<DriveAgendaItem>) -> Unit,
+    returnStops: DriveStopOrder? = null,
 ) {
     val guard by rememberUpdatedState(isCurrent)
     val renewNow by rememberUpdatedState(renew)
@@ -76,7 +77,7 @@ internal fun TravelAgendaPane(
             records?.let { runCatching { projectDriveAgenda(it, selected.key) }.getOrNull() }
         }
         TripAgendaDialog(
-            trip = selected.trip, agenda = agenda, stops = stops, loading = loading, syncError = error,
+            trip = selected.trip, agenda = agenda, stops = stops, returnStops = returnStops, loading = loading, syncError = error,
             onRefresh = { revision++ }, onDismiss = onDismiss,
             onResolve = { heads, chosen ->
                 withContext(Dispatchers.IO) {
@@ -120,7 +121,7 @@ private data class AgendaEditor(val parent: String?, val item: DriveAgendaItem)
 
 @Composable
 private fun TripAgendaDialog(
-    trip: DriveTrip, agenda: DriveAgendaVersions?, stops: DriveStopOrder?, loading: Boolean,
+    trip: DriveTrip, agenda: DriveAgendaVersions?, stops: DriveStopOrder?, returnStops: DriveStopOrder?, loading: Boolean,
     syncError: Boolean, onRefresh: () -> Unit, onDismiss: () -> Unit,
     onSave: suspend (String?, List<DriveAgendaItem>) -> Unit,
     onResolve: suspend (List<String>, String) -> Unit,
@@ -131,8 +132,9 @@ private fun TripAgendaDialog(
     val stopNames = linkedMapOf("origin" to trip.origin).apply {
         stops?.versions?.singleOrNull()?.stops?.forEach { put(it.id, it.place) }
         put("destination", trip.destination)
+        returnStops?.takeIf { it.editable }?.versions?.singleOrNull()?.stops?.forEach { put(it.id, it.place) }
     }
-    val routeKnown = stops?.editable == true
+    val routeKnown = stops?.editable == true && returnStops?.editable != false
     var editor by remember { mutableStateOf<AgendaEditor?>(null) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }

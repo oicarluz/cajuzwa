@@ -74,7 +74,7 @@ internal fun TravelSummaryDialog(
                     }.getOrNull()
                     guard()
                     projectTravelSummary(entry.trip, savedStops, savedTiming, savedAgenda,
-                        Instant.now(), entry.versions.any { it.pending })
+                        Instant.now(), entry.versions.any { it.pending }, projectDriveStops(stops.records(), returnStopsId(entry.key)))
                 }
             } catch (e: CancellationException) {
                 throw e

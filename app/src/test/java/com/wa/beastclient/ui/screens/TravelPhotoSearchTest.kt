@@ -49,5 +49,9 @@ class TravelPhotoSearchTest {
         val latest = row("Commons 2000:11 | CC0 | Artist", false)
         assertEquals(latest, selectedActivityPhotos(listOf(latest, old, first))[activity])
         assertEquals(old, selectedActivityPhotos(listOf(old))[activity])
+        val manual = row(manualTravelPhotoName(3000), false)
+        assertEquals(3000L, travelPhotoSelectionTime(manual.info.name))
+        assertEquals(manual, selectedActivityPhotos(listOf(first, latest, manual))[activity])
+        assertNull(travelPhotoCredit(manual.info.name))
     }
 }

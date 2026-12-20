@@ -62,8 +62,49 @@ internal val directReturnKey = DriveLegKey(
 )
 internal fun directReturnLeg(trip: DriveTrip) = DriveRouteLeg(directReturnKey, trip.destination, trip.origin)
 
-internal fun travelRouteWithReturn(trip: DriveTrip, order: DriveStopOrder): List<DriveRouteLeg>? =
-    travelRouteLegs(trip, order)?.plus(directReturnLeg(trip))
+/** A second stop-order entity in the existing compatible journal. Existing direct return edges retain their IDs. */
+internal fun returnStopsId(tripId: String): String =
+    java.util.UUID.nameUUIDFromBytes("carluz-return-stops-v1:$tripId".encodeToByteArray()).toString()
+
+internal fun travelReturnLegs(trip: DriveTrip, order: DriveStopOrder): List<DriveRouteLeg>? {
+    if (!order.editable) return null
+    val stops = order.versions.singleOrNull()?.stops.orEmpty()
+    if (stops.any { it.id == directReturnKey.from || it.id == directReturnKey.to }) return null
+    val nodes = listOf(directReturnKey.from to trip.destination) +
+        stops.map { it.id to it.place } + listOf(directReturnKey.to to trip.origin)
+    return nodes.zipWithNext { (from, a), (to, b) -> DriveRouteLeg(DriveLegKey(from, to), a, b) }
+}
+
+internal fun travelRouteWithReturn(trip: DriveTrip, order: DriveStopOrder,
+                                   returnOrder: DriveStopOrder = DriveStopOrder(emptyList(), false)): List<DriveRouteLeg>? {
+    val outbound = travelRouteLegs(trip, order) ?: return null
+    val returning = travelReturnLegs(trip, returnOrder) ?: return null
+    val outboundIds = order.versions.singleOrNull()?.stops.orEmpty().map { it.id }.toSet()
+    if (returnOrder.versions.singleOrNull()?.stops.orEmpty().any { it.id in outboundIds }) return null
+    return outbound + returning
+}
+internal fun plannedReturn(trip: DriveTrip, order: DriveStopOrder, keys: Set<DriveLegKey>): Boolean =
+    order.editable && (order.versions.isNotEmpty() ||
+        travelReturnLegs(trip, order).orEmpty().any { it.key in keys })
+
+internal class ReturnStopsInUseException : IllegalStateException()
+
+/** A changed route must not hide an existing flight or strand a hotel/activity at a removed stop. */
+internal fun validateReturnStopChange(trip: DriveTrip, outbound: DriveStopOrder, previous: List<DriveStop>,
+    next: List<DriveStop>, timings: List<DriveLegTiming>, transportKeys: Set<DriveLegKey>, agenda: List<DriveAgendaItem>) {
+    fun order(stops: List<DriveStop>) = DriveStopOrder(listOf(DriveStopVersion("", stops, false)), false)
+    val old = travelReturnLegs(trip, order(previous)) ?: throw DriveTripStaleException()
+    val future = travelReturnLegs(trip, order(next)) ?: throw DriveTripStaleException()
+    val removed = old.map { it.key }.toSet() - future.map { it.key }.toSet()
+    val removedStops = previous.map { it.id }.toSet() - next.map { it.id }.toSet()
+    if (timings.any { it.key in removed } || transportKeys.any { it in removed } || agenda.any { it.stopId in removedStops })
+        throw ReturnStopsInUseException()
+    val route = travelRouteWithReturn(trip, outbound, order(next)) ?: throw DriveTripStaleException()
+    val oldRoute = travelRouteWithReturn(trip, outbound, order(previous)) ?: throw DriveTripStaleException()
+    val existing = travelScheduleConflicts(agenda, timings, oldRoute).map { setOf(it.first.id, it.second.id) }.toSet()
+    travelScheduleConflicts(agenda, timings, route).firstOrNull { setOf(it.first.id, it.second.id) !in existing }
+        ?.let { throw TravelScheduleConflictException(it) }
+}
 
 internal data class DriveTimingVersion(val opId: String, val legs: List<DriveLegTiming>, val pending: Boolean)
 internal data class DriveTimingOrder(val versions: List<DriveTimingVersion>, val incomplete: Boolean) {

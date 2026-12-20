@@ -7,4 +7,6 @@
     <string name="carluz_photo_empty">No se encontraron fotos reutilizables. Prueba otra búsqueda.</string>
     <string name="carluz_photo_license">Licencia</string>
     <string name="carluz_photo_add_pdf">Añadir PDF</string>
+    <string name="carluz_photo_pick">Elegir foto</string>
+    <string name="carluz_photo_pick_error">No se pudo importar la imagen. Elige otra foto.</string>
 </resources>

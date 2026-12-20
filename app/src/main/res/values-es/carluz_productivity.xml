@@ -12,4 +12,8 @@
     <string name="carluz_kanban_no_cards">Sin tareas</string>
     <string name="carluz_kanban_no_match">No hay tareas coincidentes</string>
     <string name="carluz_kanban_remove_children">Mueve o elimina primero los elementos de este grupo.</string>
+    <string name="carluz_return_stops">Escalas de regreso</string>
+    <string name="carluz_return_stop_add">Añadir escala de regreso</string>
+    <string name="carluz_return_stops_in_use">Elimina los vuelos o actividades vinculados a las escalas o tramos modificados antes de editar el regreso.</string>
+    <string name="carluz_return_stops_schedule">El nuevo orden coincide con horarios guardados.</string>
 </resources>

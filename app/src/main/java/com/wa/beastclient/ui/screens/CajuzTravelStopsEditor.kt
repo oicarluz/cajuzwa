@@ -28,6 +28,7 @@ internal fun CajuzTravelStopsEditor(
     onRefresh: () -> Unit, onDismiss: () -> Unit,
     onSave: suspend (String?, List<DriveStop>) -> Unit,
     onResolve: suspend (List<String>, String) -> Unit,
+    returning: Boolean = false,
 ) {
     var draft by remember { mutableStateOf<StopDraft?>(null) }
     var place by remember { mutableStateOf("") }
@@ -55,7 +56,7 @@ internal fun CajuzTravelStopsEditor(
     AlertDialog(
         modifier = Modifier.testTag("carluz-travel-stops-editor"),
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text(stringResource(R.string.carluz_travel_stops)) },
+        title = { Text(stringResource(if (returning) R.string.carluz_return_stops else R.string.carluz_travel_stops)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(trip.title, style = MaterialTheme.typography.titleMedium)
@@ -129,6 +130,10 @@ internal fun CajuzTravelStopsEditor(
                     catch (_: DriveTripStaleException) {
                         saveError = R.string.carluz_travel_stops_stale
                         onRefresh()
+                    } catch (_: ReturnStopsInUseException) {
+                        saveError = R.string.carluz_return_stops_in_use
+                    } catch (_: TravelScheduleConflictException) {
+                        saveError = R.string.carluz_return_stops_schedule
                     } catch (_: DriveStopSizeException) {
                         saveError = R.string.carluz_travel_stops_size
                     } catch (_: Exception) {

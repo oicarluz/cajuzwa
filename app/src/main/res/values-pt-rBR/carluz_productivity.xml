@@ -12,4 +12,8 @@
     <string name="carluz_kanban_no_cards">Nenhuma tarefa</string>
     <string name="carluz_kanban_no_match">Nenhuma tarefa encontrada</string>
     <string name="carluz_kanban_remove_children">Mova ou exclua primeiro os itens deste grupo.</string>
+    <string name="carluz_return_stops">Escalas do retorno</string>
+    <string name="carluz_return_stop_add">Adicionar escala de retorno</string>
+    <string name="carluz_return_stops_in_use">Exclua os voos ou atividades vinculados às escalas ou trechos alterados antes de editar o retorno.</string>
+    <string name="carluz_return_stops_schedule">A nova ordem entra em conflito com os horários salvos.</string>
 </resources>

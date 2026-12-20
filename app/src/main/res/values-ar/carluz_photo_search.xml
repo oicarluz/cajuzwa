@@ -7,4 +7,6 @@
     <string name="carluz_photo_empty">لم يتم العثور على صور قابلة لإعادة الاستخدام. جرب بحثًا آخر.</string>
     <string name="carluz_photo_license">الترخيص</string>
     <string name="carluz_photo_add_pdf">إضافة PDF</string>
+    <string name="carluz_photo_pick">اختر صورة</string>
+    <string name="carluz_photo_pick_error">تعذر استيراد الصورة. اختر صورة أخرى.</string>
 </resources>

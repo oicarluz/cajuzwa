@@ -75,6 +75,7 @@ internal fun TravelDrivePane(
     var agendaFor by remember(stopJournal) { mutableStateOf<String?>(null) }
     var mediaFor by rememberSaveable(account, owner.subject) { mutableStateOf<String?>(null) }
     var stopsFor by remember(stopJournal) { mutableStateOf<String?>(null) }
+    var stopsReturn by remember(stopJournal) { mutableStateOf(false) }
     var stopRecords by remember(stopJournal) { mutableStateOf<List<DriveRecord>?>(null) }
     var stopRevision by remember(stopJournal) { mutableIntStateOf(0) }
     var stopSyncError by remember(stopJournal) { mutableStateOf(false) }
@@ -218,7 +219,8 @@ internal fun TravelDrivePane(
     fun currentScheduleRoute(id: String): List<DriveRouteLeg> {
         val fresh = projectDriveTrips(journal.records()).find { it.key == id }?.editableVersion?.trip
             ?: throw DriveTripStaleException()
-        return travelRouteWithReturn(fresh, projectDriveStops(stopJournal.records(), id))
+        val records = stopJournal.records()
+        return travelRouteWithReturn(fresh, projectDriveStops(records, id), projectDriveStops(records, returnStopsId(id)))
             ?: throw DriveTripStaleException()
     }
     suspend fun saveAgendaSchedule(id: String, parent: String?, items: List<DriveAgendaItem>) {
@@ -230,7 +232,11 @@ internal fun TravelDrivePane(
             checkAccount()
             val timing = projectDriveTiming(timingJournal.records(), id)
             if (!timing.editable) throw DriveTripStaleException()
-            validateTravelAgendaChange(before, after, timing.versions.singleOrNull()?.legs.orEmpty(), currentScheduleRoute(id))
+            val route = currentScheduleRoute(id)
+            val validStops = setOf("origin", "destination") + route.map { it.key.to }.filter { it != directReturnKey.to }
+            val prior = before.associateBy { it.id }
+            if (after.any { it.stopId != prior[it.id]?.stopId && it.stopId !in validStops }) throw DriveTripStaleException()
+            validateTravelAgendaChange(before, after, timing.versions.singleOrNull()?.legs.orEmpty(), route)
         }
     }
 
@@ -240,12 +246,8 @@ internal fun TravelDrivePane(
         try {
             withContext(Dispatchers.IO) {
                 checkAccount()
-                if (edge.key != directReturnKey) stopRemote()?.let { stopSync.sync(it, ::checkAccount) }
-                val freshTrip = projectDriveTrips(journal.records()).find { it.key == id }?.editableVersion?.trip
-                    ?: throw DriveTripStaleException()
-                if (edge != directReturnLeg(freshTrip) && (!stopJournal.hasSyncedSnapshot() ||
-                        edge !in travelRouteLegs(freshTrip, projectDriveStops(stopJournal.records(), id)).orEmpty()))
-                    throw DriveTripStaleException()
+                stopRemote()?.let { stopSync.sync(it, ::checkAccount) }
+                if (edge !in currentScheduleRoute(id)) throw DriveTripStaleException()
                 timingRemote()?.let { timingSync.sync(it, ::checkAccount) }
                 access?.takeIf { online && it.owner.subject == owner.subject }?.let {
                     detailSync.sync(GoogleDriveTransport(it.token, travelDetails = true), ::checkAccount)
@@ -261,10 +263,7 @@ internal fun TravelDrivePane(
                 if (current != expectedTransport) throw DriveTripStaleException()
                 // Both snapshots were checked before making changes; writes are queued for Drive sync.
                 timingSync.editTiming(null, id, expectedParent, edge.key, null, ::checkAccount) {
-                    val latest = projectDriveTrips(journal.records()).find { it.key == id }?.editableVersion?.trip
-                        ?: throw DriveTripStaleException()
-                    if (edge != directReturnLeg(latest) && edge !in travelRouteLegs(latest, projectDriveStops(stopJournal.records(), id)).orEmpty())
-                        throw DriveTripStaleException()
+                    if (edge !in currentScheduleRoute(id)) throw DriveTripStaleException()
                 }
                 detailSync.removeTripDetailsReference(id, heads.map(DriveOp::opId), leg = edge.key, checkAccount = ::checkAccount)
             }
@@ -422,12 +421,17 @@ internal fun TravelDrivePane(
                     val order = remember(stopRecords, entry.key) {
                         stopRecords?.let { runCatching { projectDriveStops(it, entry.key) }.getOrNull() }
                     }
-                    val hasReturn = remember(timingRecords, entry.key) {
-                        runCatching { projectDriveTiming(timingRecords.orEmpty(), entry.key).versions.singleOrNull()?.legs.orEmpty()
-                            .any { it.key == directReturnKey } }.getOrDefault(false)
+                    val returning = remember(stopRecords, entry.key) {
+                        runCatching { projectDriveStops(stopRecords.orEmpty(), returnStopsId(entry.key)) }.getOrNull()
                     }
+                    val timingKeys = remember(timingRecords, entry.key) {
+                        runCatching { projectDriveTiming(timingRecords.orEmpty(), entry.key).versions.singleOrNull()?.legs.orEmpty().map { it.key }.toSet() }.getOrDefault(emptySet())
+                    }
+                    val transportKeys = (details?.get("transports") as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+                        .mapNotNull { row -> (row["from"] as? String)?.let { from -> (row["to"] as? String)?.let { DriveLegKey(from, it) } } }.toSet()
+                    val hasReturn = returning?.let { plannedReturn(entry.trip, it, timingKeys + transportKeys) } == true
                     val route = listOf(entry.trip.origin) + order?.takeIf { it.editable }?.versions?.singleOrNull()?.stops.orEmpty().map { it.place } + entry.trip.destination +
-                        if (hasReturn) listOf(entry.trip.origin) else emptyList()
+                        if (hasReturn) travelReturnLegs(entry.trip, requireNotNull(returning)).orEmpty().map { it.to } else emptyList()
                     TravelHero(entry.trip.title, route.joinToString(" → "), travelPeriodLabel(
                         details?.get("startDate") as? String ?: "", details?.get("endDate") as? String ?: ""), photo?.bitmap,
                         Modifier.clickable { detailFor = entry.key }, compact = true, onCover = { chooseCover(entry.key) })
@@ -489,7 +493,7 @@ internal fun TravelDrivePane(
             guard = ::checkAccount,
             onClose = { detailFor = null },
             onEdit = { saveFailed = false; staleEdit = false; editor = TravelEditor(detailTrip) },
-            onStops = { stopsFor = detailTrip.key }, onTiming = { returnOnly = false; flightMode = false; timingFor = detailTrip.key },
+            onStops = { stopsReturn = false; stopsFor = detailTrip.key }, onTiming = { returnOnly = false; flightMode = false; timingFor = detailTrip.key },
             onCover = { chooseCover(detailTrip.key) }, onFlight = { returnOnly = false; flightMode = true; timingFor = detailTrip.key },
             onReturn = { returnOnly = true; flightMode = true; timingFor = detailTrip.key },
             onDelete = { deleteFailed = false; deleteTrip = detailTrip },
@@ -538,24 +542,51 @@ internal fun TravelDrivePane(
     }
     val selectedTrip = stopsFor?.let { id -> trips?.find { it.key == id } }
     if (selectedTrip?.editableVersion != null) {
-        val order = remember(stopRecords, selectedTrip.key) {
-            stopRecords?.let { runCatching { projectDriveStops(it, selectedTrip.key) }.getOrNull() }
+        val returning = stopsReturn
+        val orderId = if (returning) returnStopsId(selectedTrip.key) else selectedTrip.key
+        val order = remember(stopRecords, orderId) {
+            stopRecords?.let { runCatching { projectDriveStops(it, orderId) }.getOrNull() }
         }
-        key(selectedTrip.key) {
+        key(orderId) {
             CajuzTravelStopsEditor(
-                trip = selectedTrip.trip, order = order, loading = stopLoading,
-                syncError = stopSyncError, onRefresh = { stopRevision++ }, onDismiss = { stopsFor = null },
+                trip = if (returning) selectedTrip.trip.copy(origin = selectedTrip.trip.destination, destination = selectedTrip.trip.origin) else selectedTrip.trip,
+                returning = returning, order = order, loading = stopLoading,
+                syncError = stopSyncError, onRefresh = { stopRevision++ }, onDismiss = {
+                    stopsFor = null
+                    if (returning) { returnOnly = true; flightMode = true; timingFor = selectedTrip.key }
+                },
                 onResolve = { heads, chosen ->
                     withContext(Dispatchers.IO) {
-                        stopSync.resolveTravelConflict(stopRemote(), "tripStops", selectedTrip.key, heads, chosen, ::checkAccount)
+                        stopSync.resolveTravelConflict(stopRemote(), "tripStops", orderId, heads, chosen, ::checkAccount)
                     }
+                    stopRecords = withContext(Dispatchers.IO) { checkAccount(); stopJournal.records() }
                     stopRevision++
                 },
                 onSave = { expectedParent, stops ->
                     withContext(Dispatchers.IO) {
                         checkAccount()
-                        stopSync.editStops(stopRemote(), selectedTrip.key, expectedParent, stops, ::checkAccount)
+                        if (returning) {
+                            timingRemote()?.let { timingSync.sync(it, ::checkAccount) }
+                            agendaRemote()?.let { agendaSync.sync(it, ::checkAccount) }
+                            access?.takeIf { online && it.owner.subject == owner.subject }?.let {
+                                detailSync.sync(GoogleDriveTransport(it.token, travelDetails = true), ::checkAccount)
+                            }
+                            stopSync.editStopsValidated(stopRemote(), orderId, expectedParent, stops, ::checkAccount) { previous, next ->
+                                val fresh = projectDriveTrips(journal.records()).find { it.key == selectedTrip.key }?.editableVersion?.trip
+                                    ?: throw DriveTripStaleException()
+                                if (fresh != selectedTrip.trip) throw DriveTripStaleException()
+                                val timing = projectDriveTiming(timingJournal.records(), selectedTrip.key)
+                                val agenda = projectDriveAgenda(agendaJournal.records(), selectedTrip.key)
+                                val details = tripDetailsHeads(detailJournal.records(), selectedTrip.key)
+                                if (!timing.editable || !agenda.editable || details.size > 1) throw DriveTripStaleException()
+                                val keys = (details.singleOrNull()?.data?.get("transports") as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+                                    .mapNotNull { row -> (row["from"] as? String)?.let { from -> (row["to"] as? String)?.let { DriveLegKey(from, it) } } }.toSet()
+                                validateReturnStopChange(fresh, projectDriveStops(stopJournal.records(), selectedTrip.key), previous, next,
+                                    timing.versions.singleOrNull()?.legs.orEmpty(), keys, agenda.versions.singleOrNull()?.items.orEmpty())
+                            }
+                        } else stopSync.editStops(stopRemote(), orderId, expectedParent, stops, ::checkAccount)
                     }
+                    stopRecords = withContext(Dispatchers.IO) { checkAccount(); stopJournal.records() }
                     stopRevision++
                 },
             )
@@ -565,8 +596,14 @@ internal fun TravelDrivePane(
     if (scheduledTrip?.editableVersion != null) {
         val id = scheduledTrip.key
         val route = remember(cachedStops, stopRecords, scheduledTrip, returnOnly) {
-            if (returnOnly) listOf(directReturnLeg(scheduledTrip.trip)) else if (!cachedStops) null else stopRecords?.let {
-                runCatching { travelRouteWithReturn(scheduledTrip.trip, projectDriveStops(it, id)) }.getOrNull()
+            stopRecords?.let { rows ->
+                runCatching {
+                    val outbound = projectDriveStops(rows, id)
+                    val returning = projectDriveStops(rows, returnStopsId(id))
+                    if (!cachedStops && outbound.versions.isEmpty()) null
+                    else if (returnOnly) travelReturnLegs(scheduledTrip.trip, returning)
+                    else travelRouteWithReturn(scheduledTrip.trip, outbound, returning)
+                }.getOrNull()
             }
         }
         val timing = remember(timingRecords, id) {
@@ -583,18 +620,17 @@ internal fun TravelDrivePane(
         }
         key(id) {
             CajuzTravelTimingEditor(
-                flightMode = flightMode,
+                flightMode = flightMode, returning = returnOnly,
+                onEditReturnStops = if (returnOnly) ({
+                    timingFor = null; stopsReturn = true; stopsFor = id
+                }) else null,
                 transports = transportMap,
                 onRemoveFlight = { parent, edge, transport -> removeFlight(id, edge, parent, transport) },
                 onSaveTransport = { edge, expected, updated ->
                     detailRecords = withContext(Dispatchers.IO) {
                         checkAccount()
-                        if (edge.key != directReturnKey) stopRemote()?.let { stopSync.sync(it, ::checkAccount) }
-                        val freshTrip = projectDriveTrips(journal.records()).find { it.key == id }?.editableVersion?.trip
-                            ?: throw DriveTripStaleException()
-                        if (edge != directReturnLeg(freshTrip) && (!stopJournal.hasSyncedSnapshot() ||
-                            edge !in travelRouteLegs(freshTrip, projectDriveStops(stopJournal.records(), id)).orEmpty()))
-                            throw DriveTripStaleException()
+                        stopRemote()?.let { stopSync.sync(it, ::checkAccount) }
+                        if (edge !in currentScheduleRoute(id)) throw DriveTripStaleException()
                         val remote = access?.takeIf { online && it.owner.subject == owner.subject }
                             ?.let { GoogleDriveTransport(it.token, travelDetails = true) }
                         remote?.let { detailSync.sync(it, ::checkAccount) }
@@ -632,13 +668,12 @@ internal fun TravelDrivePane(
                     withContext(Dispatchers.IO) {
                         checkAccount()
                         val stopsRemote = stopRemote()
-                        if (stopsRemote != null && edge.key != directReturnKey) stopSync.sync(stopsRemote, ::checkAccount)
+                        if (stopsRemote != null) stopSync.sync(stopsRemote, ::checkAccount)
                         // Sync the agenda before entering the timing writer lock; validate the actual current snapshots.
                         agendaRemote()?.let { agendaSync.sync(it, ::checkAccount) }
                         timingSync.editTiming(timingRemote(), id, expectedParent, edge.key, data, ::checkAccount) {
                             val currentRoute = currentScheduleRoute(id)
-                            if (edge !in currentRoute || (edge.key != directReturnKey && !stopJournal.hasSyncedSnapshot()))
-                                throw DriveTripStaleException()
+                            if (edge !in currentRoute) throw DriveTripStaleException()
                             val agenda = projectDriveAgenda(agendaJournal.records(), id)
                             if (!agenda.editable) throw DriveTripStaleException()
                             val before = projectDriveTiming(timingJournal.records(), id).versions.singleOrNull()?.legs.orEmpty()
@@ -662,8 +697,11 @@ internal fun TravelDrivePane(
             stopRecords?.let { rows -> runCatching { projectDriveStops(rows, trip.key) }.getOrNull() }
         }
     }
+    val agendaReturnStops = remember(stopRecords, agendaTrip?.key) {
+        agendaTrip?.let { trip -> stopRecords?.let { rows -> runCatching { projectDriveStops(rows, returnStopsId(trip.key)) }.getOrNull() } }
+    }
     TravelAgendaPane(account, owner, access, online, agendaTrip, agendaStops, { agendaFor = null }, renew, isCurrent,
-        detailJournal, detailSync, agendaJournal, agendaSync, ::saveAgendaSchedule)
+        detailJournal, detailSync, agendaJournal, agendaSync, ::saveAgendaSchedule, returnStops = agendaReturnStops)
     val mediaTrip = mediaFor?.let { id -> trips?.singleOrNull { it.key == id } }
     if (mediaTrip?.editableVersion != null) key(mediaTrip.key) {
         var activityTargets by remember(account, owner.subject) { mutableStateOf<List<TravelMediaTarget>>(emptyList()) }
@@ -683,10 +721,14 @@ internal fun TravelDrivePane(
         val stops = remember(stopRecords, mediaTrip.key) {
             stopRecords?.let { runCatching { projectDriveStops(it, mediaTrip.key) }.getOrNull() }
         }
+        val returnStops = remember(stopRecords, mediaTrip.key) {
+            stopRecords?.let { runCatching { projectDriveStops(it, returnStopsId(mediaTrip.key)) }.getOrNull() }
+        }
         val targets = listOf(TravelMediaTarget("stop", "origin", mediaTrip.trip.origin)) +
             stops?.versions?.singleOrNull()?.takeIf { stops?.incomplete == false }?.stops.orEmpty()
                 .map { TravelMediaTarget("stop", it.id, it.place) } +
-            listOf(TravelMediaTarget("stop", "destination", mediaTrip.trip.destination)) + activityTargets
+            listOf(TravelMediaTarget("stop", "destination", mediaTrip.trip.destination)) +
+            returnStops?.takeIf { it.editable }?.versions?.singleOrNull()?.stops.orEmpty().map { TravelMediaTarget("stop", it.id, it.place) } + activityTargets
         val currentCover = remember(coverRecords, mediaTrip.key) {
             coverRecords?.let { runCatching { projectTripCover(it, mediaTrip.key) }.getOrNull() }
         }
@@ -725,6 +767,7 @@ internal fun TravelDrivePane(
         var endDate by remember(form) { mutableStateOf("") }
         val newId = remember(form) { java.util.UUID.randomUUID().toString() }
         val stops = remember(form) { mutableStateListOf<DriveStop>() }
+        val returnStops = remember(form) { mutableStateListOf<DriveStop>() }
         val legs = remember(form) { mutableStateMapOf<DriveLegKey, TravelLegDraft>() }
         var expanded by remember(form) { mutableStateOf<DriveLegKey?>(null) }
         var photo by remember(form) { mutableStateOf<PickedTravelPhoto?>(null) }
@@ -735,7 +778,10 @@ internal fun TravelDrivePane(
         val nodes = listOf("origin" to origin) + stops.map { it.id to it.place } + listOf("destination" to destination)
         var includeReturn by remember(form) { mutableStateOf(false) }
         val outboundEdges = nodes.zipWithNext { a, b -> DriveLegKey(a.first, b.first) }
-        val edgeKeys = outboundEdges + if (includeReturn) listOf(directReturnKey) else emptyList()
+        val returnNodes = listOf(directReturnKey.from to destination) + returnStops.map { it.id to it.place } + (directReturnKey.to to origin)
+        val returnEdges = returnNodes.zipWithNext { a, b -> DriveLegKey(a.first, b.first) }
+        val edgeKeys = outboundEdges + if (includeReturn) returnEdges else emptyList()
+        val normalizedReturnStops = returnStops.map { it.copy(place = trimDriveTripField(it.place)) }
         val normalizedStops = stops.map { it.copy(place = trimDriveTripField(it.place)) }
         val timings = edgeKeys.mapNotNull { edge -> legs[edge]?.takeIf { it.hasTime }?.timing(edge) }
         val transports = edgeKeys.mapNotNull { edge ->
@@ -745,10 +791,11 @@ internal fun TravelDrivePane(
         }
         val draft = DriveTrip.draft(if (opened == null) title.ifBlank { destination } else title, origin, destination)
         val draftRoute = nodes.zipWithNext { a, b -> DriveRouteLeg(DriveLegKey(a.first, b.first), a.second, b.second) } +
-            if (includeReturn) listOf(DriveRouteLeg(directReturnKey, destination, origin)) else emptyList()
+            if (includeReturn) returnNodes.zipWithNext { a, b -> DriveRouteLeg(DriveLegKey(a.first, b.first), a.second, b.second) } else emptyList()
         val scheduleConflict = if (timings.all { it.valid() })
             travelScheduleConflicts(emptyList(), timings, draftRoute).firstOrNull() else null
-        val validRoute = normalizedStops.all { validDriveTripField(it.place) } && timings.all { it.valid() } && scheduleConflict == null
+        val validRoute = normalizedStops.all { validDriveTripField(it.place) } &&
+            (!includeReturn || normalizedReturnStops.all { validDriveTripField(it.place) }) && timings.all { it.valid() } && scheduleConflict == null
         val dates = if (opened != null || startDate.isBlank() || endDate.isBlank() || !validRoute) null else runCatching {
             tripDetailsOperation(newId, emptyList(), mapOf("startDate" to startDate, "endDate" to endDate,
                 "transports" to transports, "hotels" to emptyList<Any>()))
@@ -770,6 +817,8 @@ internal fun TravelDrivePane(
                             checkAccount()
                             if (stopJournal.records().none { it.op.entityId == newId })
                                 stopSync.enqueue(stopOrderOperation(newId, null, normalizedStops))
+                            if (includeReturn && stopJournal.records().none { it.op.entityId == returnStopsId(newId) })
+                                stopSync.enqueue(stopOrderOperation(returnStopsId(newId), null, normalizedReturnStops))
                             checkAccount()
                             if (timingJournal.records().none { it.op.entityId == newId })
                                 timingSync.enqueue(timingOrderOperation(newId, null, timings))
@@ -824,8 +873,8 @@ internal fun TravelDrivePane(
                                     photo?.let { Image(it.preview, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
                                     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .9f)) {
                                         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Rounded.Search, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
-                                            Text(stringResource(R.string.carluz_photo_search))
+                                            Icon(Icons.Rounded.Image, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+                                            Text(stringResource(R.string.carluz_photo_pick))
                                         }
                                     }
                                 }
@@ -863,7 +912,7 @@ internal fun TravelDrivePane(
                                 }
                             }
                         }
-                        if (opened == null) TextButton(enabled = editing && stops.size < 50, onClick = {
+                        if (opened == null) TextButton(enabled = editing && stops.size + returnStops.size < 50, onClick = {
                             stops.add(DriveStop(java.util.UUID.randomUUID().toString(), ""))
                         }) { Icon(Icons.Rounded.Add, null); Text(stringResource(R.string.carluz_travel_stop_add)) }
                         if (opened == null) {
@@ -872,8 +921,31 @@ internal fun TravelDrivePane(
                                 Text(stringResource(R.string.carluz_travel_plan_return))
                             }
                             if (includeReturn) {
-                                Text(stringResource(R.string.carluz_travel_route, destination, origin), style = MaterialTheme.typography.titleMedium)
-                                TravelLegFields(legs[directReturnKey] ?: TravelLegDraft(), editing) { legs[directReturnKey] = it }
+                                returnNodes.forEachIndexed { index, node ->
+                                    key(node.first) {
+                                        if (index == 0 || index == returnNodes.lastIndex) {
+                                            Text(node.second, style = MaterialTheme.typography.titleMedium)
+                                        } else TravelRouteNode(R.string.carluz_travel_stop_place, node.second, editing, { value ->
+                                            returnStops.indexOfFirst { it.id == node.first }.takeIf { it >= 0 }?.let {
+                                                returnStops[it] = returnStops[it].copy(place = value)
+                                            }
+                                        }, { returnStops.removeAll { it.id == node.first } })
+                                        if (index < returnEdges.size) {
+                                            val edge = returnEdges[index]
+                                            val leg = legs[edge] ?: TravelLegDraft()
+                                            Column(Modifier.padding(start = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                AssistChip(onClick = { expanded = if (expanded == edge) null else edge },
+                                                    label = { Text(leg.company.ifBlank { stringResource(R.string.carluz_travel_company) }) },
+                                                    leadingIcon = { Icon(Icons.Rounded.Flight, null, Modifier.size(18.dp)) },
+                                                    trailingIcon = { Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp)) })
+                                                if (expanded == edge) TravelLegFields(leg, editing) { legs[edge] = it }
+                                            }
+                                        }
+                                    }
+                                }
+                                TextButton(enabled = editing && stops.size + returnStops.size < 50, onClick = {
+                                    returnStops.add(DriveStop(java.util.UUID.randomUUID().toString(), ""))
+                                }) { Icon(Icons.Rounded.Add, null); Text(stringResource(R.string.carluz_return_stop_add)) }
                             }
                         }
                         scheduleConflict?.let { TravelScheduleWarning(it) }
@@ -884,16 +956,15 @@ internal fun TravelDrivePane(
                 }
             }
         }
-        if (searchingCover) TravelPhotoSearchDialog(destination.ifBlank { title },
+        if (searchingCover) TravelPhotoPickerDialog(
             onDismiss = { searchingCover = false },
             onPick = { photo = it; searchingCover = false; saveFailed = false },
         )
 
     }
     coverTarget?.let { target ->
-        val trip = trips.orEmpty().firstOrNull { it.key == target }?.trip
-        TravelPhotoSearchDialog(trip?.destination.orEmpty(),
-            onDismiss = { coverTarget = null; coverExpectedHeads = null }, onPick = ::saveSearchedCover)
+        key(target) { TravelPhotoPickerDialog(
+            onDismiss = { coverTarget = null; coverExpectedHeads = null }, onPick = ::saveSearchedCover) }
     }
 
 }

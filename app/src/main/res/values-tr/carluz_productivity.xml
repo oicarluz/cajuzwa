@@ -12,4 +12,8 @@
     <string name="carluz_kanban_no_cards">Henüz görev yok</string>
     <string name="carluz_kanban_no_match">Eşleşen görev yok</string>
     <string name="carluz_kanban_remove_children">Önce bu gruptaki öğeleri taşıyın veya silin.</string>
+    <string name="carluz_return_stops">Dönüş durakları</string>
+    <string name="carluz_return_stop_add">Dönüş durağı ekle</string>
+    <string name="carluz_return_stops_in_use">Dönüşü düzenlemeden önce değişen duraklara veya güzergâhlara bağlı uçuşları ya da etkinlikleri silin.</string>
+    <string name="carluz_return_stops_schedule">Yeni sıra kayıtlı saatlerle çakışıyor.</string>
 </resources>

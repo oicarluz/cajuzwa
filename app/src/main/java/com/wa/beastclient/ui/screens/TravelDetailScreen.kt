@@ -46,6 +46,8 @@ internal fun TravelDetailScreen(
 ) {
     val data = trip.editableVersion?.trip ?: return
     val route = remember(data, stopRecords) { runCatching { travelRouteLegs(data, projectDriveStops(stopRecords, trip.key)).orEmpty() }.getOrDefault(emptyList()) }
+    val returnOrder = remember(stopRecords, trip.key) { runCatching { projectDriveStops(stopRecords, returnStopsId(trip.key)) }.getOrNull() }
+    val returnRoute = remember(data, returnOrder) { returnOrder?.let { travelReturnLegs(data, it) }.orEmpty() }
     val timingOrder = remember(timingRecords, trip.key) {
         timingRecords?.let { runCatching { projectDriveTiming(it, trip.key) }.getOrNull() }
     }
@@ -150,16 +152,17 @@ internal fun TravelDetailScreen(
     }
     val canEdit = heads != null && heads.orEmpty().size <= 1 && !busy
     val items = agendaOrder?.takeIf { it.editable }?.versions?.singleOrNull()?.items.orEmpty()
-    val returnLeg = directReturnLeg(data)
-    val scheduleRoute = route + returnLeg
+    val scheduleRoute = route + returnRoute
     val itineraryConflict = travelScheduleConflicts(items, timings, scheduleRoute).firstOrNull()
-    val hasReturn = timings.any { it.key == directReturnKey } || transport.containsKey(directReturnKey)
-    val rows = travelTimelineRows(data, if (hasReturn) route + returnLeg else route, timings, items, transport.toMap(), prices.toMap(),
+    val hasReturn = returnOrder?.let { plannedReturn(data, it, timings.map { timing -> timing.key }.toSet() + transport.keys) } == true
+    val visibleRoute = route + if (hasReturn) returnRoute else emptyList()
+    val rows = travelTimelineRows(data, visibleRoute, timings, items, transport.toMap(), prices.toMap(),
         activityPhotos.mapValues { it.value.info.attachmentId }, now, activityPhotos.mapValues { it.value.info.name })
     val cover = rememberTravelPhotoDisplay(mediaRepo, trip.key, coverId, mediaRevision, access)
     val selectedPhoto = rememberTravelPhotoDisplay(mediaRepo, trip.key, activity?.id?.let { activityPhotos[it]?.info?.attachmentId },
         mediaRevision + agendaRevision, access)
-    val cities = listOf("origin" to data.origin) + route.map { it.key.to to it.to }.filter { it.first != "destination" } + ("destination" to data.destination)
+    val cities = listOf("origin" to data.origin) + route.map { it.key.to to it.to }.filter { it.first != "destination" } +
+        ("destination" to data.destination) + returnRoute.filter { it.key.to != directReturnKey.to }.map { it.key.to to it.to }
     val canAgenda = agendaOrder?.editable == true && active && !busy
     fun requestRemoval(row: TravelTimelineRow) {
         removalError = false
@@ -193,12 +196,15 @@ internal fun TravelDetailScreen(
                     }
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("travel-detail"),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TravelHero(data.title, (cities.map { it.second } + if (hasReturn) listOf(data.origin) else emptyList()).joinToString(" → "), travelPeriodLabel(start, end), cover?.bitmap, onCover = onCover)
+                        TravelHero(data.title, (listOf(data.origin) + route.map { it.to }.ifEmpty { listOf(data.destination) } + if (hasReturn) returnRoute.map { it.to } else emptyList()).joinToString(" → "), travelPeriodLabel(start, end), cover?.bitmap, onCover = onCover)
                         TravelPhotoAttribution(cover?.name)
                         OutlinedButton(onClick = onReturn, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Rounded.Flight, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.carluz_travel_plan_return))
+                        }
+                        if (returnOrder != null && !returnOrder.editable) TextButton(onClick = onReturn) {
+                            Text(stringResource(R.string.carluz_travel_stops_conflict), color = MaterialTheme.colorScheme.error)
                         }
                         if (heads == null || agendaOrder == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                         if (heads.orEmpty().size > 1 || agendaOrder?.editable == false) TextButton(onClick = onAgenda) {
@@ -290,7 +296,7 @@ internal fun TravelDetailScreen(
                 TravelDateButton(start, R.string.carluz_travel_period_start, canEdit, { start = it }, Modifier.weight(1f))
                 TravelDateButton(end, R.string.carluz_travel_period_end, canEdit, { end = it }, Modifier.weight(1f))
             }
-            (if (hasReturn) route + returnLeg else route).forEach { leg ->
+            visibleRoute.forEach { leg ->
                 val pair = transport[leg.key] ?: ("" to "")
                 var expanded by remember(leg.key) { mutableStateOf(false) }
                 Surface(onClick = { expanded = !expanded }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {

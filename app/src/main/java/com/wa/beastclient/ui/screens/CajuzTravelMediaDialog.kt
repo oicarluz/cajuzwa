@@ -146,7 +146,7 @@ internal fun CajuzTravelMediaDialog(
                     }
                 }
                 TextButton(onClick={searchTarget=target?.takeIf(targets::contains)},enabled=target?.let(targets::contains)==true&&!busy){
-                    Text(stringResource(R.string.carluz_photo_search))
+                    Text(stringResource(R.string.carluz_photo_pick))
                 }
                 TextButton(onClick={pick.launch("application/pdf")},enabled=target?.let(targets::contains)==true&&!busy){
                     Text(stringResource(R.string.carluz_photo_add_pdf))
@@ -187,7 +187,7 @@ internal fun CajuzTravelMediaDialog(
         confirmButton={TextButton(onClick=close,enabled=!busy&&searchTarget==null){Text(stringResource(android.R.string.ok))}},
     )
     searchTarget?.let { selected ->
-        TravelPhotoSearchDialog(selected.label, onDismiss = { searchTarget = null }, onPick = { result ->
+        TravelPhotoPickerDialog(onDismiss = { searchTarget = null }, onPick = { result ->
             searchTarget = null
             if (!busy && selected in targets) {
                 busy = true; status = null
