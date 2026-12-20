@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_inbox_caught_up">Her şey güncel</string>
+    <string name="cajuz_inbox_see_all">Tümünü gör</string>
+    <string name="cajuz_inbox_waiting_connection">Bağlantı bekleniyor</string>
+    <string name="cajuz_inbox_sync_failed">Gelen kutusu eşitlenemedi.</string>
+</resources>

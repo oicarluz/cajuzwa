@@ -133,7 +133,7 @@ object AppLockManager {
     internal fun shouldHideLockedChats(
         cfg: AppLockConfig = _config.value,
         revealed: Boolean = _lockedChatsRevealed.value
-    ): Boolean = (cfg.hideLockedChatsBehindLock || cfg.hasSecretCode) && !revealed
+    ): Boolean = !revealed
 
     internal fun shouldShowLockedBannerInHome(
         cfg: AppLockConfig = _config.value,
@@ -148,7 +148,7 @@ object AppLockManager {
         chatIsLocked: Boolean,
         cfg: AppLockConfig = _config.value,
         revealed: Boolean = _lockedChatsRevealed.value
-    ): Boolean = chatIsLocked && shouldHideLockedChats(cfg, revealed)
+    ): Boolean = chatIsLocked
 
     fun suspendNextBackgroundLock() {
         suppressNextBackgroundLock = true
@@ -156,11 +156,11 @@ object AppLockManager {
 
     fun onAppBackgrounded() {
         if (!initialized) return
+        _lockedChatsRevealed.value = false
         if (suppressNextBackgroundLock) {
             lastBackgroundElapsedMs = SystemClock.elapsedRealtime()
             return
         }
-        _lockedChatsRevealed.value = false
         if (isLockActive()) {
             lastBackgroundElapsedMs = SystemClock.elapsedRealtime()
         }
@@ -251,11 +251,7 @@ object AppLockManager {
         val salt = runCatching { Base64.decode(saltB64, Base64.NO_WRAP) }.getOrNull() ?: return false
         val expectedHash = runCatching { Base64.decode(hashB64, Base64.NO_WRAP) }.getOrNull() ?: return false
         val actualHash = hashPin(salt, normalized)
-        val matched = MessageDigest.isEqual(expectedHash, actualHash)
-        if (matched) {
-            _lockedChatsRevealed.value = true
-        }
-        return matched
+        return MessageDigest.isEqual(expectedHash, actualHash)
     }
 
     fun enableCustomPin(pin: String): Boolean {

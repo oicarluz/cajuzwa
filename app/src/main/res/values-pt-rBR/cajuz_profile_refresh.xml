@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_calls_and_status_title">Chamadas e Status</string>
+    <string name="cajuz_profile_upstream">Projeto original</string>
+    <string name="cajuz_profile_account_group">Sua conta</string>
+    <string name="cajuz_profile_preferences_group">Preferências</string>
+</resources>

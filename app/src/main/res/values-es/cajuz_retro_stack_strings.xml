@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_retro_open_blocks">Jugar a Apila Cajas</string>
+    <string name="cajuz_retro_blocks">Apila Cajas</string>
+    <string name="cajuz_retro_stack_score">Puntos: %1$d · Filas: %2$d</string>
+    <string name="cajuz_retro_crushed">¡Te cayó una caja encima!</string>
+    <string name="cajuz_retro_stack_full">¡Las cajas llegaron al techo!</string>
+    <string name="cajuz_retro_stack_controls">Empuja cajas, salta y completa filas.</string>
+    <string name="cajuz_retro_jump">Saltar</string>
+</resources>

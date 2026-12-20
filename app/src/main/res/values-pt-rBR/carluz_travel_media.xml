@@ -1,0 +1,23 @@
+<resources>
+    <string name="carluz_travel_media">Anexos</string>
+    <string name="carluz_travel_media_no_target">Nenhum local selecionado</string>
+    <string name="carluz_travel_media_add">Adicionar foto ou PDF</string>
+    <string name="carluz_travel_media_bad_file">Não foi possível adicionar. Escolha uma foto JPG, PNG, WebP ou PDF de até 4 MiB.</string>
+    <string name="carluz_travel_media_sync_error">Sincronização pendente. Reabra os anexos para tentar de novo.</string>
+    <string name="carluz_travel_media_kept">Disponível sem internet.</string>
+    <string name="carluz_travel_media_open_error">Não foi possível abrir o anexo.</string>
+    <string name="carluz_travel_media_empty">Nenhum anexo aqui.</string>
+    <string name="carluz_travel_media_pending">Aguardando sincronização</string>
+    <string name="carluz_travel_media_offline">No Drive e neste aparelho</string>
+    <string name="carluz_travel_media_synced">No Drive</string>
+    <string name="carluz_travel_media_open">Abrir</string>
+    <string name="carluz_travel_media_pin">Guardar offline</string>
+    <string name="carluz_travel_camera_take">Tirar foto</string>
+    <string name="carluz_travel_camera_error">Não foi possível abrir a câmera. Você ainda pode selecionar um arquivo.</string>
+    <string name="carluz_travel_camera_denied">Acesso à câmera negado. Você ainda pode selecionar um arquivo.</string>
+    <string name="carluz_travel_cover_choose">Usar como capa</string>
+    <string name="carluz_travel_cover_remove">Remover capa</string>
+    <string name="carluz_travel_cover_conflict">Há opções de capa em conflito. Escolha uma foto ou remova a capa para manter sua escolha.</string>
+    <string name="carluz_travel_cover_error">Não foi possível alterar a capa. Atualize a viagem e tente novamente.</string>
+    <string name="carluz_travel_cover_label">Capa da viagem</string>
+</resources>

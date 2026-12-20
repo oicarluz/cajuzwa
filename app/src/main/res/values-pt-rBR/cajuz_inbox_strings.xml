@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_inbox_caught_up">Tudo em dia</string>
+    <string name="cajuz_inbox_see_all">Ver todas</string>
+    <string name="cajuz_inbox_waiting_connection">Aguardando conexão</string>
+    <string name="cajuz_inbox_sync_failed">Não foi possível sincronizar a Entrada.</string>
+</resources>

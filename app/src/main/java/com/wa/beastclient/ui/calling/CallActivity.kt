@@ -351,16 +351,13 @@ class CallActivity : ComponentActivity() {
             }
 
             WuppTheme(
-                themeMode = stealth.themeMode,
+                themeMode = stealth.appearanceMode.resolve(androidx.compose.foundation.isSystemInDarkTheme()),
                 accentColor = stealth.accentColor,
-                pureBlackOled = stealth.pureBlackOled,
                 dynamicColors = stealth.dynamicMaterialYou,
                 useSystemFont = stealth.useSystemFont,
                 fontStyle = stealth.fontStyle,
                 customFontPath = stealth.customFontPath,
                 bubbleCornerRadiusDp = stealth.bubbleCornerRadiusDp,
-                customOutgoingBubbleArgb = stealth.customOutgoingBubbleArgb,
-                customIncomingBubbleArgb = stealth.customIncomingBubbleArgb,
                 showSecondsInTimestamps = stealth.showSecondsInTimestamps,
                 use24HourFormat = StealthMatrixManager.is24HourEnabled(this, stealth.clockFormat),
                 chatFontScale = stealth.chatFontScale,

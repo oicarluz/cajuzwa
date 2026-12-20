@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_schedule_checkin_label">تسجيل الوصول: %1$s</string>
+    <string name="carluz_schedule_checkout_label">تسجيل المغادرة: %1$s</string>
+    <string name="carluz_schedule_start">البداية</string>
+    <string name="carluz_schedule_end_optional">النهاية (اختياري)</string>
+    <string name="carluz_schedule_clear_end">مسح وقت النهاية</string>
+    <string name="carluz_schedule_fields">تحقق من وقت البداية والنهاية. يلزم تحديد تاريخ ووقت الوصول والمغادرة للفنادق.</string>
+    <string name="carluz_schedule_overlap">تعارض في المواعيد: %1$s و%2$s. عدّل الأوقات قبل الحفظ.</string>
+</resources>

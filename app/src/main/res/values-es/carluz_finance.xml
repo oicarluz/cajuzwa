@@ -1,0 +1,31 @@
+<resources>
+    <string name="carluz_finance_company">Empresa</string>
+    <string name="carluz_finance_statement">Extracto</string>
+    <string name="carluz_finance_banks">Bancos</string>
+    <string name="carluz_finance_cards">Tarjetas de crédito</string>
+    <string name="carluz_finance_bank">Banco</string>
+    <string name="carluz_finance_pockets">Bolsillos de ahorro</string>
+    <string name="carluz_finance_new_bank">Nuevo banco</string>
+    <string name="carluz_finance_new_pocket">Nuevo bolsillo</string>
+    <string name="carluz_finance_new_card">Nueva tarjeta</string>
+    <string name="carluz_finance_name">Nombre</string>
+    <string name="carluz_finance_edit">Editar</string>
+    <string name="carluz_finance_opening">Saldo inicial (BRL)</string>
+    <string name="carluz_finance_limit">Límite (BRL)</string>
+    <string name="carluz_finance_color">Color</string>
+    <string name="carluz_finance_hex">Color personalizado (#RRGGBB)</string>
+    <string name="carluz_finance_closing">Día de cierre (1–31)</string>
+    <string name="carluz_finance_due">Día de vencimiento (1–31)</string>
+    <string name="carluz_finance_target">Cuenta o tarjeta</string>
+    <string name="carluz_finance_unassigned">Sin cuenta</string>
+    <string name="carluz_finance_no_banks">Añade tu primer banco con +.</string>
+    <string name="carluz_finance_no_cards">Añade un banco y una tarjeta.</string>
+    <string name="carluz_finance_card_limit_value">Límite: %1$s</string>
+    <string name="carluz_finance_card_days">Cierra %1$d · Vence %2$d</string>
+    <string name="carluz_finance_invoice_purchases">Compras registradas: %1$s</string>
+    <string name="carluz_finance_invoice_dates">Cierre %1$s · Vence %2$s</string>
+    <string name="carluz_finance_month_net">Movimientos netos del mes</string>
+    <string name="carluz_finance_couple_private">La cartera de pareja es privada de esta cuenta Google.</string>
+    <string name="carluz_finance_conflict">Cambios en conflicto. Algunos registros se ocultan hasta resolverlos.</string>
+    <string name="carluz_finance_save_error">No se pudo guardar. Revisa los datos o reintenta.</string>
+</resources>

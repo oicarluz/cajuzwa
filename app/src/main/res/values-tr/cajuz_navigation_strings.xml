@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_nav_search">Ara</string>
+    <string name="cajuz_nav_profile">Profil</string>
+    <string name="cajuz_profile_tools">Araçlar</string>
+    <string name="cajuz_search_hint">Sohbetleri, kişileri ve mesajları ara</string>
+</resources>

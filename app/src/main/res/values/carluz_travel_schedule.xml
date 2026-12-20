@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_schedule_checkin_label">Check-in: %1$s</string>
+    <string name="carluz_schedule_checkout_label">Check-out: %1$s</string>
+    <string name="carluz_schedule_start">Start</string>
+    <string name="carluz_schedule_end_optional">End (optional)</string>
+    <string name="carluz_schedule_clear_end">Clear end</string>
+    <string name="carluz_schedule_fields">Check the start and end times. Hotels require check-in and check-out dates and times.</string>
+    <string name="carluz_schedule_overlap">Schedule conflict: %1$s and %2$s. Adjust the times before saving.</string>
+</resources>

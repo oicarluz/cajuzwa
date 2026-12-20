@@ -1,0 +1,15 @@
+<resources>
+    <string name="carluz_travel_plan_return">Plan return</string>
+    <string name="carluz_travel_delete">Delete trip</string>
+    <string name="carluz_travel_delete_confirm">Delete this trip?</string>
+    <string name="carluz_kanban_todo">To do</string>
+    <string name="carluz_kanban_doing">In progress</string>
+    <string name="carluz_kanban_done">Done</string>
+    <string name="carluz_kanban_empty">Create your first board</string>
+    <string name="carluz_kanban_search">Search tasks</string>
+    <string name="carluz_kanban_move_previous">Move to previous column</string>
+    <string name="carluz_kanban_move_next">Move to next column</string>
+    <string name="carluz_kanban_no_cards">No tasks yet</string>
+    <string name="carluz_kanban_no_match">No matching tasks</string>
+    <string name="carluz_kanban_remove_children">Move or delete the items in this group first.</string>
+</resources>

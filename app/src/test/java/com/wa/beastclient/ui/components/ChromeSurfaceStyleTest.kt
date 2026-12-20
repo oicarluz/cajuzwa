@@ -6,6 +6,7 @@ import com.wa.beastclient.data.db.MessageEntity
 import com.wa.beastclient.ui.theme.WuppAccentColor
 import com.wa.beastclient.ui.theme.WuppThemeMode
 import com.wa.beastclient.ui.theme.colorsForTheme
+import com.wa.beastclient.ui.theme.paletteContrast
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -58,8 +59,8 @@ class ChromeSurfaceStyleTest {
         val oceanDark = colorsForTheme(WuppThemeMode.AMOLED, WuppAccentColor.OCEAN)
 
         assertNotEquals(defaultDark.brightGreen, oceanDark.brightGreen)
-        assertEquals(Color(WuppAccentColor.OCEAN.brightArgb), oceanDark.brightGreen)
-        assertEquals(Color(WuppAccentColor.OCEAN.accentArgb), oceanDark.accentGreen)
+        assertTrue(oceanDark.brightGreen.blue > oceanDark.brightGreen.red)
+        assertTrue(paletteContrast(oceanDark.accentGreen, oceanDark.elevatedBar) >= 4.5f)
         assertEquals(WuppAccentColor.OCEAN, WuppAccentColor.fromStorageKey("ocean"))
         assertEquals(WuppAccentColor.DEFAULT, WuppAccentColor.fromStorageKey("unknown_key"))
     }

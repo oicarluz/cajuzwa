@@ -104,6 +104,8 @@ data class BridgeStatus(
     val latestPairCode: String? = null,
     val syncProgressPct: Int = 0,
     val isSyncing: Boolean = false,
+    val historySyncCommitted: Boolean = false,
+    val historySyncFailed: Boolean = false,
     val lastError: String? = null,
     val isAndroidCompanion: Boolean = false,
     val hasPendingModeMigration: Boolean = false
@@ -1829,6 +1831,8 @@ class WaRealtimeService : Service() {
     }
 
     private suspend fun handleHistorySyncBatch(json: JSONObject) {
+        val historyAccountForLockedChats = AccountManager.activeAccountId.value
+        val historyGenerationForLockedChats = AccountManager.accountGeneration.value
         val progress = json.optInt("progress", 0)
         val isFinal = json.optBoolean("isFinal", false)
         val chatsArrPre = json.optJSONArray("chats")
@@ -1838,9 +1842,11 @@ class WaRealtimeService : Service() {
             acquireSyncWakeLock()
         }
         _bridgeStatus.value = _bridgeStatus.value.copy(
-            isSyncing = !isFinal,
-            syncProgressPct = progress
+            isSyncing = true,
+            syncProgressPct = progress,
+            historySyncFailed = false
         )
+        var applied = false
         try {
             val syncedContacts = ArrayList<ContactEntity>(128)
             val pushArr = json.optJSONArray("pushnames")
@@ -2032,6 +2038,23 @@ class WaRealtimeService : Service() {
             }
 
             dao.insertHistorySyncBatch(chatsList, msgList)
+            // The snapshot can confirm a lock without a message or user action.
+            // Remove previews already shown as soon as we learn the account's lock state.
+            val receivedLockedJids = chatsList.asSequence()
+                .filter { it.isLocked }.map { it.jid }.distinct().toList()
+            if (receivedLockedJids.isNotEmpty() &&
+                AccountManager.activeAccountId.value == historyAccountForLockedChats &&
+                AccountManager.accountGeneration.value == historyGenerationForLockedChats
+            ) {
+                for (jid in receivedLockedJids) cancelChatNotification(applicationContext, jid)
+                runCatching {
+                    AppShortcutManager.disableChatShortcuts(
+                        context = applicationContext,
+                        accountId = historyAccountForLockedChats,
+                        chatJids = receivedLockedJids
+                    )
+                }
+            }
             if (hdParentIds.isNotEmpty()) dao.markHasHdCopy(hdParentIds.distinct())
             reconcileHistoryPins(chatsList)
             val statusSnap = _bridgeStatus.value
@@ -2134,7 +2157,18 @@ class WaRealtimeService : Service() {
                     nextEphemeralExpiryMs = null
                 }
             }
+            applied = true
         } finally {
+            if (AccountManager.activeAccountId.value == historyAccountForLockedChats &&
+                AccountManager.accountGeneration.value == historyGenerationForLockedChats
+            ) {
+                val current = _bridgeStatus.value
+                _bridgeStatus.value = current.copy(
+                    isSyncing = applied && !isFinal,
+                    historySyncCommitted = current.historySyncCommitted || (applied && isFinal),
+                    historySyncFailed = !applied
+                )
+            }
             if (hasPayload) {
                 releaseSyncWakeLock()
             }
@@ -4807,6 +4841,8 @@ class WaRealtimeService : Service() {
         }
         private const val ALIAS_PREFS_NAME = "wupp_jid_aliases"
         internal val persistedLidToPn = ConcurrentHashMap<String, String>()
+        private val _chatLabelAliases = MutableStateFlow<Map<String, String>>(emptyMap())
+        internal val chatLabelAliases = _chatLabelAliases.asStateFlow()
         @Volatile
         private var aliasesLoaded = false
 
@@ -4939,6 +4975,7 @@ class WaRealtimeService : Service() {
                     }
                 }
                 aliasesLoaded = true
+                _chatLabelAliases.value = persistedLidToPn.toMap()
             }
         }
 
@@ -4959,7 +4996,12 @@ class WaRealtimeService : Service() {
                     activeEditor.putString(cleanLid, cleanPn)
                 }
             }
-            editor?.apply()
+            editor?.let { changed ->
+                changed.apply()
+                // Entries arrive after the chat/label flows; publish an immutable snapshot
+                // so already-visible chat rows re-resolve their memberships.
+                synchronized(persistedLidToPn) { _chatLabelAliases.value = persistedLidToPn.toMap() }
+            }
         }
 
         internal fun rememberAndPersistAlias(context: Context, lidJid: String, pnJid: String) {
@@ -4969,6 +5011,7 @@ class WaRealtimeService : Service() {
         internal fun resetAliasesForAccountSwitch(context: Context) {
             synchronized(persistedLidToPn) {
                 persistedLidToPn.clear()
+                _chatLabelAliases.value = emptyMap()
                 ParticipantDisplayResolver.invalidateIdIndexes()
                 aliasesLoaded = false
             }

@@ -1,0 +1,36 @@
+name: Travel redesign preview (no APK)
+on:
+  push:
+    branches: [feature/travel-redesign-0.1.103]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.1'
+      - name: Compile and run redesigned UI and existing travel contracts
+        run: gradle -I .github/cajuzwa-test-diagnostics.gradle :app:testDebugUnitTest --tests '*TravelRedesignUiTest' --tests '*TravelDriveTest' --tests '*TravelAgendaTest' --tests '*TravelDetailsTest' --tests '*TravelMediaTest' --tests '*TravelCoverTest' -PWUPP_VERSION_NAME=0.1.103 -PWUPP_VERSION_CODE=20201
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: travel-visual-preview-and-tests
+          path: |
+            app/build/travel-preview/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
