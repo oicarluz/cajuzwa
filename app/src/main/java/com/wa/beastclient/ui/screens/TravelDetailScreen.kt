@@ -33,7 +33,8 @@ private data class TravelRemoval(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TravelDetailScreen(
-    trip: DriveTripItem, agendaJournal: EncryptedDriveJournal, stopRecords: List<DriveRecord>,
+    trip: DriveTripItem, agendaJournal: EncryptedDriveJournal, agendaSync: DriveSync,
+    onSaveAgendaSchedule: suspend (String?, List<DriveAgendaItem>) -> Unit, stopRecords: List<DriveRecord>,
     timingRecords: List<DriveRecord>?, coverId: String?, mediaRepo: TravelMediaRepository, mediaRevision: Int,
     active: Boolean, journal: EncryptedDriveJournal, sync: DriveSync,
     access: VerifiedGoogleAccess?, guard: suspend () -> Unit,
@@ -49,7 +50,6 @@ internal fun TravelDetailScreen(
         timingRecords?.let { runCatching { projectDriveTiming(it, trip.key) }.getOrNull() }
     }
     val timings = timingOrder?.takeIf { it.editable }?.versions?.singleOrNull()?.legs.orEmpty()
-    val agendaSync = remember(agendaJournal) { DriveSync(agendaJournal) }
     var agendaOrder by remember(trip.key) { mutableStateOf<DriveAgendaVersions?>(null) }
     var activityPhotos by remember(trip.key) { mutableStateOf<Map<String, TravelMediaRecord>>(emptyMap()) }
     var agendaWarning by remember(trip.key) { mutableStateOf(false) }
@@ -60,6 +60,7 @@ internal fun TravelDetailScreen(
     var activityOpen by remember(trip.key) { mutableStateOf(false) }
     var activity by remember(trip.key) { mutableStateOf<DriveAgendaItem?>(null) }
     var activityError by remember(trip.key) { mutableStateOf(false) }
+    var activityConflict by remember(trip.key) { mutableStateOf<TravelScheduleConflict?>(null) }
     var removal by remember(trip.key) { mutableStateOf<TravelRemoval?>(null) }
     var removalError by remember(trip.key) { mutableStateOf(false) }
     val clock = rememberCoroutineScope()
@@ -150,6 +151,8 @@ internal fun TravelDetailScreen(
     val canEdit = heads != null && heads.orEmpty().size <= 1 && !busy
     val items = agendaOrder?.takeIf { it.editable }?.versions?.singleOrNull()?.items.orEmpty()
     val returnLeg = directReturnLeg(data)
+    val scheduleRoute = route + returnLeg
+    val itineraryConflict = travelScheduleConflicts(items, timings, scheduleRoute).firstOrNull()
     val hasReturn = timings.any { it.key == directReturnKey } || transport.containsKey(directReturnKey)
     val rows = travelTimelineRows(data, if (hasReturn) route + returnLeg else route, timings, items, transport.toMap(), prices.toMap(),
         activityPhotos.mapValues { it.value.info.attachmentId }, now, activityPhotos.mapValues { it.value.info.name })
@@ -204,11 +207,12 @@ internal fun TravelDetailScreen(
                         if (warning != 0 || agendaWarning) TextButton(onClick = { revision++; agendaRevision++ }) {
                             Text(stringResource(R.string.carluz_travel_retry), color = MaterialTheme.colorScheme.error)
                         }
+                        itineraryConflict?.let { TravelScheduleWarning(it) }
                         TravelTimeline(rows, start, end, now,
                             photo = { attachment -> rememberTravelPhotoDisplay(mediaRepo, trip.key, attachment, mediaRevision + agendaRevision, access)?.bitmap },
                             onRow = { row ->
                                 if (row.agenda == null) onTiming()
-                                else if (canAgenda) { activity = row.agenda; activityError = false; activityOpen = true }
+                                else if (canAgenda) { activity = row.agenda; activityError = false; activityConflict = null; activityOpen = true }
                                 else onAgenda()
                             },
                             canRemove = { row ->
@@ -223,7 +227,7 @@ internal fun TravelDetailScreen(
                     }
                 }
                 CajuzFab(onClick = {
-                    if (canAgenda) { activity = null; activityError = false; activityOpen = true } else onAgenda()
+                    if (canAgenda) { activity = null; activityError = false; activityConflict = null; activityOpen = true } else onAgenda()
                 }, modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
                     Icon(Icons.Rounded.Add, stringResource(R.string.carluz_trip_agenda_add))
                 }
@@ -353,7 +357,14 @@ internal fun TravelDetailScreen(
     }
     if (activityOpen) TravelActivitySheet(activity, cities,
         start.ifBlank { java.time.LocalDate.now().toString() }, activity?.id?.let { prices[it] }.orEmpty(),
-        busy, activityError, initialPhoto = selectedPhoto, onDismiss = { activityOpen = false; activity = null; agendaRevision++ },
+        busy, activityError, initialPhoto = selectedPhoto, scheduleConflict = activityConflict,
+        conflictFor = { draft ->
+            try {
+                validateTravelAgendaChange(items, items.filterNot { it.id == draft.id } + draft, timings, scheduleRoute)
+                null
+            } catch (e: TravelScheduleConflictException) { e.conflict }
+            catch (_: TravelScheduleFieldsException) { null }
+        }, onDismiss = { activityOpen = false; activity = null; agendaRevision++ },
         onFlight = { activityOpen = false; activity = null; agendaRevision++; onFlight() },
         onSave = { item, price, photo ->
             val expected = agendaOrder
@@ -361,6 +372,7 @@ internal fun TravelDetailScreen(
             else {
                 busy = true
                 activityError = false
+                activityConflict = null
                 val oldDetails = heads.orEmpty()
                 val existingHotel = (oldDetails.singleOrNull()?.data?.get("hotels") as? List<*>)?.filterIsInstance<Map<*, *>>()?.any { it["itemId"] == item.id } == true
                 val hotelOp = if (item.type != "stay" || (!existingHotel && price.isBlank())) null else runCatching {
@@ -380,8 +392,7 @@ internal fun TravelDetailScreen(
                             latestGuard()
                             val current = expected.versions.singleOrNull()
                             val updated = current?.items.orEmpty().filterNot { it.id == item.id } + item
-                            agendaSync.editAgenda(access?.let { GoogleDriveTransport(it.token, travelAgenda = true) },
-                                trip.key, current?.opId, updated, latestGuard)
+                            onSaveAgendaSchedule(current?.opId, updated)
                             projectDriveAgenda(agendaJournal.records(), trip.key)
                         }
                         if (hotelOp != null) {
@@ -399,6 +410,7 @@ internal fun TravelDetailScreen(
                         }
                         activityOpen = false; activity = null; agendaRevision++; revision++
                     } catch (e: CancellationException) { throw e }
+                    catch (e: TravelScheduleConflictException) { activityConflict = e.conflict }
                     catch (_: Exception) { activityError = true }
                     finally { busy = false }
                 }

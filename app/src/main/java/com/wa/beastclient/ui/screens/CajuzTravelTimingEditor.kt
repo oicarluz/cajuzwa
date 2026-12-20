@@ -37,6 +37,7 @@ internal fun CajuzTravelTimingEditor(
     var form by remember { mutableStateOf<TimingForm?>(null) }
     var saving by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<Int?>(null) }
+    var scheduleConflict by remember { mutableStateOf<TravelScheduleConflict?>(null) }
     var confirmRemoval by remember { mutableStateOf(false) }
     val current = order?.versions?.singleOrNull()
     val draft = form
@@ -60,16 +61,20 @@ internal fun CajuzTravelTimingEditor(
         if (!enabled || stale) return
         saving = true
         failure = null
+        scheduleConflict = null
         scope.launch {
             try {
                 val updated = trimDriveTripField(company) to trimDriveTripField(details)
                 if (new == null) onRemoveFlight(snapshot.parent, snapshot.edge, snapshot.transport)
                 else {
-                    if (updated != snapshot.transport) onSaveTransport(snapshot.edge, snapshot.transport, updated)
+                    // Validate/store the schedule before transport metadata so a rejected overlap never
+                    // leaves a new unscheduled company record behind.
                     onSave(snapshot.parent, snapshot.edge, new)
+                    if (updated != snapshot.transport) onSaveTransport(snapshot.edge, snapshot.transport, updated)
                 }
                 form = null
             } catch (e: CancellationException) { throw e }
+            catch (e: TravelScheduleConflictException) { scheduleConflict = e.conflict }
             catch (_: DriveTripStaleException) { failure = R.string.carluz_travel_timing_stale; onRefresh() }
             catch (_: DriveTimingSizeException) { failure = R.string.carluz_travel_stops_size }
             catch (_: Exception) { failure = R.string.carluz_travel_timing_error }
@@ -104,6 +109,7 @@ internal fun CajuzTravelTimingEditor(
                         TimingLegBlock(edge, previous)
                         if (editable) TextButton(enabled = enabled, onClick = {
                             failure = null
+                            scheduleConflict = null
                             form = TimingForm(edge, current?.opId, previous, transports[edge.key] ?: ("" to ""))
                         }) { Text(stringResource(if (previous == null) R.string.carluz_travel_timing_add else R.string.carluz_travel_edit)) }
                     }
@@ -128,6 +134,7 @@ internal fun CajuzTravelTimingEditor(
                         }
                 }
                 if (stale) Text(stringResource(R.string.carluz_travel_timing_stale), color = MaterialTheme.colorScheme.error)
+                scheduleConflict?.let { TravelScheduleWarning(it) }
                 failure?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 if (!loading && (syncError || route == null || order == null)) TextButton(onClick = onRefresh) {
                     Text(stringResource(R.string.carluz_travel_retry))
@@ -143,7 +150,7 @@ internal fun CajuzTravelTimingEditor(
         },
         dismissButton = {
             TextButton(enabled = !saving, onClick = {
-                if (draft == null) onDismiss() else { form = null; failure = null }
+                if (draft == null) onDismiss() else { form = null; failure = null; scheduleConflict = null }
             }) { Text(stringResource(android.R.string.cancel)) }
         },
     )

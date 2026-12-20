@@ -39,7 +39,7 @@ private fun agendaZone(value: String): ZoneOffset? {
     return runCatching { ZoneOffset.of(value) }.getOrNull()
 }
 
-private fun agendaInstant(value: String, offset: String, inclusiveDay: Boolean): Instant? {
+internal fun agendaInstant(value: String, offset: String, inclusiveDay: Boolean): Instant? {
     val zone = agendaZone(offset) ?: return null
     if (!agendaLocal.matches(value) || value.startsWith("0000")) return null
     return runCatching {

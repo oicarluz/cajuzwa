@@ -215,11 +215,9 @@ internal fun travelTimelineRows(
     photoNames: Map<String, String> = emptyMap(),
 ): List<TravelTimelineRow> {
     val cities = mapOf("origin" to trip.origin, "destination" to trip.destination) + route.associate { it.key.to to it.to }
-    val pastIds = tripAgendaDays(agenda, now).pastByDay.values.flatten().map { it.id }.toSet()
-    fun instant(local: String, offset: String) = runCatching {
-        (if (local.length == 10) LocalDate.parse(local).atStartOfDay() else java.time.LocalDateTime.parse(local))
-            .toInstant(java.time.ZoneOffset.of(offset))
-    }.getOrNull()
+    fun instant(local: String, offset: String) = agendaInstant(local, offset, false)
+    fun elapsed(local: String, offset: String): Boolean =
+        agendaInstant(local, offset, local.length == 10)?.let { !now.isBefore(it) } == true
     val scheduled = route.mapNotNull { leg ->
         val timing = timings.firstOrNull { it.key == leg.key }
         val company = companies[leg.key]
@@ -231,14 +229,25 @@ internal fun travelTimelineRows(
                 .filter(String::isNotBlank).joinToString(" · "),
             "flight", timing?.arrivalInstant()?.let { !now.isBefore(it) } == true, departure, leg = leg)
     }
-    val activities = agenda.map { item ->
-        TravelTimelineRow(item.id, item.startLocal.take(10), cities[item.stopId].orEmpty(),
+    val activities = agenda.flatMap { item ->
+        val isStay = item.type == "stay"
+        val startPast = item.done || if (isStay) elapsed(item.startLocal, item.startOffset)
+            else if (item.endLocal.isNotBlank()) elapsed(item.endLocal, item.endOffset) else elapsed(item.startLocal, item.startOffset)
+        val city = cities[item.stopId].orEmpty()
+        val checkIn = TravelTimelineRow(item.id, item.startLocal.take(10), city,
             item.startLocal.substringAfter('T', ""), item.title,
-            listOf(item.address, if (item.type == "stay") item.endLocal.replace('T', ' ') else "",
+            listOf(item.address, if (!isStay) item.endLocal.replace('T', ' ') else "",
                 prices[item.id]?.takeIf(String::isNotBlank)?.let { "R$ $it" }.orEmpty()).filter(String::isNotBlank).joinToString(" · "),
-            item.type, item.id in pastIds, instant(item.startLocal, item.startOffset), item, photos[item.id], photoName = photoNames[item.id])
+            item.type, startPast, instant(item.startLocal, item.startOffset), item, photos[item.id], photoName = photoNames[item.id])
+        if (isStay && item.endLocal.isNotBlank()) listOf(checkIn,
+            TravelTimelineRow("checkout:${item.id}", item.endLocal.take(10), city,
+                item.endLocal.substringAfter('T', ""), item.title, item.address, "stayCheckout",
+                item.done || elapsed(item.endLocal, item.endOffset), instant(item.endLocal, item.endOffset),
+                item, photos[item.id], photoName = photoNames[item.id]))
+        else listOf(checkIn)
     }
-    return (scheduled + activities).sortedWith(compareBy({ it.day.ifBlank { "9999" } }, { it.instant ?: java.time.Instant.MAX }, { it.id }))
+    // Compare real instants, not insertion order, type, city, completion status or local date first.
+    return (scheduled + activities).sortedWith(compareBy({ it.instant ?: java.time.Instant.MAX }, { it.day }, { it.id }))
 }
 
 @Composable
@@ -248,7 +257,7 @@ internal fun TravelTimeline(
     canRemove: (TravelTimelineRow) -> Boolean = { false }, onRemove: (TravelTimelineRow) -> Unit = {},
 ) {
     var chosenDay by remember(start, end) { mutableStateOf<String?>(null) }
-    var showPast by remember { mutableStateOf(false) }
+    val expandedPast = remember { mutableStateMapOf<String, Boolean>() }
     val days = remember(rows, start, end) {
         val saved = rows.map { it.day }.filter(String::isNotBlank)
         val period = runCatching {
@@ -272,21 +281,29 @@ internal fun TravelTimeline(
         }
     }
     val visible = rows.filter { chosenDay == null || it.day == chosenDay }
-    val upcoming = visible.filterNot { it.past }
-    val past = visible.filter { it.past }
-    if (upcoming.isEmpty()) Text(stringResource(R.string.carluz_travel_summary_no_appointment),
+    if (visible.isEmpty()) Text(stringResource(R.string.carluz_travel_summary_no_appointment),
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-    TravelTimelineGroups(upcoming, next, photo, onRow, canRemove, onRemove)
-    if (past.isNotEmpty()) {
-        Surface(onClick = { showPast = !showPast }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.CheckCircle, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.carluz_trip_agenda_past) + " · ${past.size}", Modifier.weight(1f))
-                Icon(if (showPast) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null)
+    // Collapse past runs in their chronological position. Never move them behind future items.
+    var index = 0
+    while (index < visible.size) {
+        val from = index
+        val past = visible[from].past
+        while (index < visible.size && visible[index].past == past) index++
+        val group = visible.subList(from, index)
+        if (past) key(group.first().id) {
+            val groupId = group.first().id
+            val expanded = expandedPast[groupId] == true
+            Surface(onClick = { expandedPast[groupId] = !expanded }, shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.CheckCircle, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.carluz_trip_agenda_past) + " · ${group.size}", Modifier.weight(1f))
+                    Icon(if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null)
+                }
             }
-        }
-        if (showPast) TravelTimelineGroups(past, null, photo, onRow, canRemove, onRemove)
+            if (expanded) TravelTimelineGroups(group, null, photo, onRow, canRemove, onRemove)
+        } else TravelTimelineGroups(group, next, photo, onRow, canRemove, onRemove)
     }
 }
 
@@ -314,12 +331,17 @@ private fun TravelTimelineGroups(rows: List<TravelTimelineRow>, next: String?, p
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     val bitmap = photo(row.photoId)
                     if (bitmap != null) Image(bitmap, null, Modifier.size(66.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
-                    else Icon(when (row.type) { "stay" -> Icons.Rounded.Hotel; "flight", "flightCheckIn" -> Icons.Rounded.Flight; else -> Icons.Rounded.Place },
+                    else Icon(when (row.type) { "stay", "stayCheckout" -> Icons.Rounded.Hotel; "flight", "flightCheckIn" -> Icons.Rounded.Flight; else -> Icons.Rounded.Place },
                         null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         if (row.id == next) Text(stringResource(R.string.carluz_trip_agenda_next),
                             color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
-                        Text(listOf(row.time, row.title).filter(String::isNotBlank).joinToString(" · "),
+                        val title = when (row.type) {
+                            "stay" -> stringResource(R.string.carluz_schedule_checkin_label, row.title)
+                            "stayCheckout" -> stringResource(R.string.carluz_schedule_checkout_label, row.title)
+                            else -> row.title
+                        }
+                        Text(listOf(row.time, title).filter(String::isNotBlank).joinToString(" · "),
                             style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         if (row.subtitle.isNotBlank()) Text(row.subtitle, style = MaterialTheme.typography.bodySmall)
                         if (bitmap != null) TravelPhotoAttribution(row.photoName, compact = true)
@@ -341,6 +363,8 @@ internal fun TravelActivitySheet(
     saving: Boolean, error: Boolean, onDismiss: () -> Unit,
     onSave: (DriveAgendaItem, String, PickedTravelPhoto?) -> Unit,
     onFlight: (() -> Unit)? = null, initialPhoto: TravelPhotoDisplay? = null,
+    scheduleConflict: TravelScheduleConflict? = null,
+    conflictFor: (DriveAgendaItem) -> TravelScheduleConflict? = { null },
 ) {
     val id = remember(original?.id) { original?.id ?: DriveAgendaItem.newId() }
     var type by remember(id) { mutableStateOf(original?.type ?: "activity") }
@@ -364,8 +388,10 @@ internal fun TravelActivitySheet(
         startDate + if (startDate.isNotBlank() && startTime.isNotBlank()) "T$startTime" else "", if (startDate.isBlank()) "" else startOffset,
         endDate + if (endDate.isNotBlank() && endTime.isNotBlank()) "T$endTime" else "", if (endDate.isBlank()) "" else endOffset, done)
     val cents = travelPriceMinor(price)
-    val valid = validDriveAgendaItem(item) && (original != null || startDate.isNotBlank()) &&
-        (type != "stay" || price.isBlank() || cents != null)
+    val scheduleFieldsValid = validTravelScheduleFields(item, original)
+    val liveConflict = if (validDriveAgendaItem(item) && scheduleFieldsValid) conflictFor(item) else null
+    val valid = validDriveAgendaItem(item) && scheduleFieldsValid && liveConflict == null &&
+        (original != null || startDate.isNotBlank()) && (type != "stay" || price.isBlank() || cents != null)
     ModalBottomSheet(onDismissRequest = { if (!saving && !searching) onDismiss() }) {
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -394,17 +420,25 @@ internal fun TravelActivitySheet(
                     cities.forEach { (key, name) -> DropdownMenuItem(text = { Text(name) }, onClick = { city = key; menu = false }) }
                 }
             }
-            if (type == "stay") Text(stringResource(R.string.carluz_trip_agenda_check_in), style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(if (type == "stay") R.string.carluz_trip_agenda_check_in else R.string.carluz_schedule_start),
+                style = MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TravelDateButton(startDate, R.string.carluz_travel_timing_date, !saving, { startDate = it }, Modifier.weight(1f))
                 TravelTimeButton(startTime, R.string.carluz_travel_timing_time, !saving, { startTime = it }, Modifier.weight(1f))
             }
-            if (type == "stay") {
-                Text(stringResource(R.string.carluz_trip_agenda_check_out), style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TravelDateButton(endDate, R.string.carluz_travel_timing_date, !saving, { endDate = it }, Modifier.weight(1f))
-                    TravelTimeButton(endTime, R.string.carluz_travel_timing_time, !saving, { endTime = it }, Modifier.weight(1f))
+            Text(stringResource(if (type == "stay") R.string.carluz_trip_agenda_check_out else R.string.carluz_schedule_end_optional),
+                style = MaterialTheme.typography.labelMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TravelDateButton(endDate, R.string.carluz_travel_timing_date, !saving, { endDate = it }, Modifier.weight(1f))
+                TravelTimeButton(endTime, R.string.carluz_travel_timing_time, !saving, {
+                    endTime = it
+                    if (endDate.isBlank()) endDate = startDate
+                }, Modifier.weight(1f))
+                if (type != "stay" && endDate.isNotBlank()) IconButton(enabled = !saving, onClick = { endDate = ""; endTime = "" }) {
+                    Icon(Icons.Rounded.Close, stringResource(R.string.carluz_schedule_clear_end))
                 }
+            }
+            if (type == "stay") {
                 OutlinedTextField(price, { price = it.take(18) }, Modifier.fillMaxWidth(), enabled = !saving,
                     label = { Text(stringResource(R.string.carluz_travel_hotel_price)) }, singleLine = true)
             }
@@ -436,6 +470,9 @@ internal fun TravelActivitySheet(
             if (original != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(done, { done = it }, enabled = !saving); Text(stringResource(R.string.carluz_trip_agenda_done))
             }
+            if (!scheduleFieldsValid) Text(stringResource(R.string.carluz_schedule_fields), color = MaterialTheme.colorScheme.error)
+            (liveConflict ?: scheduleConflict)?.let { TravelScheduleWarning(it) }
+            if (error) Text(stringResource(R.string.carluz_travel_save_error), color = MaterialTheme.colorScheme.error)
             if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
             Spacer(Modifier.height(24.dp))
         }
@@ -451,3 +488,9 @@ internal fun travelPriceMinor(text: String): Long? = runCatching {
     require(text.trim().matches(Regex("[0-9]{1,10}([,.][0-9]{1,2})?")))
     text.trim().replace(',', '.').toBigDecimal().movePointRight(2).longValueExact().also { require(it in 0..TRIP_HOTEL_PRICE_CAP) }
 }.getOrNull()
+
+@Composable
+internal fun TravelScheduleWarning(conflict: TravelScheduleConflict) {
+    Text(stringResource(R.string.carluz_schedule_overlap, conflict.first.title, conflict.second.title),
+        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+}

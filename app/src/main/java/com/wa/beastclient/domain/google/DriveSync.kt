@@ -108,6 +108,12 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
     suspend fun editAgenda(
         remote: DriveRemote?, tripId: String, expectedParent: String?, items: List<DriveAgendaItem>,
         checkAccount: suspend () -> Unit,
+    ) = editAgendaValidated(remote, tripId, expectedParent, items, checkAccount) { _, _ -> }
+
+    suspend fun editAgendaValidated(
+        remote: DriveRemote?, tripId: String, expectedParent: String?, items: List<DriveAgendaItem>,
+        checkAccount: suspend () -> Unit,
+        validateSchedule: suspend (List<DriveAgendaItem>, List<DriveAgendaItem>) -> Unit,
     ) = mutex.withLock {
         currentCoroutineContext().ensureActive()
         checkAccount()
@@ -116,6 +122,7 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         val latest = agenda.versions.singleOrNull()
         if (!agenda.editable || latest?.opId != expectedParent) throw DriveTripStaleException()
         if (latest?.items.orEmpty() != items) {
+            validateSchedule(latest?.items.orEmpty(), items)
             val op = agendaOperation(tripId, expectedParent, items)
             if (op.json().toString().encodeToByteArray().size > 262_144) throw DriveAgendaSizeException()
             currentCoroutineContext().ensureActive()

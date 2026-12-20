@@ -33,12 +33,9 @@ internal fun TravelAgendaPane(
     selected: DriveTripItem?, stops: DriveStopOrder?, onDismiss: () -> Unit,
     renew: () -> Unit, isCurrent: suspend (GoogleOwner) -> Boolean,
     detailJournal: EncryptedDriveJournal, detailSync: DriveSync,
+    journal: EncryptedDriveJournal, sync: DriveSync,
+    saveSchedule: suspend (String, String?, List<DriveAgendaItem>) -> Unit,
 ) {
-    val context = LocalContext.current.applicationContext
-    val journal = remember(account, owner.subject) {
-        EncryptedDriveJournal(context, account, owner.subject, DriveNamespace.TRAVEL_AGENDA)
-    }
-    val sync = remember(journal) { DriveSync(journal) }
     val guard by rememberUpdatedState(isCurrent)
     val renewNow by rememberUpdatedState(renew)
     var records by remember(journal) { mutableStateOf<List<DriveRecord>?>(null) }
@@ -102,7 +99,11 @@ internal fun TravelAgendaPane(
                                 if (it.size > 1) throw DriveTripStaleException()
                             }.map(DriveOp::opId)
                         } else emptyList()
-                        sync.editAgenda(remote(), selected.key, parent, items, ::checkAccount)
+                        val oldItems = agenda?.versions?.singleOrNull()?.items.orEmpty()
+                        // Removal must stay possible even if another journal is in conflict.
+                        if (items.size < oldItems.size && items.all { it in oldItems })
+                            sync.editAgenda(remote(), selected.key, parent, items, ::checkAccount)
+                        else saveSchedule(selected.key, parent, items)
                         if (removedHotel != null) detailSync.removeTripDetailsReference(selected.key, heads,
                             hotelId = removedHotel.id, checkAccount = ::checkAccount)
                     }
@@ -135,13 +136,14 @@ private fun TripAgendaDialog(
     var editor by remember { mutableStateOf<AgendaEditor?>(null) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
+    var scheduleConflict by remember { mutableStateOf<TravelScheduleConflict?>(null) }
     var confirmRemoval by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(Instant.now()) }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
     val eligible = agenda?.editable == true && (!loading || latest != null)
     val stale = editor?.let { !eligible || it.parent != latest?.opId } == true
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = Instant.now() } }
-    fun open(item: DriveAgendaItem) { editor = AgendaEditor(latest?.opId, item); error = false }
+    fun open(item: DriveAgendaItem) { editor = AgendaEditor(latest?.opId, item); error = false; scheduleConflict = null }
     fun blank(stop: String): DriveAgendaItem {
         val offset = OffsetDateTime.now().offset.id.takeUnless { it == "Z" } ?: "+00:00"
         return DriveAgendaItem(DriveAgendaItem.newId(), stop, "activity", "", "", "", "", offset, "", offset, false)
@@ -150,9 +152,11 @@ private fun TripAgendaDialog(
         if (saving) return
         saving = true
         error = false
+        scheduleConflict = null
         scope.launch {
             try { onSave(parent, items); editor = null }
             catch (e: CancellationException) { throw e }
+            catch (e: TravelScheduleConflictException) { scheduleConflict = e.conflict }
             catch (_: Exception) { error = true; onRefresh() }
             finally { saving = false }
         }
@@ -264,11 +268,14 @@ private fun TripAgendaDialog(
                 if (syncError || agenda == null && !loading) TextButton(onClick = onRefresh) {
                     Text(stringResource(R.string.carluz_travel_retry))
                 }
+                scheduleConflict?.let { TravelScheduleWarning(it) }
+                if (draft != null && !validTravelScheduleFields(draft, original))
+                    Text(stringResource(R.string.carluz_schedule_fields), color = MaterialTheme.colorScheme.error)
                 if (error) Text(stringResource(R.string.carluz_travel_save_error), color = MaterialTheme.colorScheme.error)
             }
         },
         confirmButton = {
-            if (form != null) TextButton(enabled = draft?.let(::validDriveAgendaItem) == true && !saving && !stale, onClick = {
+            if (form != null) TextButton(enabled = draft?.let { validDriveAgendaItem(it) && validTravelScheduleFields(it, original) } == true && !saving && !stale, onClick = {
                 val item = draft ?: return@TextButton
                 val copy = latest?.items.orEmpty().toMutableList()
                 val index = copy.indexOfFirst { it.id == item.id }

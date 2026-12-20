@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_schedule_checkin_label">Arrivée : %1$s</string>
+    <string name="carluz_schedule_checkout_label">Départ : %1$s</string>
+    <string name="carluz_schedule_start">Début</string>
+    <string name="carluz_schedule_end_optional">Fin (facultatif)</string>
+    <string name="carluz_schedule_clear_end">Effacer la fin</string>
+    <string name="carluz_schedule_fields">Vérifiez les heures de début et de fin. Les hôtels nécessitent les dates et heures d’arrivée et de départ.</string>
+    <string name="carluz_schedule_overlap">Conflit d’horaires : %1$s et %2$s. Ajustez les horaires avant d’enregistrer.</string>
+</resources>

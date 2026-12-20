@@ -55,7 +55,7 @@ class TravelRedesignUiTest {
 
     @Test fun reopeningExistingDriveRecordsKeepsStopsTransportHotelAndActivity() {
         val rows = restoredRows()
-        assertEquals(4, rows.size)
+        assertEquals(5, rows.size)
         assertTrue(rows.any { it.city == "Recife" })
         assertTrue(rows.any { it.subtitle.contains("LATAM") })
         assertTrue(rows.any { it.title == "Hotel Beira-Rio" && it.subtitle.contains("350,00") })
@@ -69,9 +69,19 @@ class TravelRedesignUiTest {
         val transport = mapOf(route.single().key to ("LATAM" to "LA 123"))
         val rows = travelTimelineRows(trip, route, emptyList(), stays, transport, emptyMap(), emptyMap(), clock)
         assertEquals(route.single(), rows.single { it.type == "flight" }.leg)
-        assertEquals(3, rows.size)
+        assertEquals(4, rows.size)
         val removed = travelTimelineRows(trip, route, emptyList(), stays, emptyMap(), emptyMap(), emptyMap(), clock)
-        assertEquals(setOf(activityId, hotelId), removed.map { it.id }.toSet())
+        assertEquals(setOf(activityId, hotelId, "checkout:$hotelId"), removed.map { it.id }.toSet())
+    }
+
+    @Test fun hotelsHaveChronologicalCheckInAndCheckOutAroundActivities() {
+        val rows = restoredRows()
+        val checkIn = rows.indexOfFirst { it.id == hotelId }
+        val activity = rows.indexOfFirst { it.id == activityId }
+        val checkOut = rows.indexOfFirst { it.id == "checkout:$hotelId" }
+        assertTrue(checkIn >= 0 && checkIn < activity && activity < checkOut)
+        assertEquals("2026-12-27", rows[checkOut].day)
+        assertTrue(rows.zipWithNext().all { (a, b) -> !a.instant!!.isAfter(b.instant!!) })
     }
 
     @Test fun coverActionIsAvailableOnExistingTripCard() {
