@@ -29,6 +29,15 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         } else journal.put(DriveRecord(op, pending = true))
     }
 
+    suspend fun editFinance(remote: DriveRemote?, op: DriveOp, checkAccount: suspend () -> Unit) = mutex.withLock {
+        checkAccount()
+        if (remote != null) syncLocked(remote, checkAccount)
+        validateFinanceEdit(journal.records(), op)
+        currentCoroutineContext().ensureActive()
+        checkAccount()
+        journal.put(DriveRecord(op, pending = true))
+    }
+
     /**
      * With verified network access refresh first; otherwise journal against the same local head
      * the editor displayed. Never reparent an offline edit over a remote revision on reconnect.

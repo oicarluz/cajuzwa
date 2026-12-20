@@ -36,6 +36,10 @@ internal class DriveOp private constructor(
             "tripCover" to listOf("attachmentId"),
             "trip" to listOf("title", "origin", "destination"),
             "financeEntry" to listOf("title", "day", "direction", "cents"),
+            "financeBank" to listOf("wallet", "title", "color", "opening"),
+            "financePocket" to listOf("wallet", "bankId", "title", "opening"),
+            "financeCard" to listOf("wallet", "bankId", "title", "color", "limit", "closing", "due"),
+            "financeWalletEntry" to listOf("wallet", "target", "title", "day", "direction", "cents"),
             "note" to listOf("title", "body"),
             "board" to listOf("title"),
             "column" to listOf("boardId", "title", "position"),
@@ -113,6 +117,8 @@ internal class DriveOp private constructor(
                                 ?: throw DriveIntegrityException()
                             mapOf("id" to id, "place" to place)
                         }
+                    } else if (kind in financeWalletKinds) {
+                        financeWalletField(key, field)
                     } else when (key) {
                         "boardId", "columnId" -> requireId(field)
                         "day" -> (field as? String)?.takeIf { parseFinanceDate(it) != null } ?: throw DriveIntegrityException()

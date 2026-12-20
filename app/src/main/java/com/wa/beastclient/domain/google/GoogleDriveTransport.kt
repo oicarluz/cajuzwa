@@ -19,10 +19,11 @@ internal class GoogleDriveTransport(private val bearer: String, finance: Boolean
                                     travel: Boolean = false, travelStops: Boolean = false,
                                     travelTiming: Boolean = false,
                                     travelAgenda: Boolean = false,
-                                    travelCover: Boolean = false, travelDetails: Boolean = false) : DriveRemote {
-    init { require(listOf(finance, travel, travelStops, travelTiming, travelAgenda, travelCover, travelDetails).count { it } <= 1) }
+                                    travelCover: Boolean = false, travelDetails: Boolean = false, financeWallets: Boolean = false) : DriveRemote {
+    init { require(listOf(finance, financeWallets, travel, travelStops, travelTiming, travelAgenda, travelCover, travelDetails).count { it } <= 1) }
     private val namespace = when {
         finance -> DriveNamespace.FINANCE
+        financeWallets -> DriveNamespace.FINANCE_WALLETS
         travel -> DriveNamespace.TRAVEL
         travelStops -> DriveNamespace.TRAVEL_STOPS
         travelTiming -> DriveNamespace.TRAVEL_TIMING

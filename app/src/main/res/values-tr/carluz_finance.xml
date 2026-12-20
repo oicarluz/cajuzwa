@@ -1,0 +1,31 @@
+<resources>
+    <string name="carluz_finance_company">Şirket</string>
+    <string name="carluz_finance_statement">Hesap özeti</string>
+    <string name="carluz_finance_banks">Bankalar</string>
+    <string name="carluz_finance_cards">Kredi kartları</string>
+    <string name="carluz_finance_bank">Banka</string>
+    <string name="carluz_finance_pockets">Birikim cepleri</string>
+    <string name="carluz_finance_new_bank">Yeni banka</string>
+    <string name="carluz_finance_new_pocket">Yeni birikim cebi</string>
+    <string name="carluz_finance_new_card">Yeni kredi kartı</string>
+    <string name="carluz_finance_name">Ad</string>
+    <string name="carluz_finance_edit">Düzenle</string>
+    <string name="carluz_finance_opening">Açılış bakiyesi (BRL)</string>
+    <string name="carluz_finance_limit">Kredi limiti (BRL)</string>
+    <string name="carluz_finance_color">Renk</string>
+    <string name="carluz_finance_hex">Özel renk (#RRGGBB)</string>
+    <string name="carluz_finance_closing">Hesap kesim günü (1–31)</string>
+    <string name="carluz_finance_due">Son ödeme günü (1–31)</string>
+    <string name="carluz_finance_target">Hesap veya kart</string>
+    <string name="carluz_finance_unassigned">Hesap yok</string>
+    <string name="carluz_finance_no_banks">İlk bankanı + ile ekle.</string>
+    <string name="carluz_finance_no_cards">Önce banka, sonra kart ekle.</string>
+    <string name="carluz_finance_card_limit_value">Limit: %1$s</string>
+    <string name="carluz_finance_card_days">Kesim %1$d · Ödeme %2$d</string>
+    <string name="carluz_finance_invoice_purchases">Kayıtlı alışverişler: %1$s</string>
+    <string name="carluz_finance_invoice_dates">Kesim %1$s · Ödeme %2$s</string>
+    <string name="carluz_finance_month_net">Aylık net hareketler</string>
+    <string name="carluz_finance_couple_private">Çift cüzdanı şimdilik bu Google hesabına özeldir.</string>
+    <string name="carluz_finance_conflict">Çakışan değişiklikler var. Bazı kayıtlar gizlendi.</string>
+    <string name="carluz_finance_save_error">Kaydedilemedi. Verileri kontrol et veya yeniden dene.</string>
+</resources>
