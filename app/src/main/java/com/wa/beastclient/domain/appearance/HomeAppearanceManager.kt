@@ -75,7 +75,7 @@ enum class HomeSurfaceTone(val key: String, @androidx.annotation.StringRes val l
 }
 
 enum class HomeRowDensity(val key: String, @androidx.annotation.StringRes val labelRes: Int, val verticalPadDp: Float) {
-    COZY("cozy", R.string.home_row_density_cozy_label, 13f),
+    COZY("cozy", R.string.home_row_density_cozy_label, 6f),
     STANDARD("standard", R.string.home_row_density_standard_label, 9.5f),
     COMPACT("compact", R.string.home_layout_preset_compact_label, 6f);
 
@@ -132,8 +132,8 @@ enum class HomeNewChatStyle(val key: String, @androidx.annotation.StringRes val 
 data class HomeAppearanceConfig(
     val layoutPreset: HomeLayoutPreset = HomeLayoutPreset.IOS_INSPIRED,
     val accentStyle: HomeAccentStyle = HomeAccentStyle.EMERALD,
-    val unreadBadgeStyle: HomeBadgeStyle = HomeBadgeStyle.SOLID_PILL,
-    val surfaceTone: HomeSurfaceTone = HomeSurfaceTone.ADAPTIVE,
+    val unreadBadgeStyle: HomeBadgeStyle = HomeBadgeStyle.SOFT_TINT,
+    val surfaceTone: HomeSurfaceTone = HomeSurfaceTone.ELEVATED_CARDS,
     val titleScale: Float = 1.0f,
     val subtitleScale: Float = 1.0f,
     val boldUnreadTitles: Boolean = true,
@@ -268,6 +268,24 @@ fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (la
     )
 }
 
+// Apply the same visual defaults on fresh installs, upgrades and settings imports.
+internal fun HomeAppearanceConfig.withCajuzDefaults(): HomeAppearanceConfig = copy(
+    unreadBadgeStyle = HomeBadgeStyle.SOFT_TINT,
+    surfaceTone = HomeSurfaceTone.ELEVATED_CARDS,
+    boldUnreadTitles = true,
+    layoutPreset = HomeLayoutPreset.IOS_INSPIRED,
+    rowDensity = HomeRowDensity.COZY,
+    avatarSizeDp = 54,
+    previewMaxLines = 2,
+    showRowDividers = false,
+    sectionOrder = HomeSectionKind.DEFAULT_ORDER,
+    showFilterChips = true,
+    navBarStyle = HomeNavStyle.FLOATING_PILL,
+    showNavLabels = true,
+    newChatButtonStyle = HomeNewChatStyle.TOP_BAR_ONLY,
+    reducedMotion = false
+)
+
 internal fun sanitizeSectionOrder(rawOrder: List<HomeSectionKind>): List<HomeSectionKind> {
     val deduped = rawOrder.distinct().toMutableList()
     for (kind in HomeSectionKind.DEFAULT_ORDER) {
@@ -291,16 +309,28 @@ internal fun moveSectionInOrder(
     return clean
 }
 
-internal val VALID_NAV_TAB_IDS = setOf(0, 4, 1, 6, 2, 5, 3)
+internal const val CAJUZ_AGENDA_TAB_ID = 2
+internal const val CAJUZ_PROFILE_TAB_ID = 3
+internal const val CAJUZ_TRAVEL_TAB_ID = 9
+internal const val CAJUZ_FINANCE_TAB_ID = 10
+internal const val CAJUZ_NOTES_TAB_ID = 11
 
-/** Bottom bar tab IDs in their default left-to-right order: Chats, Groups, Updates, Channels, Communities, Calls, You. */
-val DEFAULT_NAV_TAB_ORDER: List<Int> = listOf(0, 4, 1, 6, 2, 5, 3)
+internal val VALID_NAV_TAB_IDS = setOf(0, 4, 1, 6, 2, 5, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_PROFILE_TAB_ID)
+
+/** Bottom bar tab IDs in their default left-to-right order: Chats, Groups, Updates, Channels, Agenda, Calls, Trips, Finances, Notes, You. */
+val DEFAULT_NAV_TAB_ORDER: List<Int> = listOf(0, 4, 1, 6, 2, 5, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_PROFILE_TAB_ID)
 
 /** Keeps known tab IDs once each, in the saved order, and appends any missing ones in default order. */
 internal fun sanitizeNavTabOrder(raw: List<Int>): List<Int> {
     val clean = LinkedHashSet<Int>()
     raw.forEach { if (it in VALID_NAV_TAB_IDS) clean.add(it) }
-    DEFAULT_NAV_TAB_ORDER.forEach { clean.add(it) }
+    val priorDefault = listOf(0, 4, 1, 6, 2, 5, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_PROFILE_TAB_ID)
+    val beforeFinance = priorDefault.filterNot { it == CAJUZ_FINANCE_TAB_ID }
+    if (clean.isEmpty() || clean.toList() == priorDefault || clean.toList() == beforeFinance || clean.toList() == beforeFinance.filterNot { it == CAJUZ_TRAVEL_TAB_ID }) {
+        return DEFAULT_NAV_TAB_ORDER
+    }
+    priorDefault.forEach { clean.add(it) }
+    clean.add(CAJUZ_NOTES_TAB_ID)
     return clean.toList()
 }
 
@@ -335,10 +365,9 @@ internal fun mergeNavTabSubset(order: List<Int>, reorderedSubset: List<Int>): Li
 
 internal fun sanitizeHiddenNavTabs(raw: Set<Int>): Set<Int> {
     val filtered = raw.filterTo(LinkedHashSet()) { it in VALID_NAV_TAB_IDS }
-    // Never allow every tab to be hidden; keep Chats (0) visible if all valid IDs were hidden.
-    if (filtered.containsAll(VALID_NAV_TAB_IDS)) {
-        filtered.remove(0)
-    }
+    // Perfil now owns the former overflow; its only entry point must stay available.
+    filtered.remove(CAJUZ_PROFILE_TAB_ID)
+    if (filtered.size == VALID_NAV_TAB_IDS.size - 1) filtered.remove(0)
     return filtered
 }
 
@@ -388,7 +417,7 @@ internal fun homeAppearanceFromMap(map: Map<String, String>): HomeAppearanceConf
     )
 
 internal fun deserializeHomeAppearance(raw: String?): HomeAppearanceConfig {
-    if (raw.isNullOrBlank()) return HomeAppearanceConfig()
+    if (raw.isNullOrBlank()) return HomeAppearanceConfig().withCajuzDefaults()
     return runCatching {
         val map = raw.lineSequence()
             .mapNotNull { line ->
@@ -432,7 +461,7 @@ internal fun deserializeHomeAppearance(raw: String?): HomeAppearanceConfig {
             hiddenNavTabs = sanitizeHiddenNavTabs(parsedHiddenTabs),
             navTabOrder = sanitizeNavTabOrder(parsedNavOrder)
         )
-    }.getOrDefault(HomeAppearanceConfig())
+    }.getOrDefault(HomeAppearanceConfig()).withCajuzDefaults()
 }
 
 /**
@@ -441,11 +470,12 @@ internal fun deserializeHomeAppearance(raw: String?): HomeAppearanceConfig {
 object HomeAppearanceManager {
     private const val PREFS_NAME = "wupp_home_appearance"
     private const val KEY_CONFIG_JSON = "home_appearance_json"
+    private const val KEY_AGENDA_NAV_MIGRATED = "cajuz_agenda_nav_migrated"
 
     @Volatile
     private var prefs: SharedPreferences? = null
 
-    private val _config = MutableStateFlow(HomeAppearanceConfig())
+    private val _config = MutableStateFlow(HomeAppearanceConfig().withCajuzDefaults())
     val config: StateFlow<HomeAppearanceConfig> = _config.asStateFlow()
 
     @Synchronized
@@ -454,11 +484,23 @@ object HomeAppearanceManager {
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         }
         val raw = prefs?.getString(KEY_CONFIG_JSON, null)
-        _config.value = deserializeHomeAppearance(raw)
+        val saved = deserializeHomeAppearance(raw)
+        val storage = prefs ?: return
+        if (!storage.getBoolean(KEY_AGENDA_NAV_MIGRATED, false)) {
+            // The previously hidden Communities slot must not silently hide the new Agenda.
+            val migrated = saved.copy(hiddenNavTabs = saved.hiddenNavTabs - CAJUZ_AGENDA_TAB_ID)
+            storage.edit()
+                .putString(KEY_CONFIG_JSON, serializeHomeAppearance(migrated))
+                .putBoolean(KEY_AGENDA_NAV_MIGRATED, true)
+                .apply()
+            _config.value = migrated
+        } else {
+            _config.value = saved
+        }
     }
 
     fun update(transform: (HomeAppearanceConfig) -> HomeAppearanceConfig) {
-        val next = transform(_config.value).let {
+        val next = transform(_config.value).withCajuzDefaults().let {
             it.copy(
                 titleScale = it.titleScale.coerceIn(0.85f, 1.20f),
                 subtitleScale = it.subtitleScale.coerceIn(0.85f, 1.15f),

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_photo_search">البحث عن صور</string>
+    <string name="carluz_photo_query">مكان أو نشاط</string>
+    <string name="carluz_photo_source">ويكيميديا كومنز · صور قابلة لإعادة الاستخدام</string>
+    <string name="carluz_photo_search_error">تعذر البحث عن الصور. تحقق من الاتصال وحاول مجددًا.</string>
+    <string name="carluz_photo_empty">لم يتم العثور على صور قابلة لإعادة الاستخدام. جرب بحثًا آخر.</string>
+    <string name="carluz_photo_license">الترخيص</string>
+    <string name="carluz_photo_add_pdf">إضافة PDF</string>
+    <string name="carluz_photo_pick">اختر صورة</string>
+    <string name="carluz_photo_pick_error">تعذر استيراد الصورة. اختر صورة أخرى.</string>
+</resources>

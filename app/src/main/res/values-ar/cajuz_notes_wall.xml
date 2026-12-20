@@ -1,0 +1,20 @@
+<resources>
+    <string name="cajuz_wall_search">البحث في الملاحظات</string>
+    <string name="cajuz_wall_layout">التبديل بين الشبكة والقائمة</string>
+    <string name="cajuz_wall_capture">اكتب ملاحظة…</string>
+    <string name="cajuz_wall_new_list">قائمة جديدة</string>
+    <string name="cajuz_wall_no_results">لم يتم العثور على ملاحظات.</string>
+    <string name="cajuz_wall_title">الملاحظات</string>
+    <string name="cajuz_wall_pinned">المثبّتة</string>
+    <string name="cajuz_wall_empty">ستظهر ملاحظاتك هنا.</string>
+    <string name="cajuz_wall_untitled">بلا عنوان</string>
+    <string name="cajuz_wall_item">عنصر في القائمة</string>
+    <string name="cajuz_wall_add_item">إضافة عنصر</string>
+    <string name="cajuz_wall_remove_item">إزالة العنصر</string>
+    <string name="cajuz_wall_make_list">تحويل إلى قائمة</string>
+    <string name="cajuz_wall_plain">افتراضي</string>
+    <string name="cajuz_wall_rose">وردي</string>
+    <string name="cajuz_wall_lilac">ليلكي</string>
+    <string name="cajuz_wall_mint">نعناعي</string>
+    <string name="cajuz_wall_sand">رملي</string>
+</resources>

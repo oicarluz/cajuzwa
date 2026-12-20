@@ -1,0 +1,21 @@
+<resources>
+    <string name="carluz_drive_previous">Previous data</string>
+    <string name="carluz_drive_personal">My Google Drive</string>
+    <string name="carluz_drive_connect">Connect Drive</string>
+    <string name="carluz_drive_pending">Sync pending</string>
+    <string name="carluz_drive_error">Could not sync with Drive.</string>
+    <string name="carluz_drive_sync">Sync</string>
+    <string name="carluz_drive_conflict">Choose a version</string>
+    <string name="carluz_drive_edit_board">Edit board</string>
+    <string name="carluz_drive_new_column">New column</string>
+    <string name="carluz_drive_new_card">New card</string>
+    <string name="carluz_drive_new_note">New note</string>
+    <string name="carluz_drive_new_board">New board</string>
+    <string name="carluz_drive_new">Create</string>
+    <string name="carluz_drive_edit">Edit</string>
+    <string name="carluz_drive_title">Title</string>
+    <string name="carluz_drive_body">Text</string>
+    <string name="carluz_drive_delete">Delete</string>
+    <string name="carluz_drive_delete_question">Delete this item?</string>
+    <string name="carluz_drive_save">Save</string>
+</resources>

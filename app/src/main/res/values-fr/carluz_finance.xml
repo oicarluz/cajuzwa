@@ -1,0 +1,31 @@
+<resources>
+    <string name="carluz_finance_company">Entreprise</string>
+    <string name="carluz_finance_statement">Relevé</string>
+    <string name="carluz_finance_banks">Banques</string>
+    <string name="carluz_finance_cards">Cartes de crédit</string>
+    <string name="carluz_finance_bank">Banque</string>
+    <string name="carluz_finance_pockets">Poches d’épargne</string>
+    <string name="carluz_finance_new_bank">Nouvelle banque</string>
+    <string name="carluz_finance_new_pocket">Nouvelle poche</string>
+    <string name="carluz_finance_new_card">Nouvelle carte</string>
+    <string name="carluz_finance_name">Nom</string>
+    <string name="carluz_finance_edit">Modifier</string>
+    <string name="carluz_finance_opening">Solde initial (BRL)</string>
+    <string name="carluz_finance_limit">Plafond (BRL)</string>
+    <string name="carluz_finance_color">Couleur</string>
+    <string name="carluz_finance_hex">Couleur personnalisée (#RRGGBB)</string>
+    <string name="carluz_finance_closing">Jour de clôture (1–31)</string>
+    <string name="carluz_finance_due">Jour d’échéance (1–31)</string>
+    <string name="carluz_finance_target">Compte ou carte</string>
+    <string name="carluz_finance_unassigned">Sans compte</string>
+    <string name="carluz_finance_no_banks">Ajoutez votre première banque avec +.</string>
+    <string name="carluz_finance_no_cards">Ajoutez une banque puis une carte.</string>
+    <string name="carluz_finance_card_limit_value">Plafond : %1$s</string>
+    <string name="carluz_finance_card_days">Clôture %1$d · Échéance %2$d</string>
+    <string name="carluz_finance_invoice_purchases">Achats enregistrés : %1$s</string>
+    <string name="carluz_finance_invoice_dates">Clôture %1$s · Échéance %2$s</string>
+    <string name="carluz_finance_month_net">Solde des opérations du mois</string>
+    <string name="carluz_finance_couple_private">Le portefeuille Couple reste privé à ce compte Google.</string>
+    <string name="carluz_finance_conflict">Modifications en conflit. Certaines données sont masquées.</string>
+    <string name="carluz_finance_save_error">Enregistrement impossible. Vérifiez les données ou réessayez.</string>
+</resources>

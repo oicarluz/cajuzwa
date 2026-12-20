@@ -1,0 +1,91 @@
+package com.wa.beastclient.ui.screens
+
+import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import com.wa.beastclient.R
+import com.wa.beastclient.ui.theme.WuppTheme
+import com.wa.beastclient.ui.theme.WuppThemeMode
+import com.wa.beastclient.ui.theme.contrastingContentColor
+import com.wa.beastclient.ui.theme.paletteContrast
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR-w360dp-h640dp")
+class FinanceAppearanceTest {
+    @get:Rule val ui = createComposeRule()
+
+    @Test fun statementTextAndMonthNavigationWorkInDarkMode() = checkStatement(WuppThemeMode.AMOLED)
+    @Test fun statementTextAndMonthNavigationWorkInLightMode() = checkStatement(WuppThemeMode.LIGHT)
+
+    private fun checkStatement(mode: WuppThemeMode) {
+        var ink = Color.Unspecified
+        var background = Color.Unspecified
+        var cardBackground = Color.Unspecified
+        val context = RuntimeEnvironment.getApplication()
+        val locale = Locale.forLanguageTag("pt-BR")
+        val initial = YearMonth.of(2026, 12)
+        val monthFormat = DateTimeFormatter.ofPattern("MMM yyyy", locale)
+        val netLabel = context.getString(R.string.carluz_finance_month_net)
+        val totals = context.getString(R.string.carluz_finance_totals, "R$ 50,00", "R$ 8,00")
+        ui.setContent {
+            WuppTheme(themeMode = mode, useSystemFont = true, assetManager = LocalContext.current.assets) {
+                var month by remember { mutableStateOf(initial) }
+                ink = MaterialTheme.colorScheme.onSurface
+                background = MaterialTheme.colorScheme.surface
+                cardBackground = MaterialTheme.colorScheme.surfaceContainer
+                assertEquals(ink, LocalContentColor.current)
+                Column {
+                    Text("Ambient text")
+                    FinanceMonth(month, locale) { month = it }
+                    FinanceMonthSummary("R$ 42,00", "R$ 50,00", "R$ 8,00")
+                }
+            }
+        }
+        fun actualColor(label: String): Color {
+            val layouts = mutableListOf<TextLayoutResult>()
+            ui.onNodeWithText(label, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            return layouts.single().layoutInput.style.color
+        }
+        assertEquals(ink, actualColor("Ambient text"))
+        assertTrue(paletteContrast(actualColor(initial.format(monthFormat)), background) >= 4.5f)
+        for (label in listOf("R$ 42,00", netLabel, totals)) {
+            assertTrue(label, paletteContrast(actualColor(label), cardBackground) >= 4.5f)
+        }
+        val previous = context.getString(R.string.carluz_finance_previous)
+        val next = context.getString(R.string.carluz_finance_next)
+        ui.onNodeWithText(previous).assertDoesNotExist()
+        ui.onNodeWithText(next).assertDoesNotExist()
+        ui.onNodeWithContentDescription(previous).assertHasClickAction().performClick()
+        ui.onNodeWithText(initial.minusMonths(1).format(monthFormat)).assertExists()
+        ui.onNodeWithContentDescription(next).assertHasClickAction().performClick()
+        ui.onNodeWithText(initial.format(monthFormat)).assertExists()
+    }
+
+    @Test fun customColorsChooseVisibleIconsAndWeakAccentFallsBackToInk() {
+        for (color in listOf(Color.White, Color.Black, Color(0xFFFFD700), Color(0xFF22272B), Color(0xFF5865D8))) {
+            assertTrue(paletteContrast(color, color.contrastingContentColor()) >= 3f)
+        }
+        assertEquals(Color.White, financeReadableInk(Color(0xFF222222), Color.Black, Color.White))
+        assertEquals(Color.Black, financeReadableInk(Color(0xFFFFEEEE), Color.White, Color.Black))
+    }
+}

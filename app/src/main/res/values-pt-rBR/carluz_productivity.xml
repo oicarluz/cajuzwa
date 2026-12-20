@@ -1,0 +1,19 @@
+<resources>
+    <string name="carluz_travel_plan_return">Planejar retorno</string>
+    <string name="carluz_travel_delete">Excluir viagem</string>
+    <string name="carluz_travel_delete_confirm">Excluir esta viagem?</string>
+    <string name="carluz_kanban_todo">A fazer</string>
+    <string name="carluz_kanban_doing">Em andamento</string>
+    <string name="carluz_kanban_done">Concluído</string>
+    <string name="carluz_kanban_empty">Crie seu primeiro quadro</string>
+    <string name="carluz_kanban_search">Buscar tarefas</string>
+    <string name="carluz_kanban_move_previous">Mover para a coluna anterior</string>
+    <string name="carluz_kanban_move_next">Mover para a próxima coluna</string>
+    <string name="carluz_kanban_no_cards">Nenhuma tarefa</string>
+    <string name="carluz_kanban_no_match">Nenhuma tarefa encontrada</string>
+    <string name="carluz_kanban_remove_children">Mova ou exclua primeiro os itens deste grupo.</string>
+    <string name="carluz_return_stops">Escalas do retorno</string>
+    <string name="carluz_return_stop_add">Adicionar escala de retorno</string>
+    <string name="carluz_return_stops_in_use">Exclua os voos ou atividades vinculados às escalas ou trechos alterados antes de editar o retorno.</string>
+    <string name="carluz_return_stops_schedule">A nova ordem entra em conflito com os horários salvos.</string>
+</resources>

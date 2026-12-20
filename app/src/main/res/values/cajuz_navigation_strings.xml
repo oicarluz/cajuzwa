@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_nav_search">Search</string>
+    <string name="cajuz_nav_profile">Profile</string>
+    <string name="cajuz_profile_tools">Tools</string>
+    <string name="cajuz_search_hint">Search conversations, contacts and messages</string>
+</resources>

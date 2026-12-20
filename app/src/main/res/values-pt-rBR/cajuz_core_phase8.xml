@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ui_chat_send_in_ghost_mode">Enviar no modo Fantasma?</string>
-    <string name="ui_chat_ghost_mode_is_active_wupp">O modo Fantasma está ativo. O CAJUZ WA manterá ocultos seu estado online e visto por último, mas o envio de uma mensagem ainda gera atividade nesta conversa. Continuar?</string>
+    <string name="ui_chat_ghost_mode_is_active_wupp">O modo Fantasma está ativo. O Carluz WA manterá ocultos seu estado online e visto por último, mas o envio de uma mensagem ainda gera atividade nesta conversa. Continuar?</string>
     <string name="ui_chat_send_anyway">Enviar mesmo assim</string>
     <string name="ui_chat_unsaved_number_warning">Aviso de número não salvo</string>
     <string name="ui_chat_this_number_isn_t_saved">Este número não está salvo nos seus contatos e não tem histórico de conversa sincronizado. Iniciar uma conversa com um número não salvo em um dispositivo vinculado pode acionar as verificações antispam do WhatsApp (erro 463).\n\nEnviar mesmo assim ou enviar uma mensagem primeiro pelo celular principal?</string>
@@ -12,7 +12,7 @@
     <string name="ui_chat_choose_how_to_delete_the">Escolha como excluir as mensagens selecionadas.</string>
     <string name="ui_chat_contact_info">Informações do contato</string>
     <string name="ui_first_install_setup_install_alongside_whatsapp_don_t">Instale junto ao WhatsApp — não o substitua</string>
-    <string name="ui_first_install_setup_wupp_works_as_a_linked">O CAJUZ WA funciona como aplicativo complementar vinculado. Mantenha o WhatsApp oficial instalado para chamadas, mídias de visualização única, mensagens a números desconhecidos e a manutenção do vínculo a cada 14 dias.</string>
+    <string name="ui_first_install_setup_wupp_works_as_a_linked">O Carluz WA funciona como aplicativo complementar vinculado. Mantenha o WhatsApp oficial instalado para chamadas, mídias de visualização única, mensagens a números desconhecidos e a manutenção do vínculo a cada 14 dias.</string>
     <string name="ui_first_install_setup_denied_a_prompt_by_mistake">Negou uma permissão por engano? Abra as configurações do aplicativo</string>
     <string name="ui_home_select_all">Selecionar tudo</string>
     <string name="ui_home_linked_devices">Dispositivos conectados</string>
@@ -23,7 +23,7 @@
     <string name="ui_home_media_vault">Cofre de mídia</string>
     <string name="ui_home_sticker_studio">Estúdio de figurinhas</string>
     <string name="ui_home_crash_log_captured">Registro de falha capturado</string>
-    <string name="ui_home_wupp_saved_a_crash_report">O CAJUZ WA salvou um relatório de falha da sessão anterior para que você possa salvá-lo ou compartilhá-lo com os desenvolvedores.</string>
+    <string name="ui_home_wupp_saved_a_crash_report">O Carluz WA salvou um relatório de falha da sessão anterior para que você possa salvá-lo ou compartilhá-lo com os desenvolvedores.</string>
     <string name="ui_home_view_share_logs">Ver / compartilhar registros</string>
     <string name="ui_home_dismiss">Dispensar</string>
     <string name="ui_home_also_delete_on_whatsapp">Excluir também no WhatsApp</string>
@@ -79,7 +79,7 @@
     <string name="shortcut_new_chat_short">Nova conversa</string>
     <string name="shortcut_new_chat_long">Iniciar nova conversa</string>
     <string name="shortcut_settings_short">Configurações</string>
-    <string name="shortcut_settings_long">Abrir configurações do CAJUZ WA</string>
+    <string name="shortcut_settings_long">Abrir configurações do Carluz WA</string>
     <string name="shortcut_unavailable">Este atalho não está mais disponível</string>
     <string name="reaction_quick_add_react">Reagir</string>
     <string name="reaction_quick_add_type_or_paste_an_emoji_or">Digite ou cole um emoji, ou digite uma palavra e toque no emoji sugerido pelo teclado.</string>
@@ -178,7 +178,7 @@
     <string name="location_message_helper_shared_location">Localização compartilhada</string>
     <string name="location_message_helper_live_location">Localização em tempo real</string>
     <string name="document_message_card_page">Página %1$s</string>
-    <string name="document_message_card_allow_install_unknown_apps_for_wupp">A instalação exige autorização para instalar aplicativos desconhecidos pelo CAJUZ WA. Verifique a origem do arquivo antes de prosseguir.</string>
+    <string name="document_message_card_allow_install_unknown_apps_for_wupp">A instalação exige autorização para instalar aplicativos desconhecidos pelo Carluz WA. Verifique a origem do arquivo antes de prosseguir.</string>
     <string name="document_message_card_pages">%1$s páginas</string>
     <string name="document_message_card_1_page">1 página</string>
     <string name="document_message_card_tap_to_retry">%1$s · Toque para tentar novamente</string>

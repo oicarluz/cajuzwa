@@ -1,0 +1,19 @@
+<resources>
+    <string name="carluz_travel_plan_return">Dönüşü planla</string>
+    <string name="carluz_travel_delete">Seyahati sil</string>
+    <string name="carluz_travel_delete_confirm">Bu seyahat silinsin mi?</string>
+    <string name="carluz_kanban_todo">Yapılacak</string>
+    <string name="carluz_kanban_doing">Devam ediyor</string>
+    <string name="carluz_kanban_done">Tamamlandı</string>
+    <string name="carluz_kanban_empty">İlk panonuzu oluşturun</string>
+    <string name="carluz_kanban_search">Görev ara</string>
+    <string name="carluz_kanban_move_previous">Önceki sütuna taşı</string>
+    <string name="carluz_kanban_move_next">Sonraki sütuna taşı</string>
+    <string name="carluz_kanban_no_cards">Henüz görev yok</string>
+    <string name="carluz_kanban_no_match">Eşleşen görev yok</string>
+    <string name="carluz_kanban_remove_children">Önce bu gruptaki öğeleri taşıyın veya silin.</string>
+    <string name="carluz_return_stops">Dönüş durakları</string>
+    <string name="carluz_return_stop_add">Dönüş durağı ekle</string>
+    <string name="carluz_return_stops_in_use">Dönüşü düzenlemeden önce değişen duraklara veya güzergâhlara bağlı uçuşları ya da etkinlikleri silin.</string>
+    <string name="carluz_return_stops_schedule">Yeni sıra kayıtlı saatlerle çakışıyor.</string>
+</resources>

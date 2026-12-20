@@ -9,9 +9,9 @@
     <string name="contact_qr_code_my_contact_qr_code">Meu código QR de contato</string>
     <string name="contact_qr_code_scan_code">Escanear código</string>
     <string name="contact_qr_code_my_code">Meu código</string>
-    <string name="contact_qr_code_my_wupp_contact">Meu contato CAJUZ WA</string>
+    <string name="contact_qr_code_my_wupp_contact">Meu contato Carluz WA</string>
     <string name="contact_qr_code_no_readable_qr_code_found_in">Nenhum código QR legível encontrado na imagem.</string>
-    <string name="contact_qr_code_that_qr_code_doesn_t_contain">Este código QR não contém um link de contato do WhatsApp ou CAJUZ WA nem um número de telefone.</string>
+    <string name="contact_qr_code_that_qr_code_doesn_t_contain">Este código QR não contém um link de contato do WhatsApp ou Carluz WA nem um número de telefone.</string>
     <string name="contact_qr_code_camera_permission_needed_to_scan_qr">Permita o acesso à câmera para escanear códigos QR ou selecione uma imagem do código QR na galeria.</string>
     <string name="first_install_setup_granted">Concedida</string>
     <string name="first_install_setup_continue_anyway">Continuar mesmo assim</string>
@@ -26,7 +26,7 @@
     <string name="first_install_setup_photos_videos_amp_audio">Fotos, vídeos e áudios</string>
     <string name="first_install_setup_show_new_message_alerts_you_can">Exibir alertas de novas mensagens (você pode ocultar o aviso de sincronização nas configurações)</string>
     <string name="first_install_setup_notifications">Notificações</string>
-    <string name="first_install_setup_wupp_logo">Logotipo CAJUZ WA</string>
+    <string name="first_install_setup_wupp_logo">Logotipo Carluz WA</string>
     <string name="call_close_audio_emojis">Fechar emojis de áudio</string>
     <string name="call_calling">Chamando…</string>
     <string name="call_ringing">Tocando…</string>
@@ -149,7 +149,7 @@
     <string name="main_view_model_unable_to_launch_apk_installer">Não foi possível iniciar o instalador de APK</string>
     <string name="main_view_model_unable_to_save_apk_to_downloads">Não foi possível salvar o APK em Downloads</string>
     <string name="main_view_model_saved_apk_to">APK salvo em %1$s</string>
-    <string name="main_view_model_you_re_on_the_latest_wupp">Você está usando a versão mais recente do CAJUZ WA (v%1$s)</string>
+    <string name="main_view_model_you_re_on_the_latest_wupp">Você está usando a versão mais recente do Carluz WA (v%1$s)</string>
     <string name="main_view_model_error">Erro: %1$s</string>
     <string name="main_view_model_export_failed">Falha na exportação: %1$s</string>
     <string name="main_view_model_saved_to">Salvo em %1$s (%2$s)</string>
@@ -186,8 +186,8 @@
     <string name="main_view_model_forwarded_message">Mensagem encaminhada</string>
     <string name="main_view_model_failed_to_send_contact">Falha ao enviar contato</string>
     <string name="main_view_model_send_failed">Falha no envio</string>
-    <string name="main_view_model_connecting_wupp_back_live">Reconectando o CAJUZ WA…</string>
-    <string name="main_view_model_wupp_is_now_offline_sync_paused">CAJUZ WA offline — sincronização pausada</string>
+    <string name="main_view_model_connecting_wupp_back_live">Reconectando o Carluz WA…</string>
+    <string name="main_view_model_wupp_is_now_offline_sync_paused">Carluz WA offline — sincronização pausada</string>
     <string name="main_view_model_hold_on_switching_connection_state">Alterando estado da conexão…</string>
     <string name="main_view_model_unable_to_switch_view_once_mode">Não foi possível alterar o modo de visualização única</string>
     <string name="main_view_model_re_link_your_account_in_standard">Vincule sua conta novamente no modo padrão</string>
@@ -215,8 +215,8 @@
     <string name="main_view_model_saved_sticker_to_my_stickers">Figurinha salva em Minhas figurinhas</string>
     <string name="main_view_model_unsupported_font_file_use_ttf_or">Arquivo de fonte incompatível (use .ttf ou .otf)</string>
     <string name="main_view_model_custom_font_applied">Fonte personalizada aplicada</string>
-    <string name="main_view_model_turned_off_in_wupp_whatsapp_account">Desativado no CAJUZ WA (falha na sincronização da conta do WhatsApp)</string>
-    <string name="main_view_model_silencing_unknown_callers_in_wupp_whatsapp">Silenciando chamadas de desconhecidos no CAJUZ WA (sincronização da conta do WhatsApp pendente)</string>
+    <string name="main_view_model_turned_off_in_wupp_whatsapp_account">Desativado no Carluz WA (falha na sincronização da conta do WhatsApp)</string>
+    <string name="main_view_model_silencing_unknown_callers_in_wupp_whatsapp">Silenciando chamadas de desconhecidos no Carluz WA (sincronização da conta do WhatsApp pendente)</string>
     <string name="main_view_model_silence_unknown_callers_turned_off">Silenciamento de chamadas desconhecidas desativado</string>
     <string name="main_view_model_silence_unknown_callers_enabled_across_your">Silenciamento de chamadas desconhecidas ativado na sua conta do WhatsApp</string>
     <string name="main_view_model_failed_to_mark_status_as_viewed">Falha ao marcar status como visualizado</string>

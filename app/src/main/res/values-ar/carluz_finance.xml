@@ -1,0 +1,31 @@
+<resources>
+    <string name="carluz_finance_company">شركة</string>
+    <string name="carluz_finance_statement">كشف الحساب</string>
+    <string name="carluz_finance_banks">البنوك</string>
+    <string name="carluz_finance_cards">بطاقات الائتمان</string>
+    <string name="carluz_finance_bank">البنك</string>
+    <string name="carluz_finance_pockets">حصالات الادخار</string>
+    <string name="carluz_finance_new_bank">بنك جديد</string>
+    <string name="carluz_finance_new_pocket">حصالة جديدة</string>
+    <string name="carluz_finance_new_card">بطاقة جديدة</string>
+    <string name="carluz_finance_name">الاسم</string>
+    <string name="carluz_finance_edit">تعديل</string>
+    <string name="carluz_finance_opening">الرصيد الافتتاحي (BRL)</string>
+    <string name="carluz_finance_limit">حد الائتمان (BRL)</string>
+    <string name="carluz_finance_color">اللون</string>
+    <string name="carluz_finance_hex">لون مخصص (#RRGGBB)</string>
+    <string name="carluz_finance_closing">يوم الإغلاق (1–31)</string>
+    <string name="carluz_finance_due">يوم الاستحقاق (1–31)</string>
+    <string name="carluz_finance_target">حساب أو بطاقة</string>
+    <string name="carluz_finance_unassigned">بلا حساب</string>
+    <string name="carluz_finance_no_banks">أضف أول بنك باستخدام +</string>
+    <string name="carluz_finance_no_cards">أضف بنكًا ثم بطاقة.</string>
+    <string name="carluz_finance_card_limit_value">الحد: %1$s</string>
+    <string name="carluz_finance_card_days">الإغلاق %1$d · الاستحقاق %2$d</string>
+    <string name="carluz_finance_invoice_purchases">المشتريات المسجلة: %1$s</string>
+    <string name="carluz_finance_invoice_dates">الإغلاق %1$s · الاستحقاق %2$s</string>
+    <string name="carluz_finance_month_net">صافي عمليات الشهر</string>
+    <string name="carluz_finance_couple_private">محفظة الزوجين خاصة بحساب Google هذا حاليًا.</string>
+    <string name="carluz_finance_conflict">تم اكتشاف تغييرات متعارضة. بعض السجلات مخفية حتى حلها.</string>
+    <string name="carluz_finance_save_error">تعذر الحفظ. راجع البيانات أو أعد المحاولة.</string>
+</resources>

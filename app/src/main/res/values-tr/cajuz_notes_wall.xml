@@ -1,0 +1,20 @@
+<resources>
+    <string name="cajuz_wall_search">Notlarda ara</string>
+    <string name="cajuz_wall_layout">Izgara ve liste arasında geç</string>
+    <string name="cajuz_wall_capture">Not yaz…</string>
+    <string name="cajuz_wall_new_list">Yeni liste</string>
+    <string name="cajuz_wall_no_results">Eşleşen not bulunamadı.</string>
+    <string name="cajuz_wall_title">Notlar</string>
+    <string name="cajuz_wall_pinned">Sabitlenenler</string>
+    <string name="cajuz_wall_empty">Notların burada görünür.</string>
+    <string name="cajuz_wall_untitled">Başlıksız</string>
+    <string name="cajuz_wall_item">Liste öğesi</string>
+    <string name="cajuz_wall_add_item">Öğe ekle</string>
+    <string name="cajuz_wall_remove_item">Öğeyi kaldır</string>
+    <string name="cajuz_wall_make_list">Listeye dönüştür</string>
+    <string name="cajuz_wall_plain">Varsayılan</string>
+    <string name="cajuz_wall_rose">Pembe</string>
+    <string name="cajuz_wall_lilac">Lila</string>
+    <string name="cajuz_wall_mint">Nane</string>
+    <string name="cajuz_wall_sand">Kum</string>
+</resources>

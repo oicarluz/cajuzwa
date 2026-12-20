@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
@@ -70,6 +71,24 @@ enum class WuppThemeMode(
             entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }?.let { return it }
             return if (legacyDarkFallback) AMOLED else LIGHT
         }
+    }
+}
+
+/** The three appearance choices for Carluz, separate from older named themes. */
+enum class CajuzAppearanceMode(
+    val storageKey: String,
+    @androidx.annotation.StringRes val labelRes: Int
+) {
+    LIGHT("light", R.string.wupp_theme_mode_light_label),
+    DARK("dark", R.string.carluz_appearance_dark),
+    SYSTEM("system", R.string.carluz_appearance_system);
+
+    fun resolve(systemDark: Boolean): WuppThemeMode =
+        if (this == DARK || (this == SYSTEM && systemDark)) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT
+
+    companion object {
+        fun fromStorageKey(key: String?): CajuzAppearanceMode =
+            entries.firstOrNull { it.storageKey == key } ?: LIGHT
     }
 }
 
@@ -133,6 +152,15 @@ enum class WuppAccentColor(
     val label: String get() = appString(labelRes)
 
     companion object {
+        // Screenshot order: the two greens, blue, violet, rose, amber and cyan.
+        val carluzChoices = listOf(DEFAULT, EMERALD, OCEAN, VIOLET, ROSE, AMBER, CYAN)
+
+        fun forCarluz(key: String?): WuppAccentColor =
+            when (val color = fromStorageKey(key)) {
+                PINK -> ROSE
+                else -> color
+            }
+
         fun fromStorageKey(key: String?): WuppAccentColor =
             entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: DEFAULT
     }
@@ -507,10 +535,37 @@ fun colorsForTheme(
     if (customIncomingBubbleArgb != 0L) {
         resolved = resolved.copy(incomingBubble = Color(customIncomingBubbleArgb))
     }
+    if (mode == WuppThemeMode.LIGHT || mode == WuppThemeMode.AMOLED) {
+        if (dynamicScheme == null) {
+            val surfaces = listOf(resolved.appSurface, resolved.elevatedBar)
+            resolved = resolved.copy(
+                accentGreen = ensurePaletteContrast(resolved.accentGreen, resolved.textPrimary, surfaces),
+                brightGreen = ensurePaletteContrast(resolved.brightGreen, resolved.textPrimary, surfaces),
+                pillActiveText = ensurePaletteContrast(
+                    resolved.pillActiveText, resolved.textPrimary, listOf(resolved.pillActiveBg)
+                )
+            )
+        }
+    }
     return resolved
 }
 
-val LocalWaColors = staticCompositionLocalOf { WaAmoledColors }
+internal fun paletteContrast(first: Color, second: Color): Float {
+    val a = first.luminance() + 0.05f
+    val b = second.luminance() + 0.05f
+    return maxOf(a, b) / minOf(a, b)
+}
+
+private fun ensurePaletteContrast(color: Color, ink: Color, surfaces: List<Color>): Color {
+    if (surfaces.all { paletteContrast(color, it) >= 4.5f }) return color
+    for (step in 1..20) {
+        val candidate = blendRgb(color, ink, step / 20f)
+        if (surfaces.all { paletteContrast(candidate, it) >= 4.5f }) return candidate
+    }
+    return ink
+}
+
+val LocalWaColors = staticCompositionLocalOf { WaLightColors }
 val LocalWaMonoFamily = staticCompositionLocalOf<FontFamily> { FontFamily.Monospace }
 val LocalWuppShowSeconds = staticCompositionLocalOf { false }
 val LocalWuppUse24Hour = staticCompositionLocalOf { false }
@@ -529,7 +584,7 @@ val LocalWuppBubbleRadiusDp = staticCompositionLocalOf { 15 }
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WuppTheme(
-    themeMode: WuppThemeMode = WuppThemeMode.AMOLED,
+    themeMode: WuppThemeMode = WuppThemeMode.LIGHT,
     accentColor: WuppAccentColor = WuppAccentColor.DEFAULT,
     pureBlackOled: Boolean = false,
     dynamicColors: Boolean = false,
@@ -712,7 +767,13 @@ fun WuppTheme(
             motionScheme = MotionScheme.standard(),
             shapes = expressiveShapes,
             typography = typography,
-            content = content
+            content = {
+                // Home modules may draw directly on the themed background, without a Surface.
+                // Give their text and icons the correct ambient ink even in dark mode.
+                CompositionLocalProvider(LocalContentColor provides m3Scheme.onSurface) {
+                    content()
+                }
+            }
         )
     }
 }

@@ -1,0 +1,19 @@
+<resources>
+    <string name="carluz_travel_plan_return">خطط للعودة</string>
+    <string name="carluz_travel_delete">حذف الرحلة</string>
+    <string name="carluz_travel_delete_confirm">هل تريد حذف هذه الرحلة؟</string>
+    <string name="carluz_kanban_todo">المهام المطلوبة</string>
+    <string name="carluz_kanban_doing">قيد التنفيذ</string>
+    <string name="carluz_kanban_done">مكتملة</string>
+    <string name="carluz_kanban_empty">أنشئ لوحتك الأولى</string>
+    <string name="carluz_kanban_search">البحث عن المهام</string>
+    <string name="carluz_kanban_move_previous">نقل إلى العمود السابق</string>
+    <string name="carluz_kanban_move_next">نقل إلى العمود التالي</string>
+    <string name="carluz_kanban_no_cards">لا توجد مهام</string>
+    <string name="carluz_kanban_no_match">لا توجد مهام مطابقة</string>
+    <string name="carluz_kanban_remove_children">انقل عناصر هذه المجموعة أو احذفها أولاً.</string>
+    <string name="carluz_return_stops">محطات العودة</string>
+    <string name="carluz_return_stop_add">إضافة محطة عودة</string>
+    <string name="carluz_return_stops_in_use">احذف الرحلات أو الأنشطة المرتبطة بالمحطات أو المسارات المعدلة قبل تعديل العودة.</string>
+    <string name="carluz_return_stops_schedule">يتعارض الترتيب الجديد مع المواعيد المحفوظة.</string>
+</resources>

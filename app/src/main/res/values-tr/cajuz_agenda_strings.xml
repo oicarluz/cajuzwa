@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_nav_agenda">Takvim</string>
+    <string name="cajuz_agenda_demo_caption">Deneme · örnek veriler · bağlı okul yok</string>
+    <string name="cajuz_agenda_today">Bugün</string>
+    <string name="cajuz_agenda_upcoming">Yaklaşan</string>
+    <string name="cajuz_agenda_mine">Benimkiler</string>
+    <string name="cajuz_agenda_empty">Bu görünümde etkinlik yok.</string>
+    <string name="cajuz_agenda_demo_team">Ekip toplantısı</string>
+    <string name="cajuz_agenda_demo_team_details">Kısa bir ekip toplantısı örneği. Davet gönderilmedi.</string>
+    <string name="cajuz_agenda_demo_calendar">Okul takvimi</string>
+    <string name="cajuz_agenda_demo_calendar_details">Okul ekibiyle paylaşılan bir etkinlik örneği.</string>
+    <string name="cajuz_agenda_demo_planning">Haftalık planlama</string>
+    <string name="cajuz_agenda_demo_planning_details">Haftayı planlamak için kişisel bir etkinlik örneği.</string>
+    <string name="cajuz_agenda_demo_review">Etkinlik değerlendirmesi</string>
+    <string name="cajuz_agenda_demo_review_details">Haftanın etkinliklerini değerlendirmek için paylaşılan bir örnek.</string>
+</resources>

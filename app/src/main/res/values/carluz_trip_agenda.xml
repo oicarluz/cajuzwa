@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="carluz_trip_agenda_title">Activities and stays</string>
+  <string name="carluz_trip_agenda_activity">Activity</string>
+  <string name="carluz_trip_agenda_stay">Hotel</string>
+  <string name="carluz_trip_agenda_add">New activity or stay</string>
+  <string name="carluz_trip_agenda_edit">Edit item</string>
+  <string name="carluz_trip_agenda_delete">Remove item</string>
+  <string name="carluz_trip_agenda_name">Name</string>
+  <string name="carluz_trip_agenda_address">Address</string>
+  <string name="carluz_trip_agenda_link">Link</string>
+  <string name="carluz_trip_agenda_link_open">Open link</string>
+  <string name="carluz_trip_agenda_start">Start (YYYY-MM-DD HH:mm)</string>
+  <string name="carluz_trip_agenda_end">End (YYYY-MM-DD HH:mm)</string>
+  <string name="carluz_trip_agenda_check_in">Check-in (YYYY-MM-DD HH:mm)</string>
+  <string name="carluz_trip_agenda_check_out">Check-out (YYYY-MM-DD HH:mm)</string>
+  <string name="carluz_trip_agenda_offset">UTC offset (e.g. -03:00)</string>
+  <string name="carluz_trip_agenda_done">Completed</string>
+  <string name="carluz_trip_agenda_missing_stop">Removed or unavailable stop</string>
+  <string name="carluz_trip_agenda_route_pending">Some stops are not available. Existing items are kept.</string>
+  <string name="carluz_trip_agenda_past">Already happened</string>
+  <string name="carluz_trip_agenda_no_date">No date</string>
+  <string name="carluz_trip_agenda_day">%1$s %2$s · %3$d</string>
+  <string name="carluz_trip_agenda_conflict">The saved versions differ. Both were kept without overwriting.</string>
+    <string name="carluz_trip_agenda_next">Next up</string>
+    <string name="carluz_trip_agenda_underway">Underway</string>
+    <string name="carluz_trip_agenda_flight">Flight</string>
+    <string name="carluz_trip_agenda_flight_checkin">Flight check-in</string>
+    <string name="carluz_trip_agenda_boarding">Boarding</string>
+    <string name="carluz_trip_agenda_departure">Departure</string>
+    <string name="carluz_trip_agenda_delete_confirm">Remove this item from the itinerary?</string>
+</resources>

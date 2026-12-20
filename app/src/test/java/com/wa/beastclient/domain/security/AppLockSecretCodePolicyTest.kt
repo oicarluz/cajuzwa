@@ -46,7 +46,16 @@ class AppLockSecretCodePolicyTest {
     }
 
     @Test
-    fun shouldSuppressAlertsForChatSilencesNotificationsAndCallsOnlyWhileHidden() {
+    fun knownLocksDoNotDependOnGeneralAppLock() {
+        val cfg = AppLockConfig(mode = AppLockMode.OFF)
+        assertTrue(AppLockManager.shouldHideLockedChats(cfg, revealed = false))
+        assertFalse(AppLockManager.shouldHideLockedChats(cfg, revealed = true))
+        assertTrue(AppLockManager.shouldSuppressAlertsForChat(true, cfg, false))
+        assertFalse(AppLockManager.shouldSuppressAlertsForChat(false, cfg, true))
+    }
+
+    @Test
+    fun shouldAlwaysSuppressNotificationsAndCallsForKnownLocks() {
         val cfg = AppLockConfig(
             mode = AppLockMode.OFF,
             hideLockedChatsBehindLock = true,
@@ -54,6 +63,6 @@ class AppLockSecretCodePolicyTest {
         )
         assertTrue(AppLockManager.shouldSuppressAlertsForChat(chatIsLocked = true, cfg = cfg, revealed = false))
         assertFalse(AppLockManager.shouldSuppressAlertsForChat(chatIsLocked = false, cfg = cfg, revealed = false))
-        assertFalse(AppLockManager.shouldSuppressAlertsForChat(chatIsLocked = true, cfg = cfg, revealed = true))
+        assertTrue(AppLockManager.shouldSuppressAlertsForChat(chatIsLocked = true, cfg = cfg, revealed = true))
     }
 }

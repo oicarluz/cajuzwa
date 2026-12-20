@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cajuz_inbox_caught_up">You\'re caught up</string>
+    <string name="cajuz_inbox_see_all">See all</string>
+    <string name="cajuz_inbox_waiting_connection">Waiting for a connection</string>
+    <string name="cajuz_inbox_sync_failed">Could not sync the inbox.</string>
+</resources>

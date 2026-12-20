@@ -11,7 +11,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,7 +73,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -123,7 +121,11 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Tune
+import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
+import com.wa.beastclient.domain.appearance.CAJUZ_TRAVEL_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_FINANCE_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_NOTES_TAB_ID
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
 
 internal enum class ChromeSurfaceStyle {
@@ -839,7 +841,7 @@ internal fun computeLiquidNavBounds(tabWidth: Dp, left: Float, right: Float, max
 /**
  * Floating Liquid Glass bottom navigation pill inspired by Kyant0's LiquidBottomTabs:
  * - Outer refractive Capsule bar over live scrolled content
- * - Optical sliding active capsule with spring dynamics, velocity squeeze, and interactive scrub drag
+ * - Optical sliding active capsule with spring dynamics and velocity squeeze
  * - Automatic flat Classic mode when requested
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -857,9 +859,10 @@ fun WuppGlassNavBar(
     groupsLabel: String = appString(R.string.nav_groups),
     updatesLabel: String = appString(R.string.nav_updates),
     channelsLabel: String = appString(R.string.nav_channels),
-    communitiesLabel: String = appString(R.string.glass_chrome_community),
+    agendaLabel: String = appString(R.string.cajuz_nav_agenda),
+    travelLabel: String = appString(R.string.carluz_travel),
     callsLabel: String = appString(R.string.nav_calls),
-    youLabel: String = appString(R.string.nav_you),
+    youLabel: String = appString(R.string.cajuz_nav_profile),
     trailingActionIcon: ImageVector? = null,
     trailingActionDrawableRes: Int? = null,
     trailingActionDescription: String = "",
@@ -879,12 +882,16 @@ fun WuppGlassNavBar(
      */
     livePagerPosition: (() -> Float?)? = null,
     pagerTabOrder: List<Int> = emptyList(),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    profileIcon: (@Composable (Modifier) -> Unit)? = null,
+    includeProfile: Boolean = true
 ) {
     val colors = LocalWaColors.current
     val navIsLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val tabEditingEnabled = onMoveTab != null || onHideTab != null || onEditTabs != null
     var menuTabId by remember { mutableStateOf<Int?>(null) }
+    val financeLabel = stringResource(R.string.carluz_finance)
+    val notesLabel = stringResource(R.string.cajuz_notes)
     val editBarLabel = stringResource(R.string.nav_tab_edit_bar)
     val tabs = remember(
         separateGroupsAndChats,
@@ -897,24 +904,32 @@ fun WuppGlassNavBar(
         groupsLabel,
         updatesLabel,
         channelsLabel,
-        communitiesLabel,
+        agendaLabel,
+        travelLabel,
+        financeLabel,
+        notesLabel,
+        pagerTabOrder,
         callsLabel,
-        youLabel
+        youLabel,
+        includeProfile
     ) {
-        val visible = sanitizeNavTabOrder(navTabOrder).mapNotNull { id ->
+        val visible = pagerTabOrder.ifEmpty { sanitizeNavTabOrder(navTabOrder) }.mapNotNull { id ->
             val available = when (id) {
                 4 -> separateGroupsAndChats
                 6 -> separateChannelsTab
                 else -> true
             }
-            if (!available || id in hiddenNavTabs) return@mapNotNull null
+            if (!available || (!includeProfile && id == CAJUZ_PROFILE_TAB_ID) || id != CAJUZ_PROFILE_TAB_ID && id in hiddenNavTabs) return@mapNotNull null
             val label = when (id) {
                 4 -> groupsLabel
                 1 -> updatesLabel
                 6 -> channelsLabel
-                2 -> communitiesLabel
+                2 -> agendaLabel
+                CAJUZ_TRAVEL_TAB_ID -> travelLabel
+                CAJUZ_FINANCE_TAB_ID -> financeLabel
+                CAJUZ_NOTES_TAB_ID -> notesLabel
                 5 -> callsLabel
-                3 -> youLabel
+                CAJUZ_PROFILE_TAB_ID -> youLabel
                 else -> chatsLabel
             }
             val badge = when (id) {
@@ -995,7 +1010,9 @@ fun WuppGlassNavBar(
                                     .padding(horizontal = if (sixTabs) 10.dp else if (fiveTabs) 12.dp else 16.dp, vertical = 5.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (tab.drawableRes != null) {
+                                if (tab.index == CAJUZ_PROFILE_TAB_ID && profileIcon != null) {
+                                    profileIcon(Modifier)
+                                } else if (tab.drawableRes != null) {
                                     Icon(
                                         painter = painterResource(tab.drawableRes),
                                         contentDescription = null,
@@ -1262,34 +1279,6 @@ fun WuppGlassNavBar(
                         drawRect(barSurfaceTint.copy(alpha = barSurfaceAlpha))
                     }
                 )
-                .pointerInput(tabs.size, isLtr) {
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            isScrubbing = true
-                            scrubFraction = leftEdge.value
-                        },
-                        onHorizontalDrag = { _, dragAmount ->
-                            val stepWidth = (size.width.toFloat() - 8.dp.toPx()) / tabs.size.toFloat()
-                            if (stepWidth > 0f) {
-                                val signedDelta = if (isLtr) dragAmount else -dragAmount
-                                scrubFraction = (scrubFraction + signedDelta / stepWidth)
-                                    .coerceIn(0f, (tabs.size - 1).toFloat())
-                                scope.launch {
-                                    leftEdge.snapTo(scrubFraction)
-                                    rightEdge.snapTo(scrubFraction + 1f)
-                                }
-                            }
-                        },
-                        onDragEnd = {
-                            val snapped = scrubFraction.roundToInt().coerceIn(0, tabs.lastIndex)
-                            isScrubbing = false
-                            tabs.getOrNull(snapped)?.let { onSelectTab(it.index) }
-                        },
-                        onDragCancel = {
-                            isScrubbing = false
-                        }
-                    )
-                }
                 .padding(4.dp)
         ) {
             val tabWidth = maxWidth / tabs.size
@@ -1398,7 +1387,9 @@ fun WuppGlassNavBar(
                             modifier = Modifier.size(width = 40.dp, height = 24.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (tab.drawableRes != null) {
+                            if (tab.index == CAJUZ_PROFILE_TAB_ID && profileIcon != null) {
+                                profileIcon(Modifier.graphicsLayer(scaleX = iconScale, scaleY = iconScale))
+                            } else if (tab.drawableRes != null) {
                                 Icon(
                                     painter = painterResource(tab.drawableRes),
                                     contentDescription = null,
@@ -1463,8 +1454,8 @@ fun WuppGlassNavBar(
                 }
             }
 
-            // Floating refractive Liquid Glass active tab pill with lens + chromatic aberration on scrub
-            Box(
+            // Floating refractive Liquid Glass active tab pill with lens + chromatic aberration
+            if (tabs.any { it.index == currentTab } || isScrubbing) Box(
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(indicatorWidth)
@@ -1561,7 +1552,7 @@ private fun NavTabLongPressMenu(
                 }
             )
         }
-        if (onHideTab != null) {
+        if (onHideTab != null && tabId != CAJUZ_PROFILE_TAB_ID) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.nav_tab_hide)) },
                 leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
@@ -1585,3 +1576,4 @@ private fun NavTabLongPressMenu(
         }
     }
 }
+

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_photo_search">Rechercher des photos</string>
+    <string name="carluz_photo_query">Lieu ou activité</string>
+    <string name="carluz_photo_source">Wikimedia Commons · photos réutilisables</string>
+    <string name="carluz_photo_search_error">Impossible de rechercher des photos. Vérifiez la connexion et réessayez.</string>
+    <string name="carluz_photo_empty">Aucune photo réutilisable trouvée. Essayez une autre recherche.</string>
+    <string name="carluz_photo_license">Licence</string>
+    <string name="carluz_photo_add_pdf">Ajouter un PDF</string>
+    <string name="carluz_photo_pick">Choisir une photo</string>
+    <string name="carluz_photo_pick_error">Impossible de charger la photo. Choisissez une autre image.</string>
+</resources>
