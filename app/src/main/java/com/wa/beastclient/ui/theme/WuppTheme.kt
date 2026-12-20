@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
@@ -766,7 +767,13 @@ fun WuppTheme(
             motionScheme = MotionScheme.standard(),
             shapes = expressiveShapes,
             typography = typography,
-            content = content
+            content = {
+                // Home modules may draw directly on the themed background, without a Surface.
+                // Give their text and icons the correct ambient ink even in dark mode.
+                CompositionLocalProvider(LocalContentColor provides m3Scheme.onSurface) {
+                    content()
+                }
+            }
         )
     }
 }

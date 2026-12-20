@@ -1,6 +1,7 @@
 package com.wa.beastclient.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -12,6 +13,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,6 +32,8 @@ import com.wa.beastclient.R
 import com.wa.beastclient.domain.google.*
 import com.wa.beastclient.ui.components.CajuzFab
 import com.wa.beastclient.ui.components.cajuzFabInset
+import com.wa.beastclient.ui.theme.contrastingContentColor
+import com.wa.beastclient.ui.theme.paletteContrast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -193,16 +199,11 @@ internal fun FinancePersonalPane(
                     FinanceTab.STATEMENT -> {
                         item { FinanceMonth(month, uiLocale) { month = it } }
                         item {
-                            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f)) {
-                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(stringResource(R.string.carluz_finance_month_net), style = MaterialTheme.typography.labelMedium)
-                                    Text(amount(monthly.sumOf { it.signedCents }), style = MaterialTheme.typography.headlineSmall)
-                                    Text(stringResource(R.string.carluz_finance_totals,
-                                        amount(monthly.filter { it.signedCents > 0 }.sumOf { it.signedCents }),
-                                        amount(-monthly.filter { it.signedCents < 0 }.sumOf { it.signedCents })),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
+                            FinanceMonthSummary(
+                                amount(monthly.sumOf { it.signedCents }),
+                                amount(monthly.filter { it.signedCents > 0 }.sumOf { it.signedCents }),
+                                amount(-monthly.filter { it.signedCents < 0 }.sumOf { it.signedCents })
+                            )
                         }
                         if (monthly.isEmpty() && records != null) item { FinanceEmpty(R.string.carluz_finance_empty) }
                         items(monthly, key = { it.op.opId }) { entry ->
@@ -218,7 +219,10 @@ internal fun FinancePersonalPane(
                     } else {
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                TextButton(onClick = { bankId = null }) { Text(stringResource(R.string.carluz_finance_banks)) }
+                                IconButton(onClick = { bankId = null }) {
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.carluz_finance_banks),
+                                        tint = MaterialTheme.colorScheme.onSurface)
+                                }
                                 IconButton(onClick = { start(bank.kind, bank) }) { Icon(Icons.Rounded.Edit, stringResource(R.string.carluz_finance_edit)) }
                             }
                             FinanceBankRow(bank, amount(financeTargetBalance(bank, entries))) { start(bank.kind, bank) }
@@ -251,7 +255,10 @@ internal fun FinancePersonalPane(
                     } else {
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                TextButton(onClick = { cardId = null }) { Text(stringResource(R.string.carluz_finance_cards)) }
+                                IconButton(onClick = { cardId = null }) {
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.carluz_finance_cards),
+                                        tint = MaterialTheme.colorScheme.onSurface)
+                                }
                                 IconButton(onClick = { start(card.kind, card, card.field("bankId")) }) { Icon(Icons.Rounded.Edit, stringResource(R.string.carluz_finance_edit)) }
                             }
                             FinanceCardRow(card, banks.firstOrNull { it.id == card.field("bankId") }?.title.orEmpty(), ::amount) {
@@ -265,7 +272,7 @@ internal fun FinancePersonalPane(
                             .sortedByDescending { it.field("day") }
                         item {
                             Text(stringResource(R.string.carluz_finance_invoice_purchases, amount(-invoice.sumOf { it.signedCents })),
-                                style = MaterialTheme.typography.titleLarge)
+                                style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
                             Text(stringResource(R.string.carluz_finance_invoice_dates,
                                 financeCycleDate(month, closing).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),
                                 financeDueDate(month, closing, card.number("due").toInt()).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))),
@@ -279,13 +286,17 @@ internal fun FinancePersonalPane(
             if (records != null && !busy) Box(Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottom)) {
                 CajuzFab(onClick = { addMenu = true }) { Icon(Icons.Rounded.Add, stringResource(R.string.carluz_finance_add)) }
                 DropdownMenu(addMenu, onDismissRequest = { addMenu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.carluz_finance_add)) }, onClick = {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.carluz_finance_add)) },
+                        leadingIcon = { Icon(Icons.Rounded.ReceiptLong, null) }, onClick = {
                         start("financeWalletEntry", target = card?.id ?: bank?.id.orEmpty())
                     })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.carluz_finance_new_bank)) }, onClick = { start("financeBank") })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.carluz_finance_new_bank)) },
+                        leadingIcon = { Icon(Icons.Rounded.AccountBalance, null) }, onClick = { start("financeBank") })
                     DropdownMenuItem(text = { Text(stringResource(R.string.carluz_finance_new_pocket)) },
+                        leadingIcon = { Icon(Icons.Rounded.Savings, null) },
                         enabled = banks.isNotEmpty(), onClick = { start("financePocket", parent = bank?.id.orEmpty()) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.carluz_finance_new_card)) },
+                        leadingIcon = { Icon(Icons.Rounded.CreditCard, null) },
                         enabled = banks.isNotEmpty(), onClick = { start("financeCard", parent = bank?.id.orEmpty()) })
                 }
             }
@@ -299,11 +310,35 @@ internal fun FinancePersonalPane(
 }
 
 @Composable
-private fun FinanceMonth(month: YearMonth, locale: Locale, change: (YearMonth) -> Unit) {
+internal fun FinanceMonth(month: YearMonth, locale: Locale, change: (YearMonth) -> Unit) {
+    val ink = MaterialTheme.colorScheme.onSurface
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { change(month.minusMonths(1)) }) { Text(stringResource(R.string.carluz_finance_previous)) }
-        Text(month.format(DateTimeFormatter.ofPattern("MMM yyyy", locale)), style = MaterialTheme.typography.titleMedium)
-        TextButton(onClick = { change(month.plusMonths(1)) }) { Text(stringResource(R.string.carluz_finance_next)) }
+        IconButton(onClick = { change(month.minusMonths(1)) }) {
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.carluz_finance_previous), tint = ink)
+        }
+        Text(month.format(DateTimeFormatter.ofPattern("MMM yyyy", locale)), style = MaterialTheme.typography.titleMedium, color = ink)
+        IconButton(onClick = { change(month.plusMonths(1)) }) {
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.carluz_finance_next), tint = ink)
+        }
+    }
+}
+
+// Keep text readable on themed finance cards even with a customized palette.
+internal fun financeReadableInk(preferred: Color, background: Color, fallback: Color): Color =
+    if (paletteContrast(preferred, background) >= 4.5f) preferred else fallback
+
+@Composable
+internal fun FinanceMonthSummary(net: String, income: String, expense: String) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(20.dp), color = scheme.surfaceContainer, contentColor = scheme.onSurface) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.carluz_finance_month_net), style = MaterialTheme.typography.labelMedium,
+                color = financeReadableInk(scheme.onSurfaceVariant, scheme.surfaceContainer, scheme.onSurface))
+            Text(net, style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.carluz_finance_totals, income, expense),
+                color = financeReadableInk(scheme.onSurfaceVariant, scheme.surfaceContainer, scheme.onSurface),
+                style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
@@ -315,31 +350,37 @@ private fun FinanceEmpty(label: Int) {
 @Composable
 private fun FinanceSection(label: Int, add: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(label), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         IconButton(onClick = add) { Icon(Icons.Rounded.Add, stringResource(R.string.carluz_finance_add)) }
     }
 }
 @Composable
 private fun FinanceBankRow(bank: FinanceItem, balance: String, open: () -> Unit) {
-    Surface(onClick = open, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .48f)) {
+    Surface(onClick = open, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(42.dp).background(financeColor(bank.field("color")), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.AccountBalance, null, tint = Color.White)
+            val badge = financeColor(bank.field("color"))
+            val shape = RoundedCornerShape(13.dp)
+            Box(Modifier.size(42.dp).background(badge, shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.AccountBalance, null, tint = badge.contrastingContentColor())
             }
             Column(Modifier.weight(1f)) {
                 Text(bank.title, style = MaterialTheme.typography.titleMedium)
                 Text(balance, style = MaterialTheme.typography.bodyMedium)
             }
-            Icon(Icons.Rounded.MoreHoriz, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 @Composable
 private fun FinanceCardRow(card: FinanceItem, bank: String, amount: (Long) -> String, open: () -> Unit) {
-    Surface(onClick = open, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .48f)) {
+    Surface(onClick = open, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(width = 54.dp, height = 38.dp).background(financeColor(card.field("color")), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.CreditCard, null, tint = Color.White)
+            val badge = financeColor(card.field("color"))
+            val shape = RoundedCornerShape(9.dp)
+            Box(Modifier.size(width = 54.dp, height = 38.dp).background(badge, shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.CreditCard, null, tint = badge.contrastingContentColor())
             }
             Column(Modifier.weight(1f)) {
                 Text(card.title, style = MaterialTheme.typography.titleMedium)
@@ -353,9 +394,13 @@ private fun FinanceCardRow(card: FinanceItem, bank: String, amount: (Long) -> St
 }
 @Composable
 private fun FinanceEntryRow(entry: FinanceItem, target: String?, amount: (Long) -> String, edit: (() -> Unit)?) {
+    val scheme = MaterialTheme.colorScheme
     ListItem(headlineContent = { Text(entry.title) },
         supportingContent = { Text(listOfNotNull(entry.field("day"), target).joinToString(" · ")) },
-        trailingContent = { Text(amount(entry.signedCents), color = if (entry.signedCents < 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary) },
+        leadingContent = { Icon(if (entry.signedCents < 0) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, null,
+            tint = scheme.onSurfaceVariant) },
+        trailingContent = { Text(amount(entry.signedCents), color = if (entry.signedCents < 0) scheme.onSurface else
+            financeReadableInk(scheme.primary, scheme.surface, scheme.onSurface)) },
         modifier = if (edit == null) Modifier else Modifier.clickable(onClick = edit))
 }
 
@@ -401,8 +446,10 @@ private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, tar
                             t.id to if (parent == null) t.title else "${parent.title} · ${t.title}"
                         }) { target = it }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(!income, { income = false }, { Text(stringResource(R.string.carluz_finance_expense)) })
-                        FilterChip(income, { income = true }, { Text(stringResource(R.string.carluz_finance_income)) })
+                        FilterChip(!income, { income = false }, { Text(stringResource(R.string.carluz_finance_expense)) },
+                            leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null, Modifier.size(18.dp)) })
+                        FilterChip(income, { income = true }, { Text(stringResource(R.string.carluz_finance_income)) },
+                            leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null, Modifier.size(18.dp)) })
                     }
                 }
                 OutlinedTextField(value, { value = it.take(14) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -413,7 +460,7 @@ private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, tar
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         financeColors.forEach { hex ->
                             Box(Modifier.size(32.dp).background(financeColor(hex), CircleShape).clickable { color = hex }, contentAlignment = Alignment.Center) {
-                                if (color == hex) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                if (color == hex) Icon(Icons.Rounded.Check, null, tint = financeColor(hex).contrastingContentColor(), modifier = Modifier.size(18.dp))
                             }
                         }
                     }
