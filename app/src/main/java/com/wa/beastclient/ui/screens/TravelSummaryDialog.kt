@@ -112,10 +112,10 @@ internal fun TravelSummaryDialog(
                         else {
                             Text(stringResource(R.string.carluz_travel_route, leg.route.from, leg.route.to))
                             Text(stringResource(R.string.carluz_travel_timing_display,
-                                stringResource(R.string.carluz_travel_timing_depart), leg.timing.departLocal.replace('T', ' '),
+                                stringResource(R.string.carluz_travel_timing_depart), travelLocalDateTimeLabel(leg.timing.departLocal),
                                 leg.timing.departOffset))
                             Text(stringResource(R.string.carluz_travel_timing_display,
-                                stringResource(R.string.carluz_travel_timing_arrive), leg.timing.arriveLocal.replace('T', ' '),
+                                stringResource(R.string.carluz_travel_timing_arrive), travelLocalDateTimeLabel(leg.timing.arriveLocal),
                                 leg.timing.arriveOffset))
                         }
                     } else SummaryStatus(if (data.routeStatus != TravelSummaryStatus.Ready) data.routeStatus else data.timingStatus)
@@ -132,7 +132,7 @@ internal fun TravelSummaryDialog(
                         }
                         Text(if (kind == null) item.title else stringResource(kind) + " · " + item.title,
                             style = MaterialTheme.typography.bodyMedium)
-                        Text(item.startLocal.replace('T', ' ') + " UTC" + item.startOffset,
+                        Text(travelLocalDateTimeLabel(item.startLocal) + " UTC" + item.startOffset,
                             style = MaterialTheme.typography.labelSmall)
                     }
                 }

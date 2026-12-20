@@ -396,7 +396,7 @@ private fun FinanceCardRow(card: FinanceItem, bank: String, amount: (Long) -> St
 private fun FinanceEntryRow(entry: FinanceItem, target: String?, amount: (Long) -> String, edit: (() -> Unit)?) {
     val scheme = MaterialTheme.colorScheme
     ListItem(headlineContent = { Text(entry.title) },
-        supportingContent = { Text(listOfNotNull(entry.field("day"), target).joinToString(" · ")) },
+        supportingContent = { Text(listOfNotNull(travelDateLabel(entry.field("day")), target).joinToString(" · ")) },
         leadingContent = { Icon(if (entry.signedCents < 0) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, null,
             tint = scheme.onSurfaceVariant) },
         trailingContent = { Text(amount(entry.signedCents), color = if (entry.signedCents < 0) scheme.onSurface else
@@ -473,7 +473,7 @@ private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, tar
                     OutlinedTextField(due, { due = it.filter(Char::isDigit).take(2) }, singleLine = true,
                         label = { Text(stringResource(R.string.carluz_finance_due)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 }
-                if (isEntry) OutlinedTextField(day, { day = it.take(10) }, singleLine = true, label = { Text(stringResource(R.string.carluz_finance_day)) })
+                if (isEntry) TravelDateButton(day, R.string.carluz_finance_day, !busy, { day = it }, Modifier.fillMaxWidth())
                 if (failed) Text(stringResource(R.string.carluz_finance_save_error), color = MaterialTheme.colorScheme.error)
             }
         },

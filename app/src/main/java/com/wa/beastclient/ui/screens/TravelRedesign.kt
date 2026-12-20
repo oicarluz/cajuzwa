@@ -1,6 +1,8 @@
 package com.wa.beastclient.ui.screens
 
 import android.app.DatePickerDialog
+import android.content.res.Configuration
+import android.view.ContextThemeWrapper
 import android.app.TimePickerDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.google.*
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -91,9 +94,17 @@ internal fun rememberTravelPhotoDisplay(repo: TravelMediaRepository, tripId: Str
 internal fun rememberTravelPhoto(repo: TravelMediaRepository, tripId: String, attachmentId: String?, revision: Int): ImageBitmap? =
     rememberTravelPhotoDisplay(repo, tripId, attachmentId, revision)?.bitmap
 
+private val brazilDateLocale = Locale.forLanguageTag("pt-BR")
+private val brazilDateFormat = DateTimeFormatter.ofPattern("dd/MM/uuuu", brazilDateLocale)
+private val brazilDateTimeFormat = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm", brazilDateLocale)
+
 internal fun travelDateLabel(date: String): String = runCatching {
-    LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
+    LocalDate.parse(date).format(brazilDateFormat)
 }.getOrDefault(date)
+
+internal fun travelLocalDateTimeLabel(dateTime: String): String = runCatching {
+    LocalDateTime.parse(dateTime).format(brazilDateTimeFormat)
+}.getOrDefault(dateTime)
 
 internal fun travelPeriodLabel(start: String, end: String): String =
     listOf(start, end).filter { it.isNotBlank() }.distinct().joinToString(" – ", transform = ::travelDateLabel)
@@ -138,7 +149,10 @@ internal fun TravelDateButton(value: String, label: Int, enabled: Boolean, onDat
     val context = LocalContext.current
     OutlinedButton(modifier = modifier.heightIn(min = 48.dp), enabled = enabled, onClick = {
         val date = runCatching { LocalDate.parse(value) }.getOrElse { LocalDate.now() }
-        DatePickerDialog(context, { _, year, month, day -> onDate(LocalDate.of(year, month + 1, day).toString()) },
+        val pickerContext = ContextThemeWrapper(context, context.theme).apply {
+            applyOverrideConfiguration(Configuration(context.resources.configuration).apply { setLocale(brazilDateLocale) })
+        }
+        DatePickerDialog(pickerContext, { _, year, month, day -> onDate(LocalDate.of(year, month + 1, day).toString()) },
             date.year, date.monthValue - 1, date.dayOfMonth).show()
     }) {
         Icon(Icons.Rounded.DateRange, null, Modifier.size(16.dp))
@@ -225,7 +239,7 @@ internal fun travelTimelineRows(
         val departure = timing?.departureInstant()
         TravelTimelineRow("leg:${leg.key.from}:${leg.key.to}", timing?.departLocal?.take(10).orEmpty(), leg.from,
             timing?.departLocal?.substringAfter('T').orEmpty(), "${leg.from} → ${leg.to}",
-            listOf(company?.first.orEmpty(), company?.second.orEmpty(), timing?.arriveLocal?.replace('T', ' ').orEmpty())
+            listOf(company?.first.orEmpty(), company?.second.orEmpty(), timing?.arriveLocal?.let(::travelLocalDateTimeLabel).orEmpty())
                 .filter(String::isNotBlank).joinToString(" · "),
             "flight", timing?.arrivalInstant()?.let { !now.isBefore(it) } == true, departure, leg = leg)
     }
@@ -236,7 +250,7 @@ internal fun travelTimelineRows(
         val city = cities[item.stopId].orEmpty()
         val checkIn = TravelTimelineRow(item.id, item.startLocal.take(10), city,
             item.startLocal.substringAfter('T', ""), item.title,
-            listOf(item.address, if (!isStay) item.endLocal.replace('T', ' ') else "",
+            listOf(item.address, if (!isStay) travelLocalDateTimeLabel(item.endLocal) else "",
                 prices[item.id]?.takeIf(String::isNotBlank)?.let { "R$ $it" }.orEmpty()).filter(String::isNotBlank).joinToString(" · "),
             item.type, startPast, instant(item.startLocal, item.startOffset), item, photos[item.id], photoName = photoNames[item.id])
         if (isStay && item.endLocal.isNotBlank()) listOf(checkIn,
@@ -274,7 +288,7 @@ internal fun TravelTimeline(
                 label = {
                     Column(Modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(day.takeLast(2), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(runCatching { LocalDate.parse(day).format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault())) }.getOrDefault(""),
+                        Text(runCatching { LocalDate.parse(day).format(DateTimeFormatter.ofPattern("EEE", brazilDateLocale)) }.getOrDefault(""),
                             style = MaterialTheme.typography.labelSmall)
                     }
                 }, shape = RoundedCornerShape(16.dp))

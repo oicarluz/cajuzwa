@@ -1,6 +1,5 @@
 package com.wa.beastclient.ui.screens
 
-import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -179,9 +178,9 @@ private fun TimingLegBlock(edge: DriveRouteLeg, leg: DriveLegTiming?, showEmpty:
     Text(stringResource(R.string.carluz_travel_route, edge.from, edge.to), style = MaterialTheme.typography.titleSmall)
     if (leg != null) {
         Text(stringResource(R.string.carluz_travel_timing_display, stringResource(R.string.carluz_travel_timing_depart),
-            leg.departLocal.replace('T', ' '), leg.departOffset))
+            travelLocalDateTimeLabel(leg.departLocal), leg.departOffset))
         Text(stringResource(R.string.carluz_travel_timing_display, stringResource(R.string.carluz_travel_timing_arrive),
-            leg.arriveLocal.replace('T', ' '), leg.arriveOffset))
+            travelLocalDateTimeLabel(leg.arriveLocal), leg.arriveOffset))
     } else if (showEmpty) Text(stringResource(R.string.carluz_travel_timing_empty))
 }
 
@@ -193,12 +192,7 @@ private fun TimingFields(
     val context = LocalContext.current
     Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(enabled = enabled, onClick = {
-            val selected = runCatching { LocalDate.parse(date) }.getOrElse { LocalDate.now() }
-            DatePickerDialog(context, { _, y, m, d ->
-                onDate(String.format(Locale.ROOT, "%04d-%02d-%02d", y, m + 1, d))
-            }, selected.year, selected.monthValue - 1, selected.dayOfMonth).show()
-        }) { Text(date.ifBlank { stringResource(R.string.carluz_travel_timing_date) }) }
+        TravelDateButton(date, R.string.carluz_travel_timing_date, enabled, onDate)
         OutlinedButton(enabled = enabled, onClick = {
             val selected = runCatching { LocalTime.parse(time) }.getOrElse { LocalTime.now() }
             TimePickerDialog(context, { _, h, m ->

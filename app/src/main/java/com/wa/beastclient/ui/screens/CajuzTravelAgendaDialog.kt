@@ -185,8 +185,8 @@ private fun TripAgendaDialog(
             Text(stringResource(agendaTypeLabel(item.type)),
                 style = MaterialTheme.typography.labelSmall)
             if (item.startLocal.isNotEmpty()) Text(
-                item.startLocal.replace('T', ' ') + " UTC" + item.startOffset +
-                    (if (item.endLocal.isEmpty()) "" else " → " + item.endLocal.replace('T', ' ') + " UTC" + item.endOffset),
+                travelLocalDateTimeLabel(item.startLocal) + " UTC" + item.startOffset +
+                    (if (item.endLocal.isEmpty()) "" else " → " + travelLocalDateTimeLabel(item.endLocal) + " UTC" + item.endOffset),
             )
             if (item.address.isNotEmpty()) Text(item.address)
             if (item.link.isNotEmpty() && validAgendaLink(item.link)) TextButton(onClick = {
