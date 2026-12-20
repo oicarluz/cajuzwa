@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_schedule_checkin_label">Giriş: %1$s</string>
+    <string name="carluz_schedule_checkout_label">Çıkış: %1$s</string>
+    <string name="carluz_schedule_start">Başlangıç</string>
+    <string name="carluz_schedule_end_optional">Bitiş (isteğe bağlı)</string>
+    <string name="carluz_schedule_clear_end">Bitişi temizle</string>
+    <string name="carluz_schedule_fields">Başlangıç ve bitiş saatlerini kontrol edin. Oteller için giriş ve çıkış tarihi ve saati gerekir.</string>
+    <string name="carluz_schedule_overlap">Saat çakışması: %1$s ve %2$s. Kaydetmeden önce saatleri düzenleyin.</string>
+</resources>

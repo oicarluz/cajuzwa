@@ -1,0 +1,8 @@
+<resources>
+    <string name="cajuz_import_details">Ver detalles</string>
+    <string name="cajuz_import_unknown">La fuente no indicó qué eventos faltan. Desliza hacia abajo para sincronizar.</string>
+    <string name="cajuz_import_recurring">Recurrencia no compatible</string>
+    <string name="cajuz_import_invalid">Datos incompletos o no válidos</string>
+    <string name="cajuz_import_duplicate">Registro duplicado</string>
+    <string name="cajuz_import_limit">Se alcanzó el límite de importación. No se comprobaron los demás eventos.</string>
+</resources>

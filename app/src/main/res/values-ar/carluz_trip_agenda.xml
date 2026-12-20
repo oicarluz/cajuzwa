@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_trip_agenda_delete">إزالة العنصر</string>
+    <string name="carluz_trip_agenda_delete_confirm">هل تريد إزالة هذا العنصر من الرحلة؟</string>
+</resources>

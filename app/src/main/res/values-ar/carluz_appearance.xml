@@ -1,0 +1,7 @@
+<resources>
+    <string name="carluz_appearance_color">لون المظهر والتمييز</string>
+    <string name="carluz_appearance_mode">وضع المظهر</string>
+    <string name="carluz_appearance_dark">داكن</string>
+    <string name="carluz_appearance_system">حسب النظام</string>
+    <string name="carluz_legacy_mail_drafts">استعادة مسودات البريد المحلية</string>
+</resources>

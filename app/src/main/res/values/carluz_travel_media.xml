@@ -1,0 +1,23 @@
+<resources>
+    <string name="carluz_travel_media">Attachments</string>
+    <string name="carluz_travel_media_no_target">No selected place</string>
+    <string name="carluz_travel_media_add">Add a photo or PDF</string>
+    <string name="carluz_travel_media_bad_file">Could not add the file. Choose JPG, PNG, WebP or PDF up to 4 MiB.</string>
+    <string name="carluz_travel_media_sync_error">Sync pending. Reopen attachments to try again.</string>
+    <string name="carluz_travel_media_kept">Available offline.</string>
+    <string name="carluz_travel_media_open_error">Could not open the attachment.</string>
+    <string name="carluz_travel_media_empty">No attachments here.</string>
+    <string name="carluz_travel_media_pending">Waiting for sync</string>
+    <string name="carluz_travel_media_offline">On Drive and this device</string>
+    <string name="carluz_travel_media_synced">On Drive</string>
+    <string name="carluz_travel_media_open">Open</string>
+    <string name="carluz_travel_media_pin">Keep offline</string>
+    <string name="carluz_travel_camera_take">Take photo</string>
+    <string name="carluz_travel_camera_error">Unable to open camera. You can still select a file.</string>
+    <string name="carluz_travel_camera_denied">Camera denied. You can still select a file.</string>
+    <string name="carluz_travel_cover_choose">Use as cover</string>
+    <string name="carluz_travel_cover_remove">Remove cover</string>
+    <string name="carluz_travel_cover_conflict">Cover options conflict. Choose a photo or remove the cover to keep your choice.</string>
+    <string name="carluz_travel_cover_error">Unable to change the cover. Refresh the trip and try again.</string>
+    <string name="carluz_travel_cover_label">Trip cover</string>
+</resources>

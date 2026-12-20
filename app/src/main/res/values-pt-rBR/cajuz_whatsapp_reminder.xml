@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_whatsapp_open_official">Abrir WhatsApp oficial</string>
+    <string name="carluz_whatsapp_official_unavailable">Não foi possível abrir o WhatsApp. Abra o app original para responder.</string>
+    <string name="carluz_whatsapp_standard_unavailable">Não foi possível abrir o WhatsApp Messenger. O lembrete continua ativo.</string>
+    <string name="carluz_whatsapp_reminder_detail">Lembrete para abrir o app original</string>
+</resources>

@@ -1,0 +1,5 @@
+# Gmail 0.1.81 — primeira etapa de escrita
+- Escopo gmail.modify, autorização interativa somente Perfil > Integrações Google. Consentimento adicional necessário para conta previamente readonly.
+- Arquivar/restaurar fio por threads.modify, apenas INBOX, sem exclusão. Arquivadas mostra fios fora da Entrada, Spam, Lixeira e Rascunhos (inclui enviados fora da Entrada). Rascunhos Gmail em pasta própria, leitura por mensagem; novo rascunho texto simples salvo via drafts.create (não envia). Não edita rascunhos existentes, não responde/envia via API, não inclui anexos; próximas etapas. Sem repetição automática de mutações; incerteza na criação bloqueia nova tentativa naquele diálogo, mas não persiste depois de fechar. Conferir Gmail antes de recriar.
+- Testar arquivo/retorno entre extensão e Android com fio fictício, criar rascunho no Android e abrir na extensão, confirmar mesma conta e pasta. Verificar isolamento com segunda conta em outro perfil. Testes de API simulada não constituem aceite. Não migrar para outra conta nem apagar dados.
+- Sem mudança de Calendar/Drive/WhatsApp. Base 0.1.80. CI não cancela build anterior.
