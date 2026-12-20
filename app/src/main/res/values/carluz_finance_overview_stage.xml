@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_finance_overview">Overview</string>
+    <string name="carluz_finance_wallet_scope">Wallet</string>
+    <string name="carluz_finance_bank_balance">Bank balances</string>
+    <string name="carluz_finance_cash_activity">Cash activity for the month</string>
+</resources>

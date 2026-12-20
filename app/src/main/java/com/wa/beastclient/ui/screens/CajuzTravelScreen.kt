@@ -37,10 +37,10 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun CajuzTravelScreen(account: String, generation: Long, bottom: Dp, onGoogle: () -> Unit) {
     Column(Modifier.fillMaxSize().testTag("cajuz-travel")) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            FilterChip(true, {}, { Text(stringResource(R.string.carluz_travel_private)) }, shape = RoundedCornerShape(24.dp))
-            FilterChip(false, {}, { Text(stringResource(R.string.carluz_travel_couple)) }, enabled = false,
-                leadingIcon = { Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp)) }, shape = RoundedCornerShape(24.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AgendaChip(stringResource(R.string.carluz_travel_private), true, true) {}
+            AgendaChip(stringResource(R.string.carluz_travel_couple), false, true, enabled = false) {}
         }
         Box(Modifier.weight(1f)) {
             GoogleDriveEntry(account, generation, false, bottom, onGoogle, travel = true) {

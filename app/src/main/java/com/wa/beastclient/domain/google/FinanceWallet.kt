@@ -82,3 +82,29 @@ internal fun validateFinanceEdit(records: List<DriveRecord>, op: DriveOp) {
     if (item.kind == "financeWalletEntry" && item.field("target").isNotEmpty() &&
         items.none { it.id == item.field("target") && it.kind in setOf("financeBank", "financePocket", "financeCard") && it.wallet == item.wallet }) throw DriveIntegrityException()
 }
+
+/** Cash excludes unfunded card authorizations and records without a known cash account. */
+internal data class FinanceCashBook(val currentBankBalance: Long, val income: Long, val expense: Long)
+
+internal fun financeCashBook(
+    banks: List<FinanceItem>, pockets: List<FinanceItem>, entries: List<FinanceItem>,
+    today: LocalDate, period: YearMonth,
+): FinanceCashBook {
+    val cashTargets = (banks + pockets).map { it.id }.toSet()
+    val bankTargets = banks.map { it.id }.toSet()
+    var balance = banks.sumOf { it.number("opening") }
+    var income = 0L
+    var expense = 0L
+    for (entry in entries) {
+        val target = entry.field("target")
+        if (entry.kind != "financeWalletEntry" || target !in cashTargets) continue
+        val date = parseFinanceDate(entry.field("day")) ?: continue
+        if (date > today) continue
+        val amount = entry.signedCents
+        if (target in bankTargets) balance += amount
+        if (YearMonth.from(date) == period) {
+            if (amount > 0) income += amount else expense -= amount
+        }
+    }
+    return FinanceCashBook(balance, income, expense)
+}

@@ -56,7 +56,7 @@ internal fun CajuzFinanceScreen(account: String, generation: Long, bottom: Dp, o
 }
 
 private enum class FinanceTab(val label: Int) {
-    STATEMENT(R.string.carluz_finance_statement), BANKS(R.string.carluz_finance_banks), CARDS(R.string.carluz_finance_cards)
+    OVERVIEW(R.string.carluz_finance_overview), STATEMENT(R.string.carluz_finance_statement), BANKS(R.string.carluz_finance_banks), CARDS(R.string.carluz_finance_cards)
 }
 private data class FinanceEditor(val kind: String, val existing: FinanceItem? = null, val bankId: String = "", val target: String = "")
 private val walletLabels = listOf(R.string.carluz_finance_personal, R.string.carluz_finance_couple, R.string.carluz_finance_company)
@@ -83,7 +83,7 @@ internal fun FinancePersonalPane(
     var saveError by remember(journal) { mutableStateOf(false) }
     var walletIndex by rememberSaveable(account, owner.subject) { mutableIntStateOf(0) }
     val wallet = FinanceWallet.entries[walletIndex]
-    var tab by rememberSaveable(account, owner.subject) { mutableStateOf(FinanceTab.STATEMENT.name) }
+    var tab by rememberSaveable(account, owner.subject) { mutableStateOf(FinanceTab.OVERVIEW.name) }
     val activeTab = FinanceTab.valueOf(tab)
     var bankId by rememberSaveable(account, owner.subject) { mutableStateOf<String?>(null) }
     var cardId by rememberSaveable(account, owner.subject) { mutableStateOf<String?>(null) }
@@ -139,6 +139,10 @@ internal fun FinancePersonalPane(
     }
     val allEntries = entries + if (wallet == FinanceWallet.PERSONAL) financeItems(oldRecords) else emptyList()
     val monthly = allEntries.filter { it.field("day").startsWith(month.toString()) }.sortedByDescending { it.field("day") }
+    val today = LocalDate.now()
+    val cashBook = financeCashBook(banks, pockets, entries, today, month)
+    val cardIds = cards.map { it.id }.toSet()
+    val statementEntries = monthly.filter { it.field("target") !in cardIds }
     val pending = records.orEmpty().any { it.pending } || oldRecords.any { it.pending }
     val conflict = financeHasConflicts(records.orEmpty()) || financeHasConflicts(oldRecords)
     fun start(kind: String, existing: FinanceItem? = null, parent: String = "", target: String = "") {
@@ -155,6 +159,11 @@ internal fun FinancePersonalPane(
                 // Save locally first. A later sync can still reveal an independently edited revision.
                 withContext(Dispatchers.IO) { sync.editFinance(null, op, ::checkAccount) }
                 reload()
+                if (edit.existing == null && edit.kind == "financeBank") {
+                    tab = FinanceTab.BANKS.name
+                    bankId = op.entityId
+                    cardId = null
+                }
                 if (edit.kind == "financeWalletEntry") {
                     val date = requireNotNull(parseFinanceDate(data.getValue("day").toString()))
                     val destination = cards.firstOrNull { it.id == data["target"] }
@@ -169,19 +178,20 @@ internal fun FinancePersonalPane(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            walletLabels.forEachIndexed { index, label ->
-                FilterChip(walletIndex == index, {
-                    walletIndex = index; bankId = null; cardId = null; addMenu = false
-                }, { Text(stringResource(label)) }, shape = RoundedCornerShape(24.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FinanceTab.entries.forEach { t ->
+                AgendaChip(stringResource(t.label), activeTab == t, true) {
+                    tab = t.name; bankId = null; cardId = null
+                }
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FinanceTab.entries.forEach { t ->
-                FilterChip(activeTab == t, { tab = t.name; bankId = null; cardId = null },
-                    { Text(stringResource(t.label)) }, shape = RoundedCornerShape(24.dp))
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            FinancePicker(R.string.carluz_finance_wallet_scope, wallet.wire,
+                FinanceWallet.entries.mapIndexed { i, w -> w.wire to stringResource(walletLabels[i]) }
+            ) { wire ->
+                walletIndex = FinanceWallet.entries.indexOfFirst { it.wire == wire }.coerceAtLeast(0)
+                bankId = null; cardId = null; addMenu = false
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -196,17 +206,16 @@ internal fun FinancePersonalPane(
                 else if (pending) item { Text(stringResource(R.string.carluz_finance_waiting), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (conflict) item { Text(stringResource(R.string.carluz_finance_conflict), color = MaterialTheme.colorScheme.error) }
                 when (activeTab) {
+                    FinanceTab.OVERVIEW -> {
+                        item { FinanceMonth(month, uiLocale) { month = it } }
+                        if (records != null) item {
+                            FinanceCashOverview(cashBook, ::amount)
+                        }
+                    }
                     FinanceTab.STATEMENT -> {
                         item { FinanceMonth(month, uiLocale) { month = it } }
-                        item {
-                            FinanceMonthSummary(
-                                amount(monthly.sumOf { it.signedCents }),
-                                amount(monthly.filter { it.signedCents > 0 }.sumOf { it.signedCents }),
-                                amount(-monthly.filter { it.signedCents < 0 }.sumOf { it.signedCents })
-                            )
-                        }
-                        if (monthly.isEmpty() && records != null) item { FinanceEmpty(R.string.carluz_finance_empty) }
-                        items(monthly, key = { it.op.opId }) { entry ->
+                        if (statementEntries.isEmpty() && records != null) item { FinanceEmpty(R.string.carluz_finance_empty) }
+                        items(statementEntries, key = { it.op.opId }) { entry ->
                             FinanceEntryRow(entry, targetName(entry.field("target")), ::amount,
                                 if (entry.kind == "financeWalletEntry") ({ start(entry.kind, entry) }) else null)
                         }
@@ -338,6 +347,31 @@ internal fun FinanceMonthSummary(net: String, income: String, expense: String) {
             Text(stringResource(R.string.carluz_finance_totals, income, expense),
                 color = financeReadableInk(scheme.onSurfaceVariant, scheme.surfaceContainer, scheme.onSurface),
                 style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun FinanceCashOverview(cash: FinanceCashBook, amount: (Long) -> String) {
+    val colors = MaterialTheme.colorScheme
+    val largest = maxOf(cash.income, cash.expense, 1L).toDouble()
+    Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainer, contentColor = colors.onSurface) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.carluz_finance_bank_balance), style = MaterialTheme.typography.labelLarge)
+            Text(amount(cash.currentBankBalance), style = MaterialTheme.typography.headlineMedium)
+            HorizontalDivider(color = colors.outlineVariant)
+            Text(stringResource(R.string.carluz_finance_cash_activity), style = MaterialTheme.typography.titleSmall)
+            listOf(
+                Triple(R.string.carluz_finance_income, cash.income, colors.primary),
+                Triple(R.string.carluz_finance_expense, cash.expense, colors.error)
+            ).forEach { (label, cents, color) ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(stringResource(label))
+                    Text(amount(cents))
+                }
+                LinearProgressIndicator(progress = { (cents / largest).toFloat() },
+                    modifier = Modifier.fillMaxWidth(), color = color, trackColor = colors.surfaceVariant)
+            }
         }
     }
 }

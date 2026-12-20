@@ -629,13 +629,13 @@ internal fun inboxCalendarTint(event: CajuzCalendarEvent, dark: Boolean): Color 
 }
 
 @Composable
-private fun AgendaChip(label: String, selected: Boolean, reducedMotion: Boolean, onClick: () -> Unit) {
+internal fun AgendaChip(label: String, selected: Boolean, reducedMotion: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = LocalWaColors.current
     val accent = colors.accentGreen
     Box(compactTabHighlight(selected, accent, colors.textSecondary.copy(alpha = 0.28f), reducedMotion)
-        .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+        .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 7.dp)) {
-        Text(label, color = if (selected) accent else colors.textSecondary,
+        Text(label, color = if (selected) accent else if (enabled) colors.textSecondary else colors.textSecondary.copy(alpha = .55f),
             fontSize = WuppTextSize.BodySmall, maxLines = 1,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
     }
