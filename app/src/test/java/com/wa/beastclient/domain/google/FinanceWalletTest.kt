@@ -2,9 +2,15 @@ package com.wa.beastclient.domain.google
 
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.YearMonth
 
+// DriveOp uses Android's real org.json APIs, not the JVM's android.jar stubs.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class FinanceWalletTest {
     private fun bank(wallet: String = "personal") = DriveOp.create("financeBank", data = mapOf(
         "wallet" to wallet, "title" to "Bank", "color" to "#123456", "opening" to "10000"))
