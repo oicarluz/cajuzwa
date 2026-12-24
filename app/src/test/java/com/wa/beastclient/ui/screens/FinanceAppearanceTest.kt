@@ -153,6 +153,38 @@ class FinanceAppearanceTest {
         ui.onNodeWithContentDescription(labels.last()).performClick().assertIsOn()
     }
 
+    @Test fun cardToolbarSelectsCardsAcrossBanksWithoutBankFilter() {
+        val ctx=RuntimeEnvironment.getApplication()
+        val cardLabel=ctx.getString(R.string.carluz_finance_cards)
+        val bankLabel=ctx.getString(R.string.carluz_finance_bank)
+        val categoryLabel=ctx.getString(R.string.carluz_fin_ledger_category)
+        val cards=listOf("nu" to "Nu · Visa", "bb" to "BB · Elo")
+        var added=false
+        ui.setContent{
+            WuppTheme(themeMode=WuppThemeMode.AMOLED,useSystemFont=true,assetManager=LocalContext.current.assets){
+                var card by remember{mutableStateOf("")}
+                var category by remember{mutableStateOf("")}
+                FinanceCardToolbar(cards.firstOrNull{it.first==card}?.second,card,cards,
+                    category,listOf("food" to "Alimentação"),{card=it},{category=it},{added=true})
+            }
+        }
+        ui.onNodeWithContentDescription(bankLabel).assertDoesNotExist()
+        ui.onNodeWithContentDescription(cardLabel).performClick()
+        ui.onNodeWithText("Nu · Visa").assertExists()
+        ui.onNodeWithText("BB · Elo").performClick()
+        ui.onNodeWithText("BB · Elo").assertIsDisplayed()
+        ui.onNodeWithContentDescription("$cardLabel: BB · Elo").performClick()
+        ui.onNodeWithText("Nu · Visa").performClick()
+        ui.onNodeWithContentDescription(categoryLabel).performClick()
+        ui.onNodeWithText("Alimentação").performClick()
+        ui.onNodeWithContentDescription("$categoryLabel: Alimentação").assertExists()
+        ui.onNodeWithContentDescription("$cardLabel: Nu · Visa").performClick()
+        ui.onNodeWithText(ctx.getString(R.string.carluz_fin_ledger_all)).performClick()
+        ui.onNodeWithContentDescription(cardLabel).assertExists()
+        ui.onNodeWithContentDescription(ctx.getString(R.string.carluz_finance_new_card)).performClick()
+        ui.runOnIdle{assertTrue(added)}
+    }
+
     @Test fun compactFilterCanSelectAndClearWithoutShowingFullWidthField() {
         val context=RuntimeEnvironment.getApplication()
         val label=context.getString(R.string.carluz_fin_ledger_category)

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.117] - 2026-12-24
+
+- Remove the redundant bank filter from credit cards; select cards across all banks directly without hidden bank restrictions.
+
 ## [0.1.116] - 2026-12-24
 
 - Match the current-account toolbar in Finance overview: active subsection label and circular icon navigation.
