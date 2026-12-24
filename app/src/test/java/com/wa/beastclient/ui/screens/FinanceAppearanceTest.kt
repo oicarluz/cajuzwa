@@ -108,7 +108,7 @@ class FinanceAppearanceTest {
         ui.setContent {
             WuppTheme(themeMode=WuppThemeMode.AMOLED,useSystemFont=true,assetManager=LocalContext.current.assets) {
                 var selected by remember{mutableIntStateOf(0)}
-                Column {
+                Column(Modifier.fillMaxSize()) {
                     FinanceSectionStrip(listOf("Resumo", "Conta", "Cartões"),selected,true){selected=it}
                     Box(Modifier.weight(1f).fillMaxSize().testTag("finance-body")
                         .swipeHomeSections(true){step->selected=(selected+step).coerceIn(0,2)}){
@@ -118,11 +118,11 @@ class FinanceAppearanceTest {
             }
         }
         ui.onNodeWithText("Resumo").assertIsSelected()
-        ui.onNodeWithTag("finance-body").performTouchInput{swipeLeft()}
+        ui.onNodeWithTag("finance-body").performTouchInput{swipeLeft(startX=width*.8f,endX=width*.2f)}
         ui.onNodeWithText("Conta").assertIsSelected()
         ui.onNodeWithText("page-1").assertExists()
         ui.onNodeWithText("Cartões").performClick().assertIsSelected()
-        ui.onNodeWithTag("finance-body").performTouchInput{swipeRight()}
+        ui.onNodeWithTag("finance-body").performTouchInput{swipeRight(startX=width*.2f,endX=width*.8f)}
         ui.onNodeWithText("Conta").assertIsSelected()
     }
 
@@ -131,26 +131,31 @@ class FinanceAppearanceTest {
         var values by mutableStateOf(listOf("Moradia" to 100L),neverEqualPolicy())
         var month by mutableStateOf(YearMonth.of(2026,12))
         var progress:State<Float>?=null
+        val starts=java.util.concurrent.atomic.AtomicInteger()
         ui.setContent {
-            val sweep=rememberFinanceCategorySweep(month,values,false)
+            val sweep=rememberFinanceCategorySweep(month,values,false){starts.incrementAndGet()}
             SideEffect{progress=sweep}
             if(visible)Text("Gráfico ${sweep.value}")
         }
         ui.waitForIdle()
         ui.mainClock.advanceTimeBy(600)
-        ui.runOnIdle{assertEquals(1f,progress!!.value,0.001f)}
-        ui.mainClock.autoAdvance=false
-        ui.runOnIdle{visible=false;values=listOf("Moradia" to 100L)}
-        ui.mainClock.advanceTimeBy(32)
+        ui.runOnIdle{
+            assertEquals(1f,progress!!.value,0.001f)
+            assertEquals(1,starts.get())
+            visible=false;values=listOf("Moradia" to 100L)
+        }
+        ui.waitForIdle()
         ui.runOnIdle{visible=true}
-        ui.mainClock.advanceTimeBy(32)
-        ui.runOnIdle{assertEquals(1f,progress!!.value,0.001f)}
-        ui.runOnIdle{month=month.plusMonths(1)}
-        ui.mainClock.advanceTimeBy(80)
-        ui.runOnIdle{assertTrue(progress!!.value<1f)}
-        ui.mainClock.advanceTimeBy(600)
-        ui.runOnIdle{assertEquals(1f,progress!!.value,0.001f)}
-        ui.mainClock.autoAdvance=true
+        ui.waitForIdle()
+        ui.runOnIdle{
+            assertEquals(1f,progress!!.value,0.001f)
+            assertEquals("equal refreshed data must not trigger a new animation",1,starts.get())
+            month=month.plusMonths(1)
+        }
+        ui.waitForIdle()
+        ui.runOnIdle{assertEquals(2,starts.get());values=listOf("Moradia" to 200L)}
+        ui.waitForIdle()
+        ui.runOnIdle{assertEquals(3,starts.get());assertEquals(1f,progress!!.value,0.001f)}
     }
 
     @Test fun customColorsChooseVisibleIconsAndWeakAccentFallsBackToInk() {

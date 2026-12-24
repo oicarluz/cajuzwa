@@ -978,11 +978,12 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
 }
 
 @Composable
-internal fun rememberFinanceCategorySweep(month:YearMonth,values:List<Pair<String,Long>>,reducedMotion:Boolean):State<Float>{
+internal fun rememberFinanceCategorySweep(month:YearMonth,values:List<Pair<String,Long>>,reducedMotion:Boolean, onAnimationStart:()->Unit = {}):State<Float>{
     val sweep=remember{Animatable(if(reducedMotion)1f else 0f)}
+    val latestOnStart by rememberUpdatedState(onAnimationStart)
     LaunchedEffect(month,values,reducedMotion){
         if(reducedMotion||values.isEmpty())sweep.snapTo(1f)
-        else {sweep.snapTo(0f);sweep.animateTo(1f,tween(440))}
+        else {latestOnStart();sweep.snapTo(0f);sweep.animateTo(1f,tween(440))}
     }
     return sweep.asState()
 }
