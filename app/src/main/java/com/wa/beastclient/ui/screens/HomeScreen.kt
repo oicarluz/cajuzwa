@@ -428,6 +428,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -829,6 +830,7 @@ fun HomeScreen(
 
     val hostActivity = remember(context) { context.findFragmentActivity() }
     val pinAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
+    val financeMonth = remember(followUpAccount, pinAccountGeneration) { mutableStateOf(YearMonth.now()) }
     val switchingProfileAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
     val profileNavJid = bridgeStatus.ownJid.takeIf { !switchingProfileAccount && it.isNotBlank() }
     val profileNavAvatar = remember(profileNavJid, allChats, pinAccountGeneration) {
@@ -1593,6 +1595,9 @@ fun HomeScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (titleTab == CAJUZ_FINANCE_TAB_ID) {
+                                FinanceMonth(financeMonth.value, Locale.forLanguageTag("pt-BR"), compact = true) { financeMonth.value = it }
+                            }
                             }
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -2224,7 +2229,7 @@ fun HomeScreen(
 
                             tabIndex == CAJUZ_FINANCE_TAB_ID -> {
                                 if (currentTab == CAJUZ_FINANCE_TAB_ID) CajuzFinanceScreen(
-                                    followUpAccount.orEmpty(), pinAccountGeneration, contentBottomPad,
+                                    followUpAccount.orEmpty(), pinAccountGeneration, contentBottomPad, financeMonth,
                                 ) { openIntegrationProfile(SettingsCategory.GOOGLE) }
                             }
 

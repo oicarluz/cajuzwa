@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.115] - 2026-12-24
+
+- Move the shared Finance month selector beside the page title, freeing vertical space for content.
+
 ## [0.1.114] - 2026-12-24
 
 - Use the existing Agenda navigation pills and horizontal section gestures in Finance.

@@ -3,7 +3,11 @@ package com.wa.beastclient.ui.screens
 import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.Icons
@@ -85,6 +89,43 @@ class FinanceAppearanceTest {
         ui.onNodeWithText(initial.minusMonths(1).format(monthFormat)).assertExists()
         ui.onNodeWithContentDescription(next).assertHasClickAction().performClick()
         ui.onNodeWithText(initial.format(monthFormat)).assertExists()
+    }
+
+    @Test fun compactMonthFitsBesideFinanceTitleAndAvatarAndUpdatesTheBody() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val locale = Locale.forLanguageTag("pt-BR")
+        val initial = YearMonth.of(2026, 12)
+        val formatter = DateTimeFormatter.ofPattern("MMM yyyy", locale)
+        ui.setContent {
+            WuppTheme(themeMode = WuppThemeMode.AMOLED, useSystemFont = true, assetManager = LocalContext.current.assets) {
+                val state = remember { mutableStateOf(initial) }
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxWidth().padding(start=16.dp, end=8.dp)) {
+                        CajuzHomeHeaderRow {
+                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Finanças", fontSize=32.sp, fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold, modifier=Modifier.weight(1f, fill=false), maxLines=1, overflow=TextOverflow.Ellipsis)
+                                FinanceMonth(state.value, locale, compact=true) { state.value = it }
+                            }
+                            Box(Modifier.size(48.dp).testTag("profile"))
+                        }
+                    }
+                    Text("body-${state.value}")
+                }
+            }
+        }
+        val title = ui.onNodeWithText("Finanças").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val month = ui.onNodeWithText(initial.format(formatter)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val avatar = ui.onNodeWithTag("profile").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(title.right <= month.left && month.right <= avatar.left)
+        assertTrue(month.center.y in title.top..title.bottom)
+        val titleLayouts = mutableListOf<TextLayoutResult>()
+        ui.onNodeWithText("Finanças").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(titleLayouts) }
+        assertFalse(titleLayouts.single().hasVisualOverflow)
+        ui.onNodeWithContentDescription(ctx.getString(R.string.carluz_finance_previous)).performClick()
+        ui.onNodeWithText(initial.minusMonths(1).format(formatter)).assertExists()
+        ui.onNodeWithText("body-2026-11").assertExists()
+        ui.onNodeWithContentDescription(ctx.getString(R.string.carluz_finance_next)).performClick()
+        ui.onNodeWithText("body-2026-12").assertExists()
     }
 
     @Test fun compactFilterCanSelectAndClearWithoutShowingFullWidthField() {

@@ -66,8 +66,8 @@ import java.util.Locale
 import java.util.UUID
 
 @Composable
-internal fun CajuzFinanceScreen(account: String, generation: Long, bottom: Dp, onGoogle: () -> Unit) {
-    GoogleDriveEntry(account, generation, false, bottom, onGoogle, finance = true) {
+internal fun CajuzFinanceScreen(account: String, generation: Long, bottom: Dp, monthState: MutableState<YearMonth>, onGoogle: () -> Unit) {
+    GoogleDriveEntry(account, generation, false, bottom, onGoogle, finance = true, financeMonth = monthState) {
         Text(stringResource(R.string.carluz_finance_connect), Modifier.padding(16.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -93,6 +93,7 @@ private data class FinanceLoaded(val base: List<DriveRecord>, val old: List<Driv
 internal fun FinancePersonalPane(
     account: String, owner: GoogleOwner, bottom: Dp, access: VerifiedGoogleAccess?,
     online: Boolean, onGoogle: () -> Unit, isCurrent: suspend (GoogleOwner) -> Boolean,
+    monthState: MutableState<YearMonth>,
 ) {
     val context = LocalContext.current.applicationContext
     val legacy = remember(account, owner.subject) { EncryptedDriveJournal(context, account, owner.subject, DriveNamespace.FINANCE) }
@@ -120,7 +121,7 @@ internal fun FinancePersonalPane(
     var ledgerEditor by remember(journal) { mutableStateOf<LedgerEditor?>(null) }
     var categoryEditor by remember(journal) { mutableStateOf<FinanceCategoryItem?>(null) }
     var addMenu by remember { mutableStateOf(false) }
-    var month by remember(journal) { mutableStateOf(YearMonth.now()) }
+    var month by monthState
     val uiLocale = Locale.forLanguageTag("pt-BR")
     val currency = remember(uiLocale) { NumberFormat.getCurrencyInstance(uiLocale).apply { currency = java.util.Currency.getInstance("BRL") } }
     fun amount(value: Long) = currency.format(BigDecimal.valueOf(value, 2))
@@ -313,7 +314,6 @@ internal fun FinancePersonalPane(
                     }
                 }else when(activeTab){
                     FinanceTab.OVERVIEW->{
-                        item{FinanceMonth(month,uiLocale){month=it}}
                         when(overview){
                             "goals" -> items(pockets,key={it.id}){p->
                                 val balance=ledgerBalance(p,view,today);val goal=financeGoal(p,base)
@@ -358,7 +358,6 @@ internal fun FinancePersonalPane(
                         }
                     }
                     FinanceTab.STATEMENT,FinanceTab.BANKS->{
-                        item{FinanceMonth(month,uiLocale){month=it}}
                         item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                             Text(bank?.title?:stringResource(R.string.carluz_fin_ledger_all),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
                             FinanceFilterIcon(Icons.Rounded.AccountBalance,R.string.carluz_finance_bank,bankId.orEmpty(),listOf("" to stringResource(R.string.carluz_fin_ledger_all))+banks.map{it.id to it.title}){bankId=it.ifEmpty{null};targetFilter=""}
@@ -390,7 +389,6 @@ internal fun FinancePersonalPane(
                         if(rows.isEmpty()&&legacyRows.isEmpty()&&loaded!=null)item{FinanceEmpty(R.string.carluz_finance_empty)}
                     }
                     FinanceTab.CARDS->{
-                        item{FinanceMonth(month,uiLocale){month=it}}
                         val visibleCards=cards.filter{bankId==null||it.field("bankId")==bankId}
                         item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                             Text(card?.let{targetName(it.id)}?:bank?.title?:stringResource(R.string.carluz_fin_ledger_all),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -471,14 +469,19 @@ internal fun FinancePersonalPane(
 }
 
 @Composable
-internal fun FinanceMonth(month: YearMonth, locale: Locale, change: (YearMonth) -> Unit) {
+internal fun FinanceMonth(month: YearMonth, locale: Locale, compact: Boolean = false, change: (YearMonth) -> Unit) {
     val ink = MaterialTheme.colorScheme.onSurface
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { change(month.minusMonths(1)) }, enabled=month>YearMonth.of(2000,1)) {
+    val arrow = if (compact) Modifier.size(40.dp) else Modifier
+    Row(if (compact) Modifier.wrapContentWidth() else Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { change(month.minusMonths(1)) }, modifier=arrow, enabled=month>YearMonth.of(2000,1)) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.carluz_finance_previous), tint = ink)
         }
-        Text(month.format(DateTimeFormatter.ofPattern("MMM yyyy", locale)), Modifier.padding(horizontal=12.dp), style = MaterialTheme.typography.titleMedium, color = ink)
-        IconButton(onClick = { change(month.plusMonths(1)) }, enabled=month<YearMonth.of(2099,12)) {
+        Text(month.format(DateTimeFormatter.ofPattern("MMM yyyy", locale)),
+            Modifier.padding(horizontal=if(compact) 2.dp else 12.dp),
+            style = if(compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+            color = ink, maxLines = 1, softWrap = false)
+        IconButton(onClick = { change(month.plusMonths(1)) }, modifier=arrow, enabled=month<YearMonth.of(2099,12)) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.carluz_finance_next), tint = ink)
         }
     }

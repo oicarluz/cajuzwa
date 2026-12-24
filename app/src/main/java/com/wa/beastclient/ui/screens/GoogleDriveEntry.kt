@@ -17,11 +17,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.YearMonth
 
 @Composable
 internal fun GoogleDriveEntry(
     account: String, generation: Long, notes: Boolean, bottom: Dp,
-    onOpenSettings: () -> Unit = {}, finance: Boolean = false, travel: Boolean = false, legacy: @Composable () -> Unit,
+    onOpenSettings: () -> Unit = {}, finance: Boolean = false, travel: Boolean = false,
+    financeMonth: MutableState<YearMonth>? = null, legacy: @Composable () -> Unit,
 ) {
     if (account.isBlank()) { legacy(); return }
     key(account, generation, notes, finance, travel) {
@@ -76,7 +78,7 @@ internal fun GoogleDriveEntry(
                         travel -> TravelDrivePane(account, selected.owner, bottom, token, online,
                             onOpenSettings, { renewal++ }, isCurrent)
                         finance -> FinancePersonalPane(account, selected.owner, bottom, token, online,
-                            onOpenSettings, isCurrent)
+                            onOpenSettings, isCurrent, requireNotNull(financeMonth))
                         else -> GoogleDrivePane(account, selected.owner, notes, bottom, onOpenSettings,
                             token, online, { renewal++ }, isCurrent)
                     }
