@@ -294,10 +294,6 @@ internal fun FinancePersonalPane(
     Column(Modifier.fillMaxSize()) {
         FinanceSectionStrip(financeTabs.map{stringResource(if(it==FinanceTab.STATEMENT)R.string.carluz_fin_ledger_current else it.label)},
             financeTabs.indexOf(activeTab),reducedMotion){selectTab(financeTabs[it])}
-        if(activeTab==FinanceTab.OVERVIEW&&!conflict){
-            FinanceSectionStrip(listOf(R.string.carluz_fin_ledger_summary,R.string.carluz_fin_ledger_goals,R.string.carluz_fin_ledger_recurring,R.string.carluz_fin_ledger_categories).map{stringResource(it)},
-                financeOverviewTabs.indexOf(overview),reducedMotion){selectOverview(financeOverviewTabs[it])}
-        }
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()
             .swipeHomeSections(editor==null&&ledgerEditor==null&&categoryEditor==null&&!addMenu){step->
                 financeTabs.getOrNull(financeTabs.indexOf(activeTab)+step)?.let(::selectTab)
@@ -314,6 +310,9 @@ internal fun FinancePersonalPane(
                     }
                 }else when(activeTab){
                     FinanceTab.OVERVIEW->{
+                        item(key="finance-overview-toolbar"){
+                            FinanceOverviewToolbar(financeOverviewTabs.indexOf(overview),reducedMotion){selectOverview(financeOverviewTabs[it])}
+                        }
                         when(overview){
                             "goals" -> items(pockets,key={it.id}){p->
                                 val balance=ledgerBalance(p,view,today);val goal=financeGoal(p,base)
@@ -727,6 +726,27 @@ internal fun FinanceSectionStrip(labels:List<String>, selected:Int, reducedMotio
         verticalAlignment=Alignment.CenterVertically){
         items(labels.size,key={it}){index->
             AgendaChip(labels[index], selected==index,reducedMotion){onSelect(index)}
+        }
+    }
+}
+
+@Composable
+internal fun FinanceOverviewToolbar(selected:Int,reducedMotion:Boolean,onSelect:(Int)->Unit){
+    val labels=listOf(R.string.carluz_fin_ledger_summary,R.string.carluz_fin_ledger_goals,
+        R.string.carluz_fin_ledger_recurring,R.string.carluz_fin_ledger_categories)
+    val icons=listOf(Icons.Rounded.BarChart,Icons.Rounded.Flag,Icons.Rounded.Repeat,Icons.Rounded.Category)
+    val current=selected.coerceIn(labels.indices)
+    val scheme=MaterialTheme.colorScheme
+    // Match the account/card filter row: the current section name at left, circular icon controls at right.
+    Row(Modifier.fillMaxWidth().selectableGroup(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        Text(stringResource(labels[current]),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+        labels.forEachIndexed{index,label->
+            val active=index==current
+            val fill by animateColorAsState(if(active)scheme.secondaryContainer else scheme.surfaceContainer,
+                animationSpec=tween(if(reducedMotion)0 else 160),label="overview-icon-fill")
+            IconToggleButton(checked=active,onCheckedChange={if(!active)onSelect(index)},modifier=Modifier.background(fill,CircleShape)){
+                Icon(icons[index],stringResource(label),tint=if(active)scheme.onSecondaryContainer else scheme.onSurfaceVariant)
+            }
         }
     }
 }

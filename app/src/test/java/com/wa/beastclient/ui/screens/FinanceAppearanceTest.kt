@@ -128,6 +128,31 @@ class FinanceAppearanceTest {
         ui.onNodeWithText("body-2026-12").assertExists()
     }
 
+    @Test fun overviewUsesOneCompactIconToolbarWithSelectedSectionName() {
+        val context=RuntimeEnvironment.getApplication()
+        val labels=listOf(R.string.carluz_fin_ledger_summary,R.string.carluz_fin_ledger_goals,
+            R.string.carluz_fin_ledger_recurring,R.string.carluz_fin_ledger_categories).map{context.getString(it)}
+        ui.setContent {
+            WuppTheme(themeMode=WuppThemeMode.AMOLED,useSystemFont=true,assetManager=LocalContext.current.assets) {
+                var selected by remember{mutableIntStateOf(0)}
+                Column(Modifier.fillMaxSize().padding(horizontal=16.dp)) {
+                    FinanceOverviewToolbar(selected,true){selected=it}
+                    Text("body-$selected")
+                }
+            }
+        }
+        for(index in labels.indices){
+            ui.onNodeWithContentDescription(labels[index]).assertIsDisplayed().performClick().assertIsOn()
+            ui.onNodeWithText(labels[index]).assertIsDisplayed()
+            ui.onNodeWithText("body-$index").assertExists()
+            labels.filterIndexed{i,_->i!=index}.forEach{other->
+                ui.onNodeWithContentDescription(other).assertIsOff()
+                ui.onNodeWithText(other).assertDoesNotExist()
+            }
+        }
+        ui.onNodeWithContentDescription(labels.last()).performClick().assertIsOn()
+    }
+
     @Test fun compactFilterCanSelectAndClearWithoutShowingFullWidthField() {
         val context=RuntimeEnvironment.getApplication()
         val label=context.getString(R.string.carluz_fin_ledger_category)

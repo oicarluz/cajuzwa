@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.116] - 2026-12-24
+
+- Match the current-account toolbar in Finance overview: active subsection label and circular icon navigation.
+
 ## [0.1.115] - 2026-12-24
 
 - Move the shared Finance month selector beside the page title, freeing vertical space for content.
