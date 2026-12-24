@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.113] - 2026-12-24
+
+- Compact finance filters, animated tabs and balance charts.
+- Credit cards open to purchase history.
+- Compact transaction rows grouped by date.
+
 ## [0.1.112] - 2026-12-23
 
 - Unifica Finanças pessoais e empresariais.

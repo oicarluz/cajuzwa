@@ -1,5 +1,10 @@
 package com.wa.beastclient.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +29,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -239,16 +251,23 @@ internal fun FinancePersonalPane(
             if(categoryEditor==null)push()
         }
     }
+    val listState=rememberLazyListState()
+    val screenAlpha=remember{Animatable(1f)}
+    LaunchedEffect(activeTab,overview,bankId,cardId){
+        listState.scrollToItem(0)
+        screenAlpha.snapTo(.7f)
+        screenAlpha.animateTo(1f,tween(180))
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
             listOf(FinanceTab.OVERVIEW,FinanceTab.STATEMENT,FinanceTab.CARDS).forEach{t->
-                AgendaChip(stringResource(if(t==FinanceTab.STATEMENT)R.string.carluz_fin_ledger_current else t.label),activeTab==t,true){
+                FinanceNavChip(stringResource(if(t==FinanceTab.STATEMENT)R.string.carluz_fin_ledger_current else t.label),when(t){FinanceTab.OVERVIEW->Icons.Rounded.BarChart;FinanceTab.CARDS->Icons.Rounded.CreditCard;else->Icons.Rounded.AccountBalance},activeTab==t){
                     tab=t.name;bankId=null;cardId=null;targetFilter="";categoryFilter=""
                 }
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()){
-            LazyColumn(contentPadding=PaddingValues(start=16.dp,top=8.dp,end=16.dp,bottom=bottom+88.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            LazyColumn(state=listState,modifier=Modifier.graphicsLayer{alpha=screenAlpha.value},contentPadding=PaddingValues(start=16.dp,top=8.dp,end=16.dp,bottom=bottom+88.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 if(busy||loaded==null&&!error)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
                 if(error||access==null&&online)item{TextButton(onClick=onGoogle){Text(stringResource(R.string.carluz_finance_retry))}}
                 else if(pending)item{Text(stringResource(R.string.carluz_finance_waiting),color=MaterialTheme.colorScheme.onSurfaceVariant)}
@@ -263,7 +282,7 @@ internal fun FinancePersonalPane(
                         item{FinanceMonth(month,uiLocale){month=it}}
                         item{Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                             listOf("summary" to R.string.carluz_fin_ledger_summary,"goals" to R.string.carluz_fin_ledger_goals,"recurrences" to R.string.carluz_fin_ledger_recurring,"categories" to R.string.carluz_fin_ledger_categories).forEach{(id,label)->
-                                AgendaChip(stringResource(label),overview==id,true){overview=id}
+                                FinanceNavChip(stringResource(label),when(id){"summary"->Icons.Rounded.BarChart;"goals"->Icons.Rounded.Savings;"recurrences"->Icons.Rounded.Repeat;else->Icons.Rounded.Category},overview==id){overview=id}
                             }
                         }}
                         when(overview){
@@ -304,8 +323,8 @@ internal fun FinancePersonalPane(
                                     val uncategorized=stringResource(R.string.carluz_fin_ledger_uncategorized)
                                     val spending=view.postings.filter{it.target in cashIds&&!it.transfer&&!it.payment&&it.day<=today&&YearMonth.from(it.day)==month&&it.signed<0}
                                         .groupBy{categoryLabel(it.category,it.wallet)?:uncategorized}
-                                        .map{(label,rows)->label to -rows.sumOf{it.signed}}.sortedByDescending{it.second}.take(8)
-                                    if(spending.isNotEmpty())FinanceCategoryBars(spending,::amount)
+                                        .map{(label,rows)->label to -rows.sumOf{it.signed}}.sortedByDescending{it.second}
+                                    if(spending.isNotEmpty()){Spacer(Modifier.height(8.dp));FinanceCategoryBars(spending,::amount)}
                                 }
                                 item{Text(stringResource(R.string.carluz_finance_banks),style=MaterialTheme.typography.titleMedium)}
                                 items(banks,key={it.id}){b->FinanceBankRow(b,amount(ledgerBalance(b,view,today))){tab=FinanceTab.STATEMENT.name;bankId=b.id;targetFilter=""}}
@@ -316,26 +335,30 @@ internal fun FinancePersonalPane(
                     }
                     FinanceTab.STATEMENT,FinanceTab.BANKS->{
                         item{FinanceMonth(month,uiLocale){month=it}}
-                        item{Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            AgendaChip(stringResource(R.string.carluz_fin_ledger_all),bankId==null,true){bankId=null;targetFilter=""}
-                            banks.forEach{b->AgendaChip(b.title,bankId==b.id,true){bankId=b.id;targetFilter=""}}
+                        item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                            Text(bank?.title?:stringResource(R.string.carluz_fin_ledger_all),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            FinanceFilterIcon(Icons.Rounded.AccountBalance,R.string.carluz_finance_bank,bankId.orEmpty(),listOf("" to stringResource(R.string.carluz_fin_ledger_all))+banks.map{it.id to it.title}){bankId=it.ifEmpty{null};targetFilter=""}
+                            FinanceFilterIcon(Icons.Rounded.AccountBalanceWallet,R.string.carluz_finance_target,targetFilter,listOf("" to stringResource(R.string.carluz_fin_ledger_all))+(banks+pockets).filter{bankId==null||it.id==bankId||it.field("bankId")==bankId}.map{it.id to it.title}){targetFilter=it}
+                            FinanceFilterIcon(Icons.Rounded.FilterList,R.string.carluz_fin_ledger_category,categoryFilter,listOf("" to stringResource(R.string.carluz_fin_ledger_all))+categories.map{it.name to it.label}){categoryFilter=it}
                             IconButton(onClick={start("financeBank")}){Icon(Icons.Rounded.Add,stringResource(R.string.carluz_finance_new_bank))}
                         }}
+                        if(targetFilter.isNotEmpty()||categoryFilter.isNotEmpty())item{FinanceActiveFilters(listOfNotNull(targetName(targetFilter)?.takeIf{targetFilter.isNotEmpty()},categories.firstOrNull{it.name==categoryFilter}?.label)){targetFilter="";categoryFilter=""}}
                         if(bank!=null){
                             item{FinanceBankRow(bank,amount(ledgerBalance(bank,view,today))){start(bank.kind,bank)}}
                             item{FinanceSection(R.string.carluz_finance_pockets){start("financePocket",parent=bank.id)}}
                             items(pockets.filter{it.field("bankId")==bank.id},key={it.id}){p->ListItem(headlineContent={Text(p.title)},trailingContent={Text(amount(ledgerBalance(p,view,today)))},modifier=Modifier.clickable{start(p.kind,p,bank.id)})}
                         }
-                        item{FinancePicker(R.string.carluz_finance_target,targetFilter,listOf("" to stringResource(R.string.carluz_fin_ledger_all))+ (banks+pockets).filter{bankId==null||it.id==bankId||it.field("bankId")==bankId}.map{it.id to it.title}){targetFilter=it}}
-                        item{FinancePicker(R.string.carluz_fin_ledger_category,categoryFilter,listOf("" to stringResource(R.string.carluz_fin_ledger_all))+categories.map{it.name to it.label}){categoryFilter=it}}
                         val cashIds=(banks+pockets).filter{bankId==null||it.id==bankId||it.field("bankId")==bankId}.map{it.id}.toSet()
                         val seen=mutableSetOf<String>()
                         val rows=view.postings.filter{it.target !in cardIds&&YearMonth.from(it.day)==month&&(bankId==null||it.target in cashIds)&&(targetFilter.isEmpty()||targetFilter==it.target)&&(categoryFilter.isEmpty()||categoryFilter==it.category)}
                             .filter{!it.transfer||bankId!=null||targetFilter.isNotEmpty()||seen.add(it.source.entityId)}.sortedByDescending{it.day}
-                        items(rows,key={it.key}){e->
-                            val display=if(e.transfer&&bankId==null&&targetFilter.isEmpty())e.copy(signed=kotlin.math.abs(e.signed))else e
-                            FinancePostingRow(display,if(e.transfer)targetName(e.source.ledgerField("from")).orEmpty()+" → "+targetName(e.source.ledgerField("to")).orEmpty()else targetName(e.target),categoryLabel(e.category,e.wallet),::amount){
-                                if(e.source.kind=="financeWalletEntry")start(e.source.kind,FinanceItem(e.source))else startLedger(LedgerEditor(e.source.kind,e.source))
+                        rows.groupBy{it.day}.forEach{(day,group)->
+                            item(key="cash-day-$day"){FinanceDayHeading(day,uiLocale)}
+                            items(group,key={it.key}){e->
+                                val display=if(e.transfer&&bankId==null&&targetFilter.isEmpty())e.copy(signed=kotlin.math.abs(e.signed))else e
+                                FinancePostingRow(display,if(e.transfer)targetName(e.source.ledgerField("from")).orEmpty()+" → "+targetName(e.source.ledgerField("to")).orEmpty()else targetName(e.target),categoryLabel(e.category,e.wallet),::amount){
+                                    if(e.source.kind=="financeWalletEntry")start(e.source.kind,FinanceItem(e.source))else startLedger(LedgerEditor(e.source.kind,e.source))
+                                }
                             }
                         }
                         if(bankId==null&&targetFilter.isEmpty()&&categoryFilter.isEmpty())items(financeItems(loaded?.old.orEmpty()).filter{it.field("day").startsWith(month.toString())},key={it.op.opId}){e->FinanceEntryRow(e,null,::amount,null)}
@@ -343,27 +366,51 @@ internal fun FinancePersonalPane(
                     }
                     FinanceTab.CARDS->{
                         item{FinanceMonth(month,uiLocale){month=it}}
-                        item{FinancePicker(R.string.carluz_finance_bank,bankId.orEmpty(),listOf("" to stringResource(R.string.carluz_fin_ledger_all))+banks.map{it.id to it.title}){bankId=it.ifEmpty{null};cardId=null}}
                         val visibleCards=cards.filter{bankId==null||it.field("bankId")==bankId}
-                        item{Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            AgendaChip(stringResource(R.string.carluz_fin_ledger_all),cardId==null,true){cardId=null;categoryFilter=""}
-                            visibleCards.forEach{c->AgendaChip(c.title,cardId==c.id,true){cardId=c.id;month=financeInvoiceMonth(today,c.number("closing").toInt());categoryFilter=""}}
+                        item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                            Text(card?.let{targetName(it.id)}?:bank?.title?:stringResource(R.string.carluz_fin_ledger_all),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            FinanceFilterIcon(Icons.Rounded.AccountBalance,R.string.carluz_finance_bank,bankId.orEmpty(),listOf("" to stringResource(R.string.carluz_fin_ledger_all))+banks.map{it.id to it.title}){bankId=it.ifEmpty{null};cardId=null}
+                            FinanceFilterIcon(Icons.Rounded.CreditCard,R.string.carluz_finance_cards,cardId.orEmpty(),listOf("" to stringResource(R.string.carluz_fin_ledger_all))+visibleCards.map{it.id to (targetName(it.id)?:it.title)}){cardId=it.ifEmpty{null};categoryFilter=""}
+                            FinanceFilterIcon(Icons.Rounded.FilterList,R.string.carluz_fin_ledger_category,categoryFilter,listOf("" to stringResource(R.string.carluz_fin_ledger_all))+categories.map{it.name to it.label}){categoryFilter=it}
                             IconButton(onClick={start("financeCard",parent=bankId.orEmpty())}){Icon(Icons.Rounded.Add,stringResource(R.string.carluz_finance_new_card))}
                         }}
-                        if(card==null)items(visibleCards,key={it.id}){c->FinanceCardRow(c,targetName(c.field("bankId")).orEmpty(),::amount){cardId=c.id;month=financeInvoiceMonth(today,c.number("closing").toInt())}}
-                        else{
+                        if(categoryFilter.isNotEmpty())item{FinanceActiveFilters(listOfNotNull(categories.firstOrNull{it.name==categoryFilter}?.label)){categoryFilter=""}}
+                        val selectedCards=if(card==null)visibleCards else visibleCards.filter{it.id==card.id}
+                        val bills=selectedCards.map{it to ledgerInvoice(view,it,month,today)}
+                        if(card!=null){
                             val bill=ledgerInvoice(view,card,month,today)
-                            item{
-                                FinanceCardRow(card,targetName(card.field("bankId")).orEmpty(),::amount){start(card.kind,card,card.field("bankId"))}
-                                Text(stringResource(R.string.carluz_fin_ledger_invoice_balance,amount(bill.remaining),amount(bill.total),amount(bill.paid)),style=MaterialTheme.typography.titleMedium)
-                                Text(stringResource(R.string.carluz_fin_ledger_limit_estimated,amount(ledgerAvailable(view,card,today)),amount(card.number("limit"))))
-                                Text(stringResource(invoiceStateLabel(bill.status))+" · "+bill.due.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")))
-                                if(bill.remaining>0)TextButton(enabled=activeBanks.isNotEmpty(),onClick={startLedger(LedgerEditor("financePayment",target=card.id,cycle=month))}){Text(stringResource(R.string.carluz_fin_ledger_pay_invoice))}
+                            item{Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceContainer,contentColor=MaterialTheme.colorScheme.onSurface){
+                                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                                    Row(verticalAlignment=Alignment.CenterVertically){
+                                        Text(stringResource(invoiceStateLabel(bill.status))+" · "+bill.due.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
+                                        IconButton(onClick={start(card.kind,card,card.field("bankId"))}){Icon(Icons.Rounded.Edit,stringResource(R.string.carluz_finance_edit))}
+                                    }
+                                    Text(amount(bill.remaining),style=MaterialTheme.typography.headlineMedium)
+                                    Text(stringResource(R.string.carluz_fin_ledger_invoice_balance,amount(bill.remaining),amount(bill.total),amount(bill.paid)),style=MaterialTheme.typography.bodySmall)
+                                    if(bill.total>0){val fraction by animateFloatAsState((bill.paid.toDouble()/bill.total).toFloat().coerceIn(0f,1f),label="invoice");LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth())}
+                                    if(bill.remaining>0)TextButton(enabled=activeBanks.isNotEmpty(),onClick={startLedger(LedgerEditor("financePayment",target=card.id,cycle=month))}){Text(stringResource(R.string.carluz_fin_ledger_pay_invoice))}
+                                }
+                            }}
+                        }
+                        if(card==null&&bills.isNotEmpty())item{
+                            Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainer,contentColor=MaterialTheme.colorScheme.onSurface){
+                                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                    Text(stringResource(R.string.carluz_finance_cards),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(amount(bills.sumOf{it.second.remaining}),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                                    Text(stringResource(R.string.carluz_fin_ledger_invoice_balance,amount(bills.sumOf{it.second.remaining}),amount(bills.sumOf{it.second.total}),amount(bills.sumOf{it.second.paid})),style=MaterialTheme.typography.bodySmall)
+                                }
                             }
-                            item{FinancePicker(R.string.carluz_fin_ledger_category,categoryFilter,listOf("" to stringResource(R.string.carluz_fin_ledger_all))+categories.map{it.name to it.label}){categoryFilter=it}}
-                            items(bill.purchases.filter{categoryFilter.isEmpty()||it.category==categoryFilter}.sortedByDescending{it.day},key={it.key}){e->FinancePostingRow(e,null,categoryLabel(e.category,e.wallet),::amount){if(e.source.kind=="financeWalletEntry")start(e.source.kind,FinanceItem(e.source))else startLedger(LedgerEditor(e.source.kind,e.source))}}
-                            if(bill.payments.isNotEmpty())item{Text(stringResource(R.string.carluz_fin_ledger_payments),style=MaterialTheme.typography.titleMedium)}
-                            items(view.postings.filter{it.payment&&it.source.ledgerField("cardId")==card.id&&it.source.ledgerField("cycle")==month.toString()},key={it.key}){e->FinancePostingRow(e,targetName(e.target),null,::amount){startLedger(LedgerEditor(e.source.kind,e.source))}}
+                        }
+                        val purchases=bills.flatMap{(c,bill)->bill.purchases.map{c to it}}.filter{(_,e)->categoryFilter.isEmpty()||e.category==categoryFilter}.sortedByDescending{it.second.day}
+                        if(purchases.isEmpty()&&loaded!=null)item{FinanceEmpty(R.string.carluz_finance_empty)}
+                        purchases.groupBy{it.second.day}.forEach{(day,group)->
+                            item(key="card-day-$day"){FinanceDayHeading(day,uiLocale)}
+                            items(group,key={it.second.key}){(c,e)->FinancePostingRow(e,targetName(c.id),categoryLabel(e.category,e.wallet),::amount){if(e.source.kind=="financeWalletEntry")start(e.source.kind,FinanceItem(e.source))else startLedger(LedgerEditor(e.source.kind,e.source))}}
+                        }
+                        if(card!=null){
+                            val payments=view.postings.filter{it.payment&&it.source.ledgerField("cardId")==card.id&&it.source.ledgerField("cycle")==month.toString()}
+                            if(payments.isNotEmpty())item{Text(stringResource(R.string.carluz_fin_ledger_payments),style=MaterialTheme.typography.titleMedium)}
+                            items(payments,key={it.key}){e->FinancePostingRow(e,targetName(e.target),null,::amount){startLedger(LedgerEditor(e.source.kind,e.source))}}
                         }
                     }
                 }
@@ -401,11 +448,11 @@ internal fun FinancePersonalPane(
 @Composable
 internal fun FinanceMonth(month: YearMonth, locale: Locale, change: (YearMonth) -> Unit) {
     val ink = MaterialTheme.colorScheme.onSurface
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { change(month.minusMonths(1)) }, enabled=month>YearMonth.of(2000,1)) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.carluz_finance_previous), tint = ink)
         }
-        Text(month.format(DateTimeFormatter.ofPattern("MMM yyyy", locale)), style = MaterialTheme.typography.titleMedium, color = ink)
+        Text(month.format(DateTimeFormatter.ofPattern("MMM yyyy", locale)), Modifier.padding(horizontal=12.dp), style = MaterialTheme.typography.titleMedium, color = ink)
         IconButton(onClick = { change(month.plusMonths(1)) }, enabled=month<YearMonth.of(2099,12)) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.carluz_finance_next), tint = ink)
         }
@@ -433,29 +480,29 @@ internal fun FinanceMonthSummary(net: String, income: String, expense: String) {
 
 @Composable
 private fun FinanceCashOverview(cash: FinanceCashBook, amount: (Long) -> String) {
-    val colors = MaterialTheme.colorScheme
-    val largest = maxOf(cash.income, cash.expense, 1L).toDouble()
-    Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainer, contentColor = colors.onSurface) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.carluz_finance_bank_balance), style = MaterialTheme.typography.labelLarge)
-            Text(amount(cash.currentBankBalance), style = MaterialTheme.typography.headlineMedium)
-            HorizontalDivider(color = colors.outlineVariant)
-            Text(stringResource(R.string.carluz_finance_cash_activity), style = MaterialTheme.typography.titleSmall)
-            listOf(
-                Triple(R.string.carluz_finance_income, cash.income, colors.primary),
-                Triple(R.string.carluz_finance_expense, cash.expense, colors.error)
-            ).forEach { (label, cents, color) ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(stringResource(label))
-                    Text(amount(cents))
+    val colors=MaterialTheme.colorScheme
+    val largest=maxOf(cash.income,cash.expense,1L).toDouble()
+    Surface(shape=RoundedCornerShape(22.dp),color=colors.surfaceContainer,contentColor=colors.onSurface){
+        Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Text(stringResource(R.string.carluz_finance_bank_balance),style=MaterialTheme.typography.labelLarge,color=colors.onSurfaceVariant)
+            Text(amount(cash.currentBankBalance),style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
+            HorizontalDivider(color=colors.outlineVariant.copy(alpha=.5f))
+            Text(stringResource(R.string.carluz_finance_cash_activity),style=MaterialTheme.typography.titleSmall)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(18.dp)){
+                listOf(Triple(R.string.carluz_finance_income,cash.income,colors.primary),Triple(R.string.carluz_finance_expense,cash.expense,colors.error)).forEach{(label,cents,color)->
+                    val ratio by animateFloatAsState((cents/largest).toFloat().coerceIn(0f,1f),tween(420),label="cash-bar")
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                        Text(stringResource(label),style=MaterialTheme.typography.labelMedium)
+                        Text(amount(cents),style=MaterialTheme.typography.titleMedium,maxLines=2)
+                        Box(Modifier.fillMaxWidth().height(80.dp).background(colors.surfaceVariant.copy(alpha=.5f),RoundedCornerShape(10.dp)),contentAlignment=Alignment.BottomCenter){
+                            if(ratio>0f)Box(Modifier.fillMaxWidth().fillMaxHeight(ratio).background(color,RoundedCornerShape(10.dp)))
+                        }
+                    }
                 }
-                LinearProgressIndicator(progress = { (cents / largest).toFloat() },
-                    modifier = Modifier.fillMaxWidth(), color = color, trackColor = colors.surfaceVariant)
             }
         }
     }
 }
-
 @Composable
 private fun FinanceEmpty(label: Int) {
     Text(stringResource(label), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
@@ -627,6 +674,50 @@ private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, tar
 }
 
 @Composable
+private fun FinanceNavChip(label:String, icon:ImageVector, selected:Boolean, onClick:()->Unit){
+    val scheme=MaterialTheme.colorScheme
+    val fill by animateColorAsState(if(selected)scheme.secondaryContainer else scheme.surfaceContainer,label="nav-fill")
+    val ink by animateColorAsState(if(selected)scheme.onSecondaryContainer else scheme.onSurfaceVariant,label="nav-ink")
+    Surface(onClick=onClick,shape=RoundedCornerShape(24.dp),color=fill,contentColor=ink){
+        Row(Modifier.heightIn(min=42.dp).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            Icon(icon,if(selected)null else label,Modifier.size(20.dp))
+            if(selected)Text(label,style=MaterialTheme.typography.labelMedium,maxLines=1)
+        }
+    }
+}
+
+@Composable
+internal fun FinanceFilterIcon(icon:ImageVector,label:Int,selected:String,options:List<Pair<String,String>>,onSelect:(String)->Unit){
+    var expanded by remember{mutableStateOf(false)}
+    val scheme=MaterialTheme.colorScheme
+    val active=selected.isNotEmpty()
+    val fill by animateColorAsState(if(active)scheme.secondaryContainer else scheme.surfaceContainer,label="filter-fill")
+    val selection=options.firstOrNull{it.first==selected}?.second.orEmpty()
+    val title=stringResource(label)
+    Box{
+        IconButton(onClick={expanded=true},modifier=Modifier.background(fill,CircleShape)){
+            Icon(icon,if(active)"$title: $selection" else title,tint=if(active)scheme.onSecondaryContainer else scheme.onSurfaceVariant)
+        }
+        DropdownMenu(expanded,{expanded=false}){
+            options.forEach{(id,name)->DropdownMenuItem(text={Text(name)},trailingIcon={if(id==selected)Icon(Icons.Rounded.Check,null)},onClick={onSelect(id);expanded=false})}
+        }
+    }
+}
+
+@Composable
+private fun FinanceActiveFilters(labels:List<String>,clear:()->Unit){
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+        Text(labels.joinToString(" · "),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
+        IconButton(onClick=clear){Icon(Icons.Rounded.Close,stringResource(R.string.carluz_fin_ledger_all))}
+    }
+}
+
+@Composable
+private fun FinanceDayHeading(day:LocalDate,locale:Locale){
+    Text(day.format(DateTimeFormatter.ofPattern("dd MMM · EEE",locale)),Modifier.padding(top=7.dp,bottom=1.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)
+}
+
+@Composable
 private fun FinancePicker(label: Int, selected: String, options: List<Pair<String, String>>, select: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
@@ -654,10 +745,19 @@ private fun invoiceStateLabel(state: String): Int = when(state){
 @Composable
 private fun FinancePostingRow(entry: FinancePosting,target:String?,category:String?,amount:(Long)->String,edit:()->Unit){
     val scheme=MaterialTheme.colorScheme
-    ListItem(headlineContent={Text(entry.title)},supportingContent={Text(listOfNotNull(entry.day.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),target,category).joinToString(" · "))},
-        leadingContent={Icon(if(entry.transfer)Icons.Rounded.SwapHoriz else if(entry.signed<0)Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,null,tint=scheme.onSurfaceVariant)},
-        trailingContent={Text(amount(entry.signed),color=if(entry.transfer||entry.signed<0)scheme.onSurface else financeReadableInk(scheme.primary,scheme.surface,scheme.onSurface))},
-        modifier=Modifier.clickable(onClick=edit))
+    val tone=if(entry.transfer||entry.payment)scheme.secondary else if(entry.signed<0)scheme.error else scheme.primary
+    val icon=if(entry.transfer)Icons.Rounded.SwapHoriz else if(entry.payment)Icons.Rounded.CreditCard else if(entry.signed<0)Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward
+    Surface(onClick=edit,shape=RoundedCornerShape(16.dp),color=scheme.surfaceContainer,contentColor=scheme.onSurface){
+        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            Box(Modifier.size(36.dp).background(tone.copy(alpha=.16f),CircleShape),contentAlignment=Alignment.Center){Icon(icon,null,tint=tone,modifier=Modifier.size(21.dp))}
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(entry.title,style=MaterialTheme.typography.bodyLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+                val subtitle=listOfNotNull(entry.day.format(DateTimeFormatter.ofPattern("dd/MM")),target,category).joinToString(" · ")
+                Text(subtitle,style=MaterialTheme.typography.bodySmall,color=financeReadableInk(scheme.onSurfaceVariant,scheme.surfaceContainer,scheme.onSurface),maxLines=2,overflow=TextOverflow.Ellipsis)
+            }
+            Text(amount(entry.signed),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold,color=financeReadableInk(tone,scheme.surfaceContainer,scheme.onSurface))
+        }
+    }
 }
 @Composable
 private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:List<DriveRecord>,categoryRows:List<DriveRecord>,
@@ -780,12 +880,30 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
 @Composable
 private fun FinanceCategoryBars(values:List<Pair<String,Long>>,amount:(Long)->String){
     val total=values.sumOf{it.second}.coerceAtLeast(1)
-    Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainer){
-        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    val palette=listOf(Color(0xFF16A89A),Color(0xFF8D7BE6),Color(0xFFE7A35A),Color(0xFF589BDC),Color(0xFFE07E9B),Color(0xFF89B75B),Color(0xFFBD8FE1),Color(0xFF83B8CB))
+    val sweep=remember{Animatable(0f)}
+    LaunchedEffect(values){sweep.snapTo(0f);sweep.animateTo(1f,tween(440))}
+    Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceContainer,contentColor=MaterialTheme.colorScheme.onSurface){
+        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text(stringResource(R.string.carluz_fin_ledger_spending_by_category),style=MaterialTheme.typography.titleMedium)
-            values.forEach{(label,cents)->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(label,Modifier.weight(1f));Text(amount(cents))}
-                LinearProgressIndicator(progress={(cents.toDouble()/total).toFloat()},modifier=Modifier.fillMaxWidth())
+            Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+                Canvas(Modifier.size(142.dp)){
+                    val width=16.dp.toPx()
+                    var start=-90f
+                    values.forEachIndexed{i,(_,cents)->
+                        val angle=(cents.toDouble()/total*360).toFloat()*sweep.value
+                        drawArc(palette[i%palette.size],start,angle,false,topLeft=androidx.compose.ui.geometry.Offset(width/2,width/2),size=androidx.compose.ui.geometry.Size(size.width-width,size.height-width),style=Stroke(width=width,cap=StrokeCap.Butt))
+                        start+=angle
+                    }
+                }
+                Text(amount(total),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold)
+            }
+            values.forEachIndexed{i,(label,cents)->
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    Box(Modifier.size(9.dp).background(palette[i%palette.size],CircleShape))
+                    Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                    Text(amount(cents),style=MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }

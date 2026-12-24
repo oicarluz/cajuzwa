@@ -2,6 +2,8 @@ package com.wa.beastclient.ui.screens
 
 import android.app.Application
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -79,6 +81,23 @@ class FinanceAppearanceTest {
         ui.onNodeWithText(initial.minusMonths(1).format(monthFormat)).assertExists()
         ui.onNodeWithContentDescription(next).assertHasClickAction().performClick()
         ui.onNodeWithText(initial.format(monthFormat)).assertExists()
+    }
+
+    @Test fun compactFilterCanSelectAndClearWithoutShowingFullWidthField() {
+        val context=RuntimeEnvironment.getApplication()
+        val label=context.getString(R.string.carluz_fin_ledger_category)
+        val all=context.getString(R.string.carluz_fin_ledger_all)
+        ui.setContent {
+            WuppTheme(themeMode=WuppThemeMode.AMOLED,useSystemFont=true,assetManager=LocalContext.current.assets){
+                var selected by remember{mutableStateOf("")}
+                FinanceFilterIcon(Icons.Rounded.FilterList,R.string.carluz_fin_ledger_category,selected,listOf("" to all,"housing" to "Moradia")){selected=it}
+            }
+        }
+        ui.onNodeWithContentDescription(label).assertHasClickAction().performClick()
+        ui.onNodeWithText("Moradia").performClick()
+        ui.onNodeWithContentDescription("$label: Moradia").assertHasClickAction().performClick()
+        ui.onNodeWithText(all).performClick()
+        ui.onNodeWithContentDescription(label).assertExists()
     }
 
     @Test fun customColorsChooseVisibleIconsAndWeakAccentFallsBackToInk() {
