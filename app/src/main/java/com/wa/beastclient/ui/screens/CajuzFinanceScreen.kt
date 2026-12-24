@@ -361,8 +361,9 @@ internal fun FinancePersonalPane(
                                 }
                             }
                         }
-                        if(bankId==null&&targetFilter.isEmpty()&&categoryFilter.isEmpty())items(financeItems(loaded?.old.orEmpty()).filter{it.field("day").startsWith(month.toString())},key={it.op.opId}){e->FinanceEntryRow(e,null,::amount,null)}
-                        if(rows.isEmpty()&&loaded!=null)item{FinanceEmpty(R.string.carluz_finance_empty)}
+                        val legacyRows=if(bankId==null&&targetFilter.isEmpty()&&categoryFilter.isEmpty())financeItems(loaded?.old.orEmpty()).filter{it.field("day").startsWith(month.toString())}.sortedByDescending{it.field("day")}else emptyList()
+                        items(legacyRows,key={it.op.opId}){e->FinanceEntryRow(e,null,::amount,null)}
+                        if(rows.isEmpty()&&legacyRows.isEmpty()&&loaded!=null)item{FinanceEmpty(R.string.carluz_finance_empty)}
                     }
                     FinanceTab.CARDS->{
                         item{FinanceMonth(month,uiLocale){month=it}}
@@ -555,14 +556,21 @@ private fun FinanceCardRow(card: FinanceItem, bank: String, amount: (Long) -> St
 }
 @Composable
 private fun FinanceEntryRow(entry: FinanceItem, target: String?, amount: (Long) -> String, edit: (() -> Unit)?) {
-    val scheme = MaterialTheme.colorScheme
-    ListItem(headlineContent = { Text(entry.title) },
-        supportingContent = { Text(listOfNotNull(travelDateLabel(entry.field("day")), target).joinToString(" · ")) },
-        leadingContent = { Icon(if (entry.signedCents < 0) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, null,
-            tint = scheme.onSurfaceVariant) },
-        trailingContent = { Text(amount(entry.signedCents), color = if (entry.signedCents < 0) scheme.onSurface else
-            financeReadableInk(scheme.primary, scheme.surface, scheme.onSurface)) },
-        modifier = if (edit == null) Modifier else Modifier.clickable(onClick = edit))
+    val scheme=MaterialTheme.colorScheme
+    val tone=if(entry.signedCents<0)scheme.error else scheme.primary
+    Surface(shape=RoundedCornerShape(16.dp),color=scheme.surfaceContainer,contentColor=scheme.onSurface,
+        modifier=if(edit==null)Modifier else Modifier.clickable(onClick=edit)){
+        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            Box(Modifier.size(36.dp).background(tone.copy(alpha=.16f),CircleShape),contentAlignment=Alignment.Center){
+                Icon(if(entry.signedCents<0)Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,null,tint=tone,modifier=Modifier.size(21.dp))
+            }
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(entry.title,style=MaterialTheme.typography.bodyLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text(listOfNotNull(travelDateLabel(entry.field("day")),target).joinToString(" · "),style=MaterialTheme.typography.bodySmall,color=financeReadableInk(scheme.onSurfaceVariant,scheme.surfaceContainer,scheme.onSurface),maxLines=2,overflow=TextOverflow.Ellipsis)
+            }
+            Text(amount(entry.signedCents),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold,color=financeReadableInk(tone,scheme.surfaceContainer,scheme.onSurface))
+        }
+    }
 }
 
 @Composable
