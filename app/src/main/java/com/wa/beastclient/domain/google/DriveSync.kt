@@ -38,6 +38,37 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         journal.put(DriveRecord(op, pending = true))
     }
 
+    suspend fun editFinanceLedger(remote: DriveRemote?, base: List<DriveRecord>, op: DriveOp,
+                                  today: java.time.LocalDate, checkAccount: suspend () -> Unit) = mutex.withLock {
+        checkAccount()
+        if (remote != null) syncLocked(remote, checkAccount)
+        val changes = validateFinanceLedgerEdit(base, journal.records(), op, today)
+        for (change in changes) {
+            currentCoroutineContext().ensureActive()
+            checkAccount()
+            journal.put(DriveRecord(change, pending = true))
+        }
+    }
+
+    suspend fun editFinanceCategory(remote: DriveRemote?, op: DriveOp, checkAccount: suspend () -> Unit) = mutex.withLock {
+        checkAccount()
+        if (remote != null) syncLocked(remote, checkAccount)
+        require(op.kind == "financeCategoryCatalog" && !op.deleted)
+        val heads = driveHeads(journal.records().map { it.op })
+        if (heads.any { it.size != 1 }) throw DriveIntegrityException()
+        val active = heads.map { it.single() }.filterNot { it.deleted }
+        val current = active.firstOrNull { it.entityId == op.entityId }
+        if (current == null && op.parents.isNotEmpty() || current != null &&
+            (op.parents != listOf(current.opId) || current.data?.get("wallet") != op.data?.get("wallet") || current.data?.get("name") != op.data?.get("name"))) throw DriveIntegrityException()
+        val data=op.data?:throw DriveIntegrityException()
+        fun key(v: Any?) = java.text.Normalizer.normalize(v.toString(), java.text.Normalizer.Form.NFKC).trim().lowercase(java.util.Locale("pt","BR"))
+        if (active.any { it.entityId != op.entityId && it.data?.get("wallet")==data["wallet"] &&
+                (key(it.data?.get("name"))==key(data["name"]) || key(it.data?.get("label"))==key(data["label"])) }) throw DriveIntegrityException()
+        currentCoroutineContext().ensureActive()
+        checkAccount()
+        journal.put(DriveRecord(op,pending=true))
+    }
+
     /**
      * With verified network access refresh first; otherwise journal against the same local head
      * the editor displayed. Never reparent an offline edit over a remote revision on reconnect.

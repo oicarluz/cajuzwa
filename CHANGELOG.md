@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.112] - 2026-12-23
+
+- Unifica Finanças pessoais e empresariais.
+- Adiciona transferências, parcelamentos e pagamento de faturas.
+- Exibe limite estimado, recorrências, metas e categorias.
+- Preserva os registros e compartilha o contrato financeiro do Web.
+
 ## [1.1.2] - 2026-12-05
 
 Everything from the 1.1.2 test builds, now stable.

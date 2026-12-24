@@ -1,0 +1,117 @@
+package com.wa.beastclient.domain.google
+
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[34])
+class FinanceLedgerTest {
+    @Test fun sharedLedgerContract() = financeLedgerGoldenChecks()
+
+    @Test fun rejectsDuplicateAndOverpayment() = financeLedgerEditChecks()
+    @Test fun lostResponseAndRetryDoNotDuplicate() = financeLedgerSyncChecks()
+}
+
+private val today = LocalDate.parse("2026-12-23")
+private fun record(op: DriveOp) = DriveRecord(op,false)
+private fun bank(title:String,opening:String,wallet:String="personal") = record(DriveOp.create("financeBank",data=mapOf("wallet" to wallet,"title" to title,"color" to "#123456","opening" to opening)))
+private fun card(bank:DriveRecord) = record(DriveOp.create("financeCard",data=mapOf("wallet" to "personal","bankId" to bank.op.entityId,"title" to "Cartão","color" to "#123456","closing" to "20","due" to "10","limit" to "100000")))
+private fun pocket(bank:DriveRecord)=record(DriveOp.create("financePocket",data=mapOf("wallet" to "personal","bankId" to bank.op.entityId,"title" to "Reserva","opening" to "0")))
+private fun transfer(a:DriveRecord,b:DriveRecord,cents:String)=DriveOp.create("financeTransfer",data=mapOf("from" to a.op.entityId,"to" to b.op.entityId,"day" to today.toString(),"cents" to cents,"title" to "Transferência"))
+private fun installment(c:DriveRecord)=DriveOp.create("financeInstallment",data=mapOf("cardId" to c.op.entityId,"day" to today.toString(),"firstCycle" to "2027-01","count" to "3","cents" to "10000","title" to "Dentista","category" to "Saúde"))
+private fun payment(b:DriveRecord,c:DriveRecord,cents:String)=DriveOp.create("financePayment",data=mapOf("bankId" to b.op.entityId,"cardId" to c.op.entityId,"cycle" to "2027-01","day" to today.toString(),"cents" to cents,"title" to "Pagamento de fatura"))
+private fun recurring(a:DriveRecord)=DriveOp.create("financeRecurring",data=mapOf("target" to a.op.entityId,"start" to "2026-01-31","end" to "","frequency" to "monthly","direction" to "expense","cents" to "5000","title" to "Internet","category" to "Serviços"))
+private fun confirm(a:DriveRecord,r:DriveOp,day:String="2026-12-01")=DriveOp.create("financeConfirmation",data=mapOf("templateId" to r.entityId,"occurrence" to "2026-11-30","target" to a.op.entityId,"day" to day,"direction" to "expense","cents" to "5000","title" to "Internet","category" to "Serviços"))
+
+internal fun financeLedgerGoldenChecks() {
+    val a=bank("A","100000");val b=bank("B PJ","50000","company");val c=card(a);val p=pocket(a)
+    val base=listOf(a,b,c,p);val t=transfer(a,b,"10000");val saving=transfer(a,p,"20000");val i=installment(c)
+    assertTrue(DriveNamespace.FINANCE_LEDGER.accepts(t.kind))
+    assertFalse(DriveNamespace.FINANCE_WALLETS.accepts(t.kind))
+    assertTrue(DriveOp.read(JSONObject(t.json().toString())).sameContent(t))
+    assertTrue(DriveOp.read(JSONObject(i.json().toString())).sameContent(i))
+    val view=projectFinanceLedger(base,listOf(t,saving,i).map(::record))
+    assertFalse(view.blocked)
+    assertEquals(FinanceCashBook(130000,0,0),ledgerCashBook(view,today,YearMonth.from(today)))
+    assertEquals(70000L,ledgerBalance(view.banks.first{it.id==a.op.entityId},view,today))
+    assertEquals(60000L,ledgerBalance(view.banks.first{it.id==b.op.entityId},view,today))
+    assertEquals(20000L,ledgerBalance(view.pockets.single(),view,today))
+    assertEquals(listOf(-3334L,-3333L,-3333L),view.postings.filter{it.source.kind=="financeInstallment"}.map{it.signed})
+    assertEquals(listOf("2027-01","2027-02","2027-03"),view.postings.filter{it.source.kind=="financeInstallment"}.map{it.cycle.toString()})
+    assertEquals(90000L,ledgerAvailable(view,view.cards.single(),today))
+    val paid=projectFinanceLedger(base,listOf(t,saving,i,payment(b,c,"1000")).map(::record))
+    val bill=ledgerInvoice(paid,paid.cards.single(),YearMonth.of(2027,1),today)
+    assertEquals(3334L,bill.total);assertEquals(1000L,bill.paid);assertEquals(2334L,bill.remaining)
+    assertEquals("partial",bill.status);assertEquals(91000L,ledgerAvailable(paid,paid.cards.single(),today))
+    assertEquals(FinanceCashBook(129000,0,1000),ledgerCashBook(paid,today,YearMonth.from(today)))
+    val full=projectFinanceLedger(base,listOf(i,payment(b,c,"1000"),payment(b,c,"2334")).map(::record))
+    assertEquals("paid",ledgerInvoice(full,full.cards.single(),YearMonth.of(2027,1),today).status)
+    assertEquals(93334L,ledgerAvailable(full,full.cards.single(),today))
+    val r=recurring(a)
+    assertEquals(listOf(LocalDate.parse("2026-02-28")),financeOccurrenceDays(r,YearMonth.of(2026,2)))
+    assertEquals(listOf(LocalDate.parse("2026-03-31")),financeOccurrenceDays(r,YearMonth.of(2026,3)))
+    val unconfirmed=projectFinanceLedger(base,listOf(record(r)))
+    assertEquals(150000L,ledgerCashBook(unconfirmed,today,YearMonth.from(today)).currentBankBalance)
+    val q=confirm(a,r);val dup=confirm(a,r)
+    val done=projectFinanceLedger(base,listOf(r,q,dup).map(::record))
+    assertEquals(1,done.confirmations.size);assertEquals(FinanceCashBook(145000,0,5000),ledgerCashBook(done,today,YearMonth.from(today)))
+    val divergent=projectFinanceLedger(base,listOf(r,q,confirm(a,r,"2026-12-02")).map(::record))
+    assertTrue(divergent.blocked);assertEquals(1,divergent.divergent.size);assertTrue(divergent.postings.none{it.recurring})
+    val archived=DriveOp.create(a.op.kind,a.op.entityId,listOf(a.op.opId),a.op.data,financeArchived=true)
+    val changed=DriveOp.create(a.op.kind,a.op.entityId,listOf(archived.opId),a.op.data)
+    assertEquals(true,financeHistoryMetadata(listOf(a,record(archived),record(changed)),changed,"financeArchived"))
+    val category=DriveOp.create("financeCategoryCatalog",data=mapOf("wallet" to "personal","name" to "Transporte","label" to "Mobilidade","archived" to "yes"))
+    assertTrue(DriveNamespace.FINANCE_CATEGORIES.accepts(category.kind))
+    assertEquals("Mobilidade",financeCategories(listOf(record(category)),view.postings,FinanceWallet.COMPANY).first{it.name=="Transporte"}.label)
+}
+internal fun financeLedgerEditChecks(){
+    val a=bank("A","100000");val b=bank("B","50000","company");val c=card(a);val base=listOf(a,b,c)
+    val i=installment(c);val p=payment(a,c,"1000");val r=recurring(a);val confirmed=confirm(a,r)
+    assertEquals(1,validateFinanceLedgerEdit(base,emptyList(),i,today).size)
+    assertEquals(1,validateFinanceLedgerEdit(base,listOf(record(i)),p,today).size)
+    assertTrue(runCatching{validateFinanceLedgerEdit(base,listOf(i,p).map(::record),payment(b,c,"2335"),today)}.isFailure)
+    assertTrue(runCatching{validateFinanceLedgerEdit(base,listOf(r,confirmed).map(::record),confirm(a,r),today)}.isFailure)
+    assertTrue(runCatching{DriveOp.create("financeTransfer",data=transfer(a,b,"100").data!!+("to" to a.op.entityId))}.isFailure)
+    assertTrue(runCatching{DriveOp.create("financeInstallment",data=i.data!!+("count" to "121"))}.isFailure)
+    val deletion=DriveOp.create("financeConfirmation",confirmed.entityId,listOf(confirmed.opId),data=null)
+    assertEquals(2,validateFinanceLedgerEdit(base,listOf(r,confirmed,confirm(a,r)).map(::record),deletion,today).size)
+    val stale=DriveOp.create("financeTransfer",data=transfer(a,b,"100").data!!+("to" to java.util.UUID.randomUUID().toString()))
+    assertTrue(runCatching{validateFinanceLedgerEdit(base,emptyList(),stale,today)}.isFailure)
+}
+
+internal fun financeLedgerSyncChecks() = runBlocking {
+    val a=bank("A","100000");val b=bank("B","50000","company");val base=listOf(a,b)
+    val local=linkedMapOf<String,DriveRecord>()
+    val journal=object:DriveJournal{
+        override fun records()=local.values.toList()
+        override fun put(record:DriveRecord){local[record.op.opId]=record}
+    }
+    val remoteOps=linkedMapOf<String,DriveOp>()
+    var next=0;var lose=true
+    val remote=object:DriveRemote{
+        override suspend fun list(page:String?)=DrivePage(remoteOps.map{(id,op)->DriveRemoteFile(id,op.opId)},null)
+        override suspend fun fetch(fileId:String)=remoteOps.getValue(fileId)
+        override suspend fun reserve()="file-"+(++next)
+        override suspend fun create(fileId:String,op:DriveOp):Boolean{
+            if(remoteOps.containsKey(fileId))return false
+            remoteOps[fileId]=op
+            if(lose){lose=false;throw IllegalStateException("response lost")}
+            return true
+        }
+    }
+    val sync=DriveSync(journal);val op=transfer(a,b,"10000")
+    sync.editFinanceLedger(null,base,op,today){}
+    assertTrue(journal.records().single().pending)
+    assertTrue(runCatching{sync.sync(remote){}}.isFailure)
+    sync.sync(remote){}
+    assertEquals(1,remoteOps.size);assertFalse(journal.records().single().pending)
+    val view=projectFinanceLedger(base,journal.records())
+    assertEquals(FinanceCashBook(150000,0,0),ledgerCashBook(view,today,YearMonth.from(today)))
+}

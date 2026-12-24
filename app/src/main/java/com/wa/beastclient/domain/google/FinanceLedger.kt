@@ -1,0 +1,242 @@
+package com.wa.beastclient.domain.google
+
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+
+internal val financeLedgerShapes = mapOf(
+    "financeTransfer" to listOf("from", "to", "day", "cents", "title"),
+    "financePayment" to listOf("bankId", "cardId", "cycle", "day", "cents", "title"),
+    "financeInstallment" to listOf("cardId", "day", "firstCycle", "count", "cents", "title", "category"),
+    "financeRecurring" to listOf("target", "start", "end", "frequency", "direction", "cents", "title", "category"),
+    "financeConfirmation" to listOf("templateId", "occurrence", "target", "day", "direction", "cents", "title", "category"),
+)
+internal val financeLedgerKinds = financeLedgerShapes.keys
+internal val financeCategoryKinds = setOf("financeCategoryCatalog")
+internal val financeDefaultCategories = listOf("Alimentação", "Moradia", "Transporte", "Saúde", "Educação", "Lazer", "Compras", "Serviços", "Impostos", "Investimentos", "Salário", "Outras receitas", "Outros")
+private val ledgerId = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
+private val ledgerCycle = Regex("20[0-9]{2}-(0[1-9]|1[0-2])")
+internal fun validFinanceCategory(v: String) = v.length in 1..80 && trimDriveTripField(v) == v
+internal fun financeLedgerField(key: String, raw: Any?): String {
+    val v = raw as? String ?: throw DriveIntegrityException()
+    val valid = when (key) {
+        "from", "to", "bankId", "cardId", "target", "templateId" -> ledgerId.matches(v)
+        "day", "start", "occurrence" -> parseFinanceDate(v) != null
+        "end" -> v.isEmpty() || parseFinanceDate(v) != null
+        "cycle", "firstCycle" -> ledgerCycle.matches(v)
+        "count" -> v.toIntOrNull()?.let { it in 2..120 && it.toString() == v } == true
+        "frequency" -> v in setOf("weekly", "monthly", "yearly")
+        "category", "name", "label" -> validFinanceCategory(v)
+        "archived" -> v in setOf("yes", "no")
+        "wallet" -> v in setOf("personal", "company")
+        "title", "cents", "direction" -> runCatching { financeWalletField(key, v); true }.getOrDefault(false)
+        else -> false
+    }
+    if (!valid) throw DriveIntegrityException()
+    return v
+}
+internal fun requireFinanceLedger(kind: String, data: Map<String, Any>) {
+    val shape = financeLedgerShapes[kind] ?: throw DriveIntegrityException()
+    if (data.keys != shape.toSet()) throw DriveIntegrityException()
+    for ((k,v) in data) financeLedgerField(k,v)
+    fun s(k: String) = data.getValue(k).toString()
+    val ok = when (kind) {
+        "financeTransfer" -> s("from") != s("to")
+        "financeInstallment" -> {
+            val first = YearMonth.parse(s("firstCycle"))
+            val acquired = YearMonth.from(LocalDate.parse(s("day")))
+            s("cents").toLong() >= s("count").toInt() &&
+                first in acquired..acquired.plusMonths(1) &&
+                first.plusMonths(s("count").toLong()-1) <= YearMonth.of(2099,12)
+        }
+        "financeRecurring" -> s("end").isEmpty() || s("end") >= s("start")
+        else -> true
+    }
+    if (!ok) throw DriveIntegrityException()
+}
+private fun DriveOp.field(key: String) = data?.get(key)?.toString().orEmpty()
+private fun DriveOp.cents() = field("cents").toLong()
+internal fun financeHistoryMetadata(records: List<DriveRecord>, op: DriveOp, key: String): Any? {
+    val indexed = records.associateBy { it.op.opId }
+    var layer = listOf(op)
+    val seen = mutableSetOf<String>()
+    while (layer.isNotEmpty()) {
+        val values = layer.mapNotNull { it.json().opt(key)?.takeUnless { x -> x == org.json.JSONObject.NULL } }.distinct()
+        if (values.isNotEmpty()) return values.singleOrNull()
+        layer = layer.filter { seen.add(it.opId) }.flatMap { x -> x.parents.mapNotNull { indexed[it]?.op?.takeIf { p -> p.entityId == op.entityId && p.kind == op.kind } } }
+    }
+    return null
+}
+internal fun archivedFinance(item: FinanceItem, records: List<DriveRecord>, items: List<FinanceItem>): Boolean =
+    financeHistoryMetadata(records, item.op, "financeArchived") == true ||
+        items.any { it.kind == "financeBank" && it.id == item.field("bankId") && financeHistoryMetadata(records, it.op, "financeArchived") == true }
+internal fun financeGoal(item: FinanceItem, records: List<DriveRecord>): Long =
+    financeHistoryMetadata(records,item.op,"financeGoal")?.toString()?.toLongOrNull() ?: 0L
+internal data class FinanceCategoryItem(val name: String, val label: String, val archived: Boolean, val source: DriveOp? = null)
+internal fun financeCategories(records: List<DriveRecord>, entries: List<FinancePosting>, wallet: FinanceWallet): List<FinanceCategoryItem> {
+    val map = linkedMapOf<String,FinanceCategoryItem>()
+    (financeDefaultCategories + entries.filter { !it.transfer && !it.payment }.mapNotNull { it.category }).distinct().forEach { map[it] = FinanceCategoryItem(it,it,false) }
+    val ops = driveHeads(records.map { it.op }).mapNotNull { it.singleOrNull()?.takeUnless { op -> op.deleted } }
+    fun apply(owner: String) = ops.filter { it.field("wallet") == owner }.forEach { op ->
+        map[op.field("name")] = FinanceCategoryItem(op.field("name"),op.field("label"),op.field("archived") == "yes",op)
+    }
+    apply("personal")
+    if (wallet == FinanceWallet.COMPANY) apply("company")
+    return map.values.sortedBy { it.label.lowercase(java.util.Locale("pt","BR")) }
+}
+internal data class FinancePosting(
+    val key: String, val target: String, val day: LocalDate, val signed: Long, val title: String,
+    val category: String?, val wallet: FinanceWallet?, val source: DriveOp,
+    val transfer: Boolean = false, val payment: Boolean = false, val pairedTarget: String? = null,
+    val cycle: YearMonth? = null, val acquired: LocalDate = day, val recurring: Boolean = false,
+)
+internal data class FinanceLedgerView(
+    val accounts: List<FinanceItem>, val postings: List<FinancePosting>, val operations: List<DriveOp>,
+    val recurring: List<DriveOp>, val confirmations: List<DriveOp>, val divergent: List<List<DriveOp>>,
+    val incomplete: Boolean,
+) {
+    val banks get() = accounts.filter { it.kind == "financeBank" }
+    val pockets get() = accounts.filter { it.kind == "financePocket" }
+    val cards get() = accounts.filter { it.kind == "financeCard" }
+    val blocked get() = incomplete || divergent.isNotEmpty()
+}
+private fun ledgerHasIncomplete(records: List<DriveRecord>): Boolean {
+    val ids = records.map { it.op.opId }.toSet()
+    return records.any { r -> r.op.parents.any { it !in ids } } ||
+        driveHeads(records.map { it.op }).any { it.size != 1 }
+}
+internal fun financeOccurrenceDays(op: DriveOp, month: YearMonth): List<LocalDate> {
+    val start = LocalDate.parse(op.field("start"))
+    val end = op.field("end").takeIf { it.isNotEmpty() }?.let(LocalDate::parse)
+    val first = month.atDay(1); val last = month.atEndOfMonth()
+    if (start > last || end != null && end < first) return emptyList()
+    fun inside(day: LocalDate) = day in first..last && day >= start && (end == null || day <= end)
+    if (op.field("frequency") == "weekly") {
+        val gap = ((ChronoUnit.DAYS.between(start,first).coerceAtLeast(0)+6)/7)
+        return generateSequence(start.plusWeeks(gap)) { it.plusWeeks(1) }.takeWhile { it <= last }.filter(::inside).toList()
+    }
+    if (op.field("frequency") == "yearly" && month.monthValue != start.monthValue) return emptyList()
+    return listOf(financeCycleDate(month,start.dayOfMonth)).filter(::inside)
+}
+internal fun confirmationKey(op: DriveOp) = op.field("templateId")+"|"+op.field("occurrence")
+internal fun projectFinanceLedger(base: List<DriveRecord>, journal: List<DriveRecord>): FinanceLedgerView {
+    val items = financeItems(base).filter { it.wallet != FinanceWallet.COUPLE }
+    val accounts = items.filter { it.kind != "financeWalletEntry" }
+    val byId = accounts.associateBy { it.id }
+    var incomplete = ledgerHasIncomplete(base) || ledgerHasIncomplete(journal)
+    val ops = driveHeads(journal.map { it.op }).mapNotNull { it.singleOrNull()?.takeUnless { o -> o.deleted } }
+    val rows = mutableListOf<FinancePosting>()
+    for (e in items.filter { it.kind == "financeWalletEntry" }) {
+        val day = LocalDate.parse(e.field("day"))
+        rows.add(FinancePosting(e.id,e.field("target"),day,e.signedCents,e.title,financeHistoryMetadata(base,e.op,"financeCategory") as? String,e.wallet,e.op))
+    }
+    fun add(op: DriveOp, target: String, day: LocalDate, signed: Long, title: String, category: String?,
+            suffix: String = target, transfer: Boolean = false, payment: Boolean = false, paired: String? = null,
+            cycle: YearMonth? = null, acquired: LocalDate = day, recurring: Boolean = false) {
+        val account = byId[target]
+        if (account == null) { incomplete = true; return }
+        rows.add(FinancePosting(op.entityId+":"+suffix,target,day,signed,title,category,account.wallet,op,transfer,payment,paired,cycle,acquired,recurring))
+    }
+    val recurring = ops.filter { it.kind == "financeRecurring" }
+    val confirmationGroups = ops.filter { it.kind == "financeConfirmation" }.groupBy(::confirmationKey)
+    val divergent = confirmationGroups.values.filter { group -> group.map { it.data }.distinct().size > 1 }
+    val confirmations = confirmationGroups.values.filter { group -> group.map { it.data }.distinct().size == 1 }.map { group -> group.minBy { it.entityId } }
+    for (op in ops) when (op.kind) {
+        "financeTransfer" -> {
+            val from = op.field("from"); val to = op.field("to"); val day = LocalDate.parse(op.field("day"))
+            if (byId[from]?.kind !in setOf("financeBank","financePocket") || byId[to]?.kind !in setOf("financeBank","financePocket")) incomplete = true
+            else {
+                add(op,from,day,-op.cents(),op.field("title"),"Transferência",transfer=true,paired=to)
+                add(op,to,day,op.cents(),op.field("title"),"Transferência",transfer=true,paired=from)
+            }
+        }
+        "financePayment" -> {
+            if (byId[op.field("bankId")]?.kind != "financeBank" || byId[op.field("cardId")]?.kind != "financeCard") incomplete=true
+            else add(op,op.field("bankId"),LocalDate.parse(op.field("day")),-op.cents(),op.field("title"),"Pagamento de fatura",payment=true)
+        }
+        "financeInstallment" -> {
+            val card = op.field("cardId"); val day = LocalDate.parse(op.field("day")); val n = op.field("count").toInt()
+            if (byId[card]?.kind != "financeCard") incomplete=true
+            else for (i in 0 until n) {
+                val date = if (i == 0) day else financeCycleDate(YearMonth.from(day).plusMonths(i.toLong()),day.dayOfMonth)
+                val amount = op.cents()/n + (if (i < op.cents()%n) 1 else 0)
+                add(op,card,date,-amount,op.field("title")+" · ${i+1}/$n",op.field("category"),i.toString(),cycle=YearMonth.parse(op.field("firstCycle")).plusMonths(i.toLong()),acquired=day)
+            }
+        }
+    }
+    for (op in confirmations) {
+        val template = recurring.firstOrNull { it.entityId == op.field("templateId") }
+        val date = LocalDate.parse(op.field("occurrence"))
+        if (template == null || date !in financeOccurrenceDays(template,YearMonth.from(date)) ||
+            listOf("target","direction","cents","title","category").any { op.field(it) != template.field(it) }) incomplete=true
+        else add(op,op.field("target"),LocalDate.parse(op.field("day")),op.cents()*(if (op.field("direction")=="income") 1 else -1),op.field("title"),op.field("category"),recurring=true)
+    }
+    return FinanceLedgerView(accounts,rows,ops,recurring,confirmations,divergent,incomplete)
+}
+internal fun ledgerBalance(account: FinanceItem, view: FinanceLedgerView, today: LocalDate): Long =
+    account.number("opening") + view.postings.filter { it.target == account.id && it.day <= today && it.wallet == account.wallet }.sumOf { it.signed }
+internal fun ledgerCashBook(view: FinanceLedgerView, today: LocalDate, month: YearMonth): FinanceCashBook {
+    val targets=(view.banks+view.pockets).map { it.id }.toSet()
+    val movements=view.postings.filter { it.target in targets && !it.transfer && it.day <= today && YearMonth.from(it.day)==month }
+    return FinanceCashBook(view.banks.sumOf { ledgerBalance(it,view,today) },
+        movements.filter { it.signed>0 }.sumOf { it.signed }, -movements.filter { it.signed<0 }.sumOf { it.signed })
+}
+internal fun ledgerCycleOf(posting: FinancePosting, card: FinanceItem): YearMonth =
+    posting.cycle ?: financeInvoiceMonth(posting.day,card.number("closing").toInt())
+internal data class FinanceLedgerInvoice(val purchases: List<FinancePosting>, val payments: List<DriveOp>, val total: Long,
+    val paid: Long, val close: LocalDate, val due: LocalDate, val status: String) { val remaining get()=total-paid }
+internal fun ledgerInvoice(view: FinanceLedgerView, card: FinanceItem, cycle: YearMonth, today: LocalDate, omit: String? = null): FinanceLedgerInvoice {
+    val purchases=view.postings.filter { it.target==card.id && !it.transfer && !it.payment && ledgerCycleOf(it,card)==cycle && it.acquired<=today }
+    val total=-purchases.sumOf { it.signed }
+    val payments=view.operations.filter { it.kind=="financePayment" && it.entityId!=omit && it.field("cardId")==card.id && it.field("cycle")==cycle.toString() && LocalDate.parse(it.field("day"))<=today }
+    val paid=payments.sumOf { it.cents() };val rest=total-paid
+    val close=financeCycleDate(cycle,card.number("closing").toInt());val due=financeDueDate(cycle,card.number("closing").toInt(),card.number("due").toInt())
+    val status=when { rest<0->"credit";total>0 && rest==0L->"paid";rest>0 && today>due->"overdue";rest>0 && paid>0->"partial";today>close->"closed";else->"open" }
+    return FinanceLedgerInvoice(purchases,payments,total,paid,close,due,status)
+}
+internal fun ledgerAvailable(view: FinanceLedgerView, card: FinanceItem, today: LocalDate): Long {
+    val cycles=(view.postings.filter { it.target==card.id && it.acquired<=today }.map { ledgerCycleOf(it,card) }+
+        view.operations.filter { it.kind=="financePayment" && it.field("cardId")==card.id && LocalDate.parse(it.field("day"))<=today }.map { YearMonth.parse(it.field("cycle")) }).distinct()
+    return card.number("limit")-cycles.sumOf { ledgerInvoice(view,card,it,today).remaining.coerceAtLeast(0) }
+}
+internal fun validateFinanceLedgerEdit(base: List<DriveRecord>, records: List<DriveRecord>, op: DriveOp, today: LocalDate): List<DriveOp> {
+    val view=projectFinanceLedger(base,records)
+    if (view.incomplete || (view.divergent.isNotEmpty() && op.kind!="financeConfirmation")) throw DriveIntegrityException()
+    val current=view.operations.firstOrNull { it.entityId==op.entityId && it.kind==op.kind }
+    if ((current==null && op.parents.isNotEmpty()) || (current!=null && op.parents!=listOf(current.opId)) || (op.deleted && current==null)) throw DriveIntegrityException()
+    fun f(k:String)=op.field(k)
+    fun allowed(id:String,kinds:Set<String>,former:String?=null)=view.accounts.any { it.id==id && it.kind in kinds && (!archivedFinance(it,base,view.accounts)||it.id==former) }
+    val cash=setOf("financeBank","financePocket");val card=setOf("financeCard")
+    if(!op.deleted){
+        requireFinanceLedger(op.kind,op.data?:throw DriveIntegrityException())
+        if(op.kind!="financeRecurring" && LocalDate.parse(f("day"))>today)throw DriveIntegrityException()
+        when(op.kind){
+            "financeTransfer"->if(!allowed(f("from"),cash,current?.field("from"))||!allowed(f("to"),cash,current?.field("to")))throw DriveIntegrityException()
+            "financePayment"->{
+                if(!allowed(f("bankId"),setOf("financeBank"),current?.field("bankId")))throw DriveIntegrityException()
+                val c=view.cards.firstOrNull{it.id==f("cardId")}?:throw DriveIntegrityException()
+                if(op.cents()>ledgerInvoice(view,c,YearMonth.parse(f("cycle")),today,current?.entityId).remaining.coerceAtLeast(0))throw DriveIntegrityException()
+            }
+            "financeInstallment"->{
+                if(!allowed(f("cardId"),card,current?.field("cardId")))throw DriveIntegrityException()
+                val c=view.cards.first{it.id==f("cardId")}
+                if((current==null||current.field("cardId")!=f("cardId")||current.field("day")!=f("day"))&&YearMonth.parse(f("firstCycle"))!=financeInvoiceMonth(LocalDate.parse(f("day")),c.number("closing").toInt()))throw DriveIntegrityException()
+            }
+            "financeRecurring"->{
+                if(!allowed(f("target"),cash+card,current?.field("target")))throw DriveIntegrityException()
+                if(current!=null&&(listOf("target","start","frequency","direction","cents","title","category").any{current.field(it)!=f(it)}||f("end").isEmpty()||LocalDate.parse(f("end"))<today||(current.field("end").isNotEmpty()&&f("end")>current.field("end"))))throw DriveIntegrityException()
+            }
+            "financeConfirmation"->{
+                if(!allowed(f("target"),cash+card,current?.field("target"))||LocalDate.parse(f("occurrence"))>today)throw DriveIntegrityException()
+                val t=view.recurring.firstOrNull{it.entityId==f("templateId")}?:throw DriveIntegrityException()
+                val date=LocalDate.parse(f("occurrence"))
+                if(date !in financeOccurrenceDays(t,YearMonth.from(date)) || listOf("target","direction","cents","title","category").any{t.field(it)!=f(it)}||
+                    view.operations.any{it.kind==op.kind && it.entityId!=current?.entityId && confirmationKey(it)==confirmationKey(op)})throw DriveIntegrityException()
+            }
+        }
+    }
+    if(current!=null&&op.kind=="financeInstallment"&&view.operations.any{it.kind=="financePayment"&&(it.field("cardId")==current.field("cardId")||it.field("cardId")==f("cardId"))})throw DriveIntegrityException()
+    if(current!=null&&op.kind=="financeRecurring"&&op.deleted&&(LocalDate.parse(current.field("start"))<=today||view.confirmations.any{it.field("templateId")==current.entityId}))throw DriveIntegrityException()
+    if(current!=null&&op.deleted&&op.kind=="financeConfirmation")return view.operations.filter { it.kind==op.kind&&confirmationKey(it)==confirmationKey(current)&&it.data==current.data }.map{if(it.entityId==current.entityId)op else DriveOp.create(op.kind,it.entityId,listOf(it.opId),data=null)}
+    return listOf(op)
+}

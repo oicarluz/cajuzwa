@@ -77,6 +77,10 @@ internal fun validateFinanceEdit(records: List<DriveRecord>, op: DriveOp) {
             heads.single().data?.get("wallet") != op.data?.get("wallet"))) throw DriveIntegrityException()
     val item = FinanceItem(op)
     val items = financeItems(records)
+    val current=heads?.singleOrNull()
+    val linked=when(item.kind){"financePocket","financeCard"->item.field("bankId");"financeWalletEntry"->item.field("target");else->""}
+    val former=when(item.kind){"financePocket","financeCard"->current?.data?.get("bankId");"financeWalletEntry"->current?.data?.get("target");else->null}
+    if(linked.isNotEmpty()&&linked!=former&&items.any{it.id==linked&&archivedFinance(it,records,items)})throw DriveIntegrityException()
     if (item.kind in setOf("financePocket", "financeCard") &&
         items.none { it.id == item.field("bankId") && it.kind == "financeBank" && it.wallet == item.wallet }) throw DriveIntegrityException()
     if (item.kind == "financeWalletEntry" && item.field("target").isNotEmpty() &&

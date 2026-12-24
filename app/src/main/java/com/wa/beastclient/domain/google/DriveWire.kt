@@ -44,7 +44,8 @@ internal class DriveOp private constructor(
             "board" to listOf("title"),
             "column" to listOf("boardId", "title", "position"),
             "card" to listOf("boardId", "columnId", "title", "body", "position"),
-        )
+            "financeCategoryCatalog" to listOf("wallet", "name", "label", "archived"),
+        ) + financeLedgerShapes
 
         private fun requireId(value: Any?): String =
             (value as? String)?.takeIf(id::matches) ?: throw DriveIntegrityException()
@@ -117,6 +118,8 @@ internal class DriveOp private constructor(
                                 ?: throw DriveIntegrityException()
                             mapOf("id" to id, "place" to place)
                         }
+                    } else if (kind in financeLedgerKinds || kind in financeCategoryKinds) {
+                        financeLedgerField(key, field)
                     } else if (kind in financeWalletKinds) {
                         financeWalletField(key, field)
                     } else when (key) {
@@ -144,19 +147,26 @@ internal class DriveOp private constructor(
                 DriveNoteStyle(pinned, tone)
             } else null
             if (kind == "tripDetails" && payload != null) requireTripDetails(payload)
+            if (kind in financeLedgerKinds && payload != null) requireFinanceLedger(kind,payload)
+            if (raw.has("financeCategory")) good(kind=="financeWalletEntry" && !deleted && (raw.opt("financeCategory") as? String)?.let(::validFinanceCategory)==true)
+            if (raw.has("financeArchived")) good(kind in setOf("financeBank","financeCard","financePocket") && !deleted && raw.opt("financeArchived") is Boolean)
+            if (raw.has("financeGoal")) good(kind=="financePocket" && !deleted && (raw.opt("financeGoal") as? String)?.matches(Regex("(0|[1-9][0-9]{0,10})"))==true)
             val metadata = JSONObject()
             raw.keys().asSequence().filterNot(keys::contains).forEach { metadata.put(it, raw.get(it)) }
             return DriveOp(opId, entityId, kind, parents, deleted, payload, extrasCanonical(metadata), style)
         }
 
         fun create(kind: String, entityId: String = UUID.randomUUID().toString(), parents: List<String> = emptyList(),
-                   data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null): DriveOp = read(JSONObject()
+                   data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null, financeCategory: String? = null, financeArchived: Boolean? = null, financeGoal: String? = null): DriveOp = read(JSONObject()
             .put("schema", 1).put("opId", UUID.randomUUID().toString()).put("entityId", entityId)
             .put("kind", kind).put("parents", JSONArray(parents)).put("deleted", data == null)
             .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, if ((kind == "tripStops" && key == "stops") || (kind == "tripTiming" && key == "legs") || (kind == "tripAgenda" && key == "items") || (kind == "tripDetails" && key in setOf("transports", "hotels"))) JSONArray(value as List<*>) else value) } } } ?: JSONObject.NULL)
             .apply {
                 if (data != null && noteStyle != null) put("noteStyle",
                     JSONObject().put("pinned", noteStyle.pinned).put("tone", noteStyle.tone))
+                if (financeCategory != null) put("financeCategory", financeCategory)
+                if (financeArchived != null) put("financeArchived", financeArchived)
+                if (financeGoal != null) put("financeGoal", financeGoal)
             })
     }
 }

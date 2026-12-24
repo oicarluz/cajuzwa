@@ -4,6 +4,8 @@ internal enum class DriveNamespace(val schema: String, val journalSuffix: String
     NOTES("1", ""),
     FINANCE("finance-1", "_finance"),
     FINANCE_WALLETS("finance-wallets-1", "_finance_wallets"),
+    FINANCE_LEDGER("finance-ledger-1", "_finance_ledger"),
+    FINANCE_CATEGORIES("finance-categories-1", "_finance_categories"),
     TRAVEL("travel-1", "_travel"),
     TRAVEL_STOPS("travel-stops-1", "_travel_stops"),
     TRAVEL_TIMING("travel-timing-1", "_travel_timing"),
@@ -15,6 +17,8 @@ internal enum class DriveNamespace(val schema: String, val journalSuffix: String
         NOTES -> kind in setOf("note", "board", "column", "card")
         FINANCE -> kind == "financeEntry"
         FINANCE_WALLETS -> kind in financeWalletKinds
+        FINANCE_LEDGER -> kind in financeLedgerKinds
+        FINANCE_CATEGORIES -> kind in financeCategoryKinds
         TRAVEL -> kind == "trip"
         TRAVEL_STOPS -> kind == "tripStops"
         TRAVEL_TIMING -> kind == "tripTiming"
