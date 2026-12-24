@@ -33,3 +33,7 @@ Revisão de entidade é verificada após puxar o Drive; a criação é uma opera
 3. Confirmar recorrência de R$50 duas vezes por dispositivos diferentes com o mesmo payload conta uma única vez; se a data efetiva divergir, não contar até resolver. Testar retorno de POST perdido/retry e isolamento de conta.
 4. Testar ciclo de fechamento anterior/posterior, vencimento seguinte, fevereiro bissexto, fatura paga parcial/total, compras futuras, transferência entre PF/PJ e caixinha, bloqueio de vínculo arquivado/ausente.
 5. Homologação real necessária: mesma conta Google em WA e Edge, operações fictícias nos dois sentidos, desconexão/reconexão, pagamentos, parcelas e recorrências, saldo idêntico nos dois clientes. Só após isso declarar sincronização real.
+
+### Identidade visual de contas (WA 0.1.114)
+
+Metadado opcional no nível da operação `financeBank` ou `financeCard`: `financeBrand` (string). Bancos: `none`, `nu`, `bb`, `caixa`, `mercado-pago`; cartões: `none`, `elo`, `mastercard`, `visa`. Não altera o payload `data`, o identificador, os valores ou os vínculos. Ausência permite identificação por título no WA; uma revisão anterior explícita é herdada pela ancestralidade (inclusive após edição no Web antigo). `none` explícito desativa a identificação. Web 0.17.40 aceita metadado adicional e preserva o histórico de operações, mas ainda não exibe/selecione essa marca.

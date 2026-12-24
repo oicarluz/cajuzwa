@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.114] - 2026-12-24
+
+- Use the existing Agenda navigation pills and horizontal section gestures in Finance.
+- Keep the category chart animation stable across synchronization and list recycling.
+- Select bank and credit-card visual identifiers; distinguish banks, pockets and cards in payment pickers.
+
 ## [0.1.113] - 2026-12-24
 
 - Compact finance filters, animated tabs and balance charts.

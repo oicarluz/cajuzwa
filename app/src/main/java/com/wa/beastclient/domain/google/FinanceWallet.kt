@@ -6,6 +6,45 @@ import java.time.YearMonth
 internal val financeWalletKinds = setOf("financeBank", "financePocket", "financeCard", "financeWalletEntry")
 internal enum class FinanceWallet(val wire: String) { PERSONAL("personal"), COUPLE("couple"), COMPANY("company") }
 
+/** Optional presentation metadata; older Web clients retain it in operation ancestry. */
+internal enum class FinanceBrand(val wire:String,val label:String,val short:String,val color:Long,val card:Boolean=false) {
+    NONE("none","—","",0xFF58656E),
+    NU("nu","Nubank","nu",0xFF820AD1),
+    BB("bb","Banco do Brasil","BB",0xFFF9DD16),
+    CAIXA("caixa","Caixa","CAIXA",0xFF005CA9),
+    MERCADO_PAGO("mercado-pago","Mercado Pago","MP",0xFF009EE3),
+    ELO("elo","Elo","elo",0xFF141414,true),
+    MASTERCARD("mastercard","Mastercard","",0xFF141414,true),
+    VISA("visa","Visa","VISA",0xFF1434CB,true);
+    companion object {
+        fun options(kind:String)=entries.filter{it==NONE||(kind=="financeCard"&&it.card)||(kind=="financeBank"&&!it.card)}
+        fun from(kind:String,wire:String?)=options(kind).firstOrNull{it.wire==wire}
+        fun infer(kind:String,title:String):FinanceBrand {
+            val n=title.lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9]+")," ")
+            val words=n.trim().split(" ")
+            return when(kind){
+                "financeBank"->when{
+                    "nubank" in words||"nu" in words->NU
+                    "bb" in words||"banco do brasil" in n->BB
+                    "caixa" in words||"cef" in words->CAIXA
+                    "mercado pago" in n||"mercadopago" in words->MERCADO_PAGO
+                    else->NONE
+                }
+                "financeCard"->when{
+                    "visa" in words->VISA
+                    "master" in words||"mastercard" in words->MASTERCARD
+                    "elo" in words->ELO
+                    else->NONE
+                }
+                else->NONE
+            }
+        }
+    }
+}
+internal fun financeBrand(item:FinanceItem,records:List<DriveRecord>):FinanceBrand =
+    FinanceBrand.from(item.kind,financeHistoryMetadata(records,item.op,"financeBrand") as? String)
+        ?: FinanceBrand.infer(item.kind,item.title)
+
 internal fun financeWalletField(key: String, raw: Any?): String {
     val s = raw as? String ?: throw DriveIntegrityException()
     val id = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")

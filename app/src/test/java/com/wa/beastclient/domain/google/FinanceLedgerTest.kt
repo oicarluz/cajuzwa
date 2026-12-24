@@ -13,6 +13,28 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[34])
 class FinanceLedgerTest {
+    @Test fun brandMetadataIsOptionalValidatedAndInheritedWithoutChangingLedgerData() {
+        val old=bank("Nubank PJ","100000")
+        assertEquals(FinanceBrand.NU,financeBrand(FinanceItem(old.op),listOf(old)))
+        val branded=DriveOp.create("financeBank",old.op.entityId,listOf(old.op.opId),old.op.data,financeBrand="bb")
+        assertEquals(old.op.data,branded.data)
+        assertTrue(DriveOp.read(JSONObject(branded.json().toString())).sameContent(branded))
+        val webEdit=DriveOp.create("financeBank",old.op.entityId,listOf(branded.opId),branded.data)
+        val history=listOf(old,record(branded),record(webEdit))
+        assertEquals(FinanceBrand.BB,financeBrand(FinanceItem(webEdit),history))
+        assertEquals(100000L,ledgerCashBook(projectFinanceLedger(history,emptyList()),today,YearMonth.from(today)).currentBankBalance)
+        val clear=DriveOp.create("financeBank",old.op.entityId,listOf(webEdit.opId),webEdit.data,financeBrand="none")
+        assertEquals(FinanceBrand.NONE,financeBrand(FinanceItem(clear),history+record(clear)))
+        assertThrows(DriveIntegrityException::class.java){DriveOp.create("financeBank",data=old.op.data,financeBrand="visa")}
+        val c=card(old)
+        for(brand in listOf(FinanceBrand.ELO,FinanceBrand.MASTERCARD,FinanceBrand.VISA)){
+            val op=DriveOp.create("financeCard",c.op.entityId,listOf(c.op.opId),c.op.data,financeBrand=brand.wire)
+            assertEquals(brand,financeBrand(FinanceItem(op),listOf(c,record(op))))
+        }
+        assertEquals(FinanceBrand.MASTERCARD,FinanceBrand.infer("financeCard","Master"))
+        assertEquals(FinanceBrand.MERCADO_PAGO,FinanceBrand.infer("financeBank","Mercado Pago"))
+    }
+
     @Test fun sharedLedgerContract() = financeLedgerGoldenChecks()
 
     @Test fun rejectsDuplicateAndOverpayment() = financeLedgerEditChecks()

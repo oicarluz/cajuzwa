@@ -150,6 +150,7 @@ internal class DriveOp private constructor(
             if (kind in financeLedgerKinds && payload != null) requireFinanceLedger(kind,payload)
             if (raw.has("financeCategory")) good(kind=="financeWalletEntry" && !deleted && (raw.opt("financeCategory") as? String)?.let(::validFinanceCategory)==true)
             if (raw.has("financeArchived")) good(kind in setOf("financeBank","financeCard","financePocket") && !deleted && raw.opt("financeArchived") is Boolean)
+            if (raw.has("financeBrand")) good(kind in setOf("financeBank","financeCard") && !deleted && FinanceBrand.from(kind,raw.opt("financeBrand") as? String)!=null)
             if (raw.has("financeGoal")) good(kind=="financePocket" && !deleted && (raw.opt("financeGoal") as? String)?.matches(Regex("(0|[1-9][0-9]{0,10})"))==true)
             val metadata = JSONObject()
             raw.keys().asSequence().filterNot(keys::contains).forEach { metadata.put(it, raw.get(it)) }
@@ -157,7 +158,7 @@ internal class DriveOp private constructor(
         }
 
         fun create(kind: String, entityId: String = UUID.randomUUID().toString(), parents: List<String> = emptyList(),
-                   data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null, financeCategory: String? = null, financeArchived: Boolean? = null, financeGoal: String? = null): DriveOp = read(JSONObject()
+                   data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null, financeCategory: String? = null, financeArchived: Boolean? = null, financeGoal: String? = null, financeBrand: String? = null): DriveOp = read(JSONObject()
             .put("schema", 1).put("opId", UUID.randomUUID().toString()).put("entityId", entityId)
             .put("kind", kind).put("parents", JSONArray(parents)).put("deleted", data == null)
             .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, if ((kind == "tripStops" && key == "stops") || (kind == "tripTiming" && key == "legs") || (kind == "tripAgenda" && key == "items") || (kind == "tripDetails" && key in setOf("transports", "hotels"))) JSONArray(value as List<*>) else value) } } } ?: JSONObject.NULL)
@@ -167,6 +168,7 @@ internal class DriveOp private constructor(
                 if (financeCategory != null) put("financeCategory", financeCategory)
                 if (financeArchived != null) put("financeArchived", financeArchived)
                 if (financeGoal != null) put("financeGoal", financeGoal)
+                if (financeBrand != null) put("financeBrand", financeBrand)
             })
     }
 }

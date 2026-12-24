@@ -2,6 +2,10 @@ package com.wa.beastclient.ui.screens
 
 import android.app.Application
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material3.LocalContentColor
@@ -98,6 +102,55 @@ class FinanceAppearanceTest {
         ui.onNodeWithContentDescription("$label: Moradia").assertHasClickAction().performClick()
         ui.onNodeWithText(all).performClick()
         ui.onNodeWithContentDescription(label).assertExists()
+    }
+
+    @Test fun financeTabsUseSelectablePillsAndBodySwipe() {
+        ui.setContent {
+            WuppTheme(themeMode=WuppThemeMode.AMOLED,useSystemFont=true,assetManager=LocalContext.current.assets) {
+                var selected by remember{mutableIntStateOf(0)}
+                Column {
+                    FinanceSectionStrip(listOf("Resumo", "Conta", "Cartões"),selected,true){selected=it}
+                    Box(Modifier.weight(1f).fillMaxSize().testTag("finance-body")
+                        .swipeHomeSections(true){step->selected=(selected+step).coerceIn(0,2)}){
+                        Text("page-$selected")
+                    }
+                }
+            }
+        }
+        ui.onNodeWithText("Resumo").assertIsSelected()
+        ui.onNodeWithTag("finance-body").performTouchInput{swipeLeft()}
+        ui.onNodeWithText("Conta").assertIsSelected()
+        ui.onNodeWithText("page-1").assertExists()
+        ui.onNodeWithText("Cartões").performClick().assertIsSelected()
+        ui.onNodeWithTag("finance-body").performTouchInput{swipeRight()}
+        ui.onNodeWithText("Conta").assertIsSelected()
+    }
+
+    @Test fun chartDoesNotRestartWhenListItemLeavesOrSyncReturnsIdenticalValues() {
+        var visible by mutableStateOf(true)
+        var values by mutableStateOf(listOf("Moradia" to 100L),neverEqualPolicy())
+        var month by mutableStateOf(YearMonth.of(2026,12))
+        var progress:State<Float>?=null
+        ui.setContent {
+            val sweep=rememberFinanceCategorySweep(month,values,false)
+            SideEffect{progress=sweep}
+            if(visible)Text("Gráfico ${sweep.value}")
+        }
+        ui.waitForIdle()
+        ui.mainClock.advanceTimeBy(600)
+        ui.runOnIdle{assertEquals(1f,progress!!.value,0.001f)}
+        ui.mainClock.autoAdvance=false
+        ui.runOnIdle{visible=false;values=listOf("Moradia" to 100L)}
+        ui.mainClock.advanceTimeBy(32)
+        ui.runOnIdle{visible=true}
+        ui.mainClock.advanceTimeBy(32)
+        ui.runOnIdle{assertEquals(1f,progress!!.value,0.001f)}
+        ui.runOnIdle{month=month.plusMonths(1)}
+        ui.mainClock.advanceTimeBy(80)
+        ui.runOnIdle{assertTrue(progress!!.value<1f)}
+        ui.mainClock.advanceTimeBy(600)
+        ui.runOnIdle{assertEquals(1f,progress!!.value,0.001f)}
+        ui.mainClock.autoAdvance=true
     }
 
     @Test fun customColorsChooseVisibleIconsAndWeakAccentFallsBackToInk() {
