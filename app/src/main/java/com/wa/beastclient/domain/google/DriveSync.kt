@@ -49,6 +49,14 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         currentCoroutineContext().ensureActive();checkAccount();journal.put(DriveRecord(op,pending=true))
     }
 
+    suspend fun resolveFinanceConflict(remote:DriveRemote,kind:String,entityId:String,chosenId:String,token:String,confirmDeletion:Boolean,checkAccount:suspend()->Unit)=mutex.withLock {
+        currentCoroutineContext().ensureActive();checkAccount()
+        syncLocked(remote,checkAccount)
+        val op=resolveFinanceConflictOperation(journal.records(),kind,entityId,chosenId,token,confirmDeletion)
+        currentCoroutineContext().ensureActive();checkAccount()
+        journal.put(DriveRecord(op,pending=true))
+    }
+
     suspend fun editFinanceLedger(remote: DriveRemote?, base: List<DriveRecord>, op: DriveOp,
                                   today: java.time.LocalDate, checkAccount: suspend () -> Unit) = mutex.withLock {
         checkAccount()

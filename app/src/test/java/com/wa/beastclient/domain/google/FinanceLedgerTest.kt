@@ -84,6 +84,34 @@ class FinanceLedgerTest {
         assertTrue(runCatching{validateFinanceLedgerEdit(listOf(a,b,c),listOf(record(installment),record(paid)),changed,today)}.isFailure)
     }
 
+    @Test fun explicitCashAndCategoryConflictResolution(){
+        val a=bank("A","10000");val c=card(a)
+        val entry=DriveOp.create("financeWalletEntry",data=mapOf("wallet" to "personal","target" to a.op.entityId,"title" to "Compra","day" to "2026-12-20","direction" to "expense","cents" to "1000"),financeCategory="Saúde",financeTags=listOf("Tag"))
+        val left=DriveOp.create(entry.kind,entry.entityId,listOf(entry.opId),entry.data!!+("cents" to "1200"),financeCategory="Compras")
+        val right=DriveOp.create(entry.kind,entry.entityId,listOf(entry.opId),entry.data!!+("cents" to "1500"),financeTags=listOf("Outra"))
+        val records=listOf(a,record(entry),record(left),record(right))
+        val review=reviewFinanceConflict(records,entry.kind,entry.entityId)
+        assertNull(review.reason);assertEquals(2,review.options.size)
+        assertTrue(runCatching{resolveFinanceConflictOperation(records,entry.kind,entry.entityId,right.opId,"stale",false)}.isFailure)
+        val resolved=resolveFinanceConflictOperation(records,entry.kind,entry.entityId,right.opId,review.token,false)
+        assertEquals(setOf(left.opId,right.opId),resolved.parents.toSet())
+        val after=records+record(resolved);assertEquals(listOf("Outra"),inheritedFinanceTags(resolved,after));assertEquals("Saúde",financeHistoryMetadata(after,resolved,"financeCategory"))
+        assertEquals(8500L,ledgerBalance(FinanceItem(a.op),projectFinanceLedger(after,emptyList()),today))
+        val tomb=DriveOp.create(entry.kind,entry.entityId,listOf(entry.opId),data=null)
+        val withDelete=listOf(a,record(entry),record(left),record(tomb))
+        val deleteReview=reviewFinanceConflict(withDelete,entry.kind,entry.entityId)
+        assertTrue(runCatching{resolveFinanceConflictOperation(withDelete,entry.kind,entry.entityId,tomb.opId,deleteReview.token,false)}.isFailure)
+        assertTrue(resolveFinanceConflictOperation(withDelete,entry.kind,entry.entityId,tomb.opId,deleteReview.token,true).deleted)
+        val switched=DriveOp.create(entry.kind,entry.entityId,listOf(entry.opId),entry.data!!+("target" to c.op.entityId))
+        assertNotNull(reviewFinanceConflict(listOf(a,c,record(entry),record(left),record(switched)),entry.kind,entry.entityId).reason)
+        val category=DriveOp.create("financeCategoryCatalog",data=mapOf("wallet" to "personal","name" to "Teste","label" to "Teste","archived" to "no"))
+        val one=DriveOp.create(category.kind,category.entityId,listOf(category.opId),category.data!!+("label" to "Primeira"))
+        val two=DriveOp.create(category.kind,category.entityId,listOf(category.opId),category.data!!+("label" to "Segunda"))
+        val cats=listOf(category,one,two).map(::record)
+        val catReview=reviewFinanceConflict(cats,category.kind,category.entityId)
+        assertNull(catReview.reason);assertEquals("Segunda",resolveFinanceConflictOperation(cats,category.kind,category.entityId,two.opId,catReview.token,false).data?.get("label"))
+    }
+
     @Test fun sharedLedgerContract() = financeLedgerGoldenChecks()
 
     @Test fun rejectsDuplicateAndOverpayment() = financeLedgerEditChecks()

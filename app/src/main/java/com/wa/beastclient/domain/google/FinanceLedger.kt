@@ -312,3 +312,66 @@ internal fun financePaidCreditImpacts(view:FinanceLedgerView,old:FinanceItem?,ta
     }.sortedWith(compareBy<FinanceCreditImpact>{it.cardId}.thenBy{it.cycle})
 }
 internal fun financeCreditKey(impacts:List<FinanceCreditImpact>)=impacts.joinToString("|"){"${it.cardId}:${it.cycle}:${it.paid}:${it.remaining}"}
+
+internal data class FinanceResolutionOption(val op:DriveOp,val category:String?=null,val tags:List<String> = emptyList(),val account:String?=null,val reason:String?=null)
+internal data class FinanceConflictReview(val kind:String,val entityId:String,val options:List<FinanceResolutionOption> = emptyList(),val token:String="",val reason:String?=null)
+internal fun reviewFinanceConflict(records:List<DriveRecord>,kind:String,entityId:String):FinanceConflictReview {
+    fun fail(reason:String)=FinanceConflictReview(kind,entityId,reason=reason)
+    if(kind !in setOf("financeWalletEntry","financeCategoryCatalog"))return fail("unsafe")
+    val history=records.filter{it.op.kind==kind&&it.op.entityId==entityId}
+    fun completeHeads(rows:List<DriveRecord>):List<DriveOp>?{
+        val ids=rows.map{it.op.opId}.toSet()
+        if(rows.isEmpty()||rows.any{r->r.op.parents.any{it !in ids}})return null
+        return runCatching{driveHeads(rows.map{it.op}).singleOrNull()}.getOrNull()
+    }
+    val heads=completeHeads(history)?:return fail("incomplete")
+    if(heads.size<2||heads.size>DRIVE_TRAVEL_MERGE_LIMIT)return fail("changed")
+    val revisions=history.map{it.op}.filterNot{it.deleted}
+    val wallets=revisions.map{it.field("wallet")}.distinct()
+    if(wallets.singleOrNull() !in setOf("personal","company"))return fail("unsafe")
+    val linked=mutableMapOf<String,String>();val refs=mutableSetOf<String>()
+    if(kind=="financeWalletEntry"){
+        for(old in revisions){
+            val target=old.field("target");if(target.isEmpty())return fail("unsafe")
+            val candidates=records.filter{it.op.entityId==target&&it.op.kind in setOf("financeBank","financePocket","financeCard")}
+            val account=completeHeads(candidates)?.singleOrNull()?:return fail("unsafe")
+            if(account.deleted||account.kind=="financeCard"||account.field("wallet")!=old.field("wallet"))return fail("unsafe")
+            refs+=account.opId
+            var label=account.field("title")
+            if(account.kind=="financePocket"){
+                val bank=completeHeads(records.filter{it.op.entityId==account.field("bankId")&&it.op.kind=="financeBank"})?.singleOrNull()?:return fail("unsafe")
+                if(bank.deleted||bank.field("wallet")!=old.field("wallet"))return fail("unsafe")
+                refs+=bank.opId;label=bank.field("title")+" · "+label
+            }
+            linked[target]=label
+        }
+    }else if(revisions.map{it.field("name")}.distinct().size!=1)return fail("unsafe")
+    val options=heads.sortedBy{it.opId}.map{op->
+        if(op.deleted)FinanceResolutionOption(op,reason=if(kind=="financeCategoryCatalog")"unsafe" else null)
+        else if(kind=="financeWalletEntry"){
+            val category=financeHistoryMetadata(history,op,"financeCategory") as? String
+            val tags=inheritedFinanceTags(op,history).orEmpty()
+            FinanceResolutionOption(op,category,tags,linked[op.field("target")],if(category==null&&revisions.any{it.json().optString("financeCategory").let(::validFinanceCategory)})"unsafe" else null)
+        }else{
+            val duplicate=records.filter{it.op.kind==kind&&it.op.entityId!=entityId}.groupBy{it.op.entityId}.values.any{group->
+                val possible=completeHeads(group)?:group.map{it.op}
+                possible.any{other->!other.deleted&&other.field("wallet")==op.field("wallet")&&
+                    (financeTagKey(other.field("name"))==financeTagKey(op.field("name"))||financeTagKey(other.field("label"))==financeTagKey(op.field("label")))}
+            }
+            FinanceResolutionOption(op,reason=if(duplicate)"duplicate" else null)
+        }
+    }
+    val token=org.json.JSONArray().apply{
+        put(org.json.JSONArray(heads.map{it.opId}.sorted()));put(org.json.JSONArray(refs.sorted()))
+        options.forEach{put(org.json.JSONArray(listOf(it.op.opId,it.category,it.tags.joinToString(","),it.account,it.reason)))}
+    }.toString()
+    return FinanceConflictReview(kind,entityId,options,token)
+}
+internal fun resolveFinanceConflictOperation(records:List<DriveRecord>,kind:String,entityId:String,chosenId:String,expectedToken:String,confirmDeletion:Boolean):DriveOp {
+    val review=reviewFinanceConflict(records,kind,entityId)
+    if(review.reason!=null||review.token!=expectedToken)throw DriveIntegrityException()
+    val selected=review.options.singleOrNull{it.op.opId==chosenId&&it.reason==null}?:throw DriveIntegrityException()
+    if(selected.op.deleted&&!confirmDeletion)throw DriveIntegrityException()
+    return DriveOp.create(kind,entityId,review.options.map{it.op.opId}.sorted(),selected.op.data,
+        financeCategory=selected.category,financeTags=if(!selected.op.deleted&&kind=="financeWalletEntry")selected.tags else null)
+}

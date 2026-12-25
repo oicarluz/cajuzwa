@@ -119,6 +119,7 @@ internal fun FinancePersonalPane(
     var overview by rememberSaveable(account, owner.subject) { mutableStateOf("summary") }
     var editor by remember(journal) { mutableStateOf<FinanceEditor?>(null) }
     var ledgerEditor by remember(journal) { mutableStateOf<LedgerEditor?>(null) }
+    var financeReview by remember(journal){mutableStateOf<FinanceConflictReview?>(null)}
     var legacyDelete by remember(journal){mutableStateOf<FinanceItem?>(null)}
     var categoryEditor by remember(journal) { mutableStateOf<FinanceCategoryItem?>(null) }
     var addMenu by remember { mutableStateOf(false) }
@@ -163,7 +164,7 @@ internal fun FinancePersonalPane(
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = true }
         if (remote != null) while (true) {
-            if (editor == null && ledgerEditor == null && categoryEditor == null) push()
+            if (editor == null && ledgerEditor == null && categoryEditor == null && financeReview == null) push()
             delay(30_000L)
         }
     }
@@ -197,6 +198,7 @@ internal fun FinancePersonalPane(
     val cardIds = cards.map { it.id }.toSet()
     val pending = loaded?.let { (it.base+it.old+it.ledger+it.categories).any { r -> r.pending } }==true
     val categoryConflict = runCatching { financeHasConflicts(categoryRows) }.getOrDefault(true)
+    val revisionReviews=remember(loaded){listOf(base,categoryRows).flatMap{rs->rs.groupBy{it.op.kind to it.op.entityId}.values.mapNotNull{rows->val first=rows.first().op;val heads=runCatching{driveHeads(rows.map{it.op}).singleOrNull()}.getOrNull();if((heads?.size?:0)>1)reviewFinanceConflict(rs,first.kind,first.entityId)else null}}}
     val conflict = view.blocked || runCatching { financeHasConflicts(loaded?.old.orEmpty()) }.getOrDefault(true)
     val personalCategories=financeCategories(categoryRows,view.postings,FinanceWallet.PERSONAL)
     val companyCategories=financeCategories(categoryRows,view.postings,FinanceWallet.COMPANY)
@@ -282,6 +284,20 @@ internal fun FinancePersonalPane(
             if(ledgerEditor==null)push()
         }
     }
+    fun resolveReview(review:FinanceConflictReview,option:FinanceResolutionOption){
+        scope.launch {
+            if(busy||remote==null||categoryRemote==null||option.reason!=null)return@launch
+            busy=true;saveError=false
+            try{
+                withContext(Dispatchers.IO){
+                    if(review.kind=="financeCategoryCatalog")categoriesSync.resolveFinanceConflict(categoryRemote,review.kind,review.entityId,option.op.opId,review.token,option.op.deleted,::checkAccount)
+                    else sync.resolveFinanceConflict(remote,review.kind,review.entityId,option.op.opId,review.token,option.op.deleted,::checkAccount)
+                }
+                reload();financeReview=null
+            }catch(e:CancellationException){throw e}catch(_:Exception){saveError=true;runCatching{reload()}}finally{busy=false}
+            if(financeReview==null)push()
+        }
+    }
     fun saveCategory(item: FinanceCategoryItem, label: String, archived: Boolean) {
         scope.launch {
             if(busy||categoryConflict)return@launch
@@ -339,6 +355,7 @@ internal fun FinancePersonalPane(
                 if(error||access==null&&online)item{TextButton(onClick=onGoogle){Text(stringResource(R.string.carluz_finance_retry))}}
                 else if(pending)item{Text(stringResource(R.string.carluz_finance_waiting),color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 if(activeTab!=FinanceTab.OVERVIEW&&tagOptions.isNotEmpty())item{FinanceFilterIcon(Icons.Rounded.FilterList,R.string.carluz_fin_tags,tagFilter,listOf("" to stringResource(R.string.carluz_fin_ledger_all))+tagOptions.map{financeTagKey(it) to it}){tagFilter=it}}
+                if(revisionReviews.isNotEmpty())items(revisionReviews,key={it.kind+"|"+it.entityId}){review->ListItem(headlineContent={Text(review.options.firstOrNull{!it.op.deleted}?.op?.ledgerField(if(review.kind=="financeCategoryCatalog")"label" else "title")?:stringResource(R.string.carluz_fin_conflict_title))},supportingContent={Text(if(review.reason!=null)financeConflictReason(review.reason)else stringResource(R.string.carluz_fin_conflict_versions,review.options.size))},trailingContent={if(review.reason==null)TextButton(enabled=!busy&&remote!=null&&categoryRemote!=null,onClick={saveError=false;financeReview=review}){Text(stringResource(R.string.carluz_fin_ledger_review))}})}
                 if(conflict){
                     item{Text(stringResource(R.string.carluz_fin_ledger_incomplete),color=MaterialTheme.colorScheme.error)}
                     items(view.divergent.flatten(),key={it.entityId}){o->
@@ -510,6 +527,7 @@ internal fun FinancePersonalPane(
         FinanceLedgerDialog(edit,view,base,allRecords,categoryRows,busy,saveError,{if(!busy)ledgerEditor=null}){data->saveLedger(data,edit)}
     }}
     legacyDelete?.let{e->AlertDialog(onDismissRequest={if(!busy)legacyDelete=null},title={Text(stringResource(R.string.carluz_fin_ledger_delete))},text={Column{Text(e.title+" · "+amount(e.signedCents));Text(stringResource(R.string.carluz_fin_ledger_delete_warning));if(saveError)Text(stringResource(R.string.carluz_finance_save_error))}},confirmButton={TextButton(enabled=!busy,onClick={deleteEntry(e,true)}){Text(stringResource(R.string.carluz_fin_ledger_delete))}},dismissButton={TextButton(onClick={legacyDelete=null}){Text(stringResource(android.R.string.cancel))}})}
+    financeReview?.let{review->key(review.token){FinanceConflictDialog(review,today,::amount,busy,saveError,{if(!busy)financeReview=null}){resolveReview(review,it)}}}
     categoryEditor?.let{c->key(c){
         var label by remember{mutableStateOf(c.label)}
         AlertDialog(onDismissRequest={if(!busy)categoryEditor=null},title={Text(stringResource(R.string.carluz_fin_ledger_category))},
@@ -1130,4 +1148,43 @@ private fun FinanceLimitBar(card:FinanceItem,view:FinanceLedgerView,today:LocalD
  val total=card.number("limit");val available=ledgerAvailable(view,card,today);val used=(total-available).coerceAtLeast(0);val fraction=if(total>0)(used.toDouble()/total).toFloat().coerceIn(0f,1f)else if(used>0)1f else 0f
  Text(stringResource(R.string.carluz_fin_limit_summary,amount(total),amount(used),amount(available)),style=MaterialTheme.typography.labelSmall)
  LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.error,trackColor=MaterialTheme.colorScheme.primary.copy(alpha=.4f))
+}
+
+@Composable
+private fun financeConflictReason(reason:String):String=stringResource(when(reason){"incomplete"->R.string.carluz_fin_conflict_incomplete;"changed"->R.string.carluz_fin_conflict_changed;"duplicate"->R.string.carluz_fin_conflict_duplicate;else->R.string.carluz_fin_conflict_unsafe})
+@Composable
+private fun FinanceConflictDialog(review:FinanceConflictReview,today:LocalDate,amount:(Long)->String,busy:Boolean,failed:Boolean,dismiss:()->Unit,resolve:(FinanceResolutionOption)->Unit){
+    var chosen by remember{mutableStateOf<String?>(null)}
+    var confirm by remember(chosen){mutableStateOf(false)}
+    val selection=review.options.firstOrNull{it.op.opId==chosen}
+    AlertDialog(onDismissRequest=dismiss,title={Text(stringResource(R.string.carluz_fin_conflict_choose))},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text(stringResource(R.string.carluz_fin_conflict_history))
+            review.options.forEachIndexed{index,v->
+                val op=v.op
+                Surface(shape=RoundedCornerShape(10.dp),color=MaterialTheme.colorScheme.surfaceContainer){
+                    Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.Top){
+                        RadioButton(selected=chosen==op.opId,onClick={chosen=op.opId},enabled=!busy&&v.reason==null)
+                        Column(Modifier.weight(1f)){
+                            Text(stringResource(R.string.carluz_fin_conflict_version,index+1),style=MaterialTheme.typography.labelMedium)
+                            if(op.deleted)Text(stringResource(R.string.carluz_fin_conflict_removed))
+                            else if(review.kind=="financeCategoryCatalog"){
+                                Text(op.ledgerField("label"));Text(op.ledgerField("name")+" · "+op.ledgerField("wallet")+" · "+if(op.ledgerField("archived")=="yes")stringResource(R.string.carluz_fin_ledger_archived)else stringResource(R.string.carluz_fin_conflict_active))
+                            }else{
+                                val signed=op.ledgerField("cents").toLong()*(if(op.ledgerField("direction")=="income")1 else -1)
+                                Text(op.ledgerField("title")+" · "+amount(signed))
+                                Text(v.account.orEmpty()+" · "+op.ledgerField("wallet")+" · "+(travelDateLabel(op.ledgerField("day"))?:op.ledgerField("day")))
+                                Text(v.category?:stringResource(R.string.carluz_fin_ledger_uncategorized))
+                                if(v.tags.isNotEmpty())Text(v.tags.joinToString(" · "))
+                                Text(if(LocalDate.parse(op.ledgerField("day"))>today)stringResource(R.string.carluz_fin_future)else stringResource(R.string.carluz_fin_conflict_impact,amount(signed)),style=MaterialTheme.typography.bodySmall)
+                            }
+                            if(v.reason!=null)Text(financeConflictReason(v.reason),color=MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+            if(selection?.op?.deleted==true)Row(verticalAlignment=Alignment.CenterVertically){Checkbox(confirm,{confirm=it});Text(stringResource(R.string.carluz_fin_conflict_removed))}
+            if(failed)Text(stringResource(R.string.carluz_fin_conflict_changed),color=MaterialTheme.colorScheme.error)
+        }
+    },confirmButton={TextButton(enabled=!busy&&selection!=null&&selection.reason==null&&(!selection.op.deleted||confirm),onClick={selection?.let(resolve)}){Text(stringResource(if(selection?.op?.deleted==true)R.string.carluz_fin_ledger_delete else android.R.string.ok))}},dismissButton={TextButton(onClick=dismiss,enabled=!busy){Text(stringResource(android.R.string.cancel))}})
 }
