@@ -121,12 +121,16 @@ internal fun financeOccurrenceDays(op: DriveOp, month: YearMonth): List<LocalDat
 internal fun confirmationKey(op: DriveOp) = op.field("templateId")+"|"+op.field("occurrence")
 internal fun projectFinanceLedger(base: List<DriveRecord>, journal: List<DriveRecord>): FinanceLedgerView {
     val items = financeItems(base).filter { it.wallet != FinanceWallet.COUPLE }
-    val accounts = items.filter { it.kind != "financeWalletEntry" }
+    val rawAccounts = items.filter { it.kind != "financeWalletEntry" }
+    val banks=rawAccounts.filter{it.kind=="financeBank"}.associateBy{it.id}
+    val accounts=rawAccounts.filter{it.kind=="financeBank"||banks[it.field("bankId")]?.wallet==it.wallet}
     val byId = accounts.associateBy { it.id }
-    var incomplete = ledgerHasIncomplete(base) || ledgerHasIncomplete(journal)
+    var incomplete = accounts.size!=rawAccounts.size || ledgerHasIncomplete(base) || ledgerHasIncomplete(journal)
     val ops = driveHeads(journal.map { it.op }).mapNotNull { it.singleOrNull()?.takeUnless { o -> o.deleted } }
     val rows = mutableListOf<FinancePosting>()
     for (e in items.filter { it.kind == "financeWalletEntry" }) {
+        val target=e.field("target")
+        if(target.isNotEmpty()&&byId[target]?.wallet!=e.wallet){incomplete=true;continue}
         val day = LocalDate.parse(e.field("day"))
         rows.add(FinancePosting(e.id,e.field("target"),day,e.signedCents,e.title,financeHistoryMetadata(base,e.op,"financeCategory") as? String,e.wallet,e.op))
     }
@@ -235,7 +239,12 @@ internal fun validateFinanceLedgerEdit(base: List<DriveRecord>, records: List<Dr
             }
         }
     }
-    if(current!=null&&op.kind=="financeInstallment"&&view.operations.any{it.kind=="financePayment"&&(it.field("cardId")==current.field("cardId")||it.field("cardId")==f("cardId"))})throw DriveIntegrityException()
+    if(current!=null&&op.kind=="financeInstallment"){
+        val structural=op.deleted||listOf("cardId","day","firstCycle","count","cents").any{current.field(it)!=f(it)}
+        fun affected(source:DriveOp):Set<Pair<String,String>> = (0 until source.field("count").toInt()).map { i->source.field("cardId") to YearMonth.parse(source.field("firstCycle")).plusMonths(i.toLong()).toString() }.toSet()
+        val cycles=affected(current)+(if(op.deleted)emptySet() else affected(op))
+        if(structural&&view.operations.any{it.kind=="financePayment"&&(it.field("cardId") to it.field("cycle")) in cycles})throw DriveIntegrityException()
+    }
     if(current!=null&&op.kind=="financeRecurring"&&op.deleted&&(LocalDate.parse(current.field("start"))<=today||view.confirmations.any{it.field("templateId")==current.entityId}))throw DriveIntegrityException()
     if(current!=null&&op.deleted&&op.kind=="financeConfirmation")return view.operations.filter { it.kind==op.kind&&confirmationKey(it)==confirmationKey(current)&&it.data==current.data }.map{if(it.entityId==current.entityId)op else DriveOp.create(op.kind,it.entityId,listOf(it.opId),data=null)}
     return listOf(op)
@@ -272,3 +281,34 @@ internal fun scopedLedgerCashBook(view:FinanceLedgerView,today:LocalDate,month:Y
     val movements=view.postings.filter{it.target in ids&&!it.transfer&&it.day<=today&&YearMonth.from(it.day)==month}
     return FinanceCashBook((view.banks+if(specific)view.pockets else emptyList()).filter{it.id in ids}.sumOf{ledgerBalance(it,view,today)},movements.filter{it.signed>0}.sumOf{it.signed},-movements.filter{it.signed<0}.sumOf{it.signed})
 }
+
+internal fun financeClosingChangeAllowed(base:List<DriveRecord>, ledger:List<DriveRecord>,op:DriveOp,today:LocalDate):Boolean {
+    if(op.kind!="financeCard"||op.deleted)return true
+    val view=projectFinanceLedger(base,ledger)
+    if(view.blocked)return false
+    val old=view.cards.firstOrNull{it.id==op.entityId}?:return true
+    val next=FinanceItem(op)
+    if(old.number("closing")==next.number("closing"))return true
+    val paidCycles=view.operations.filter{it.kind=="financePayment"&&it.field("cardId")==old.id&&LocalDate.parse(it.field("day"))<=today}.map{YearMonth.parse(it.field("cycle"))}.toSet()
+    return view.postings.filter{it.target==old.id&&it.cycle==null&&!it.transfer&&!it.payment&&it.acquired<=today}.none{p->ledgerCycleOf(p,old)!=ledgerCycleOf(p,next)&&(ledgerCycleOf(p,old) in paidCycles||ledgerCycleOf(p,next) in paidCycles)}
+}
+internal fun affectedPaidPurchase(view:FinanceLedgerView,old:FinanceItem?,target:String,day:LocalDate?,today:LocalDate):Boolean{
+    val relevant=listOfNotNull(old?.let { e->view.cards.firstOrNull{it.id==e.field("target")}?.let{c->c.id to financeInvoiceMonth(LocalDate.parse(e.field("day")),c.number("closing").toInt()).toString()} },day?.let { date-> view.cards.firstOrNull{it.id==target}?.let{c->c.id to financeInvoiceMonth(date,c.number("closing").toInt()).toString()} }).toSet()
+    return view.operations.any{it.kind=="financePayment"&&(it.field("cardId") to it.field("cycle")) in relevant&&LocalDate.parse(it.field("day"))<=today}
+}
+
+internal data class FinanceCreditImpact(val cardId:String,val title:String,val cycle:YearMonth,val paid:Long,val remaining:Long)
+internal fun financePaidCreditImpacts(view:FinanceLedgerView,old:FinanceItem?,target:String,day:LocalDate?,signed:Long?,today:LocalDate):List<FinanceCreditImpact>{
+    if(old==null)return emptyList()
+    val current=view.postings.firstOrNull{it.source.kind=="financeWalletEntry"&&it.source.entityId==old.id}?:return emptyList()
+    val kept=view.postings.filterNot{it.source.kind=="financeWalletEntry"&&it.source.entityId==old.id}
+    val changed=if(day!=null&&signed!=null)listOf(current.copy(target=target,day=day,signed=signed,acquired=day))else emptyList()
+    val after=view.copy(postings=kept+changed)
+    return view.cards.filter{it.id==current.target||it.id==target}.flatMap{card->
+        (listOf(current)+changed).filter{it.target==card.id}.map{ledgerCycleOf(it,card)}.distinct().mapNotNull{cycle->
+            val before=ledgerInvoice(view,card,cycle,today);val result=ledgerInvoice(after,card,cycle,today)
+            if(result.paid>0&&result.remaining<0&&result.remaining<before.remaining)FinanceCreditImpact(card.id,card.title,cycle,result.paid,result.remaining)else null
+        }
+    }.sortedWith(compareBy<FinanceCreditImpact>{it.cardId}.thenBy{it.cycle})
+}
+internal fun financeCreditKey(impacts:List<FinanceCreditImpact>)=impacts.joinToString("|"){"${it.cardId}:${it.cycle}:${it.paid}:${it.remaining}"}

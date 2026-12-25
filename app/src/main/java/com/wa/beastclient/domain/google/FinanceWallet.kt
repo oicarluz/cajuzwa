@@ -66,11 +66,7 @@ internal fun financeWalletField(key: String, raw: Any?): String {
     return s
 }
 
-internal fun financeOpeningCents(input: String): Long? {
-    val trimmed = input.trim()
-    if (!trimmed.matches(Regex("-?[0-9]{1,9}(?:[,.][0-9]{1,2})?"))) return null
-    return trimmed.replace(',', '.').toBigDecimal().movePointRight(2).longValueExact()
-}
+internal fun financeOpeningCents(input: String): Long? = parseMoneyCents(input,negative=true,zero=true)
 
 internal data class FinanceItem(val op: DriveOp) {
     val id get() = op.entityId

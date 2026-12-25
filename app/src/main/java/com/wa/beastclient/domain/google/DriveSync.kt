@@ -29,10 +29,13 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         } else journal.put(DriveRecord(op, pending = true))
     }
 
-    suspend fun editFinance(remote: DriveRemote?, op: DriveOp, checkAccount: suspend () -> Unit) = mutex.withLock {
+    suspend fun editFinance(remote: DriveRemote?, op: DriveOp, checkAccount: suspend () -> Unit) = editFinanceValidated(remote,op,checkAccount){}
+
+    suspend fun editFinanceValidated(remote: DriveRemote?, op: DriveOp, checkAccount: suspend () -> Unit, validateAdditional:suspend (List<DriveRecord>)->Unit) = mutex.withLock {
         checkAccount()
         if (remote != null) syncLocked(remote, checkAccount)
         validateFinanceEdit(journal.records(), op)
+        validateAdditional(journal.records())
         currentCoroutineContext().ensureActive()
         checkAccount()
         journal.put(DriveRecord(op, pending = true))

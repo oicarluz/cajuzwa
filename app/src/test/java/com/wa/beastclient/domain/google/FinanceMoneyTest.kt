@@ -9,10 +9,12 @@ class FinanceMoneyTest {
         assertEquals(101L, financeCents("1,01"))
         assertEquals(101L, financeCents("1.01"))
         assertEquals(100L, financeCents("1"))
+        assertEquals(123456L, financeCents("R$ 1.234,56"))
+        assertEquals(123400L, financeCents("1.234"))
         assertEquals(99999999999L, financeCents("999999999,99"))
     }
     @Test fun rejectsZeroNegativeAndAmbiguousPrecision() {
-        listOf("0", "-1", "1,001", "1.234,56", "1000000000", "1e2", "").forEach {
+        listOf("0", "-1", "1,001", "1.23,45", "1000000000", "1e2", "").forEach {
             assertNull(it, financeCents(it))
         }
     }
