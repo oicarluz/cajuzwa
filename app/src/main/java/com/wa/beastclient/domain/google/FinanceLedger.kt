@@ -240,3 +240,35 @@ internal fun validateFinanceLedgerEdit(base: List<DriveRecord>, records: List<Dr
     if(current!=null&&op.deleted&&op.kind=="financeConfirmation")return view.operations.filter { it.kind==op.kind&&confirmationKey(it)==confirmationKey(current)&&it.data==current.data }.map{if(it.entityId==current.entityId)op else DriveOp.create(op.kind,it.entityId,listOf(it.opId),data=null)}
     return listOf(op)
 }
+
+internal fun financeTagKey(tag:String) = java.text.Normalizer.normalize(tag, java.text.Normalizer.Form.NFKC).trim().lowercase(java.util.Locale("pt","BR"))
+internal fun validFinanceTags(tags:List<String>) = tags.size<=20 && tags.all { it.isNotEmpty() && it.length<=60 && it.trim()==it && it.none { ch->ch.code<32 || ch==',' || ch==';' } } && tags.distinctBy(::financeTagKey).size==tags.size
+internal fun parseFinanceTags(text:String):List<String>? = text.split(',', ';').map{it.trim()}.filter{it.isNotEmpty()}.distinctBy(::financeTagKey).takeIf(::validFinanceTags)
+internal fun inheritedFinanceTags(op:DriveOp, records:List<DriveRecord>):List<String>? {
+    val indexed=records.associateBy { it.op.opId };val seen=mutableSetOf<String>();var layer=listOf(op)
+    while(layer.isNotEmpty()){
+        val values=layer.mapNotNull { o->o.json().optJSONArray("financeTags")?.let { a->
+            (0 until a.length()).map { a.opt(it) as? String }.let { v->if(v.any{it==null})null else v.filterNotNull().takeIf(::validFinanceTags) }
+        }}.distinct()
+        if(values.isNotEmpty())return values.singleOrNull()
+        layer=layer.filter{seen.add(it.opId)}.flatMap{it.parents.mapNotNull{p->indexed[p]?.op?.takeIf{parent->parent.entityId==op.entityId&&parent.kind==op.kind}}}
+    }
+    return null
+}
+internal fun displayedFinanceCycle(card:FinanceItem, month:YearMonth,today:LocalDate):YearMonth =
+    if(month==YearMonth.from(today)) financeInvoiceMonth(today,card.number("closing").toInt()) else month
+internal fun nextFinanceOccurrence(op:DriveOp,month:YearMonth,confirmed:Set<String>):LocalDate? {
+    var cursor=maxOf(month.plusMonths(1),YearMonth.from(LocalDate.parse(op.field("start"))))
+    val end=op.field("end").takeIf{it.isNotEmpty()}?.let(LocalDate::parse)
+    // At most one month per confirmed occurrence plus thirteen for yearly spacing.
+    repeat((confirmed.size+1)*13){
+        if(end!=null&&cursor.atDay(1)>end)return null
+        financeOccurrenceDays(op,cursor).firstOrNull{op.entityId+"|"+it !in confirmed}?.let{return it}
+        cursor=cursor.plusMonths(1)
+    }
+    return null
+}
+internal fun scopedLedgerCashBook(view:FinanceLedgerView,today:LocalDate,month:YearMonth,ids:Set<String>):FinanceCashBook {
+    val movements=view.postings.filter{it.target in ids&&!it.transfer&&it.day<=today&&YearMonth.from(it.day)==month}
+    return FinanceCashBook((view.banks+view.pockets).filter{it.id in ids}.sumOf{ledgerBalance(it,view,today)},movements.filter{it.signed>0}.sumOf{it.signed},-movements.filter{it.signed<0}.sumOf{it.signed})
+}

@@ -158,7 +158,7 @@ internal class DriveOp private constructor(
         }
 
         fun create(kind: String, entityId: String = UUID.randomUUID().toString(), parents: List<String> = emptyList(),
-                   data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null, financeCategory: String? = null, financeArchived: Boolean? = null, financeGoal: String? = null, financeBrand: String? = null): DriveOp = read(JSONObject()
+                   data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null, financeCategory: String? = null, financeArchived: Boolean? = null, financeGoal: String? = null, financeBrand: String? = null, financeTags: List<String>? = null): DriveOp = read(JSONObject()
             .put("schema", 1).put("opId", UUID.randomUUID().toString()).put("entityId", entityId)
             .put("kind", kind).put("parents", JSONArray(parents)).put("deleted", data == null)
             .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, if ((kind == "tripStops" && key == "stops") || (kind == "tripTiming" && key == "legs") || (kind == "tripAgenda" && key == "items") || (kind == "tripDetails" && key in setOf("transports", "hotels"))) JSONArray(value as List<*>) else value) } } } ?: JSONObject.NULL)
@@ -169,6 +169,7 @@ internal class DriveOp private constructor(
                 if (financeArchived != null) put("financeArchived", financeArchived)
                 if (financeGoal != null) put("financeGoal", financeGoal)
                 if (financeBrand != null) put("financeBrand", financeBrand)
+                if (financeTags != null) { require(validFinanceTags(financeTags)); put("financeTags", JSONArray(financeTags)) }
             })
     }
 }

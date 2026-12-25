@@ -35,6 +35,27 @@ class FinanceLedgerTest {
         assertEquals(FinanceBrand.MERCADO_PAGO,FinanceBrand.infer("financeBank","Mercado Pago"))
     }
 
+    @Test fun webTagEditArchiveAndClosingParity(){
+        val a=bank("Nu","10000");val b=bank("Nu","20000");val c=card(a)
+        val entry=DriveOp.create("financeWalletEntry",data=mapOf("wallet" to "personal","target" to a.op.entityId,"title" to "Compra","day" to "2026-12-20","direction" to "expense","cents" to "1000"),financeCategory="Saúde",financeTags=listOf("Viagem","Natal"))
+        val web=DriveOp.read(JSONObject(entry.json().toString()))
+        val updated=DriveOp.create(web.kind,web.entityId,listOf(web.opId),web.data!!+("title" to "Compra editada"),financeCategory="Saúde",financeTags=inheritedFinanceTags(web,listOf(record(web))))
+        assertEquals(listOf("Viagem","Natal"),inheritedFinanceTags(updated,listOf(record(web),record(updated))))
+        assertEquals(listOf("Natal"),parseFinanceTags(" Natal; natal "))
+        val archive=DriveOp.create(a.op.kind,a.op.entityId,listOf(a.op.opId),a.op.data,financeArchived=true)
+        val records=listOf(a,b,c,record(web),record(updated),record(archive))
+        val ledger=projectFinanceLedger(records,emptyList())
+        assertEquals(listOf(b.op.entityId),ledger.banks.filterNot{archivedFinance(it,records,ledger.accounts)}.map{it.id})
+        assertEquals(1,ledger.postings.size)
+        assertEquals(9000L,ledgerBalance(ledger.banks.first{it.id==a.op.entityId},ledger,today))
+        val tomb=DriveOp.create(updated.kind,updated.entityId,listOf(updated.opId),data=null)
+        validateFinanceEdit(records,tomb);assertTrue(projectFinanceLedger(records+record(tomb),emptyList()).postings.isEmpty())
+        val card=FinanceItem(c.op);val month=YearMonth.of(2026,12)
+        assertEquals(month,displayedFinanceCycle(card,month,LocalDate.parse("2026-12-19")))
+        assertEquals(month,displayedFinanceCycle(card,month,LocalDate.parse("2026-12-20")))
+        assertEquals(month.plusMonths(1),displayedFinanceCycle(card,month,LocalDate.parse("2026-12-21")))
+        assertEquals(LocalDate.parse("2027-01-31"),nextFinanceOccurrence(recurring(a),month,emptySet()))
+    }
     @Test fun sharedLedgerContract() = financeLedgerGoldenChecks()
 
     @Test fun rejectsDuplicateAndOverpayment() = financeLedgerEditChecks()

@@ -109,7 +109,12 @@ internal fun financeTargetBalance(target: FinanceItem, entries: List<FinanceItem
 
 /** Preserve the editor's revision and reject cross-wallet bank/entry links. */
 internal fun validateFinanceEdit(records: List<DriveRecord>, op: DriveOp) {
-    require(op.kind in financeWalletKinds && !op.deleted)
+    require(op.kind in financeWalletKinds)
+    if(op.deleted){
+        val current=driveHeads(records.map{it.op}).firstOrNull{it.first().entityId==op.entityId&&it.first().kind==op.kind}?.singleOrNull()
+        if(op.kind!="financeWalletEntry"||current==null||current.deleted||op.parents!=listOf(current.opId)||current.data?.get("wallet")=="couple")throw DriveIntegrityException()
+        return
+    }
     val heads = driveHeads(records.map { it.op }).firstOrNull { it.first().entityId == op.entityId && it.first().kind == op.kind }
     if (heads == null && op.parents.isNotEmpty() || heads != null &&
         (heads.size != 1 || heads.single().deleted || op.parents != listOf(heads.single().opId) ||
