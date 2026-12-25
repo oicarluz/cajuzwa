@@ -268,7 +268,7 @@ internal fun nextFinanceOccurrence(op:DriveOp,month:YearMonth,confirmed:Set<Stri
     }
     return null
 }
-internal fun scopedLedgerCashBook(view:FinanceLedgerView,today:LocalDate,month:YearMonth,ids:Set<String>):FinanceCashBook {
+internal fun scopedLedgerCashBook(view:FinanceLedgerView,today:LocalDate,month:YearMonth,ids:Set<String>,specific:Boolean=false):FinanceCashBook {
     val movements=view.postings.filter{it.target in ids&&!it.transfer&&it.day<=today&&YearMonth.from(it.day)==month}
-    return FinanceCashBook((view.banks+view.pockets).filter{it.id in ids}.sumOf{ledgerBalance(it,view,today)},movements.filter{it.signed>0}.sumOf{it.signed},-movements.filter{it.signed<0}.sumOf{it.signed})
+    return FinanceCashBook((view.banks+if(specific)view.pockets else emptyList()).filter{it.id in ids}.sumOf{ledgerBalance(it,view,today)},movements.filter{it.signed>0}.sumOf{it.signed},-movements.filter{it.signed<0}.sumOf{it.signed})
 }
