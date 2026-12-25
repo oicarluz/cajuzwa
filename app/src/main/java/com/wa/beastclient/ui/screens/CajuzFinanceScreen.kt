@@ -354,7 +354,6 @@ internal fun FinancePersonalPane(
                 if(busy||loaded==null&&!error)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
                 if(error||access==null&&online)item{TextButton(onClick=onGoogle){Text(stringResource(R.string.carluz_finance_retry))}}
                 else if(pending)item{Text(stringResource(R.string.carluz_finance_waiting),color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                if(activeTab!=FinanceTab.OVERVIEW&&tagOptions.isNotEmpty())item{FinanceFilterIcon(Icons.Rounded.FilterList,R.string.carluz_fin_tags,tagFilter,listOf("" to stringResource(R.string.carluz_fin_ledger_all))+tagOptions.map{financeTagKey(it) to it}){tagFilter=it}}
                 if(revisionReviews.isNotEmpty())items(revisionReviews,key={it.kind+"|"+it.entityId}){review->ListItem(headlineContent={Text(review.options.firstOrNull{!it.op.deleted}?.op?.ledgerField(if(review.kind=="financeCategoryCatalog")"label" else "title")?:stringResource(R.string.carluz_fin_conflict_title))},supportingContent={Text(if(review.reason!=null)financeConflictReason(review.reason)else stringResource(R.string.carluz_fin_conflict_versions,review.options.size))},trailingContent={if(review.reason==null)TextButton(enabled=!busy&&remote!=null&&categoryRemote!=null,onClick={saveError=false;financeReview=review}){Text(stringResource(R.string.carluz_fin_ledger_review))}})}
                 if(conflict){
                     item{Text(stringResource(R.string.carluz_fin_ledger_incomplete),color=MaterialTheme.colorScheme.error)}
@@ -423,14 +422,8 @@ internal fun FinancePersonalPane(
                         }
                     }
                     FinanceTab.STATEMENT,FinanceTab.BANKS->{
-                        item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                            Text(bank?.title?:stringResource(R.string.carluz_fin_ledger_all),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                            FinanceFilterIcon(Icons.Rounded.AccountBalance,R.string.carluz_finance_bank,bankId.orEmpty(),listOf("" to stringResource(R.string.carluz_fin_ledger_all))+activeBanks.map{it.id to it.title}){bankId=it.ifEmpty{null};targetFilter=""}
-                            FinanceFilterIcon(Icons.Rounded.AccountBalanceWallet,R.string.carluz_finance_target,targetFilter,listOf("" to stringResource(R.string.carluz_fin_ledger_all))+(activeBanks+activePockets).filter{bankId==null||it.id==bankId||it.field("bankId")==bankId}.map{it.id to it.title}){targetFilter=it}
-                            FinanceFilterIcon(Icons.Rounded.FilterList,R.string.carluz_fin_ledger_category,categoryFilter,listOf("" to stringResource(R.string.carluz_fin_ledger_all))+categories.map{it.name to it.label}){categoryFilter=it}
-                            IconButton(onClick={start("financeBank")}){Icon(Icons.Rounded.Add,stringResource(R.string.carluz_finance_new_bank))}
-                        }}
-                        if(targetFilter.isNotEmpty()||categoryFilter.isNotEmpty())item{FinanceActiveFilters(listOfNotNull(targetName(targetFilter)?.takeIf{targetFilter.isNotEmpty()},categories.firstOrNull{it.name==categoryFilter}?.label)){targetFilter="";categoryFilter=""}}
+                        item{FinanceCashToolbar(bank?.title,bankId.orEmpty(),activeBanks.map{it.id to it.title},targetFilter,(activeBanks+activePockets).filter{bankId==null||it.id==bankId||it.field("bankId")==bankId}.map{it.id to it.title},categoryFilter,categories.map{it.name to it.label},tagFilter,tagOptions.map{financeTagKey(it) to it},onBank={bankId=it.ifEmpty{null};targetFilter=""},onTarget={targetFilter=it},onCategory={categoryFilter=it},onTag={tagFilter=it},onAdd={start("financeBank")})}
+                        if(targetFilter.isNotEmpty()||categoryFilter.isNotEmpty()||tagFilter.isNotEmpty())item{FinanceActiveFilters(listOfNotNull(targetName(targetFilter)?.takeIf{targetFilter.isNotEmpty()},categories.firstOrNull{it.name==categoryFilter}?.label,tagOptions.firstOrNull{financeTagKey(it)==tagFilter})){targetFilter="";categoryFilter="";tagFilter=""}}
                         if(bank!=null){
                             item{FinanceBankRow(bank,amount(ledgerBalance(bank,view,today)),base){start(bank.kind,bank)}}
                             item{FinanceSection(R.string.carluz_finance_pockets){start("financePocket",parent=bank.id)}}
@@ -460,8 +453,8 @@ internal fun FinancePersonalPane(
                         item{FinanceCardToolbar(card?.let{targetName(it.id)},card?.id.orEmpty(),activeCards.map{it.id to (targetName(it.id)?:it.title)},
                             categoryFilter,categories.map{it.name to it.label},
                             onCard={cardId=it.ifEmpty{null};bankId=null;targetFilter="";categoryFilter=""},
-                            onCategory={categoryFilter=it},onAdd={start("financeCard",parent=card?.field("bankId").orEmpty())})}
-                        if(categoryFilter.isNotEmpty())item{FinanceActiveFilters(listOfNotNull(categories.firstOrNull{it.name==categoryFilter}?.label)){categoryFilter=""}}
+                            onCategory={categoryFilter=it},onAdd={start("financeCard",parent=card?.field("bankId").orEmpty())},selectedTag=tagFilter,tagOptions=tagOptions.map{financeTagKey(it) to it},onTag={tagFilter=it})}
+                        if(categoryFilter.isNotEmpty()||tagFilter.isNotEmpty())item{FinanceActiveFilters(listOfNotNull(categories.firstOrNull{it.name==categoryFilter}?.label,tagOptions.firstOrNull{financeTagKey(it)==tagFilter})){categoryFilter="";tagFilter=""}}
                         val selectedCards=if(card==null)cards else cards.filter{it.id==card.id}
                         val bills=selectedCards.map{it to ledgerInvoice(view,it,displayedFinanceCycle(it,month,today),today)}
                         if(card!=null){
@@ -838,13 +831,47 @@ internal fun FinanceOverviewToolbar(selected:Int,reducedMotion:Boolean,onSelect:
 
 @Composable
 internal fun FinanceCardToolbar(selectedTitle:String?,selectedCard:String,cardOptions:List<Pair<String,String>>,
-    selectedCategory:String,categoryOptions:List<Pair<String,String>>,onCard:(String)->Unit,onCategory:(String)->Unit,onAdd:()->Unit){
+    selectedCategory:String,categoryOptions:List<Pair<String,String>>,onCard:(String)->Unit,onCategory:(String)->Unit,onAdd:()->Unit,selectedTag:String="",tagOptions:List<Pair<String,String>> = emptyList(),onTag:(String)->Unit={}){
     val all=stringResource(R.string.carluz_fin_ledger_all)
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
         Text(selectedTitle?:all,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
         FinanceFilterIcon(Icons.Rounded.CreditCard,R.string.carluz_finance_cards,selectedCard,listOf("" to all)+cardOptions,onCard)
-        FinanceFilterIcon(Icons.Rounded.FilterList,R.string.carluz_fin_ledger_category,selectedCategory,listOf("" to all)+categoryOptions,onCategory)
+        FinanceCombinedFilter(selectedCategory,categoryOptions,selectedTag,tagOptions,onCategory,onTag)
         IconButton(onClick=onAdd){Icon(Icons.Rounded.Add,stringResource(R.string.carluz_finance_new_card))}
+    }
+}
+
+@Composable
+internal fun FinanceCashToolbar(title:String?,bank:String,banks:List<Pair<String,String>>,target:String,targets:List<Pair<String,String>>,
+    category:String,categories:List<Pair<String,String>>,tag:String,tags:List<Pair<String,String>>,onBank:(String)->Unit,onTarget:(String)->Unit,onCategory:(String)->Unit,onTag:(String)->Unit,onAdd:()->Unit){
+    val all=stringResource(R.string.carluz_fin_ledger_all)
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        Text(title?:all,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+        FinanceFilterIcon(Icons.Rounded.AccountBalance,R.string.carluz_finance_bank,bank,listOf("" to all)+banks,onBank)
+        FinanceFilterIcon(Icons.Rounded.AccountBalanceWallet,R.string.carluz_finance_target,target,listOf("" to all)+targets,onTarget)
+        FinanceCombinedFilter(category,categories,tag,tags,onCategory,onTag)
+        IconButton(onClick=onAdd){Icon(Icons.Rounded.Add,stringResource(R.string.carluz_finance_new_bank))}
+    }
+}
+@Composable
+internal fun FinanceCombinedFilter(category:String,categories:List<Pair<String,String>>,tag:String,tags:List<Pair<String,String>>,onCategory:(String)->Unit,onTag:(String)->Unit){
+    var expanded by remember{mutableStateOf(false)}
+    val scheme=MaterialTheme.colorScheme;val active=category.isNotEmpty()||tag.isNotEmpty()
+    val fill by animateColorAsState(if(active)scheme.secondaryContainer else scheme.surfaceContainer,label="combined-filter")
+    val title=stringResource(R.string.carluz_fin_ledger_category)
+    val desc=listOfNotNull(title+(categories.firstOrNull{it.first==category}?.second?.let{": "+it}.orEmpty()),tags.firstOrNull{it.first==tag}?.second?.let{stringResource(R.string.carluz_fin_tags)+": "+it}).joinToString(" · ")
+    Box{
+        IconButton(onClick={expanded=true},modifier=Modifier.background(fill,CircleShape)){
+            Icon(Icons.Rounded.FilterList,desc,tint=if(active)scheme.onSecondaryContainer else scheme.onSurfaceVariant)
+        }
+        DropdownMenu(expanded,{expanded=false}){
+            if(tags.isNotEmpty())Text(title,Modifier.padding(horizontal=12.dp,vertical=5.dp),style=MaterialTheme.typography.labelMedium)
+            (listOf("" to stringResource(R.string.carluz_fin_ledger_all))+categories).forEach{(id,name)->DropdownMenuItem(text={Text(name)},trailingIcon={if(id==category)Icon(Icons.Rounded.Check,null)},onClick={onCategory(id);expanded=false})}
+            if(tags.isNotEmpty()){
+                HorizontalDivider();Text(stringResource(R.string.carluz_fin_tags),Modifier.padding(horizontal=12.dp,vertical=5.dp),style=MaterialTheme.typography.labelMedium)
+                (listOf("" to stringResource(R.string.carluz_fin_all_tags))+tags).forEach{(id,name)->DropdownMenuItem(text={Text(name)},trailingIcon={if(id==tag)Icon(Icons.Rounded.Check,null)},onClick={onTag(id);expanded=false})}
+            }
+        }
     }
 }
 

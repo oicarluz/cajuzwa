@@ -185,6 +185,29 @@ class FinanceAppearanceTest {
         ui.runOnIdle{assertTrue(added)}
     }
 
+    @Test fun cashToolbarHasOneCategoryAndTagFilterAndNoCreditCardFilter(){
+        val ctx=RuntimeEnvironment.getApplication()
+        val categoryLabel=ctx.getString(R.string.carluz_fin_ledger_category)
+        val tagsLabel=ctx.getString(R.string.carluz_fin_tags)
+        val cardLabel=ctx.getString(R.string.carluz_finance_cards)
+        ui.setContent{
+            WuppTheme(themeMode=WuppThemeMode.AMOLED,useSystemFont=true,assetManager=LocalContext.current.assets){
+                var cat by remember{mutableStateOf("")};var tag by remember{mutableStateOf("")}
+                FinanceCashToolbar(null,"",listOf("bank" to "Nu"),"",listOf("pocket" to "Reserva"),cat,listOf("food" to "Alimentação"),tag,listOf("travel" to "Viagem"),{},{},{cat=it},{tag=it},{})
+            }
+        }
+        ui.onAllNodesWithContentDescription(categoryLabel).assertCountEquals(1)
+        ui.onNodeWithContentDescription(tagsLabel).assertDoesNotExist()
+        ui.onNodeWithContentDescription(cardLabel).assertDoesNotExist()
+        ui.onNodeWithContentDescription(categoryLabel).performClick()
+        ui.onNodeWithText("Alimentação").performClick()
+        ui.onNodeWithContentDescription("$categoryLabel: Alimentação").performClick()
+        ui.onNodeWithText("Viagem").performClick()
+        ui.onNodeWithContentDescription("$categoryLabel: Alimentação · $tagsLabel: Viagem").assertExists().performClick()
+        ui.onNodeWithText(ctx.getString(R.string.carluz_fin_all_tags)).performClick()
+        ui.onNodeWithContentDescription("$categoryLabel: Alimentação").assertExists()
+    }
+
     @Test fun compactFilterCanSelectAndClearWithoutShowingFullWidthField() {
         val context=RuntimeEnvironment.getApplication()
         val label=context.getString(R.string.carluz_fin_ledger_category)
