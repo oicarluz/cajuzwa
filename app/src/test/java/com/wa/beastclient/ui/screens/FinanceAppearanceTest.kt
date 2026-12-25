@@ -208,6 +208,39 @@ class FinanceAppearanceTest {
         ui.onNodeWithContentDescription("$categoryLabel: Alimentação").assertExists()
     }
 
+    @Test fun compactCategoryGoalAndRecurringActionsStayAvailable(){
+        val ctx=RuntimeEnvironment.getApplication()
+        var categoryOpened=false;var goalOpened=false;var stopped=false
+        ui.setContent{
+            WuppTheme(themeMode=WuppThemeMode.AMOLED,useSystemFont=true,assetManager=LocalContext.current.assets){
+                Column{
+                    FinanceCategoryRow("Alimentação",false,true){categoryOpened=true}
+                    FinanceGoalCard("Reserva","Nu",5000,10000,{"R$ "+it/100}){goalOpened=true}
+                    FinanceRecurringCard("Internet","R$ 75","Nu",R.string.carluz_fin_ledger_monthly,java.time.LocalDate.parse("2027-01-10"),false,false,true){stopped=true}
+                    FinancePlannedRow("Futuro","R$ 40","Nu",java.time.LocalDate.parse("2027-01-12"),false,false){}
+                }
+            }
+        }
+        ui.onNodeWithText("Alimentação").assertHasClickAction().performClick()
+        ui.onNodeWithText("Reserva").assertHasClickAction().performClick()
+        ui.onNodeWithContentDescription(ctx.getString(R.string.carluz_fin_manage_recurring)).performClick()
+        ui.onNodeWithText(ctx.getString(R.string.carluz_fin_ledger_stop)).performClick()
+        ui.onNodeWithText(ctx.getString(R.string.carluz_fin_ledger_confirm)).assertDoesNotExist()
+        ui.runOnIdle{assertTrue(categoryOpened);assertTrue(goalOpened);assertTrue(stopped)}
+    }
+    @Test fun interactiveCategoryLegendCanSelectAndClear(){
+        var selected by mutableStateOf("")
+        ui.setContent{
+            WuppTheme(themeMode=WuppThemeMode.LIGHT,useSystemFont=true,assetManager=LocalContext.current.assets){
+                FinanceCategoryBars(listOf("Saúde" to 1000L,"Compras" to 2000L),{"R$ "+it/100},remember{mutableStateOf(1f)},selected=selected,onSelect={selected=if(selected==it)"" else it})
+            }
+        }
+        ui.onNodeWithText("Saúde").assertHasClickAction().performClick()
+        ui.runOnIdle{assertEquals("Saúde",selected)}
+        ui.onNodeWithText("Saúde").performClick()
+        ui.runOnIdle{assertEquals("",selected)}
+    }
+
     @Test fun compactFilterCanSelectAndClearWithoutShowingFullWidthField() {
         val context=RuntimeEnvironment.getApplication()
         val label=context.getString(R.string.carluz_fin_ledger_category)
