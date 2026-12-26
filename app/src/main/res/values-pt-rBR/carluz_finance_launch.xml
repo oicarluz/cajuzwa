@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_fin_launch_pix">Pix</string>
+    <string name="carluz_fin_launch_credit">Cartão de crédito</string>
+    <string name="carluz_fin_launch_refund">Estorno</string>
+    <string name="carluz_fin_launch_split">Pagamento parcelado</string>
+    <string name="carluz_fin_launch_no_accounts">Cadastre as contas necessárias em Ajustes › Finanças.</string>
+</resources>

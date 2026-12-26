@@ -26,6 +26,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import com.wa.beastclient.R
+import com.wa.beastclient.domain.google.*
 import com.wa.beastclient.ui.theme.WuppTheme
 import com.wa.beastclient.ui.theme.WuppThemeMode
 import com.wa.beastclient.ui.theme.contrastingContentColor
@@ -45,6 +46,58 @@ import java.util.Locale
 @Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR-w360dp-h640dp")
 class FinanceAppearanceTest {
     @get:Rule val ui = createComposeRule()
+
+    @Test fun launchTargetsAreSeparatedAndArchivedAccountsExcluded(){
+        val bank=DriveRecord(DriveOp.create("financeBank",data=mapOf("wallet" to "personal","title" to "Bank","color" to "#123456","opening" to "10000")),false)
+        val card=DriveRecord(DriveOp.create("financeCard",data=mapOf("wallet" to "personal","bankId" to bank.op.entityId,"title" to "Credit","color" to "#123456","closing" to "20","due" to "10","limit" to "100000")),false)
+        val pocket=DriveRecord(DriveOp.create("financePocket",data=mapOf("wallet" to "personal","bankId" to bank.op.entityId,"title" to "Pocket","opening" to "0")),false)
+        val archived=DriveRecord(DriveOp.create("financeBank",data=bank.op.data!!+("title" to "Archived"),financeArchived=true),false)
+        val records=listOf(bank,card,pocket,archived)
+        val view=projectFinanceLedger(records,emptyList())
+        assertEquals(listOf(bank.op.entityId),financeLaunchTargets(FinanceLaunchMode.PIX,view,records).map{it.id})
+        assertEquals(listOf(card.op.entityId),financeLaunchTargets(FinanceLaunchMode.CREDIT,view,records).map{it.id})
+        assertEquals(setOf(bank.op.entityId,pocket.op.entityId),financeLaunchTargets(FinanceLaunchMode.TRANSFER,view,records).map{it.id}.toSet())
+        assertEquals(listOf(334L,333L,333L),financeLaunchInstallmentAmounts(1000L,3))
+        assertEquals(1000L,financeLaunchInstallmentAmounts(1000L,3).sum())
+        assertTrue(financeLaunchInstallmentAmounts(1L,2).isEmpty())
+    }
+
+    @Test fun unifiedLaunchOpensCreditAndShowsExactInstallmentPreview(){
+        val bank=DriveRecord(DriveOp.create("financeBank",data=mapOf("wallet" to "personal","title" to "Bank","color" to "#123456","opening" to "10000")),false)
+        val card=DriveRecord(DriveOp.create("financeCard",data=mapOf("wallet" to "personal","bankId" to bank.op.entityId,"title" to "Credit","color" to "#123456","closing" to "20","due" to "10","limit" to "100000")),false)
+        val records=listOf(bank,card)
+        val view=projectFinanceLedger(records,emptyList())
+        ui.setContent{WuppTheme(themeMode=WuppThemeMode.LIGHT,useSystemFont=true,assetManager=LocalContext.current.assets){
+            FinanceLaunchDialog(FinanceLaunchRequest(FinanceLaunchMode.CREDIT,bank.op.entityId,card.op.entityId),view,records,emptyList(),false,false,
+                dismiss={},save={_,_,_->throw AssertionError("Incomplete draft must not save")})
+        }}
+        ui.onNodeWithTag("finance-fullscreen-editor").assertIsDisplayed()
+        ui.onNodeWithTag("finance-launch-installment").assertExists()
+        ui.onNodeWithTag("finance-launch-amount").performTextInput("10,00")
+        ui.onNode(isToggleable()).performClick()
+        ui.onNodeWithTag("finance-launch-count").performTextClearance()
+        ui.onNodeWithTag("finance-launch-count").performTextInput("3")
+        ui.onNodeWithTag("finance-launch-split-preview").assertExists()
+        ui.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.common_save)).assertIsNotEnabled()
+        ui.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.carluz_fin_launch_pix)).performClick()
+        ui.onNodeWithTag("finance-launch-installment").assertDoesNotExist()
+        ui.onNodeWithTag("finance-launch-count").assertDoesNotExist()
+        ui.onNodeWithTag("finance-launch-amount").assertExists()
+    }
+
+    @Test fun launchFabStaysPresentDuringSync(){
+        var enabled by mutableStateOf(true)
+        var clicked=0
+        ui.setContent{WuppTheme(themeMode=WuppThemeMode.LIGHT,useSystemFont=true,assetManager=LocalContext.current.assets){
+            FinanceLaunchFab(enabled){clicked++}
+        }}
+        ui.onNodeWithTag("finance-launch-fab").assertIsDisplayed().performClick()
+        ui.runOnIdle{assertEquals(1,clicked);enabled=false}
+        ui.onNodeWithTag("finance-launch-fab").assertIsDisplayed().assertIsNotEnabled()
+        ui.runOnIdle{enabled=true}
+        ui.onNodeWithTag("finance-launch-fab").assertIsDisplayed().performClick()
+        ui.runOnIdle{assertEquals(2,clicked)}
+    }
 
     @Test fun overviewCardListUsesExpandableRowsInDarkMode() = checkExpandableCards(WuppThemeMode.AMOLED)
     @Test fun overviewCardListUsesExpandableRowsInLightMode() = checkExpandableCards(WuppThemeMode.LIGHT)

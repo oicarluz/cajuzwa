@@ -35,6 +35,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.selection.selectableGroup
@@ -145,7 +147,7 @@ internal fun FinancePersonalPane(
     var financeReview by remember(journal){mutableStateOf<FinanceConflictReview?>(null)}
     var legacyDelete by remember(journal){mutableStateOf<FinanceItem?>(null)}
     var categoryEditor by remember(journal) { mutableStateOf<FinanceCategoryItem?>(null) }
-    var addMenu by remember { mutableStateOf(false) }
+    var launchEditor by remember(journal) { mutableStateOf<FinanceLaunchRequest?>(null) }
     var month by monthState
     var expandedOverviewCard by rememberSaveable(account,owner.subject,month.toString()){mutableStateOf<String?>(null)}
     val uiLocale = Locale.forLanguageTag("pt-BR")
@@ -188,7 +190,7 @@ internal fun FinancePersonalPane(
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = true }
         if (remote != null) while (true) {
-            if (editor == null && ledgerEditor == null && categoryEditor == null && financeReview == null) push()
+            if (editor == null && ledgerEditor == null && launchEditor == null && categoryEditor == null && financeReview == null) push()
             delay(30_000L)
         }
     }
@@ -231,11 +233,11 @@ internal fun FinancePersonalPane(
     val managementCategories=personalCategories+companyCategories.filter { it.source?.ledgerField("wallet")=="company" }
     fun start(kind: String, existing: FinanceItem? = null, parent: String = "", target: String = "") {
         if (conflict || busy) return
-        saveError = false; addMenu = false; editor = FinanceEditor(kind, existing, parent, target)
+        saveError = false; editor = FinanceEditor(kind, existing, parent, target)
     }
     fun startLedger(edit: LedgerEditor) {
         if (busy || conflict && edit.kind!="financeConfirmation") return
-        saveError=false;addMenu=false;ledgerEditor=edit
+        saveError=false;ledgerEditor=edit
     }
     fun save(data: Map<String, Any>, edit: FinanceEditor) {
         scope.launch {
@@ -263,10 +265,10 @@ internal fun FinancePersonalPane(
                     val date=LocalDate.parse(clean.getValue("day").toString());val destination=cards.firstOrNull { it.id==clean["target"] }
                     month=YearMonth.from(date)
                 }
-                editor=null
+                editor=null;launchEditor=null
             } catch(e:CancellationException){throw e} catch(_:Exception){saveError=true;runCatching{reload()}}
             finally{busy=false}
-            if(editor==null)push()
+            if(editor==null&&launchEditor==null)push()
         }
     }
     fun deleteEntry(item:FinanceItem,legacyEntry:Boolean=false,paidCorrection:String="") {
@@ -304,9 +306,9 @@ internal fun FinancePersonalPane(
                     "financeInstallment"->{tab=FinanceTab.CARDS.name;bankId=null;targetFilter="";cardId=data["cardId"].toString();month=YearMonth.parse(data["firstCycle"].toString())}
                     "financeRecurring","financeConfirmation"->{tab=FinanceTab.OVERVIEW.name;overview="recurrences"}
                 }
-                ledgerEditor=null
+                ledgerEditor=null;launchEditor=null
             }catch(e:CancellationException){throw e}catch(_:Exception){saveError=true}finally{busy=false}
-            if(ledgerEditor==null)push()
+            if(ledgerEditor==null&&launchEditor==null)push()
         }
     }
     fun resolveReview(review:FinanceConflictReview,option:FinanceResolutionOption){
@@ -379,7 +381,7 @@ internal fun FinancePersonalPane(
         else FinanceSectionStrip(financeTabs.map{stringResource(if(it==FinanceTab.STATEMENT)R.string.carluz_fin_ledger_current else it.label)},
             financeTabs.indexOf(activeTab),reducedMotion){selectTab(financeTabs[it])}
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()
-            .swipeHomeSections(!managementOnly&&editor==null&&ledgerEditor==null&&categoryEditor==null&&!addMenu){step->
+            .swipeHomeSections(!managementOnly&&editor==null&&ledgerEditor==null&&categoryEditor==null&&launchEditor==null){step->
                 financeTabs.getOrNull(financeTabs.indexOf(activeTab)+step)?.let(::selectTab)
             }){
             LazyColumn(state=listState,modifier=Modifier.fillMaxSize().then(bodyMotion),contentPadding=PaddingValues(start=16.dp,top=8.dp,end=16.dp,bottom=bottom+88.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -584,19 +586,30 @@ internal fun FinancePersonalPane(
                             FinanceManagementSection.ARCHIVED->Unit
                         }}){Icon(Icons.Rounded.Add,stringResource(label))}
                     }
-                }else if(!managementOnly && (activeTab!=FinanceTab.OVERVIEW||overview=="summary")){
-                    Box(Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottom)){
-                        CajuzFab(onClick={addMenu=true}){Icon(Icons.Rounded.Add,stringResource(R.string.carluz_finance_add))}
-                        DropdownMenu(addMenu,onDismissRequest={addMenu=false}){
-                            DropdownMenuItem(text={Text(stringResource(R.string.carluz_finance_add))},leadingIcon={Icon(Icons.Rounded.ReceiptLong,null)},onClick={start("financeWalletEntry",target=card?.id?:targetFilter.ifEmpty{bank?.id.orEmpty()})})
-                            if(activeTab!=FinanceTab.CARDS)DropdownMenuItem(text={Text(stringResource(R.string.carluz_fin_ledger_transfer))},enabled=activeTargets.count{it.kind!="financeCard"}>1,onClick={startLedger(LedgerEditor("financeTransfer",target=targetFilter.ifEmpty{bankId.orEmpty()}))})
-                            if(activeTab!=FinanceTab.STATEMENT)DropdownMenuItem(text={Text(stringResource(R.string.carluz_fin_ledger_installment))},enabled=activeCards.isNotEmpty(),onClick={startLedger(LedgerEditor("financeInstallment",target=cardId.orEmpty()))})
-                        }
+                }
+            }
+            // The daily action is independent of the lazy list, overview subsection and sync progress.
+            if(!managementOnly){
+                val canLaunch=loaded!=null&&!busy&&!conflict
+                Box(Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottom)){
+                    FinanceLaunchFab(canLaunch){
+                        saveError=false
+                        launchEditor=FinanceLaunchRequest(
+                            if(activeTab==FinanceTab.CARDS)FinanceLaunchMode.CREDIT else FinanceLaunchMode.PIX,
+                            targetFilter.ifEmpty{bank?.id.orEmpty()},card?.id.orEmpty(),categoryFilter)
                     }
                 }
             }
         }
     }
+    launchEditor?.let{request->key(request){
+        FinanceLaunchDialog(request,view,base,categoryRows,busy,saveError,blocked=conflict,
+            dismiss={if(!busy)launchEditor=null},
+            save={_,kind,data->
+                if(kind=="financeWalletEntry")save(data,FinanceEditor(kind,target=data["target"].toString()))
+                else saveLedger(data,LedgerEditor(kind,target=(data["cardId"]?:data["from"]).toString()))
+            })
+    }}
     editor?.let{edit->key(edit){
         FinanceEditDialog(edit,banks,targets,busy,saveError,{if(!busy)editor=null}, {data->save(data,edit)},base,categoryRows,view,categoryFilter, {paid->edit.existing?.let{deleteEntry(it,paidCorrection=paid)}})
     }}
@@ -892,6 +905,145 @@ internal fun FinanceEditorFrame(
 private fun FinanceConfirmAction(fullScreen:Boolean,enabled:Boolean,onClick:()->Unit,label:Int=R.string.common_save){
     if(fullScreen)Button(onClick=onClick,enabled=enabled){Text(stringResource(label))}
     else TextButton(onClick=onClick,enabled=enabled){Text(stringResource(label))}
+}
+
+internal enum class FinanceLaunchMode(val label:Int) {
+    PIX(R.string.carluz_fin_launch_pix), CREDIT(R.string.carluz_fin_launch_credit), TRANSFER(R.string.carluz_fin_ledger_transfer)
+}
+internal data class FinanceLaunchRequest(val mode:FinanceLaunchMode,val cashTarget:String="",val cardTarget:String="",val category:String="")
+internal fun financeLaunchTargets(mode:FinanceLaunchMode,view:FinanceLedgerView,base:List<DriveRecord>):List<FinanceItem> =
+    view.accounts.filter { !archivedFinance(it,base,view.accounts) && when(mode){
+        FinanceLaunchMode.PIX->it.kind=="financeBank"
+        FinanceLaunchMode.CREDIT->it.kind=="financeCard"
+        FinanceLaunchMode.TRANSFER->it.kind in setOf("financeBank","financePocket")
+    }}
+internal fun financeLaunchInstallmentAmounts(cents:Long,count:Int):List<Long> =
+    if(count in 2..120&&cents>=count) List(count){i->cents/count+(if(i<cents%count)1L else 0L)} else emptyList()
+
+@Composable
+internal fun FinanceLaunchFab(enabled:Boolean,onClick:()->Unit){
+    CajuzFab(onClick={if(enabled)onClick()},modifier=Modifier.testTag("finance-launch-fab")
+        .alpha(if(enabled)1f else .55f).semantics{if(!enabled)disabled()}){
+        Icon(Icons.Rounded.Add,stringResource(R.string.carluz_finance_add))
+    }
+}
+
+@Composable
+internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedgerView,base:List<DriveRecord>,
+    categoryRows:List<DriveRecord>,busy:Boolean,failed:Boolean,blocked:Boolean=false,dismiss:()->Unit,
+    save:(FinanceLaunchMode,String,Map<String,Any>)->Unit){
+    val today=LocalDate.now()
+    val reduced=HomeAppearanceManager.isReducedMotionEffective(LocalContext.current)
+    var mode by rememberSaveable{mutableStateOf(request.mode)}
+    val banks=financeLaunchTargets(FinanceLaunchMode.PIX,view,base)
+    val cards=financeLaunchTargets(FinanceLaunchMode.CREDIT,view,base)
+    val cash=financeLaunchTargets(FinanceLaunchMode.TRANSFER,view,base)
+    var bankId by rememberSaveable{mutableStateOf(request.cashTarget.takeIf{v->banks.any{it.id==v}}.orEmpty())}
+    var cardId by rememberSaveable{mutableStateOf(request.cardTarget.takeIf{v->cards.any{it.id==v}}.orEmpty())}
+    var from by rememberSaveable{mutableStateOf(request.cashTarget.takeIf{v->cash.any{it.id==v}}.orEmpty())}
+    var to by rememberSaveable{mutableStateOf("")}
+    var value by rememberSaveable{mutableStateOf("")}
+    var title by rememberSaveable{mutableStateOf("")}
+    var day by rememberSaveable{mutableStateOf(today.toString())}
+    var cashIncome by rememberSaveable{mutableStateOf(false)}
+    var creditRefund by rememberSaveable{mutableStateOf(false)}
+    var installment by rememberSaveable{mutableStateOf(false)}
+    var count by rememberSaveable{mutableStateOf("2")}
+    var category by rememberSaveable{mutableStateOf(request.category)}
+    var tags by rememberSaveable{mutableStateOf("")}
+    val transfer=mode==FinanceLaunchMode.TRANSFER
+    val credit=mode==FinanceLaunchMode.CREDIT
+    val split=credit&&installment&&!creditRefund
+    val selected=if(credit)cards.firstOrNull{it.id==cardId} else banks.firstOrNull{it.id==bankId}
+    val categories=financeCategories(categoryRows,view.postings,selected?.wallet?:FinanceWallet.PERSONAL).filterNot{it.archived}
+    val cents=financeCents(value)
+    val date=parseFinanceDate(day)
+    val portions=if(split&&cents!=null)financeLaunchInstallmentAmounts(cents,count.toIntOrNull()?:0)else emptyList()
+    val firstCycle=if(split&&date!=null&&selected!=null)financeInvoiceMonth(date,selected.number("closing").toInt())else null
+    val impacts=if(!transfer&&!split&&selected!=null&&cents!=null&&date!=null)
+        financePaidCreditImpacts(view,null,selected.id,date,cents*(if(if(credit)creditRefund else cashIncome)1 else -1),today)else emptyList()
+    val impactKey=financeCreditKey(impacts)
+    var confirmedCorrection by remember(impactKey){mutableStateOf(false)}
+    val valid= !blocked&&cents!=null&&date!=null&&(impacts.isEmpty()||confirmedCorrection)&&when{
+        transfer->date<=today&&from!=to&&cash.any{it.id==from}&&cash.any{it.id==to}
+        else->selected!=null&&title.isNotBlank()&&categories.any{it.name==category}&&parseFinanceTags(tags)!=null&&
+            (!split||(date<=today&&portions.isNotEmpty()&&firstCycle!=null&&firstCycle.plusMonths(portions.size.toLong()-1)<=YearMonth.of(2099,12)))
+    }
+    val currency=remember{NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"))}
+    val transferTitle=stringResource(R.string.carluz_fin_ledger_transfer)
+    FinanceEditorFrame(fullScreen=true,busy=busy,onDismissRequest=dismiss,title={Text(stringResource(R.string.carluz_finance_add))},
+        text={
+            Column(Modifier.fillMaxWidth()){
+                FinanceSectionStrip(FinanceLaunchMode.entries.map{stringResource(it.label)},mode.ordinal,reduced){index->
+                    if(!busy)mode=FinanceLaunchMode.entries[index]
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    OutlinedTextField(value,{value=it.take(24)},enabled=!busy,singleLine=true,
+                        modifier=Modifier.fillMaxWidth().testTag("finance-launch-amount"),
+                        textStyle=MaterialTheme.typography.headlineMedium,
+                        label={Text(stringResource(if(split)R.string.carluz_fin_ledger_total else R.string.carluz_finance_amount))},
+                        isError=value.isNotBlank()&&cents==null,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
+                    if(transfer){
+                        FinanceAccountPicker(R.string.carluz_fin_ledger_from,from,cash,banks,base){from=it;if(to==it)to=""}
+                        FinanceAccountPicker(R.string.carluz_fin_ledger_to,to,cash.filter{it.id!=from},banks,base){to=it}
+                    }else{
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            FilterChip(if(credit)!creditRefund else !cashIncome,
+                                {if(credit)creditRefund=false else cashIncome=false},
+                                {Text(stringResource(R.string.carluz_finance_expense))},enabled=!busy)
+                            FilterChip(if(credit)creditRefund else cashIncome,
+                                {if(credit){creditRefund=true;installment=false}else cashIncome=true},
+                                {Text(stringResource(if(credit)R.string.carluz_fin_launch_refund else R.string.carluz_finance_income))},enabled=!busy)
+                        }
+                        if(credit)FinanceAccountPicker(R.string.carluz_finance_cards,cardId,cards,banks,base){cardId=it}
+                        else FinanceAccountPicker(R.string.carluz_finance_bank,bankId,banks,banks,base){bankId=it}
+                        if(credit&&!creditRefund){
+                            Row(Modifier.fillMaxWidth().testTag("finance-launch-installment"),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                                Text(stringResource(R.string.carluz_fin_launch_split))
+                                Switch(checked=installment,onCheckedChange={installment=it},enabled=!busy)
+                            }
+                            if(split){
+                                OutlinedTextField(count,{count=it.filter(Char::isDigit).take(3)},enabled=!busy,
+                                    label={Text(stringResource(R.string.carluz_fin_ledger_count))},
+                                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,
+                                    modifier=Modifier.fillMaxWidth().testTag("finance-launch-count"))
+                                if(portions.isNotEmpty()){
+                                    val preview=portions.groupingBy{it}.eachCount().entries.joinToString(" + "){(p,n)->"$n × ${currency.format(BigDecimal.valueOf(p,2))}"}
+                                    Text(preview,style=MaterialTheme.typography.titleMedium,modifier=Modifier.testTag("finance-launch-split-preview"))
+                                }
+                            }
+                        }
+                        OutlinedTextField(title,{title=it.take(200)},enabled=!busy,singleLine=true,
+                            label={Text(stringResource(R.string.carluz_finance_title))},modifier=Modifier.fillMaxWidth())
+                        FinancePicker(R.string.carluz_fin_ledger_category,category,categories.map{it.name to it.label}){category=it}
+                        OutlinedTextField(tags,{tags=it},enabled=!busy,label={Text(stringResource(R.string.carluz_fin_tags))},
+                            isError=parseFinanceTags(tags)==null,modifier=Modifier.fillMaxWidth())
+                    }
+                    TravelDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth())
+                    if((transfer&&cash.size<2)||(!transfer&&(if(credit)cards else banks).isEmpty()))
+                        Text(stringResource(R.string.carluz_fin_launch_no_accounts),color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(impacts.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(confirmedCorrection,{confirmedCorrection=it},enabled=!busy)
+                        Text(stringResource(R.string.carluz_fin_paid_correction)+"\n"+impacts.joinToString("\n"){it.title+" "+it.cycle+" · "+moneyInput(-it.remaining)})
+                    }
+                    if(failed||blocked)Text(stringResource(if(blocked)R.string.carluz_fin_ledger_incomplete else R.string.carluz_finance_save_error),color=MaterialTheme.colorScheme.error)
+                }
+            }
+        },confirmButton={
+            FinanceConfirmAction(fullScreen=true,enabled=valid&&!busy,onClick={
+                if(valid&&!busy&&cents!=null&&date!=null){
+                    val kind=when{transfer->"financeTransfer";split->"financeInstallment";else->"financeWalletEntry"}
+                    val data:Map<String,Any> = when{
+                        transfer->mapOf("from" to from,"to" to to,"day" to day,"cents" to cents.toString(),"title" to transferTitle)
+                        split->mapOf("cardId" to cardId,"day" to day,"firstCycle" to firstCycle.toString(),"count" to portions.size.toString(),"cents" to cents.toString(),"title" to title.trim(),"category" to category,"__tags" to tags)
+                        else->mapOf("title" to title.trim(),"target" to selected!!.id,"day" to day,"cents" to cents.toString(),
+                            "direction" to if(if(credit)creditRefund else cashIncome)"income" else "expense","__category" to category,"__tags" to tags)
+                    }
+                    save(mode,kind,if(impacts.isNotEmpty()&&confirmedCorrection)data+("__paidCorrection" to impactKey)else data)
+                }
+            })
+        },dismissButton={})
 }
 
 @Composable
