@@ -35,6 +35,24 @@ class FinanceLedgerTest {
         assertEquals(FinanceBrand.MERCADO_PAGO,FinanceBrand.infer("financeBank","Mercado Pago"))
     }
 
+    @Test fun activeCashScopeExcludesArchivedBanksAndTheirPocketsButPreservesHistory(){
+        val a=bank("Active","633255");val b=bank("Archived","-250020");val p=pocket(b)
+        val activeEntry=DriveOp.create("financeWalletEntry",data=mapOf("wallet" to "personal","target" to a.op.entityId,"title" to "Active expense","day" to "2026-12-20","direction" to "expense","cents" to "1000"),financeCategory="Saúde")
+        val archivedEntry=DriveOp.create("financeWalletEntry",data=activeEntry.data!!+("target" to b.op.entityId),financeCategory="Saúde")
+        val archived=DriveOp.create(b.op.kind,b.op.entityId,listOf(b.op.opId),b.op.data,financeArchived=true)
+        val records=listOf(a,b,p,record(activeEntry),record(archivedEntry),record(archived))
+        val view=projectFinanceLedger(records,emptyList());val month=YearMonth.from(today)
+        assertFalse(view.blocked)
+        assertEquals(setOf(a.op.entityId),activeLedgerCashIds(view,records))
+        assertEquals(FinanceCashBook(632255,0,1000),scopedLedgerCashBook(view,today,month,activeLedgerCashIds(view,records)))
+        assertEquals(2,view.postings.size)
+        assertEquals(-251020L,ledgerBalance(view.banks.first{it.id==b.op.entityId},view,today))
+        val restored=records+record(DriveOp.create(b.op.kind,b.op.entityId,listOf(archived.opId),b.op.data,financeArchived=false))
+        val restoredView=projectFinanceLedger(restored,emptyList())
+        assertEquals(setOf(a.op.entityId,b.op.entityId,p.op.entityId),activeLedgerCashIds(restoredView,restored))
+        assertEquals(FinanceCashBook(381235,0,2000),scopedLedgerCashBook(restoredView,today,month,activeLedgerCashIds(restoredView,restored)))
+    }
+
     @Test fun webTagEditArchiveAndClosingParity(){
         val a=bank("Nu","10000");val b=bank("Nu","20000");val c=card(a)
         val entry=DriveOp.create("financeWalletEntry",data=mapOf("wallet" to "personal","target" to a.op.entityId,"title" to "Compra","day" to "2026-12-20","direction" to "expense","cents" to "1000"),financeCategory="Saúde",financeTags=listOf("Viagem","Natal"))

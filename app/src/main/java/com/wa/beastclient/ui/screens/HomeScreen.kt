@@ -2234,6 +2234,7 @@ fun HomeScreen(
                                 if (currentTab == CAJUZ_FINANCE_TAB_ID) CajuzFinanceScreen(
                                     followUpAccount.orEmpty(), pinAccountGeneration, contentBottomPad, financeMonth,
                                     onManage = { financeProfileTarget = it; openIntegrationProfile(SettingsCategory.FINANCE) },
+                                    editorSurface = effectiveAppSurface,
                                 ) { openIntegrationProfile(SettingsCategory.GOOGLE) }
                             }
 

@@ -146,7 +146,8 @@ class FinanceAppearanceTest {
         }
         for(index in labels.indices){
             ui.onNodeWithContentDescription(labels[index]).assertIsDisplayed().performClick().assertIsOn()
-            ui.onNodeWithText(labels[index]).assertIsDisplayed()
+            if(index==0)ui.onNodeWithText(labels[index]).assertDoesNotExist()
+            else ui.onNodeWithText(labels[index]).assertIsDisplayed()
             ui.onNodeWithText("body-$index").assertExists()
             labels.filterIndexed{i,_->i!=index}.forEach{other->
                 ui.onNodeWithContentDescription(other).assertIsOff()
@@ -230,6 +231,23 @@ class FinanceAppearanceTest {
             ui.onNodeWithText(label).performClick().assertIsSelected()
             ui.onNodeWithText("section-"+section.name).assertExists()
         }
+    }
+
+    @Test fun editorUsesHomeSurfaceInsteadOfMaterialDialogSurface(){
+        val home=Color(0xFF101318)
+        var actual=Color.Unspecified
+        ui.setContent{
+            WuppTheme(themeMode=WuppThemeMode.AMOLED,useSystemFont=true,assetManager=LocalContext.current.assets){
+                CompositionLocalProvider(LocalFinanceEditorBackground provides home){
+                    FinanceEditorFrame(true,false,{},title={Text("Editor")},text={
+                        actual=financeEditorBackground()
+                        Text("Field")
+                    },confirmButton={},dismissButton={})
+                }
+            }
+        }
+        ui.onNodeWithText("Field").assertIsDisplayed()
+        ui.runOnIdle{assertEquals(home,actual)}
     }
 
     @Test fun fullScreenEditorKeepsSaveAndBackVisibleWhileContentScrolls(){

@@ -53,6 +53,7 @@ import com.wa.beastclient.domain.google.*
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.ui.components.CajuzFab
 import com.wa.beastclient.ui.components.cajuzFabInset
+import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.contrastingContentColor
 import com.wa.beastclient.ui.theme.paletteContrast
 import kotlinx.coroutines.CancellationException
@@ -68,11 +69,18 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 
+internal val LocalFinanceEditorBackground = compositionLocalOf { Color.Unspecified }
+
 @Composable
-internal fun CajuzFinanceScreen(account: String, generation: Long, bottom: Dp, monthState: MutableState<YearMonth>, managementOnly: Boolean = false, managementStart: FinanceManagementSection = FinanceManagementSection.BANKS, onManage: (FinanceManagementSection) -> Unit = {}, onGoogle: () -> Unit) {
+internal fun financeEditorBackground(): Color = LocalFinanceEditorBackground.current.takeUnless { it == Color.Unspecified } ?: LocalWaColors.current.appSurface
+
+@Composable
+internal fun CajuzFinanceScreen(account: String, generation: Long, bottom: Dp, monthState: MutableState<YearMonth>, managementOnly: Boolean = false, managementStart: FinanceManagementSection = FinanceManagementSection.BANKS, onManage: (FinanceManagementSection) -> Unit = {}, editorSurface: Color = LocalWaColors.current.appSurface, onGoogle: () -> Unit) {
+    CompositionLocalProvider(LocalFinanceEditorBackground provides editorSurface) {
     GoogleDriveEntry(account, generation, false, bottom, onGoogle, finance = true, financeMonth = monthState, financeManagement = managementOnly, financeManagementStart = managementStart, onFinanceManage = onManage) {
         Text(stringResource(R.string.carluz_finance_connect), Modifier.padding(16.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     }
 }
 
@@ -204,7 +212,8 @@ internal fun FinancePersonalPane(
     fun categoryLabel(name: String?, wallet: FinanceWallet?): String? =
         name?.let { financeCategories(categoryRows,view.postings,wallet?:FinanceWallet.PERSONAL).firstOrNull { c -> c.name==it }?.label ?: it }
     val today = LocalDate.now()
-    val cashBook = ledgerCashBook(view,today,month)
+    val activeCashIds = activeLedgerCashIds(view,base)
+    val cashBook = scopedLedgerCashBook(view,today,month,activeCashIds)
     val cardIds = cards.map { it.id }.toSet()
     val pending = loaded?.let { (it.base+it.old+it.ledger+it.categories).any { r -> r.pending } }==true
     val categoryConflict = runCatching { financeHasConflicts(categoryRows) }.getOrDefault(true)
@@ -346,14 +355,14 @@ internal fun FinancePersonalPane(
     LaunchedEffect(activeTab,overview,bankId,cardId,management){listState.scrollToItem(0)}
     // Keep the animation above the lazy list: scrolling or a sync banner must not recreate it.
     val uncategorized=stringResource(R.string.carluz_fin_ledger_uncategorized)
-    val cashIds=(banks+pockets).map{it.id}.toSet()
+    val cashIds=activeCashIds
     val spending=view.postings.filter{it.target in cashIds&&!it.transfer&&!it.payment&&it.day<=today&&YearMonth.from(it.day)==month}
         .groupBy{categoryLabel(it.category,it.wallet)?:uncategorized}
         .map{(label,rows)->label to -rows.sumOf{it.signed}}
         .filter{it.second>0}
         .sortedWith(compareByDescending<Pair<String,Long>>{it.second}.thenBy{it.first})
     val spendingSweep=rememberFinanceCategorySweep(month,spending,reducedMotion)
-    val chartCards=if(card==null)cards else listOf(card)
+    val chartCards=if(card==null)activeCards else listOf(card)
     val cardCategoryValues=chartCards.flatMap{c->ledgerInvoice(view,c,displayedFinanceCycle(c,month,today),today).purchases}.filter{matchesTag(it.source)}.groupBy{it.category?:"uncategorized:*"}.map{(category,rows)->category to -rows.sumOf{it.signed}}.filter{it.second>0}.sortedWith(compareByDescending<Pair<String,Long>>{it.second}.thenBy{it.first})
     val cardCategorySweep=rememberFinanceCategorySweep(month,cardCategoryValues,reducedMotion)
     Column(Modifier.fillMaxSize()) {
@@ -406,7 +415,7 @@ internal fun FinancePersonalPane(
                     }
                     FinanceManagementSection.ARCHIVED -> {
                         if(targets.none(::archived))item{FinanceEmpty(R.string.carluz_finance_empty)}
-                                items(targets.filter(::archived),key={it.id}){t->ListItem(headlineContent={Text(t.title)},supportingContent={if(t.kind=="financeCard"){val cycle=displayedFinanceCycle(t,month,today);val bill=ledgerInvoice(view,t,cycle,today);if(bill.remaining>0)TextButton(enabled=activeBanks.isNotEmpty(),onClick={startLedger(LedgerEditor("financePayment",target=t.id,cycle=cycle))}){Text(stringResource(R.string.carluz_fin_ledger_pay_invoice)+" · "+amount(bill.remaining))}}},trailingContent={IconButton(onClick={start(t.kind,t,t.field("bankId"))}){Icon(Icons.Rounded.Edit,stringResource(R.string.carluz_finance_edit))}})}
+                                items(targets.filter(::archived),key={it.id}){t->ListItem(headlineContent={Text(t.title)},supportingContent={if(t.kind!="financeCard")Text(amount(ledgerBalance(t,view,today))) else{val cycle=displayedFinanceCycle(t,month,today);val bill=ledgerInvoice(view,t,cycle,today);if(bill.remaining>0)TextButton(enabled=activeBanks.isNotEmpty(),onClick={startLedger(LedgerEditor("financePayment",target=t.id,cycle=cycle))}){Text(stringResource(R.string.carluz_fin_ledger_pay_invoice)+" · "+amount(bill.remaining))}}},trailingContent={IconButton(onClick={start(t.kind,t,t.field("bankId"))}){Icon(Icons.Rounded.Edit,stringResource(R.string.carluz_finance_edit))}})}
                     }
                 }else when(activeTab){
                     FinanceTab.OVERVIEW->{
@@ -435,19 +444,13 @@ internal fun FinancePersonalPane(
                             else->{
                                 if(loaded!=null)item(key="finance-overview-charts"){
                                     FinanceCashOverview(cashBook,::amount)
-                                    val archivedBalance=banks.filter(::archived).sumOf{ledgerBalance(it,view,today)}
-                                    if(archivedBalance!=0L)Text(stringResource(R.string.carluz_fin_archived_balance,amount(archivedBalance)),style=MaterialTheme.typography.bodySmall)
-                                    val confirmed=view.confirmations.map(::confirmationKey).toSet()
-                                    val future=view.recurring.filter{r->activeTargets.any{it.id==r.ledgerField("target")}}.flatMap{r->financeOccurrenceDays(r,month).filter{r.entityId+"|"+it !in confirmed}.map{r to it}+listOfNotNull(nextFinanceOccurrence(r,month,confirmed)?.let{r to it})}.sortedBy{it.second}
-                                    if(future.isNotEmpty())Text(stringResource(R.string.carluz_fin_ledger_planned),style=MaterialTheme.typography.titleSmall)
-                                    future.forEach{(r,d)->Text(d.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))+" · "+r.ledgerField("title")+" · "+amount(r.ledgerField("cents").toLong()),Modifier.clickable{month=YearMonth.from(d);selectOverview("recurrences")},style=MaterialTheme.typography.bodyMedium)}
                                     if(spending.isNotEmpty()){Spacer(Modifier.height(8.dp));FinanceCategoryBars(spending,::amount,spendingSweep)}
                                 }
                                 if(activePockets.isNotEmpty())item{Text(stringResource(R.string.carluz_finance_pockets),style=MaterialTheme.typography.titleMedium)}
                                 items(activePockets,key={"overview-pocket-"+it.id}){p->val balance=ledgerBalance(p,view,today);val goal=financeGoal(p,base);Surface(onClick={onManage(FinanceManagementSection.POCKETS)},shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainer){Column(Modifier.fillMaxWidth().padding(14.dp)){Text(p.title);Text(amount(balance));if(goal>0){Text(stringResource(R.string.carluz_fin_ledger_goal_amount,amount(goal)));LinearProgressIndicator(progress={(balance.toDouble()/goal).toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())}}}}
-                                item{Text(stringResource(R.string.carluz_finance_banks),style=MaterialTheme.typography.titleMedium)}
+                                if(activeBanks.isNotEmpty())item{Text(stringResource(R.string.carluz_finance_banks),style=MaterialTheme.typography.titleMedium)}
                                 items(activeBanks,key={it.id}){b->FinanceBankRow(b,amount(ledgerBalance(b,view,today)),base){selectTab(FinanceTab.STATEMENT);bankId=b.id;targetFilter=""}}
-                                item{Text(stringResource(R.string.carluz_finance_cards),style=MaterialTheme.typography.titleMedium)}
+                                if(activeCards.isNotEmpty())item{Text(stringResource(R.string.carluz_finance_cards),style=MaterialTheme.typography.titleMedium)}
                                 items(activeCards,key={it.id}){c->FinanceCardRow(c,targetName(c.field("bankId")).orEmpty(),::amount,base,view,today,month){selectTab(FinanceTab.CARDS);cardId=c.id}}
                             }
                         }
@@ -460,11 +463,11 @@ internal fun FinancePersonalPane(
                             item{Text(stringResource(R.string.carluz_finance_pockets),style=MaterialTheme.typography.titleMedium)}
                             items(activePockets.filter{it.field("bankId")==bank.id},key={it.id}){p->ListItem(headlineContent={Text(p.title)},trailingContent={Text(amount(ledgerBalance(p,view,today)))},modifier=Modifier.clickable{onManage(FinanceManagementSection.POCKETS)})}
                         }
-                        val cashIds=(banks+pockets).filter{bankId==null||it.id==bankId||it.field("bankId")==bankId}.map{it.id}.toSet()
+                        val cashIds=(activeBanks+activePockets).filter{bankId==null||it.id==bankId||it.field("bankId")==bankId}.map{it.id}.toSet()
                         val scopedIds=if(targetFilter.isNotEmpty())setOf(targetFilter) else cashIds
                         item{FinanceCashOverview(scopedLedgerCashBook(view,today,month,scopedIds,targetFilter.isNotEmpty()),::amount)}
                         val seen=mutableSetOf<String>()
-                        val rows=view.postings.filter{it.target !in cardIds&&YearMonth.from(it.day)==month&&(bankId==null||it.target in cashIds)&&(targetFilter.isEmpty()||targetFilter==it.target)&&(categoryFilter.isEmpty()||categoryFilter==it.category)&&matchesTag(it.source)}
+                        val rows=view.postings.filter{it.target !in cardIds&&YearMonth.from(it.day)==month&&(it.target in cashIds||bankId==null&&it.target.isEmpty())&&(targetFilter.isEmpty()||targetFilter==it.target)&&(categoryFilter.isEmpty()||categoryFilter==it.category)&&matchesTag(it.source)}
                             .filter{!it.transfer||it.pairedTarget !in cashIds||targetFilter.isNotEmpty()||seen.add(it.source.entityId)}.sortedByDescending{it.day}
                         rows.groupBy{it.day}.forEach{(day,group)->
                             item(key="cash-day-$day"){FinanceDayHeading(day,uiLocale)}
@@ -486,7 +489,7 @@ internal fun FinancePersonalPane(
                             onCard={cardId=it.ifEmpty{null};bankId=null;targetFilter="";categoryFilter=""},
                             onCategory={categoryFilter=it},onAdd=null,selectedTag=tagFilter,tagOptions=tagOptions.map{financeTagKey(it) to it},onTag={tagFilter=it})}
                         if(categoryFilter.isNotEmpty()||tagFilter.isNotEmpty())item{FinanceActiveFilters(listOfNotNull(categories.firstOrNull{it.name==categoryFilter}?.label,tagOptions.firstOrNull{financeTagKey(it)==tagFilter})){categoryFilter="";tagFilter=""}}
-                        val selectedCards=if(card==null)cards else cards.filter{it.id==card.id}
+                        val selectedCards=if(card==null)activeCards else listOf(card)
                         val bills=selectedCards.map{it to ledgerInvoice(view,it,displayedFinanceCycle(it,month,today),today)}
                         if(card!=null){
                             val cycle=displayedFinanceCycle(card,month,today)
@@ -626,7 +629,6 @@ private fun FinanceCashOverview(cash: FinanceCashBook, amount: (Long) -> String)
             Text(stringResource(R.string.carluz_finance_bank_balance),style=MaterialTheme.typography.labelLarge,color=colors.onSurfaceVariant)
             Text(amount(cash.currentBankBalance),style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
             HorizontalDivider(color=colors.outlineVariant.copy(alpha=.5f))
-            Text(stringResource(R.string.carluz_finance_cash_activity),style=MaterialTheme.typography.titleSmall)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(18.dp)){
                 listOf(Triple(R.string.carluz_finance_income,cash.income,colors.primary),Triple(R.string.carluz_finance_expense,cash.expense,colors.error)).forEach{(label,cents,color)->
                     val ratio by animateFloatAsState((cents/largest).toFloat().coerceIn(0f,1f),tween(420),label="cash-bar")
@@ -720,7 +722,7 @@ internal fun FinanceEditorFrame(
         dismissOnClickOutside=false,dismissOnBackPress=!busy
     )){
         Surface(Modifier.fillMaxSize().testTag("finance-fullscreen-editor"),
-            color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface){
+            color=financeEditorBackground(),contentColor=MaterialTheme.colorScheme.onSurface){
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
                 Row(Modifier.fillMaxWidth().padding(start=4.dp,end=16.dp,top=4.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick=onDismissRequest,enabled=!busy){
@@ -922,7 +924,8 @@ internal fun FinanceOverviewToolbar(selected:Int,reducedMotion:Boolean,onSelect:
     val scheme=MaterialTheme.colorScheme
     // Match the account/card filter row: the current section name at left, circular icon controls at right.
     Row(Modifier.fillMaxWidth().selectableGroup(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-        Text(stringResource(labels[current]),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+        if(current==0)Spacer(Modifier.weight(1f))
+        else Text(stringResource(labels[current]),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
         labels.forEachIndexed{index,label->
             val active=index==current
             val fill by animateColorAsState(if(active)scheme.secondaryContainer else scheme.surfaceContainer,
