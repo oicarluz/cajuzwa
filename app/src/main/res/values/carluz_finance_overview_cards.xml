@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_fin_overview_card_column">Card</string>
+    <string name="carluz_fin_overview_invoice_column">Invoice</string>
+    <string name="carluz_fin_overview_available_column">Available</string>
+    <string name="carluz_fin_overview_expanded">Expanded</string>
+    <string name="carluz_fin_overview_collapsed">Collapsed</string>
+    <string name="carluz_fin_overview_expand">Show details</string>
+    <string name="carluz_fin_overview_collapse">Hide details</string>
+    <string name="carluz_fin_overview_limit">Limit</string>
+    <string name="carluz_fin_overview_used">Used</string>
+    <string name="carluz_fin_overview_closing">Closes</string>
+    <string name="carluz_fin_overview_due">Due</string>
+    <string name="carluz_fin_overview_paid">Paid</string>
+    <string name="carluz_fin_overview_invoice_total">Invoice total</string>
+    <string name="carluz_fin_overview_statement">View statement</string>
+</resources>

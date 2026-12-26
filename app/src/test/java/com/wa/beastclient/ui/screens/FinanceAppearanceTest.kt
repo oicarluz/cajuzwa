@@ -46,6 +46,66 @@ import java.util.Locale
 class FinanceAppearanceTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun overviewCardListUsesExpandableRowsInDarkMode() = checkExpandableCards(WuppThemeMode.AMOLED)
+    @Test fun overviewCardListUsesExpandableRowsInLightMode() = checkExpandableCards(WuppThemeMode.LIGHT)
+
+    private fun checkExpandableCards(mode:WuppThemeMode){
+        val ctx=RuntimeEnvironment.getApplication()
+        val first=FinanceOverviewCardSummary("bb","Banco do Brasil","R$ 6,50","R$ 9.893,50",
+            "R$ 9.900,00","R$ 6,50","R$ 0,00","R$ 6,50","30/12","10/01",.0007f)
+        val second=FinanceOverviewCardSummary("nu","Nu PJ","R$ 523,24","R$ 329,04",
+            "R$ 2.800,00","R$ 2.470,96","R$ 100,00","R$ 623,24","04/01","11/01",.8825f)
+        var opened:String?=null
+        var bg=Color.Unspecified
+        ui.setContent{
+            WuppTheme(themeMode=mode,useSystemFont=true,assetManager=LocalContext.current.assets){
+                var expanded by remember{mutableStateOf<String?>(null)}
+                bg=MaterialTheme.colorScheme.surfaceContainer
+                Column(Modifier.fillMaxSize().padding(horizontal=16.dp)){
+                    FinanceOverviewCardList(listOf(first,second),expanded,true,
+                        onExpand={expanded=if(expanded==it)null else it},
+                        onStatement={opened=it},badge={Box(Modifier.size(39.dp,36.dp))})
+                }
+            }
+        }
+        ui.onNodeWithText(ctx.getString(R.string.carluz_fin_overview_invoice_column)).assertIsDisplayed()
+        ui.onNodeWithText(ctx.getString(R.string.carluz_fin_overview_available_column)).assertIsDisplayed()
+        ui.onNodeWithTag("finance-overview-details-bb").assertDoesNotExist()
+        ui.onNodeWithTag("finance-overview-details-nu").assertDoesNotExist()
+        for(value in listOf(first.invoice,first.available,second.invoice,second.available)){
+            val layouts=mutableListOf<TextLayoutResult>()
+            ui.onNodeWithText(value,useUnmergedTree=true).assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult){it(layouts)}
+            assertFalse(value,layouts.single().hasVisualOverflow)
+        }
+        val inks=mutableListOf<TextLayoutResult>()
+        ui.onNodeWithText(second.available,useUnmergedTree=true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult){it(inks)}
+        assertTrue(paletteContrast(inks.single().layoutInput.style.color,bg)>=4.5f)
+        ui.onNodeWithTag("finance-overview-card-bb").assertHasClickAction().performClick()
+        ui.onNodeWithTag("finance-overview-details-bb").assertIsDisplayed()
+        ui.onNodeWithTag("finance-overview-card-nu").performClick()
+        ui.onNodeWithTag("finance-overview-details-bb").assertDoesNotExist()
+        ui.onNodeWithTag("finance-overview-details-nu").assertIsDisplayed()
+        ui.onNodeWithText(second.paid,useUnmergedTree=true).assertIsDisplayed()
+        ui.onNodeWithText(second.total,useUnmergedTree=true).assertIsDisplayed()
+        ui.onNodeWithText(second.due,useUnmergedTree=true).assertIsDisplayed()
+        ui.onNodeWithTag("finance-overview-statement-nu").performClick()
+        ui.runOnIdle{assertEquals("nu",opened)}
+        ui.onNodeWithTag("finance-overview-card-nu").performClick()
+        ui.onNodeWithTag("finance-overview-details-nu").assertDoesNotExist()
+    }
+
+    @Test fun overviewCardNamesOmitDuplicateNetworkButKeepDistinctCards(){
+        val titles=financeOverviewCardNames(listOf("bb" to "Banco do Brasil - Visa","nu" to "Nu PJ - MasterCard","p" to "Pierre MasterCard"))
+        assertEquals("Banco do Brasil",titles["bb"])
+        assertEquals("Nu PJ",titles["nu"])
+        assertEquals("Pierre",titles["p"])
+        val duplicate=financeOverviewCardNames(listOf("1" to "Nu Visa","2" to "Nu Mastercard"))
+        assertEquals("Nu Visa",duplicate["1"])
+        assertEquals("Nu Mastercard",duplicate["2"])
+    }
+
     @Test fun statementTextAndMonthNavigationWorkInDarkMode() = checkStatement(WuppThemeMode.AMOLED)
     @Test fun statementTextAndMonthNavigationWorkInLightMode() = checkStatement(WuppThemeMode.LIGHT)
 

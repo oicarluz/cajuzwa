@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_fin_overview_card_column">Cartão</string>
+    <string name="carluz_fin_overview_invoice_column">Fatura</string>
+    <string name="carluz_fin_overview_available_column">Disponível</string>
+    <string name="carluz_fin_overview_expanded">Expandido</string>
+    <string name="carluz_fin_overview_collapsed">Recolhido</string>
+    <string name="carluz_fin_overview_expand">Mostrar detalhes</string>
+    <string name="carluz_fin_overview_collapse">Ocultar detalhes</string>
+    <string name="carluz_fin_overview_limit">Limite</string>
+    <string name="carluz_fin_overview_used">Usado</string>
+    <string name="carluz_fin_overview_closing">Fecha</string>
+    <string name="carluz_fin_overview_due">Vence</string>
+    <string name="carluz_fin_overview_paid">Pago</string>
+    <string name="carluz_fin_overview_invoice_total">Total da fatura</string>
+    <string name="carluz_fin_overview_statement">Ver extrato</string>
+</resources>

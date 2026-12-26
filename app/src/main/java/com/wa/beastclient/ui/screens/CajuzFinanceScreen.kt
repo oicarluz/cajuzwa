@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.screens
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -38,6 +39,10 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -142,6 +147,7 @@ internal fun FinancePersonalPane(
     var categoryEditor by remember(journal) { mutableStateOf<FinanceCategoryItem?>(null) }
     var addMenu by remember { mutableStateOf(false) }
     var month by monthState
+    var expandedOverviewCard by rememberSaveable(account,owner.subject,month.toString()){mutableStateOf<String?>(null)}
     val uiLocale = Locale.forLanguageTag("pt-BR")
     val currency = remember(uiLocale) { NumberFormat.getCurrencyInstance(uiLocale).apply { currency = java.util.Currency.getInstance("BRL") } }
     fun amount(value: Long) = currency.format(BigDecimal.valueOf(value, 2))
@@ -450,8 +456,35 @@ internal fun FinancePersonalPane(
                                 items(activePockets,key={"overview-pocket-"+it.id}){p->val balance=ledgerBalance(p,view,today);val goal=financeGoal(p,base);Surface(onClick={onManage(FinanceManagementSection.POCKETS)},shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainer){Column(Modifier.fillMaxWidth().padding(14.dp)){Text(p.title);Text(amount(balance));if(goal>0){Text(stringResource(R.string.carluz_fin_ledger_goal_amount,amount(goal)));LinearProgressIndicator(progress={(balance.toDouble()/goal).toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())}}}}
                                 if(activeBanks.isNotEmpty())item{Text(stringResource(R.string.carluz_finance_banks),style=MaterialTheme.typography.titleMedium)}
                                 items(activeBanks,key={it.id}){b->FinanceBankRow(b,amount(ledgerBalance(b,view,today)),base){selectTab(FinanceTab.STATEMENT);bankId=b.id;targetFilter=""}}
-                                if(activeCards.isNotEmpty())item{Text(stringResource(R.string.carluz_finance_cards),style=MaterialTheme.typography.titleMedium)}
-                                items(activeCards,key={it.id}){c->FinanceCardRow(c,targetName(c.field("bankId")).orEmpty(),::amount,base,view,today,month){selectTab(FinanceTab.CARDS);cardId=c.id}}
+                                if(activeCards.isNotEmpty()){
+                                    item{Text(stringResource(R.string.carluz_finance_cards),style=MaterialTheme.typography.titleMedium)}
+                                    item(key="finance-overview-card-list"){
+                                        val names=financeOverviewCardNames(activeCards.map{it.id to it.title})
+                                        val dateFormat=DateTimeFormatter.ofPattern("dd/MM",uiLocale)
+                                        val summaries=activeCards.map{c->
+                                            val bill=ledgerInvoice(view,c,displayedFinanceCycle(c,month,today),today)
+                                            val total=c.number("limit");val available=ledgerAvailable(view,c,today);val used=(total-available).coerceAtLeast(0)
+                                            FinanceOverviewCardSummary(c.id,names.getValue(c.id),amount(bill.remaining),amount(available),
+                                                amount(total),amount(used),amount(bill.paid),amount(bill.total),bill.close.format(dateFormat),bill.due.format(dateFormat),
+                                                if(total>0)(used.toDouble()/total).toFloat().coerceIn(0f,1f)else if(used>0)1f else 0f,available<0)
+                                        }
+                                        FinanceOverviewCardList(summaries,expandedOverviewCard,reducedMotion,
+                                            onExpand={id->expandedOverviewCard=if(expandedOverviewCard==id)null else id},
+                                            onStatement={id->selectTab(FinanceTab.CARDS);cardId=id},
+                                            badge={id->
+                                                activeCards.firstOrNull{it.id==id}?.let{c->
+                                                    val parent=banks.firstOrNull{it.id==c.field("bankId")}
+                                                    if(parent==null)FinanceAccountBadge(c,base,true)
+                                                    else Box(Modifier.size(39.dp,36.dp)){
+                                                        Box(Modifier.align(Alignment.TopStart)){FinanceAccountBadge(parent,base,true)}
+                                                        Box(Modifier.align(Alignment.BottomEnd).size(20.dp,15.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(3.dp))){
+                                                            FinanceBrandBadge(financeBrand(c,base),true,MaterialTheme.colorScheme.secondary,true)
+                                                        }
+                                                    }
+                                                }
+                                            })
+                                    }
+                                }
                             }
                         }
                     }
@@ -670,6 +703,118 @@ private fun FinanceBankRow(bank: FinanceItem, balance: String, base:List<DriveRe
         }
     }
 }
+// Overview only: the account/card management and statement keep their existing routes.
+internal data class FinanceOverviewCardSummary(
+    val id:String,val title:String,val invoice:String,val available:String,val limit:String,val used:String,
+    val paid:String,val total:String,val closing:String,val due:String,val fraction:Float,val overLimit:Boolean=false
+)
+
+internal fun financeOverviewCardNames(cards:List<Pair<String,String>>):Map<String,String>{
+    val suffix=Regex("\\s*[-–·]?\\s+(visa|mastercard|master|elo)$",RegexOption.IGNORE_CASE)
+    val simplified=cards.map{(id,title)->id to title.replace(suffix,"").trim().ifEmpty{title}}
+    val frequencies=simplified.groupingBy{it.second.lowercase(Locale.ROOT)}.eachCount()
+    return cards.zip(simplified).associate{(original,short)->
+        original.first to if(frequencies.getValue(short.second.lowercase(Locale.ROOT))==1)short.second else original.second
+    }
+}
+
+@Composable
+private fun FinanceOverviewUsageBar(fraction:Float,modifier:Modifier=Modifier){
+    val colors=MaterialTheme.colorScheme
+    Box(modifier.height(4.dp).background(colors.primary.copy(alpha=.35f),RoundedCornerShape(4.dp))){
+        if(fraction>0f)Box(Modifier.fillMaxWidth(fraction.coerceIn(0f,1f)).fillMaxHeight().background(colors.error,RoundedCornerShape(4.dp)))
+    }
+}
+
+@Composable
+internal fun FinanceOverviewCardList(cards:List<FinanceOverviewCardSummary>,expandedId:String?,reducedMotion:Boolean,
+    onExpand:(String)->Unit,onStatement:(String)->Unit,badge:@Composable (String)->Unit={}){
+    val colors=MaterialTheme.colorScheme
+    val muted=financeReadableInk(colors.onSurfaceVariant,colors.surfaceContainer,colors.onSurface)
+    val cardLabel=stringResource(R.string.carluz_fin_overview_card_column)
+    val invoiceLabel=stringResource(R.string.carluz_fin_overview_invoice_column)
+    val availableLabel=stringResource(R.string.carluz_fin_overview_available_column)
+    Surface(shape=RoundedCornerShape(18.dp),color=colors.surfaceContainer,contentColor=colors.onSurface,
+        modifier=Modifier.fillMaxWidth().testTag("finance-overview-card-list")){
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=10.dp)){
+            val compact=maxWidth>=300.dp&&LocalDensity.current.fontScale<=1.2f
+            Column(Modifier.fillMaxWidth()){
+                if(compact){
+                    Row(Modifier.fillMaxWidth().padding(vertical=11.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text(cardLabel,Modifier.weight(1.4f),style=MaterialTheme.typography.labelSmall,color=muted)
+                        Text(invoiceLabel,Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,color=muted,textAlign=TextAlign.End)
+                        Text(availableLabel,Modifier.weight(1.15f),style=MaterialTheme.typography.labelSmall,color=muted,textAlign=TextAlign.End)
+                        Spacer(Modifier.width(16.dp))
+                    }
+                }
+                cards.forEachIndexed{index,card->
+                    val expanded=expandedId==card.id
+                    val state=stringResource(if(expanded)R.string.carluz_fin_overview_expanded else R.string.carluz_fin_overview_collapsed)
+                    val action=stringResource(if(expanded)R.string.carluz_fin_overview_collapse else R.string.carluz_fin_overview_expand)
+                    val availableInk=financeReadableInk(if(card.overLimit)colors.error else colors.primary,colors.surfaceContainer,colors.onSurface)
+                    if(index>0||compact)HorizontalDivider(color=colors.outlineVariant.copy(alpha=.55f))
+                    Column(Modifier.fillMaxWidth().then(if(reducedMotion)Modifier else Modifier.animateContentSize(tween(180)))){
+                        if(compact){
+                            Row(Modifier.fillMaxWidth().heightIn(min=66.dp).testTag("finance-overview-card-"+card.id)
+                                .semantics{stateDescription=state}.clickable(onClickLabel=action){onExpand(card.id)}.padding(vertical=10.dp),
+                                horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
+                                Row(Modifier.weight(1.4f),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
+                                    badge(card.id)
+                                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                                        Text(card.title,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,maxLines=3,overflow=TextOverflow.Ellipsis)
+                                        FinanceOverviewUsageBar(card.fraction,Modifier.fillMaxWidth())
+                                    }
+                                }
+                                Text(card.invoice,Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.End)
+                                Text(card.available,Modifier.weight(1.15f),style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,color=availableInk,textAlign=TextAlign.End)
+                                Icon(if(expanded)Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,null,tint=muted,modifier=Modifier.size(16.dp))
+                            }
+                        }else{
+                            Column(Modifier.fillMaxWidth().testTag("finance-overview-card-"+card.id).semantics{stateDescription=state}
+                                .clickable(onClickLabel=action){onExpand(card.id)}.padding(vertical=10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
+                                    badge(card.id);Text(card.title,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold)
+                                    Icon(if(expanded)Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,null,tint=muted,modifier=Modifier.size(20.dp))
+                                }
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                    Column(Modifier.weight(1f)){Text(invoiceLabel,style=MaterialTheme.typography.labelSmall,color=muted);Text(card.invoice,fontWeight=FontWeight.SemiBold)}
+                                    Column(Modifier.weight(1f),horizontalAlignment=Alignment.End){Text(availableLabel,style=MaterialTheme.typography.labelSmall,color=muted);Text(card.available,color=availableInk,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.End)}
+                                }
+                                FinanceOverviewUsageBar(card.fraction,Modifier.fillMaxWidth())
+                            }
+                        }
+                        if(expanded){
+                            Surface(shape=RoundedCornerShape(13.dp),color=colors.surfaceVariant,contentColor=colors.onSurface,
+                                modifier=Modifier.fillMaxWidth().padding(bottom=8.dp).testTag("finance-overview-details-"+card.id)){
+                                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+                                    val detailMuted=financeReadableInk(colors.onSurfaceVariant,colors.surfaceVariant,colors.onSurface)
+                                    listOf(
+                                        listOf(R.string.carluz_fin_overview_limit to card.limit,R.string.carluz_fin_overview_used to card.used),
+                                        listOf(R.string.carluz_fin_overview_closing to card.closing,R.string.carluz_fin_overview_due to card.due),
+                                        listOf(R.string.carluz_fin_overview_paid to card.paid,R.string.carluz_fin_overview_invoice_total to card.total)
+                                    ).forEachIndexed{idx,pair->
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                            pair.forEach{(label,value)->Column(Modifier.weight(1f)){
+                                                Text(stringResource(label),style=MaterialTheme.typography.labelSmall,color=detailMuted)
+                                                Text(value,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold)
+                                            }}
+                                        }
+                                        if(idx==0)FinanceOverviewUsageBar(card.fraction,Modifier.fillMaxWidth())
+                                    }
+                                    TextButton(onClick={onStatement(card.id)},modifier=Modifier.align(Alignment.End).testTag("finance-overview-statement-"+card.id)){
+                                        Text(stringResource(R.string.carluz_fin_overview_statement))
+                                        Spacer(Modifier.width(4.dp));Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight,null,modifier=Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun FinanceCardRow(card: FinanceItem, bank: String, amount: (Long) -> String, base:List<DriveRecord>,view:FinanceLedgerView,today:LocalDate,month:YearMonth, open: () -> Unit) {
     Surface(onClick = open, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer,
