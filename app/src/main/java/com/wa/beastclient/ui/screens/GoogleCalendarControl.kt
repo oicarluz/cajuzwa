@@ -39,10 +39,19 @@ internal fun GoogleCalendarControl(
     setCreating: (Boolean) -> Unit,
     onReady: (Boolean) -> Unit,
     onOpenGoogleSettings: () -> Unit = {},
+    onRefreshResult: (Int, AgendaSyncResult) -> Unit = { _, _ -> },
+    onLoading: (Boolean) -> Unit = {},
     onEvents: (List<CajuzCalendarEvent>) -> Unit,
 ) {
     val context = LocalContext.current
-    val activity = remember(context) { context.googleActivity() } ?: return
+    val activity = remember(context) { context.googleActivity() }
+    if (activity == null) {
+        LaunchedEffect(show, refresh) {
+            onLoading(false)
+            if (show) onRefreshResult(refresh, AgendaSyncResult.FAILURE)
+        }
+        return
+    }
     val auth = remember(activity) { GoogleAccess(activity) }
     val api = remember { GoogleCalendarApi() }
     val coroutine = rememberCoroutineScope()
@@ -60,20 +69,29 @@ internal fun GoogleCalendarControl(
         val current = config.owner
         return auth.verified(auth.request(GoogleModule.CALENDAR, current), current)
     }
-    LaunchedEffect(binding, show) {
-        if (show) {
-            try {
-                val config = binding.settings()
-                val selected = config?.takeIf { GoogleModule.CALENDAR in it.modules }?.calendar
-                if (calendar != selected) { calendar = selected; etags = emptyMap(); onEvents(emptyList()) }
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { error = true }
+    // Read binding and occurrences in a single cancellable refresh. An empty result is
+    // still a successful response, while a missing source is not a success on its own.
+    LaunchedEffect(binding, show, selectedDay, today, zone, refresh, changed) {
+        if (!show) {
+            onLoading(false)
+            return@LaunchedEffect
         }
-    }
-    LaunchedEffect(calendar, selectedDay, today, zone, refresh, changed) {
-        val chosen = calendar ?: return@LaunchedEffect
+        val nonce = refresh
+        onLoading(true)
         error = false
         try {
+            val config = binding.settings()
+            val selected = config?.takeIf { GoogleModule.CALENDAR in it.modules }?.calendar
+            if (calendar != selected) {
+                calendar = selected
+                etags = emptyMap()
+                onEvents(emptyList())
+            }
+            val chosen = selected
+            if (chosen == null) {
+                onRefreshResult(nonce, AgendaSyncResult.NO_SOURCE)
+                return@LaunchedEffect
+            }
             val verified = session()
             val begin = minOf(today, selectedDay.withDayOfMonth(1)).atStartOfDay(zone).toInstant()
             val end = maxOf(today.plusDays(30), selectedDay.withDayOfMonth(1).plusMonths(1)).atStartOfDay(zone).toInstant()
@@ -84,11 +102,15 @@ internal fun GoogleCalendarControl(
                 id to tag
             }.toMap()
             onEvents(rows.mapNotNull { googleOccurrence(it, zone, chosen) })
+            onRefreshResult(nonce, AgendaSyncResult.SUCCESS)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (e !is GoogleApiError || e.status in listOf(401, 403, 404, 410)) onEvents(emptyList())
             error = true
+            onRefreshResult(nonce, AgendaSyncResult.FAILURE)
+        } finally {
+            onLoading(false)
         }
     }
     LaunchedEffect(calendar, show) { onReady(show && calendar != null) }

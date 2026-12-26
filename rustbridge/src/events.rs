@@ -650,6 +650,23 @@ pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, cl
                 }),
             );
         }
+        Event::LockChatUpdate(lock) => {
+            // Missing optional fields are not unlock instructions.
+            if let Some(locked) = lock.action.locked {
+                let alt_jid = resolve_chat_alt_jid(&client, &lock.jid).await;
+                runtime.emit_json(
+                    "CHAT_META_UPDATE",
+                    json!({
+                        "kind": "CHAT_LOCK",
+                        "jid": canonical_jid_str(&lock.jid.to_string()),
+                        "altJid": alt_jid,
+                        "locked": locked,
+                        "timestamp": lock.action_timestamp.map(|at| at.as_millis()),
+                        "fromFullSync": lock.from_full_sync,
+                    }),
+                );
+            }
+        }
         Event::ArchiveUpdate(arch) => {
             let alt_jid = resolve_chat_alt_jid(&client, &arch.jid).await;
             runtime.emit_json(
@@ -1389,7 +1406,7 @@ async fn process_history_sync(runtime: Arc<BridgeRuntime>, lazy: LazyHistorySync
             "unreadCount": conv.unread_count,
             "markedUnread": conv.marked_as_unread.unwrap_or(false),
             "archived": conv.archived.unwrap_or(false),
-            "locked": conv.locked.unwrap_or(false),
+            "locked": conv.locked,
             "pinned": conv.pinned.unwrap_or(0),
             "muteEndTime": conv.mute_end_time.unwrap_or(0),
             "lastTimestampMs": conv.conversation_timestamp.map(|t| (t as i64) * 1000).unwrap_or(0),

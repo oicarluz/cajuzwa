@@ -602,6 +602,15 @@ open class MainActivity : FragmentActivity() {
                     key(activeAccountId, accountGeneration) {
                         var homeTab by rememberSaveable { mutableIntStateOf(0) }
                         var protectedChatJid by remember { mutableStateOf<String?>(null) }
+                        val routeLockedJids by vm.hiddenLockedJids.collectAsStateWithLifecycle()
+                        LaunchedEffect(currentChatJid, routeLockedJids, protectedChatsRevealed, protectedChatJid) {
+                            val jid = currentChatJid
+                            if (jid != null && jid in routeLockedJids &&
+                                !(protectedChatsRevealed && protectedChatJid == jid)
+                            ) {
+                                WuppBackStackOps.resetToHome(backStack)
+                            }
+                        }
                         LaunchedEffect(protectedChatsRevealed) {
                             if (!protectedChatsRevealed && protectedChatJid != null) {
                                 protectedChatJid = null

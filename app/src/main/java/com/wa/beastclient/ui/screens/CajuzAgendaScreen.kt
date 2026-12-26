@@ -98,6 +98,28 @@ import kotlinx.coroutines.delay
 private enum class AgendaSection { CALENDAR, TASKS }
 private class AgendaSectionSlide(val direction: Float)
 private data class AgendaRefresh(val nonce: Int = 0, val onlyCalendar: String? = null)
+
+/** A manual refresh is successful only when every relevant source has actually responded. */
+internal enum class AgendaSyncResult { NO_SOURCE, SUCCESS, FAILURE }
+internal data class AgendaSyncAttempt(
+    val nonce: Int,
+    val ical: AgendaSyncResult? = null,
+    val google: AgendaSyncResult? = null,
+) {
+    val finished get() = ical != null && google != null
+    val confirmed get() = finished && ical != AgendaSyncResult.FAILURE &&
+        google != AgendaSyncResult.FAILURE &&
+        (ical == AgendaSyncResult.SUCCESS || google == AgendaSyncResult.SUCCESS)
+}
+
+internal fun agendaIcalSyncResult(
+    outcomes: List<CajuzCalendarOutcome>, onlyCalendar: String?,
+): AgendaSyncResult = when {
+    outcomes.isEmpty() -> if (onlyCalendar == null) AgendaSyncResult.NO_SOURCE else AgendaSyncResult.FAILURE
+    onlyCalendar != null && outcomes.none { it.subscription.id == onlyCalendar } -> AgendaSyncResult.FAILURE
+    outcomes.any { it.failure != null || it.feed?.incomplete != false } -> AgendaSyncResult.FAILURE
+    else -> AgendaSyncResult.SUCCESS
+}
 private val calendarTints = listOf(0xFF567BB3, 0xFF388271, 0xFFAC6841, 0xFF8863AA, 0xFFB65B79, 0xFF668041, 0xFFAA862F, 0xFF597F8C)
 private val darkCalendarTints = listOf(0xFF8BAEE2, 0xFF74BBA7, 0xFFD39B72, 0xFFBB9BD7, 0xFFDF96B2, 0xFFA5BD77, 0xFFD3B36A, 0xFF8DB4C1)
 
@@ -171,6 +193,30 @@ private fun CajuzAgendaContent(
     var refreshing by remember(source) { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(AgendaRefresh()) }
     var handledRefresh by remember { mutableStateOf(0) }
+    var manualAttempt by remember(source) { mutableStateOf<AgendaSyncAttempt?>(null) }
+    var syncNotice by remember(source) { mutableStateOf(0) }
+    var googleLoading by remember { mutableStateOf(false) }
+    fun beginManualRefresh(onlyCalendar: String? = null) {
+        if (manualAttempt != null || refreshing || googleLoading) return
+        val next = refresh.nonce + 1
+        manualAttempt = AgendaSyncAttempt(next,
+            google = if (accountScope.isBlank()) AgendaSyncResult.NO_SOURCE else null)
+        refresh = AgendaRefresh(next, onlyCalendar)
+    }
+    fun reportIcal(nonce: Int, result: AgendaSyncResult) {
+        manualAttempt?.takeIf { it.nonce == nonce }?.let { manualAttempt = it.copy(ical = result) }
+    }
+    LaunchedEffect(manualAttempt, isActive, section) {
+        if (!isActive || section != AgendaSection.CALENDAR) {
+            manualAttempt = null
+            syncNotice = 0
+        } else {
+            manualAttempt?.takeIf { it.finished }?.let {
+                if (it.confirmed) syncNotice++
+                manualAttempt = null
+            }
+        }
+    }
     var showImportDetails by remember { mutableStateOf(false) }
     var showSyncStatus by remember(source) { mutableStateOf(false) }
     var retrying by remember { mutableStateOf<String?>(null) }
@@ -183,8 +229,9 @@ private fun CajuzAgendaContent(
             if (!isActive) outcomes = emptyList()
             return@LaunchedEffect
         }
-        val selectedRetry = if (refresh.nonce != handledRefresh) refresh.onlyCalendar else null
-        handledRefresh = refresh.nonce
+        val request = refresh
+        val selectedRetry = if (request.nonce != handledRefresh) request.onlyCalendar else null
+        handledRefresh = request.nonce
         retrying = selectedRetry
         refreshing = true
         problem = null
@@ -198,10 +245,12 @@ private fun CajuzAgendaContent(
                     restored.none { it.subscription.id == event.calendarId }) detail = null
             }
             outcomes = readCajuzCalendars(source, calendars, zone, restored, retryOnly = selectedRetry)
+            reportIcal(request.nonce, agendaIcalSyncResult(outcomes, selectedRetry))
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
             problem = icalProblem(error)
+            reportIcal(request.nonce, AgendaSyncResult.FAILURE)
         } finally {
             refreshing = false
             retrying = null
@@ -319,7 +368,11 @@ private fun CajuzAgendaContent(
                 show = isActive && section < AgendaSection.TASKS,
                 edit = detail?.takeIf { it.calendarId.startsWith("google:") }, closeEdit = { detail = null },
                 creating = creatingEvent, setCreating = { creatingEvent = it }, onReady = { googleWritable = it },
-                onOpenGoogleSettings = onOpenGoogleProfile) { googleEvents = it }
+                onOpenGoogleSettings = onOpenGoogleProfile,
+                onRefreshResult = { nonce, result ->
+                    manualAttempt?.takeIf { it.nonce == nonce }?.let { manualAttempt = it.copy(google = result) }
+                },
+                onLoading = { googleLoading = it }) { googleEvents = it }
         }
         Box(
             Modifier.fillMaxWidth().weight(1f).clipToBounds()
@@ -335,12 +388,10 @@ private fun CajuzAgendaContent(
                 return@Box
             }
             CajuzPullRefreshBox(
-                refreshing = refreshing,
-                canRefresh = isActive && !refreshing && detail == null &&
-                    (configured || googleEvents.isNotEmpty()),
-                onRefresh = {
-                    refresh = AgendaRefresh(refresh.nonce + 1)
-                },
+                refreshing = refreshing || googleLoading || manualAttempt != null,
+                canRefresh = isActive && !refreshing && !googleLoading && manualAttempt == null && detail == null &&
+                    (configured || googleWritable || googleEvents.isNotEmpty()),
+                onRefresh = { beginManualRefresh() },
                 modifier = Modifier.fillMaxSize().then(bodyMotion),
             ) {
             LazyColumn(
@@ -417,8 +468,8 @@ private fun CajuzAgendaContent(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             CalendarDot(sourceTints[id] ?: colors.accentGreen)
                             Text(name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            TextButton(enabled = !refreshing, modifier = Modifier.testTag("cajuz-ical-retry-$id"),
-                                onClick = { refresh = AgendaRefresh(refresh.nonce + 1, id) }) {
+                            TextButton(enabled = !refreshing && !googleLoading && manualAttempt == null, modifier = Modifier.testTag("cajuz-ical-retry-$id"),
+                                onClick = { beginManualRefresh(id) }) {
                                 Text(stringResource(if (retrying == id) R.string.cajuz_ical_loading else R.string.cajuz_ical_retry))
                             }
                         }
@@ -483,6 +534,7 @@ private fun CajuzAgendaContent(
                 }
             }
             }
+            if (isActive) CajuzSyncNotice(syncNotice, Modifier.align(Alignment.TopCenter).padding(top = 4.dp))
             if (isActive && accountScope.isNotBlank()) {
                 CajuzFab(
                     onClick = { if (googleWritable) creatingEvent = true else onOpenGoogleProfile() },

@@ -705,6 +705,19 @@ class WaRealtimeService : Service() {
     private fun launchStartupMaintenance() {
         serviceScope.launch {
             reloadGroupLocks(applicationContext)
+            val lockAccount = AccountManager.activeAccountId.value
+            val lockGeneration = AccountManager.accountGeneration.value
+            val lockDao = dao
+            ChatLockSync.mutex.withLock {
+                if (AccountManager.activeAccountId.value == lockAccount &&
+                    AccountManager.accountGeneration.value == lockGeneration && dao === lockDao
+                ) {
+                    // Recover a persisted event if the process stopped before Room committed it.
+                    for ((jid, record) in ChatLockSync.all(applicationContext, lockAccount)) {
+                        lockDao.updateChatLock(jid, record.locked)
+                    }
+                }
+            }
             runCatching {
                 dao.clearAllChatPresence()
                 dao.clearFakeTranscripts()
@@ -1833,6 +1846,7 @@ class WaRealtimeService : Service() {
     private suspend fun handleHistorySyncBatch(json: JSONObject) {
         val historyAccountForLockedChats = AccountManager.activeAccountId.value
         val historyGenerationForLockedChats = AccountManager.accountGeneration.value
+        val historyDao = dao
         val progress = json.optInt("progress", 0)
         val isFinal = json.optBoolean("isFinal", false)
         val chatsArrPre = json.optJSONArray("chats")
@@ -1892,6 +1906,7 @@ class WaRealtimeService : Service() {
 
             val chatsMap = LinkedHashMap<String, ChatEntity>()
             val unreadByChat = mutableMapOf<String, Int>()
+            val lockAliasesByChat = mutableMapOf<String, MutableSet<String>>()
             val chatsArr = json.optJSONArray("chats")
             if (chatsArr != null) {
                 for (i in 0 until chatsArr.length()) {
@@ -1902,6 +1917,7 @@ class WaRealtimeService : Service() {
                     val rawChatName = c.optString("name").trim()
                     val jid = canonicalizeAndMergeAlias(rawJid, altJid, nameHint = rawChatName)
                     if (jid == "status@broadcast" || jid.endsWith("@broadcast")) continue
+                    lockAliasesByChat.getOrPut(jid) { mutableSetOf() }.addAll(lockTargets(jid, rawJid, altJid))
                     val hasUnread = c.has("unreadCount") && !c.isNull("unreadCount")
                     val rawUnread = if (hasUnread) c.optInt("unreadCount", 0).coerceAtLeast(0) else -1
                     // "Mark as unread" on the phone has no count; show it as 1 like WhatsApp does.
@@ -2037,11 +2053,25 @@ class WaRealtimeService : Service() {
                 }
             }
 
-            dao.insertHistorySyncBatch(chatsList, msgList)
-            // The snapshot can confirm a lock without a message or user action.
-            // Remove previews already shown as soon as we learn the account's lock state.
-            val receivedLockedJids = chatsList.asSequence()
-                .filter { it.isLocked }.map { it.jid }.distinct().toList()
+            val receivedLockedJids = ChatLockSync.mutex.withLock {
+                if (AccountManager.activeAccountId.value != historyAccountForLockedChats ||
+                    AccountManager.accountGeneration.value != historyGenerationForLockedChats ||
+                    dao !== historyDao
+                ) return@withLock null
+                val overrides = mutableMapOf<String, Boolean>()
+                for (ch in chatsList) {
+                    val targets = lockAliasesByChat[ch.jid].orEmpty() + ch.jid
+                    val record = ChatLockSync.latest(applicationContext, historyAccountForLockedChats, targets)
+                    if (record != null) {
+                        overrides[ch.jid] = record.locked
+                        ChatLockSync.remember(applicationContext, historyAccountForLockedChats, targets, record)
+                    }
+                }
+                historyDao.insertHistorySyncBatch(chatsList, msgList, overrides)
+                // A timestamped live unlock beats a stale historical lock. Inspect the committed
+                // rows rather than the snapshot before hiding notifications.
+                chatsList.map { it.jid }.distinct().filter { historyDao.getChat(it)?.isLocked == true }
+            } ?: return
             if (receivedLockedJids.isNotEmpty() &&
                 AccountManager.activeAccountId.value == historyAccountForLockedChats &&
                 AccountManager.accountGeneration.value == historyGenerationForLockedChats
@@ -2423,6 +2453,9 @@ class WaRealtimeService : Service() {
     }
 
     private suspend fun handleMessageUpsert(json: JSONObject) {
+        val messageAccount = AccountManager.activeAccountId.value
+        val messageGeneration = AccountManager.accountGeneration.value
+        val messageDao = dao
         // The HD copy of a photo or video we already have: keep just the first one (#412).
         val hdParentId = json.optString("hdParentId")
         if (hdParentId.isNotBlank() && dao.getMessage(hdParentId) != null) {
@@ -2523,12 +2556,21 @@ class WaRealtimeService : Service() {
                 waveformCsv = early.waveformCsv.ifBlank { msg.waveformCsv }
             )
         }
-        val insertedNew = dao.upsertIncomingMessageAndRefreshChat(
-            message = msg,
-            chatNameHint = nameHint,
-            isGroup = isGrp,
-            incrementUnread = !isSync && !isActiveChat
-        )
+        val insertedNew = ChatLockSync.mutex.withLock {
+            if (AccountManager.activeAccountId.value != messageAccount ||
+                AccountManager.accountGeneration.value != messageGeneration || dao !== messageDao
+            ) return@withLock null
+            val targets = lockTargets(msg.chatJid, json.optString("chatJid"), json.optString("altChatJid"))
+            val record = ChatLockSync.latest(applicationContext, messageAccount, targets)
+            if (record != null) ChatLockSync.remember(applicationContext, messageAccount, targets, record)
+            messageDao.upsertIncomingMessageAndRefreshChat(
+                message = msg,
+                chatNameHint = nameHint,
+                isGroup = isGrp,
+                incrementUnread = !isSync && !isActiveChat,
+                lockOverride = record?.locked
+            )
+        } ?: return
         pendingDownloadedMedia.remove(msg.id)?.let { raceDl ->
             dao.updateMessageMedia(
                 msg.id,
@@ -3640,6 +3682,9 @@ class WaRealtimeService : Service() {
     }
 
     private suspend fun handleGroupsSyncBatch(json: JSONObject) {
+        val account = AccountManager.activeAccountId.value
+        val generation = AccountManager.accountGeneration.value
+        val targetDao = dao
         val arr = json.optJSONArray("groups") ?: return
         val entities = ArrayList<ChatEntity>(arr.length())
         // A community's announcement group is always admin-only, so those are known up front.
@@ -3678,7 +3723,16 @@ class WaRealtimeService : Service() {
             updateGroupAnnounceLocks(applicationContext, announcementGroups)
         }
         if (entities.isNotEmpty()) {
-            dao.upsertSyncedGroups(entities)
+            ChatLockSync.mutex.withLock {
+                if (AccountManager.activeAccountId.value == account &&
+                    AccountManager.accountGeneration.value == generation && dao === targetDao
+                ) {
+                    val overrides = entities.mapNotNull { ch ->
+                        ChatLockSync.latest(applicationContext, account, listOf(ch.jid))?.let { ch.jid to it.locked }
+                    }.toMap()
+                    targetDao.upsertSyncedGroups(entities, overrides)
+                }
+            }
             scheduleMissingAvatarSync(includeStatuses = false)
         }
     }
@@ -3755,8 +3809,62 @@ class WaRealtimeService : Service() {
         }
     }
 
+    private fun lockTargets(vararg jids: String, includeReverse: Boolean = false): Set<String> {
+        val targets = jids.map { stripJidDevice(it) }.filter { it.isNotBlank() }.toMutableSet()
+        for (jid in targets.toList()) {
+            persistedLidToPn[jid]?.let { targets.add(it) }
+            chatAliasToCanonical[jid]?.let { targets.add(it) }
+        }
+        if (includeReverse) {
+            val known = targets.toSet()
+            persistedLidToPn.forEach { (lid, pn) -> if (pn in known) targets.add(lid) }
+        }
+        return targets.filter { it.endsWith("@s.whatsapp.net") || it.endsWith("@lid") || it.endsWith("@g.us") }.toSet()
+    }
+
+    private suspend fun handleRemoteChatLock(json: JSONObject) {
+        val locked = json.opt("locked") as? Boolean ?: return
+        val raw = json.optString("jid")
+        val alt = json.optString("altJid")
+        if (raw.isBlank() || raw.endsWith("@broadcast") || raw.endsWith("@newsletter")) return
+        val account = AccountManager.activeAccountId.value
+        val generation = AccountManager.accountGeneration.value
+        val targetDao = dao
+        val jid = canonicalizeAndMergeAlias(raw, alt)
+        val targets = lockTargets(jid, raw, alt, includeReverse = true)
+        if (targets.isEmpty()) return
+        val applied = ChatLockSync.mutex.withLock {
+            if (AccountManager.activeAccountId.value != account ||
+                AccountManager.accountGeneration.value != generation || dao !== targetDao
+            ) return@withLock false
+            val existing = ChatLockSync.latest(applicationContext, account, targets)
+            // A local lock from an older build cannot be silently exposed by a historical replay.
+            val locallyLocked = targets.any { targetDao.getChat(it)?.isLocked == true }
+            val record = ChatLockRules.acceptRemote(existing, locked,
+                json.optLong("timestamp", 0L).takeIf { it > 0L },
+                json.optBoolean("fromFullSync", false), locallyLocked, System.currentTimeMillis()
+            ) ?: return@withLock false
+            ChatLockSync.remember(applicationContext, account, targets, record)
+            for (target in targets) targetDao.updateChatLock(target, record.locked)
+            true
+        }
+        if (applied && locked && AccountManager.activeAccountId.value == account &&
+            AccountManager.accountGeneration.value == generation
+        ) {
+            if (activeChatJid.value?.let { it in targets } == true) activeChatJid.value = null
+            for (target in targets) cancelChatNotification(applicationContext, target)
+            runCatching {
+                AppShortcutManager.disableChatShortcuts(applicationContext, account, targets.toList())
+            }
+        }
+    }
+
     private suspend fun handleChatMetaUpdate(json: JSONObject) {
         val kind = json.optString("kind")
+        if (kind == "CHAT_LOCK") {
+            handleRemoteChatLock(json)
+            return
+        }
         val rawJid = json.optString("jid")
         val altJid = json.optString("altJid")
         if (rawJid.isBlank()) return

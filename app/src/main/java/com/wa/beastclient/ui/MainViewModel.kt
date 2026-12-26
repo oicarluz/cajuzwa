@@ -18,6 +18,9 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.wa.beastclient.core.service.BridgeStatus
+import com.wa.beastclient.core.service.ChatLockSync
+import com.wa.beastclient.core.service.ChatLockRecord
+import kotlinx.coroutines.sync.withLock
 import com.wa.beastclient.core.service.WaRealtimeService
 import com.wa.beastclient.core.update.AppReleaseInfo
 import com.wa.beastclient.core.update.UpdateUiState
@@ -1648,8 +1651,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (generation != accountGeneration.value || account != activeAccountId.value ||
                 (!locked && !lockedChatsRevealed.value)
             ) return@launch
-            targetDao.updateChatLock(chatJid, locked)
-            if (locked) {
+            val applied = ChatLockSync.mutex.withLock {
+                if (generation != accountGeneration.value || account != activeAccountId.value ||
+                    (!locked && !lockedChatsRevealed.value)
+                ) return@withLock false
+                ChatLockSync.remember(appContext, account, listOf(chatJid), ChatLockRecord(locked, System.currentTimeMillis()))
+                targetDao.updateChatLock(chatJid, locked)
+                true
+            }
+            if (applied && locked && account == activeAccountId.value && generation == accountGeneration.value) {
                 WaRealtimeService.cancelChatNotification(appContext, chatJid)
                 com.wa.beastclient.core.shortcuts.AppShortcutManager.disableChatShortcuts(
                     context = appContext,

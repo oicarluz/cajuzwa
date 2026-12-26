@@ -579,8 +579,12 @@ interface WaDao {
     }
 
     @Transaction
-    suspend fun upsertSyncedGroups(groups: List<ChatEntity>) {
-        for (group in groups) {
+    suspend fun upsertSyncedGroups(
+        groups: List<ChatEntity>,
+        lockOverrides: Map<String, Boolean> = emptyMap()
+    ) {
+        for (snapshot in groups) {
+            val group = snapshot.copy(isLocked = lockOverrides[snapshot.jid] ?: snapshot.isLocked)
             val existing = getChat(group.jid)
             if (existing == null) {
                 upsertChat(group)
@@ -596,6 +600,7 @@ interface WaDao {
                         name = resolvedName,
                         aboutText = group.aboutText.ifBlank { existing.aboutText },
                         isGroup = true,
+                        isLocked = lockOverrides[group.jid] ?: existing.isLocked,
                         isCommunityParent = group.isCommunityParent || existing.isCommunityParent,
                         parentGroupJid = group.parentGroupJid.ifBlank { existing.parentGroupJid },
                         isDefaultSubgroup = group.isDefaultSubgroup || existing.isDefaultSubgroup,
@@ -1717,14 +1722,19 @@ interface WaDao {
     }
 
     @Transaction
-    suspend fun insertHistorySyncBatch(chats: List<ChatEntity>, messages: List<MessageEntity>) {
+    suspend fun insertHistorySyncBatch(
+        chats: List<ChatEntity>,
+        messages: List<MessageEntity>,
+        lockOverrides: Map<String, Boolean> = emptyMap()
+    ) {
         val isCurrentlyOpenForBatch: (String) -> Boolean = { jid ->
             com.wa.beastclient.core.service.WaRealtimeService.isChatActivelyVisible(jid)
         }
         val chatJidsWithMessages = messages.asSequence().map { it.chatJid }.toHashSet()
-        for (chat in chats) {
+        for (snapshot in chats) {
+            val chat = snapshot.copy(isLocked = lockOverrides[snapshot.jid] ?: snapshot.isLocked)
             if (chat.jid == "status@broadcast" || chat.jid.endsWith("@broadcast")) continue
-            val isCurrentlyOpen = isCurrentlyOpenForBatch(chat.jid)
+            val isCurrentlyOpen = isCurrentlyOpenForBatch(chat.jid) && !chat.isLocked
             val existing = getChat(chat.jid)
             if (existing == null) {
                 val isGroupOrChannel = chat.isGroup || chat.isCommunityParent || chat.jid.endsWith("@newsletter")
@@ -1768,7 +1778,7 @@ interface WaDao {
                         pinOrder = mergedPinOrder,
                         isMuted = chat.isMuted || existing.isMuted,
                         isArchived = resolvedArchived,
-                        isLocked = chat.isLocked || existing.isLocked,
+                        isLocked = lockOverrides[chat.jid] ?: (chat.isLocked || existing.isLocked),
                         localArchiveOverride = existing.localArchiveOverride,
                         unreadCount = resolveHistorySyncUnreadCount(
                             isCurrentlyOpen = isCurrentlyOpen,
@@ -1864,7 +1874,8 @@ interface WaDao {
         message: MessageEntity,
         chatNameHint: String,
         isGroup: Boolean,
-        incrementUnread: Boolean
+        incrementUnread: Boolean,
+        lockOverride: Boolean? = null
     ): Boolean {
         val existing = getMessage(message.id)
         val isNewMessage = existing == null
@@ -1943,6 +1954,7 @@ interface WaDao {
                     jid = effectiveMessage.chatJid,
                     name = chatNameHint.ifBlank { effectiveMessage.chatJid.substringBefore("@") },
                     isGroup = isGroup,
+                    isLocked = lockOverride ?: false,
                     unreadCount = if (shouldBumpUnread) 1 else 0,
                     lastMessageId = effectiveMessage.id,
                     lastMessagePreview = preview,
@@ -1973,6 +1985,7 @@ interface WaDao {
             }
             upsertChat(
                 existingChat.copy(
+                    isLocked = lockOverride ?: existingChat.isLocked,
                     name = if (existingChat.name.isBlank() || existingChat.name == existingChat.jid.substringBefore("@")) {
                         chatNameHint.ifBlank { existingChat.name }
                     } else existingChat.name,

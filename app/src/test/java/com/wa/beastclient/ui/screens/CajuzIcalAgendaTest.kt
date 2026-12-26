@@ -112,6 +112,25 @@ class CajuzIcalAgendaTest {
         ui.onNodeWithText("Os eventos importados de hoje já terminaram.").assertIsDisplayed()
     }
 
+    @Test fun agendaManualRetryUsesSharedSyncCapsuleOnlyAfterSuccess() {
+        val source = TestSource(true).also {
+            it.problem = IcalProblem.NETWORK
+            it.overrideFeed = CajuzCalendarFeed(emptyList())
+        }
+        ui.setContent {
+            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
+                today = LocalDate.of(2026, 12, 12), nowOverride = LocalDateTime.of(2026, 12, 12, 8, 0))
+        }
+        ui.onNodeWithTag("cajuz-sync-notice").assertDoesNotExist()
+        ui.onNodeWithTag("cajuz-ical-retry-legacy").performClick()
+        ui.onNodeWithTag("cajuz-sync-notice").assertDoesNotExist()
+        ui.runOnIdle { source.problem = null }
+        ui.onNodeWithTag("cajuz-ical-retry-legacy").performClick()
+        ui.onNodeWithTag("cajuz-sync-notice").assertIsDisplayed()
+        ui.mainClock.advanceTimeBy(3000L)
+        ui.onNodeWithTag("cajuz-sync-notice").assertDoesNotExist()
+    }
+
     @Test fun inboxSyncShowsNetworkFailureWithoutClaimingTheCalendarIsEmpty() {
         val source = TestSource(true).also { it.problem = IcalProblem.NETWORK }
         val now = LocalDateTime.of(2026, 12, 12, 12, 0)
