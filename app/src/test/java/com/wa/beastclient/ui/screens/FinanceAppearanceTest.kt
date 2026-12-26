@@ -3,6 +3,9 @@ package com.wa.beastclient.ui.screens
 import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
@@ -227,6 +230,29 @@ class FinanceAppearanceTest {
             ui.onNodeWithText(label).performClick().assertIsSelected()
             ui.onNodeWithText("section-"+section.name).assertExists()
         }
+    }
+
+    @Test fun fullScreenEditorKeepsSaveAndBackVisibleWhileContentScrolls(){
+        val ctx=RuntimeEnvironment.getApplication()
+        var saved=false
+        var dismissed=false
+        ui.setContent{
+            WuppTheme(themeMode=WuppThemeMode.AMOLED,useSystemFont=true,assetManager=LocalContext.current.assets){
+                FinanceEditorFrame(true,false,{dismissed=true},
+                    title={Text("Editor")},
+                    text={Column(Modifier.verticalScroll(rememberScrollState())){
+                        repeat(30){Text("Campo "+it,Modifier.height(56.dp))}
+                    }},
+                    confirmButton={Button(onClick={saved=true}){Text("Salvar teste")}},
+                    dismissButton={})
+            }
+        }
+        ui.onNodeWithTag("finance-fullscreen-editor").assertIsDisplayed()
+        ui.onNodeWithText("Editor").assertIsDisplayed()
+        ui.onNodeWithText("Campo 29").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Salvar teste").assertIsDisplayed().performClick()
+        ui.onNodeWithContentDescription(ctx.getString(android.R.string.cancel)).assertIsDisplayed().performClick()
+        ui.runOnIdle{assertTrue(saved);assertTrue(dismissed)}
     }
 
     @Test fun compactCategoryGoalAndRecurringActionsStayAvailable(){

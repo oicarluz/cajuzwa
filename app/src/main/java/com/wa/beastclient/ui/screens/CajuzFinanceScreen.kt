@@ -40,6 +40,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
@@ -701,6 +704,49 @@ private fun FinanceEntryRow(entry: FinanceItem, target: String?, amount: (Long) 
     }
 }
 
+// Full-width transaction form; management-only editors retain the existing compact dialog.
+@Composable
+internal fun FinanceEditorFrame(
+    fullScreen:Boolean, busy:Boolean, onDismissRequest:()->Unit,
+    title:@Composable ()->Unit, text:@Composable ()->Unit,
+    confirmButton:@Composable ()->Unit, dismissButton:@Composable ()->Unit
+){
+    if(!fullScreen){
+        AlertDialog(onDismissRequest=onDismissRequest,title=title,text=text,confirmButton=confirmButton,dismissButton=dismissButton)
+        return
+    }
+    Dialog(onDismissRequest={if(!busy)onDismissRequest()},properties=DialogProperties(
+        usePlatformDefaultWidth=false,decorFitsSystemWindows=false,
+        dismissOnClickOutside=false,dismissOnBackPress=!busy
+    )){
+        Surface(Modifier.fillMaxSize().testTag("finance-fullscreen-editor"),
+            color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface){
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
+                Row(Modifier.fillMaxWidth().padding(start=4.dp,end=16.dp,top=4.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
+                    IconButton(onClick=onDismissRequest,enabled=!busy){
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack,stringResource(android.R.string.cancel))
+                    }
+                    Box(Modifier.weight(1f)){ProvideTextStyle(MaterialTheme.typography.titleLarge){title()}}
+                }
+                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal=20.dp)){text()}
+                HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),
+                    horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End),verticalAlignment=Alignment.CenterVertically){
+                    dismissButton()
+                    confirmButton()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FinanceConfirmAction(fullScreen:Boolean,enabled:Boolean,onClick:()->Unit,label:Int=R.string.common_save){
+    if(fullScreen)Button(onClick=onClick,enabled=enabled){Text(stringResource(label))}
+    else TextButton(onClick=onClick,enabled=enabled){Text(stringResource(label))}
+}
+
 @Composable
 private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, targets: List<FinanceItem>,
                               busy: Boolean, failed: Boolean, dismiss: () -> Unit, save: (Map<String, Any>) -> Unit,
@@ -749,26 +795,35 @@ private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, tar
         "financeCard" -> R.string.carluz_finance_new_card
         else -> R.string.carluz_finance_add
     }
-    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(dialogTitle)) },
+    FinanceEditorFrame(fullScreen = isEntry, busy = busy, onDismissRequest = dismiss, title = { Text(stringResource(dialogTitle)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it.take(200) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(if (isEntry) R.string.carluz_finance_title else R.string.carluz_finance_name)) })
-                if (isPocket || isCard) FinanceAccountPicker(R.string.carluz_finance_bank,bank,allowedBanks,banks,base){bank=it}
                 if (isEntry) {
-                    FinanceAccountPicker(R.string.carluz_finance_target,target,allowedTargets,banks,base,allowUnassigned=true){target=it;category=""}
-                    FinancePicker(R.string.carluz_fin_ledger_category,category,categories.map{it.name to it.label}){category=it}
-                    OutlinedTextField(tags,{tags=it},label={Text(stringResource(R.string.carluz_fin_tags))},isError=parseFinanceTags(tags)==null,modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(value, { value = it.take(24) }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(), textStyle = MaterialTheme.typography.headlineMedium,
+                        label = { Text(stringResource(R.string.carluz_finance_amount)) },
+                        isError=value.isNotBlank()&&cents==null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(!income, { income = false }, { Text(stringResource(R.string.carluz_finance_expense)) },
                             leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null, Modifier.size(18.dp)) })
                         FilterChip(income, { income = true }, { Text(stringResource(R.string.carluz_finance_income)) },
                             leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null, Modifier.size(18.dp)) })
                     }
+                    FinanceAccountPicker(R.string.carluz_finance_target,target,allowedTargets,banks,base,allowUnassigned=true){target=it;category=""}
+                    OutlinedTextField(title, { title = it.take(200) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.carluz_finance_title)) })
+                    FinancePicker(R.string.carluz_fin_ledger_category,category,categories.map{it.name to it.label}){category=it}
+                    TravelDateButton(day, R.string.carluz_finance_day, !busy, { day = it }, Modifier.fillMaxWidth())
+                    OutlinedTextField(tags,{tags=it},label={Text(stringResource(R.string.carluz_fin_tags))},isError=parseFinanceTags(tags)==null,modifier=Modifier.fillMaxWidth())
+                }else{
+                    OutlinedTextField(title, { title = it.take(200) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.carluz_finance_name)) })
+                    if (isPocket || isCard) FinanceAccountPicker(R.string.carluz_finance_bank,bank,allowedBanks,banks,base){bank=it}
+                    OutlinedTextField(value, { value = it.take(24) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(if (isCard)R.string.carluz_finance_limit else R.string.carluz_finance_opening)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = if (isCard) KeyboardType.Decimal else KeyboardType.Text))
                 }
-                OutlinedTextField(value, { value = it.take(24) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(if (isCard) R.string.carluz_finance_limit else if (isEntry) R.string.carluz_finance_amount else R.string.carluz_finance_opening)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = if (isCard || isEntry) KeyboardType.Decimal else KeyboardType.Text))
                 if (isBank || isCard) {
                     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         FinanceBrand.options(edit.kind).forEach{choice->
@@ -800,7 +855,6 @@ private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, tar
                     OutlinedTextField(due, { due = it.filter(Char::isDigit).take(2) }, singleLine = true,
                         label = { Text(stringResource(R.string.carluz_finance_due)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 }
-                if (isEntry) TravelDateButton(day, R.string.carluz_finance_day, !busy, { day = it }, Modifier.fillMaxWidth())
                 if(isPocket)OutlinedTextField(goal,{goal=it.take(24)},singleLine=true,label={Text(stringResource(R.string.carluz_fin_ledger_goal))},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
                 if(old!=null&&!isEntry)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                     Text(stringResource(R.string.carluz_fin_ledger_archived));Switch(checked=archived,onCheckedChange={archived=it},enabled=!busy)
@@ -810,7 +864,7 @@ private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, tar
             }
         },
         confirmButton = {
-            TextButton(enabled = valid && !busy && (!paidCorrection||confirmedCorrection), onClick = {
+            FinanceConfirmAction(fullScreen=isEntry, enabled = valid && !busy && (!paidCorrection||confirmedCorrection), onClick = {
                 val fields = mutableMapOf<String, Any>("title" to title.trim())
                 when (edit.kind) {
                     "financeBank" -> { fields["color"] = color; fields["opening"] = cents.toString() }
@@ -828,8 +882,8 @@ private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, tar
                 if(old!=null&&!isEntry)fields["__archived"]=archived
                 if(isPocket)fields["__goal"]=(goalCents?:0L).toString()
                 save(fields)
-            }) { Text(stringResource(android.R.string.ok)) }
-        }, dismissButton = { Row{if(old!=null&&isEntry)TextButton(onClick={deleting=true},enabled=!busy){Text(stringResource(R.string.carluz_fin_ledger_delete))};TextButton(onClick = dismiss, enabled = !busy) { Text(stringResource(android.R.string.cancel)) }} })
+            })
+        }, dismissButton = { Row{if(old!=null&&isEntry)TextButton(onClick={deleting=true},enabled=!busy){Text(stringResource(R.string.carluz_fin_ledger_delete))};if(!isEntry)TextButton(onClick = dismiss, enabled = !busy) { Text(stringResource(android.R.string.cancel)) }} })
     if(deleting)AlertDialog(onDismissRequest={deleting=false},title={Text(stringResource(R.string.carluz_fin_ledger_delete))},text={Column{Text(stringResource(R.string.carluz_fin_ledger_delete_warning));if(deletePaid)Text(stringResource(R.string.carluz_fin_paid_correction)+"\n"+impactText(deleteImpacts))}},confirmButton={TextButton(enabled=!busy,onClick={deleting=false;delete(deleteKey)}){Text(stringResource(R.string.carluz_fin_ledger_delete))}},dismissButton={TextButton(onClick={deleting=false}){Text(stringResource(android.R.string.cancel))}})
 }
 
@@ -1117,7 +1171,7 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
         isInstall->parseFinanceTags(tags)!=null&&cents!=null&&card!=null&&title.isNotBlank()&&count.toIntOrNull()?.let{it in 2..120&&cents>=it}==true&&categories.any{it.name==category}&&dayValue!=null&&dayValue<=today
         else->parseFinanceTags(tags)!=null&&cents!=null&&title.isNotBlank()&&targets.any{it.id==target}&&categories.any{it.name==category}&&startValue!=null&&(!hasEnd||endValue!=null&&endValue>=startValue)
     }
-    AlertDialog(onDismissRequest={if(requireDelete&&!busy)requireDelete=false else dismiss()},title={Text(stringResource(chosenTitle))},text={
+    FinanceEditorFrame(fullScreen=true,busy=busy,onDismissRequest={if(requireDelete&&!busy)requireDelete=false else dismiss()},title={Text(stringResource(chosenTitle))},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             if(requireDelete)Text(stringResource(R.string.carluz_fin_ledger_delete_warning))
             else if(existingSeries)Text(stringResource(R.string.carluz_fin_ledger_stop_warning))
@@ -1126,6 +1180,9 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
                 Text(occurrence?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")).orEmpty())
                 TravelDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth())
             }else{
+                OutlinedTextField(value,{value=it.take(24)},label={Text(stringResource(if(isInstall)R.string.carluz_fin_ledger_total else R.string.carluz_finance_amount))},
+                    textStyle=MaterialTheme.typography.headlineMedium,isError=value.isNotBlank()&&cents==null,
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth())
                 if(isTransfer){
                     FinanceAccountPicker(R.string.carluz_fin_ledger_from,from,cash,banks,base){from=it}
                     FinanceAccountPicker(R.string.carluz_fin_ledger_to,to,cash,banks,base){to=it}
@@ -1148,8 +1205,7 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
                     FinancePicker(R.string.carluz_fin_ledger_category,category,categories.map{it.name to it.label}){category=it}
                     OutlinedTextField(tags,{tags=it},label={Text(stringResource(R.string.carluz_fin_tags))},isError=parseFinanceTags(tags)==null,modifier=Modifier.fillMaxWidth())
                 }
-                OutlinedTextField(value,{value=it.take(24)},label={Text(stringResource(if(isInstall)R.string.carluz_fin_ledger_total else R.string.carluz_finance_amount))},
-                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth())
+
                 if(isInstall)OutlinedTextField(count,{count=it.filter(Char::isDigit).take(3)},label={Text(stringResource(R.string.carluz_fin_ledger_count))},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth())
                 if(isRecurring){
                     FinancePicker(R.string.carluz_fin_ledger_frequency,frequency,listOf("monthly" to stringResource(R.string.carluz_fin_ledger_monthly),"weekly" to stringResource(R.string.carluz_fin_ledger_weekly),"yearly" to stringResource(R.string.carluz_fin_ledger_yearly))){frequency=it}
@@ -1162,7 +1218,7 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
             if(failed)Text(stringResource(R.string.carluz_finance_save_error),color=MaterialTheme.colorScheme.error)
         }
     },confirmButton={
-        TextButton(enabled=valid&&!busy,onClick={
+        FinanceConfirmAction(fullScreen=true,enabled=valid&&!busy,label=when{requireDelete->R.string.carluz_fin_ledger_delete;existingSeries->R.string.carluz_fin_ledger_stop;isConfirm->R.string.carluz_fin_ledger_confirm;else->R.string.common_save},onClick={
             val data:Map<String,Any>?=when{
                 requireDelete->null
                 existingSeries->if(LocalDate.parse(oldField("start"))>today)null else old!!.data!!+("end" to today.toString())
@@ -1173,10 +1229,9 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
                 else->mapOf("templateId" to series!!.entityId,"occurrence" to occurrence!!.toString(),"target" to series.ledgerField("target"),"day" to day,"direction" to series.ledgerField("direction"),"cents" to series.ledgerField("cents"),"title" to series.ledgerField("title"),"category" to series.ledgerField("category"))
             }
             save(if(data!=null&&(isInstall||isRecurring||isConfirm))data+("__tags" to tags)else data)
-        }){Text(stringResource(if(requireDelete)R.string.carluz_fin_ledger_delete else android.R.string.ok))}
+        })
     },dismissButton={Row{
         if(old!=null&&!existingSeries&&!requireDelete)TextButton(enabled=!busy,onClick={requireDelete=true}){Text(stringResource(R.string.carluz_fin_ledger_delete))}
-        TextButton(enabled=!busy,onClick={if(requireDelete)requireDelete=false else dismiss()}){Text(stringResource(android.R.string.cancel))}
     }})
 }
 
