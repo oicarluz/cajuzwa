@@ -131,7 +131,7 @@ class FinanceAppearanceTest {
     @Test fun overviewUsesOneCompactIconToolbarWithSelectedSectionName() {
         val context=RuntimeEnvironment.getApplication()
         val labels=listOf(R.string.carluz_fin_ledger_summary,R.string.carluz_fin_ledger_goals,
-            R.string.carluz_fin_ledger_recurring,R.string.carluz_fin_ledger_categories).map{context.getString(it)}
+            R.string.carluz_fin_ledger_recurring).map{context.getString(it)}
         ui.setContent {
             WuppTheme(themeMode=WuppThemeMode.AMOLED,useSystemFont=true,assetManager=LocalContext.current.assets) {
                 var selected by remember{mutableIntStateOf(0)}
@@ -159,13 +159,12 @@ class FinanceAppearanceTest {
         val bankLabel=ctx.getString(R.string.carluz_finance_bank)
         val categoryLabel=ctx.getString(R.string.carluz_fin_ledger_category)
         val cards=listOf("nu" to "Nu · Visa", "bb" to "BB · Elo")
-        var added=false
         ui.setContent{
             WuppTheme(themeMode=WuppThemeMode.AMOLED,useSystemFont=true,assetManager=LocalContext.current.assets){
                 var card by remember{mutableStateOf("")}
                 var category by remember{mutableStateOf("")}
                 FinanceCardToolbar(cards.firstOrNull{it.first==card}?.second,card,cards,
-                    category,listOf("food" to "Alimentação"),{card=it},{category=it},{added=true})
+                    category,listOf("food" to "Alimentação"),{card=it},{category=it})
             }
         }
         ui.onNodeWithContentDescription(bankLabel).assertDoesNotExist()
@@ -181,8 +180,7 @@ class FinanceAppearanceTest {
         ui.onNodeWithContentDescription("$cardLabel: Nu · Visa").performClick()
         ui.onNodeWithText(ctx.getString(R.string.carluz_fin_ledger_all)).performClick()
         ui.onNodeWithContentDescription(cardLabel).assertExists()
-        ui.onNodeWithContentDescription(ctx.getString(R.string.carluz_finance_new_card)).performClick()
-        ui.runOnIdle{assertTrue(added)}
+        ui.onNodeWithContentDescription(ctx.getString(R.string.carluz_finance_new_card)).assertDoesNotExist()
     }
 
     @Test fun cashToolbarHasOneCategoryAndTagFilterAndNoCreditCardFilter(){
@@ -193,12 +191,13 @@ class FinanceAppearanceTest {
         ui.setContent{
             WuppTheme(themeMode=WuppThemeMode.AMOLED,useSystemFont=true,assetManager=LocalContext.current.assets){
                 var cat by remember{mutableStateOf("")};var tag by remember{mutableStateOf("")}
-                FinanceCashToolbar(null,"",listOf("bank" to "Nu"),"",listOf("pocket" to "Reserva"),cat,listOf("food" to "Alimentação"),tag,listOf("travel" to "Viagem"),{},{},{cat=it},{tag=it},{})
+                FinanceCashToolbar(null,"",listOf("bank" to "Nu"),"",listOf("pocket" to "Reserva"),cat,listOf("food" to "Alimentação"),tag,listOf("travel" to "Viagem"),{},{},{cat=it},{tag=it})
             }
         }
         ui.onAllNodesWithContentDescription(categoryLabel).assertCountEquals(1)
         ui.onNodeWithContentDescription(tagsLabel).assertDoesNotExist()
         ui.onNodeWithContentDescription(cardLabel).assertDoesNotExist()
+        ui.onNodeWithContentDescription(ctx.getString(R.string.carluz_finance_new_bank)).assertDoesNotExist()
         ui.onNodeWithContentDescription(categoryLabel).performClick()
         ui.onNodeWithText("Alimentação").performClick()
         ui.onNodeWithContentDescription("$categoryLabel: Alimentação").performClick()
@@ -206,6 +205,28 @@ class FinanceAppearanceTest {
         ui.onNodeWithContentDescription("$categoryLabel: Alimentação · $tagsLabel: Viagem").assertExists().performClick()
         ui.onNodeWithText(ctx.getString(R.string.carluz_fin_all_tags)).performClick()
         ui.onNodeWithContentDescription("$categoryLabel: Alimentação").assertExists()
+    }
+
+    @Test fun profileFinanceManagementHasAllSixSections(){
+        val ctx=RuntimeEnvironment.getApplication()
+        val sections=FinanceManagementSection.entries
+        assertEquals(6,sections.size)
+        ui.setContent{
+            WuppTheme(themeMode=WuppThemeMode.LIGHT,useSystemFont=true,assetManager=LocalContext.current.assets){
+                var selected by remember{mutableStateOf(FinanceManagementSection.BANKS)}
+                Column{
+                    FinanceManagementToolbar(selected,true){selected=it}
+                    Text("section-"+selected.name)
+                }
+            }
+        }
+        // Use the lazy list's indexed scrolling so off-screen labels are composed.
+        for((index,section) in sections.withIndex()){
+            val label=ctx.getString(section.label)
+            ui.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
+            ui.onNodeWithText(label).performClick().assertIsSelected()
+            ui.onNodeWithText("section-"+section.name).assertExists()
+        }
     }
 
     @Test fun compactCategoryGoalAndRecurringActionsStayAvailable(){

@@ -23,10 +23,10 @@ import java.time.YearMonth
 internal fun GoogleDriveEntry(
     account: String, generation: Long, notes: Boolean, bottom: Dp,
     onOpenSettings: () -> Unit = {}, finance: Boolean = false, travel: Boolean = false,
-    financeMonth: MutableState<YearMonth>? = null, legacy: @Composable () -> Unit,
+    financeMonth: MutableState<YearMonth>? = null, financeManagement:Boolean = false, financeManagementStart:FinanceManagementSection = FinanceManagementSection.BANKS, onFinanceManage:(FinanceManagementSection)->Unit = {}, legacy: @Composable () -> Unit,
 ) {
     if (account.isBlank()) { legacy(); return }
-    key(account, generation, notes, finance, travel) {
+    key(account, generation, notes, finance, travel, financeManagement) {
         val context = LocalContext.current
         val activity = context.googleActivity()
         val binding = remember(context, account) { GoogleOwnerBinding(context, account) }
@@ -78,7 +78,7 @@ internal fun GoogleDriveEntry(
                         travel -> TravelDrivePane(account, selected.owner, bottom, token, online,
                             onOpenSettings, { renewal++ }, isCurrent)
                         finance -> FinancePersonalPane(account, selected.owner, bottom, token, online,
-                            onOpenSettings, isCurrent, requireNotNull(financeMonth))
+                            onOpenSettings, isCurrent, requireNotNull(financeMonth), financeManagement, financeManagementStart, onFinanceManage)
                         else -> GoogleDrivePane(account, selected.owner, notes, bottom, onOpenSettings,
                             token, online, { renewal++ }, isCurrent)
                     }

@@ -123,6 +123,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Block
@@ -1134,6 +1135,7 @@ fun HomeScreen(
     }
     var openAgendaProfileNonce by rememberSaveable { mutableIntStateOf(0) }
     var agendaProfileTarget by rememberSaveable { mutableStateOf(SettingsCategory.AGENDA) }
+    var financeProfileTarget by rememberSaveable { mutableStateOf(FinanceManagementSection.BANKS) }
     val openIntegrationProfile: (SettingsCategory) -> Unit = { target ->
         agendaProfileTarget = target
         openAgendaProfileNonce++
@@ -1781,6 +1783,7 @@ fun HomeScreen(
                 isTabActive = isActive,
                 openAgendaProfileNonce = openAgendaProfileNonce,
                 agendaProfileTarget = agendaProfileTarget,
+                financeProfileTarget = financeProfileTarget,
                 highlightTelegramInSettings = highlightTelegramInSettings,
                 onTelegramHighlightConsumed = onTelegramSettingsHighlightConsumed,
                 onOpenLinkedDevices = { showPairingDialog = true },
@@ -2230,6 +2233,7 @@ fun HomeScreen(
                             tabIndex == CAJUZ_FINANCE_TAB_ID -> {
                                 if (currentTab == CAJUZ_FINANCE_TAB_ID) CajuzFinanceScreen(
                                     followUpAccount.orEmpty(), pinAccountGeneration, contentBottomPad, financeMonth,
+                                    onManage = { financeProfileTarget = it; openIntegrationProfile(SettingsCategory.FINANCE) },
                                 ) { openIntegrationProfile(SettingsCategory.GOOGLE) }
                             }
 
@@ -6811,7 +6815,8 @@ private enum class SettingsCategory(
     TOOLS(R.string.cajuz_profile_tools, R.string.cajuz_profile_tools, WuppGlyphs.QuickHistory),
     UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4)),
     AGENDA(R.string.cajuz_nav_agenda, R.string.cajuz_profile_agenda_subtitle, Icons.Rounded.DateRange),
-    GOOGLE(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.Settings);
+    GOOGLE(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.Settings),
+    FINANCE(R.string.carluz_finance, R.string.carluz_finance, Icons.Rounded.AccountBalanceWallet);
 
     val label: String get() = appString(labelRes)
 
@@ -6888,6 +6893,7 @@ private fun ToolsVaultTab(
     isTabActive: Boolean = false,
     openAgendaProfileNonce: Int = 0,
     agendaProfileTarget: SettingsCategory = SettingsCategory.AGENDA,
+    financeProfileTarget: FinanceManagementSection = FinanceManagementSection.BANKS,
     highlightTelegramInSettings: Boolean = false,
     onTelegramHighlightConsumed: () -> Unit = {},
     onOpenLinkedDevices: () -> Unit = {},
@@ -6914,10 +6920,12 @@ private fun ToolsVaultTab(
     var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.ALL) }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
     var agendaProfileHandled by rememberSaveable { mutableIntStateOf(0) }
+    var financeManagementStart by rememberSaveable { mutableStateOf(FinanceManagementSection.BANKS) }
     LaunchedEffect(isTabActive, openAgendaProfileNonce, agendaProfileTarget) {
         if (isTabActive && openAgendaProfileNonce != agendaProfileHandled) {
             agendaProfileHandled = openAgendaProfileNonce
             settingsSearchQuery = ""
+            if(agendaProfileTarget == SettingsCategory.FINANCE) financeManagementStart = financeProfileTarget
             selectedCategory = agendaProfileTarget
             listState.requestScrollToItem(0)
         }
@@ -6931,6 +6939,7 @@ private fun ToolsVaultTab(
     fun openCategory(category: SettingsCategory) {
         listState.requestScrollToItem(0)
         settingsSearchQuery = ""
+        if(category == SettingsCategory.FINANCE) financeManagementStart = FinanceManagementSection.BANKS
         selectedCategory = category
     }
 
@@ -7179,11 +7188,15 @@ private fun ToolsVaultTab(
         val showAgendaLink = integrationLinksVisible &&
             matchesSearch(SettingsCategory.AGENDA.label, SettingsCategory.AGENDA.subtitle)
         val showIntegrationSettings = integrationLinksVisible && matchesSearch("Google", "Drive", "Calendar", SettingsCategory.GOOGLE.label)
-        val hasAnyVisibleSection = showIntegrationSettings || showAgendaLink || showAccountSection || showPrivacySection || showCallingSection ||
+        val showFinanceLink = integrationLinksVisible && matchesSearch(SettingsCategory.FINANCE.label, stringResource(R.string.carluz_finance_banks), stringResource(R.string.carluz_finance_cards), stringResource(R.string.carluz_fin_ledger_categories), stringResource(R.string.carluz_fin_ledger_recurring), stringResource(R.string.carluz_finance_pockets))
+        val hasAnyVisibleSection = showFinanceLink || showIntegrationSettings || showAgendaLink || showAccountSection || showPrivacySection || showCallingSection ||
             showVaultsSection || showMediaSection || showAppearanceSection ||
             showLooksSection || showAlertsSection || showUpdatesSection
 
-        LazyColumn(
+        if (!isSearching && selectedCategory == SettingsCategory.FINANCE && isTabActive && !isSwitchingAccount) {
+            val managementMonth = remember(activeAccountId, agendaAccountGeneration) { mutableStateOf(YearMonth.now()) }
+            CajuzFinanceScreen(activeAccountId.orEmpty(), agendaAccountGeneration, bottomPadding, managementMonth, managementOnly = true, managementStart = financeManagementStart) { openCategory(SettingsCategory.GOOGLE) }
+        } else LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -7216,6 +7229,9 @@ private fun ToolsVaultTab(
 
             if (showIntegrationSettings) item(key = "cajuz_profile_google_integrations") {
                 CajuzProfileCategoryGroup(listOf(SettingsCategory.GOOGLE), ::openCategory)
+            }
+            if (showFinanceLink) item(key = "cajuz_profile_finance") {
+                CajuzProfileCategoryGroup(listOf(SettingsCategory.FINANCE), ::openCategory)
             }
             if (showAgendaLink) item(key = "cajuz_profile_integrations") {
                 CajuzProfileIntegrationLinks(
