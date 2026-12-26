@@ -188,7 +188,7 @@ private fun TripAgendaDialog(
                 travelLocalDateTimeLabel(item.startLocal) + " UTC" + item.startOffset +
                     (if (item.endLocal.isEmpty()) "" else " → " + travelLocalDateTimeLabel(item.endLocal) + " UTC" + item.endOffset),
             )
-            if (item.address.isNotEmpty()) Text(item.address)
+            if (travelMapAddressText(item.address).isNotEmpty()) Text(travelMapAddressText(item.address))
             if (item.link.isNotEmpty() && validAgendaLink(item.link)) TextButton(onClick = {
                 runCatching { uri.openUri(item.link) }
             }) { Text(stringResource(R.string.carluz_trip_agenda_link_open)) }
@@ -335,8 +335,8 @@ private fun AgendaForm(item: DriveAgendaItem, enabled: Boolean, onChange: (Drive
         OutlinedTextField(value, { if (it.length <= max) onChange(edit(it)) }, Modifier.fillMaxWidth(),
             enabled = enabled, singleLine = true, label = { Text(stringResource(caption)) })
     }
-    Field(item.title, R.string.carluz_trip_agenda_name, 160) { item.copy(title = it) }
-    Field(item.address, R.string.carluz_trip_agenda_address, 300) { item.copy(address = it) }
+    Field(item.title, R.string.carluz_trip_agenda_name, 160) { item.copy(title = it,address=if(it==item.title)item.address else travelMapAddressText(item.address)) }
+    Field(travelMapAddressText(item.address), R.string.carluz_trip_agenda_address, 300) { item.copy(address = travelMapEditedAddress(item,item.title,item.stopId,it)) }
     Field(item.link, R.string.carluz_trip_agenda_link, 2048) { item.copy(link = it) }
     Field(item.startLocal, startCaption, 16) {
         item.copy(startLocal = it.replace(' ', 'T'), startOffset = item.startOffset.ifEmpty { localOffset })

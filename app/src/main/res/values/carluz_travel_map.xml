@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_map_tiles_retry">Map unavailable. Try again</string>
+    <string name="carluz_map_loading">Loading map</string>
+    <string name="carluz_map_fit">Fit itinerary</string>
+    <string name="carluz_map_zoom_in">Zoom in</string>
+    <string name="carluz_map_zoom_out">Zoom out</string>
+    <string name="carluz_map_report">Report</string>
+    <string name="carluz_map_search_explanation">Search by address or paste coordinates. Choose the correct point before saving.</string>
+    <string name="carluz_map_address">Name and address</string>
+    <string name="carluz_map_search">Find location</string>
+    <string name="carluz_map_coordinates">Latitude, longitude</string>
+    <string name="carluz_map_location_error">Could not locate or save. Check the point and try again.</string>
+    <string name="carluz_map_save_pin">Save point</string>
+    <string name="carluz_map_stop_count">%1$d stops</string>
+    <string name="carluz_map_walk">Walk</string>
+    <string name="carluz_map_car">Car</string>
+    <string name="carluz_map_no_stops">No attractions on this day.</string>
+    <string name="carluz_map_no_pins">Locate stops to display the map.</string>
+    <string name="carluz_map_locate">Locate</string>
+    <string name="carluz_map_list">List</string>
+    <string name="carluz_map_missing_count">%1$d without location</string>
+    <string name="carluz_map_selected">Stop %1$d of %2$d</string>
+    <string name="carluz_map_next">Next: %1$s • %2$s</string>
+    <string name="carluz_map_estimate">Approx. %1$s km • %2$d min for calculated legs</string>
+    <string name="carluz_map_previous">Previous stop</string>
+    <string name="carluz_map_open_leg">Open route</string>
+    <string name="carluz_map_next_stop">Next stop</string>
+    <string name="carluz_map_calculate">Calculate route</string>
+    <string name="carluz_map_start_steps">Point to point</string>
+    <string name="carluz_map_route_error">The real route could not be calculated. Check the points and try again.</string>
+    <string name="carluz_map_route_privacy">Routes: OSRM/FOSSGIS. Calculating sends confirmed coordinates to the service; availability is not guaranteed.</string>
+    <string name="carluz_map_title">Map</string>
+    <string name="carluz_map_searching">Finding location…</string>
+    <string name="carluz_map_calculating">Calculating routes…</string>
+</resources>

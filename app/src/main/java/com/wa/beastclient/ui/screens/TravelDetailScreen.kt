@@ -58,6 +58,7 @@ internal fun TravelDetailScreen(
     var agendaRevision by remember(trip.key) { mutableIntStateOf(0) }
     var now by remember(trip.key) { mutableStateOf(Instant.now()) }
     var more by remember(trip.key) { mutableStateOf(false) }
+    var mapMode by remember(trip.key) { mutableStateOf(false) }
     var editingDetails by remember(trip.key) { mutableStateOf(false) }
     var activityOpen by remember(trip.key) { mutableStateOf(false) }
     var activity by remember(trip.key) { mutableStateOf<DriveAgendaItem?>(null) }
@@ -194,7 +195,43 @@ internal fun TravelDetailScreen(
                             }
                         }
                     }
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("travel-detail"),
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                        FilterChip(!mapMode,{mapMode=false},{Text(stringResource(R.string.carluz_map_list))},
+                            leadingIcon={Icon(Icons.Rounded.List,null,Modifier.size(18.dp))})
+                        FilterChip(mapMode,{mapMode=true},{Text(stringResource(R.string.carluz_map_title))},
+                            leadingIcon={Icon(Icons.Rounded.Map,null,Modifier.size(18.dp))},modifier=Modifier.testTag("travel-map-tab"))
+                    }
+                    if(mapMode){
+                        if(agendaOrder==null||agendaOrder?.editable!=true){
+                            Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
+                                Text(stringResource(if(agendaOrder==null)R.string.carluz_map_loading else R.string.carluz_trip_agenda_conflict))
+                            }
+                        }else{
+                            Text(data.title,style=MaterialTheme.typography.titleLarge,maxLines=1)
+                            TravelDailyMap(items,cities.toMap(),start,end,busy,canAgenda,
+                                onEdit={item->if(canAgenda){activity=item;activityError=false;activityConflict=null;activityOpen=true}},
+                                onPin={item,point->
+                                    val snapshot=agendaOrder?.takeIf{it.editable}
+                                    val address=travelMapAddressWithPoint(item.address,point)
+                                    if(snapshot==null||address==null||!active||busy||snapshot.versions.singleOrNull()?.items?.contains(item)!=true)false
+                                    else{
+                                        busy=true
+                                        try{
+                                            withContext(Dispatchers.IO){
+                                                latestGuard()
+                                                val version=snapshot.versions.single()
+                                                onSaveAgendaSchedule(version.opId,version.items.map{if(it.id==item.id)it.copy(address=address)else it})
+                                                latestGuard()
+                                                projectDriveAgenda(agendaJournal.records(),trip.key)
+                                            }.also{agendaOrder=it}
+                                            agendaRevision++
+                                            agendaOrder?.versions?.singleOrNull()?.items?.any{it.id==item.id&&it.address==address}==true
+                                        }catch(e:CancellationException){throw e}catch(_:Exception){agendaRevision++;false}
+                                        finally{busy=false}
+                                    }
+                                },onList={mapMode=false},modifier=Modifier.weight(1f).padding(bottom=8.dp))
+                        }
+                    }else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("travel-detail"),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         TravelHero(data.title, (listOf(data.origin) + route.map { it.to }.ifEmpty { listOf(data.destination) } + if (hasReturn) returnRoute.map { it.to } else emptyList()).joinToString(" → "), travelPeriodLabel(start, end), cover?.bitmap, onCover = onCover)
                         TravelPhotoAttribution(cover?.name)
@@ -232,7 +269,7 @@ internal fun TravelDetailScreen(
                         Spacer(Modifier.height(96.dp))
                     }
                 }
-                CajuzFab(onClick = {
+                if(!mapMode)CajuzFab(onClick = {
                     if (canAgenda) { activity = null; activityError = false; activityConflict = null; activityOpen = true } else onAgenda()
                 }, modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
                     Icon(Icons.Rounded.Add, stringResource(R.string.carluz_trip_agenda_add))

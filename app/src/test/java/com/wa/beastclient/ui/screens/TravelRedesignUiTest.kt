@@ -53,6 +53,22 @@ class TravelRedesignUiTest {
             mapOf(hotelId to "350,00"), mapOf(activityId to "test-photo"), clock)
     }
 
+    @Test fun dailyMapOffersConfirmedPinWithoutMakingNetworkRequests(){
+        val row=stays.last()
+        var saved:TravelMapPoint?=null
+        ui.setContent{
+            MaterialTheme{
+                TravelDailyMap(listOf(row),mapOf("destination" to "Belém"),"2026-12-25","2026-12-25",
+                    false,true,onEdit={},onPin={_,p->saved=p;true},onList={},modifier=Modifier.fillMaxSize())
+            }
+        }
+        val ctx=org.robolectric.RuntimeEnvironment.getApplication()
+        ui.onNodeWithText(ctx.getString(com.wa.beastclient.R.string.carluz_map_locate)).assertHasClickAction().performClick()
+        ui.onNodeWithTag("travel-map-coordinates").performTextInput("-1.45,-48.49")
+        ui.onNodeWithText(ctx.getString(com.wa.beastclient.R.string.carluz_map_save_pin)).assertIsEnabled().performClick()
+        ui.runOnIdle{assertEquals(TravelMapPoint(-1.45,-48.49),saved)}
+    }
+
     @Test fun reopeningExistingDriveRecordsKeepsStopsTransportHotelAndActivity() {
         val rows = restoredRows()
         assertEquals(5, rows.size)

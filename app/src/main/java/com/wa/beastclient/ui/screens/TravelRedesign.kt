@@ -250,12 +250,12 @@ internal fun travelTimelineRows(
         val city = cities[item.stopId].orEmpty()
         val checkIn = TravelTimelineRow(item.id, item.startLocal.take(10), city,
             item.startLocal.substringAfter('T', ""), item.title,
-            listOf(item.address, if (!isStay) travelLocalDateTimeLabel(item.endLocal) else "",
+            listOf(travelMapAddressText(item.address), if (!isStay) travelLocalDateTimeLabel(item.endLocal) else "",
                 prices[item.id]?.takeIf(String::isNotBlank)?.let { "R$ $it" }.orEmpty()).filter(String::isNotBlank).joinToString(" · "),
             item.type, startPast, instant(item.startLocal, item.startOffset), item, photos[item.id], photoName = photoNames[item.id])
         if (isStay && item.endLocal.isNotBlank()) listOf(checkIn,
             TravelTimelineRow("checkout:${item.id}", item.endLocal.take(10), city,
-                item.endLocal.substringAfter('T', ""), item.title, item.address, "stayCheckout",
+                item.endLocal.substringAfter('T', ""), item.title, travelMapAddressText(item.address), "stayCheckout",
                 item.done || elapsed(item.endLocal, item.endOffset), instant(item.endLocal, item.endOffset),
                 item, photos[item.id], photoName = photoNames[item.id]))
         else listOf(checkIn)
@@ -384,7 +384,7 @@ internal fun TravelActivitySheet(
     var type by remember(id) { mutableStateOf(original?.type ?: "activity") }
     var city by remember(id) { mutableStateOf(original?.stopId ?: cities.lastOrNull()?.first.orEmpty()) }
     var title by remember(id) { mutableStateOf(original?.title.orEmpty()) }
-    var address by remember(id) { mutableStateOf(original?.address.orEmpty()) }
+    var address by remember(id) { mutableStateOf(travelMapAddressText(original?.address.orEmpty())) }
     var link by remember(id) { mutableStateOf(original?.link.orEmpty()) }
     var startDate by remember(id) { mutableStateOf(original?.startLocal?.take(10) ?: initialDate) }
     var startTime by remember(id) { mutableStateOf(original?.startLocal?.substringAfter('T', "").orEmpty()) }
@@ -398,7 +398,7 @@ internal fun TravelActivitySheet(
     var menu by remember(id) { mutableStateOf(false) }
     var photo by remember(id) { mutableStateOf<PickedTravelPhoto?>(null) }
     var searching by remember(id) { mutableStateOf(false) }
-    val item = DriveAgendaItem(id, city, type, trimDriveTripField(title), trimDriveTripField(address), trimDriveTripField(link),
+    val item = DriveAgendaItem(id, city, type, trimDriveTripField(title), travelMapEditedAddress(original,title,city,address), trimDriveTripField(link),
         startDate + if (startDate.isNotBlank() && startTime.isNotBlank()) "T$startTime" else "", if (startDate.isBlank()) "" else startOffset,
         endDate + if (endDate.isNotBlank() && endTime.isNotBlank()) "T$endTime" else "", if (endDate.isBlank()) "" else endOffset, done)
     val cents = travelPriceMinor(price)

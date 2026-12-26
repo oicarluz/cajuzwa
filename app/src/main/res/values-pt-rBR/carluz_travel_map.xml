@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_map_tiles_retry">Mapa indisponível. Tentar novamente</string>
+    <string name="carluz_map_loading">Carregando mapa</string>
+    <string name="carluz_map_fit">Enquadrar o roteiro</string>
+    <string name="carluz_map_zoom_in">Aproximar</string>
+    <string name="carluz_map_zoom_out">Afastar</string>
+    <string name="carluz_map_report">Corrigir</string>
+    <string name="carluz_map_search_explanation">Busque pelo endereço ou cole as coordenadas. Escolha o ponto correto antes de salvar.</string>
+    <string name="carluz_map_address">Nome e endereço</string>
+    <string name="carluz_map_search">Buscar localização</string>
+    <string name="carluz_map_coordinates">Latitude, longitude</string>
+    <string name="carluz_map_location_error">Não foi possível localizar ou salvar. Confira o ponto e tente novamente.</string>
+    <string name="carluz_map_save_pin">Salvar ponto</string>
+    <string name="carluz_map_stop_count">%1$d paradas</string>
+    <string name="carluz_map_walk">A pé</string>
+    <string name="carluz_map_car">Carro</string>
+    <string name="carluz_map_no_stops">Nenhuma atração neste dia.</string>
+    <string name="carluz_map_no_pins">Localize as paradas para visualizar o mapa.</string>
+    <string name="carluz_map_locate">Localizar</string>
+    <string name="carluz_map_list">Lista</string>
+    <string name="carluz_map_missing_count">%1$d sem localização</string>
+    <string name="carluz_map_selected">Parada %1$d de %2$d</string>
+    <string name="carluz_map_next">Próxima: %1$s • %2$s</string>
+    <string name="carluz_map_estimate">Aprox. %1$s km • %2$d min nos trechos calculados</string>
+    <string name="carluz_map_previous">Parada anterior</string>
+    <string name="carluz_map_open_leg">Abrir trajeto</string>
+    <string name="carluz_map_next_stop">Próxima parada</string>
+    <string name="carluz_map_calculate">Calcular rota</string>
+    <string name="carluz_map_start_steps">Ponto a ponto</string>
+    <string name="carluz_map_route_error">Não foi possível calcular a rota real. Confira os pontos e tente novamente.</string>
+    <string name="carluz_map_route_privacy">Rotas: OSRM/FOSSGIS. Calcular envia as coordenadas confirmadas ao serviço; sem garantia de disponibilidade.</string>
+    <string name="carluz_map_title">Mapa</string>
+    <string name="carluz_map_searching">Buscando localização…</string>
+    <string name="carluz_map_calculating">Calculando os trajetos…</string>
+</resources>
