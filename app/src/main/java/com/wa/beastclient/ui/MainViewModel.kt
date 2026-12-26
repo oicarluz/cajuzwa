@@ -977,6 +977,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
+    internal val updatesFeed = accountGeneration.flatMapLatest { generation ->
+        flow {
+            emit(com.wa.beastclient.ui.screens.UpdatesFeedSnapshot(generation))
+            val source = dao
+            emitAll(combine(source.observeStatuses(), source.observeFeedChannelPosts(), source.observeChats(true)) { statuses, posts, chats ->
+                com.wa.beastclient.ui.screens.UpdatesFeedSnapshot(generation, statuses, posts, chats, ready = true)
+            })
+        }.catch { emit(com.wa.beastclient.ui.screens.UpdatesFeedSnapshot(generation, failed = true)) }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.wa.beastclient.ui.screens.UpdatesFeedSnapshot(-1))
+
     val statuses: StateFlow<List<StatusEntity>> = activeDaoFlow
         .flatMapLatest { it.observeStatuses() }
         .map { list ->

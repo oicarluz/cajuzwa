@@ -700,6 +700,10 @@ interface WaDao {
     @Query("SELECT * FROM messages WHERE chat_jid = :chatJid ORDER BY timestamp DESC, id DESC LIMIT :limit")
     fun observeRecentMessages(chatJid: String, limit: Int = 200): Flow<List<MessageEntity>>
 
+    // Individual channel posts, not chat previews. Only locally available, active channel history.
+    @Query("SELECT m.* FROM messages m INNER JOIN chats c ON c.jid = m.chat_jid WHERE c.jid LIKE '%@newsletter' AND c.is_locked = 0 AND c.is_archived = 0 AND m.is_deleted_by_sender = 0 AND m.is_view_once = 0 AND m.is_ephemeral = 0 ORDER BY m.timestamp DESC, m.id DESC LIMIT :limit")
+    fun observeFeedChannelPosts(limit: Int = 300): Flow<List<MessageEntity>>
+
     @Query(
         """
         SELECT * FROM messages

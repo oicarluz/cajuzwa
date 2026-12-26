@@ -278,6 +278,7 @@ import com.wa.beastclient.domain.appearance.CAJUZ_AGENDA_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_TRAVEL_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_FINANCE_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_NOTES_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_FEED_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
@@ -453,7 +454,7 @@ internal fun resolveHomeTabOrder(
     mergeStatus: Boolean = false,
 ): List<Int> {
     val sorted = sanitizeNavTabOrder(navTabOrder)
-    val full = (if (mergeStatus && sorted == DEFAULT_NAV_TAB_ORDER) listOf(0, 4, 5, 6, 2, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, 3) else sorted).filter { id ->
+    val full = (if (mergeStatus && sorted == DEFAULT_NAV_TAB_ORDER) listOf(0, 4, 5, 6, 2, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, 3) else sorted).filter { id ->
         when (id) {
             1 -> !mergeStatus
             4 -> separateGroupsAndChats
@@ -1130,6 +1131,23 @@ fun HomeScreen(
     // as its own screen instead of un-hiding the tab (#335).
     var settingsScreenOpen by rememberSaveable { mutableStateOf(false) }
     val homeSearchBlocked = syncedLabelsAppLocked || switchingProfileAccount || archivedScreenOpen || settingsScreenOpen
+    val feedSnapshot by viewModel.updatesFeed.collectAsStateWithLifecycle()
+    val feedListState = androidx.compose.runtime.key(pinAccountGeneration) { rememberLazyListState() }
+    var feedSelection by remember(pinAccountGeneration) { mutableStateOf<Pair<String, List<String>>?>(null) }
+    var feedNow by remember(pinAccountGeneration) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(currentTab, pinAccountGeneration) {
+        feedNow = System.currentTimeMillis()
+        if (currentTab == CAJUZ_FEED_TAB_ID) while (true) { delay(15_000); feedNow = System.currentTimeMillis() }
+    }
+    val feedPosts = remember(feedSnapshot, pinAccountGeneration, feedNow, hiddenLockedJids, stealth.hideChannels, homeSearchBlocked) {
+        if (homeSearchBlocked) emptyList() else updatesFeedPosts(feedSnapshot, pinAccountGeneration, feedNow,
+            hiddenLockedJids, HashMap(WaRealtimeService.persistedLidToPn), stealth.hideChannels)
+    }
+    LaunchedEffect(currentTab, homeSearchBlocked, feedSelection, feedPosts) {
+        val selection = feedSelection ?: return@LaunchedEffect
+        if (currentTab != CAJUZ_FEED_TAB_ID || homeSearchBlocked ||
+            feedViewerStories(feedPosts, selection.second).size != selection.second.size) feedSelection = null
+    }
     LaunchedEffect(currentTab, pinAccountGeneration, homeSearchBlocked) {
         if (homeSearchTab != currentTab || homeSearchBlocked) closeHomeStatusSearch()
     }
@@ -1473,7 +1491,7 @@ fun HomeScreen(
                                             val allVisible = when (chromeTab) {
                                                 1, 6 -> channels
                                                 4 -> groupsChats
-                                                CAJUZ_AGENDA_TAB_ID, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID -> emptyList()
+                                                CAJUZ_AGENDA_TAB_ID, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID -> emptyList()
                                                 0 -> when (conversationTarget) {
                                                     ConversationDestination.Communities ->
                                                         visibleCajuzCommunityChats(allChats, hiddenLockedJids)
@@ -1559,6 +1577,7 @@ fun HomeScreen(
                             CAJUZ_TRAVEL_TAB_ID -> stringResource(R.string.carluz_travel)
                             CAJUZ_FINANCE_TAB_ID -> stringResource(R.string.carluz_finance)
                             CAJUZ_NOTES_TAB_ID -> stringResource(R.string.cajuz_notes)
+                            CAJUZ_FEED_TAB_ID -> stringResource(R.string.carluz_feed)
                             5 -> stringResource(R.string.cajuz_calls_and_status_title)
                             else -> stringResource(R.string.nav_calls)
                         }
@@ -2199,6 +2218,28 @@ fun HomeScreen(
 
 
 
+                            tabIndex == CAJUZ_FEED_TAB_ID -> {
+                                if (currentTab == CAJUZ_FEED_TAB_ID && !homeSearchBlocked) CajuzUpdatesFeed(
+                                    posts = feedPosts, listState = feedListState, bottomPadding = contentBottomPad,
+                                    ready = feedSnapshot.ready && feedSnapshot.generation == pinAccountGeneration,
+                                    failed = feedSnapshot.failed && feedSnapshot.generation == pinAccountGeneration,
+                                    ownJid = bridgeStatus.ownJid, hideAvatars = stealth.hideChatProfilePictures,
+                                    hideChannels = stealth.hideChannels,
+                                    onOpenStatus = { row ->
+                                        if (viewModel.accountGeneration.value == pinAccountGeneration &&
+                                            !isCajuzSearchProtected(row.sender, viewModel.hiddenLockedJids.value, WaRealtimeService.persistedLidToPn)) {
+                                            feedSelection = row.status.id to feedPosts.filterIsInstance<FeedPost.Story>().map { it.status.id }
+                                        }
+                                    },
+                                    onOpenChannel = { row ->
+                                        if (viewModel.accountGeneration.value == pinAccountGeneration && !stealth.hideChannels &&
+                                            !isCajuzSearchProtected(row.sender, viewModel.hiddenLockedJids.value, WaRealtimeService.persistedLidToPn)) {
+                                            handleChatClick(row.chat)
+                                        }
+                                    },
+                                )
+                            }
+
                             tabIndex == 6 -> ChannelsTabContent(
                                 channels = channels,
                                 searchQuery = searchQuery,
@@ -2699,6 +2740,54 @@ fun HomeScreen(
             initialMode = mode,
             onDismiss = { statusComposerInitialMode = null }
         )
+    }
+
+    // Feed opens one status per vertical page; the Calls/Status viewer stays unchanged.
+    feedSelection?.let { (initialId, ids) ->
+        val stories = feedViewerStories(feedPosts, ids)
+        if (!homeSearchBlocked && currentTab == CAJUZ_FEED_TAB_ID && stories.size == ids.size && stories.isNotEmpty()) {
+            val myLabel = stringResource(R.string.status_my_status)
+            val groups = stories.map { row ->
+                val own = isOwnStatusSender(row.sender, bridgeStatus.ownJid)
+                StatusGroup(row.sender, if (own) myLabel else row.chat?.name?.takeIf { it.isNotBlank() }
+                    ?: row.status.senderName.ifBlank { row.sender.substringBefore("@") },
+                    if (stealth.hideChatProfilePictures) null else row.chat?.avatarPath, listOf(row.status), own)
+            }
+            val initialPage = ids.indexOf(initialId).coerceAtLeast(0)
+            fun allowed(target: StatusEntity): Boolean =
+                viewModel.accountGeneration.value == pinAccountGeneration &&
+                    !viewModel.isAppLocked.value && !viewModel.isSwitchingAccount.value &&
+                    !isCajuzSearchProtected(target.senderJid, viewModel.hiddenLockedJids.value, WaRealtimeService.persistedLidToPn) &&
+                    target.timestamp >= System.currentTimeMillis() - 86_400_000L && !target.isRevoked
+            androidx.compose.runtime.key(pinAccountGeneration, initialId) {
+                FullScreenStatusViewer(
+                    groups = groups, initialGroupIndex = initialPage, verticalFeed = true,
+                    downloadingStatusIds = downloadingMediaIds, failedStatusIds = failedMediaIds,
+                    onRequestDownload = { if (allowed(it)) viewModel.requestStatusMediaDownload(it, userInitiated = true) },
+                    onStatusViewed = { if (allowed(it)) viewModel.markStatusViewed(it) },
+                    onDismiss = { feedSelection = null },
+                    onSaveToGallery = { target ->
+                        if (allowed(target)) {
+                            val ext = if (target.mimeType.contains("mp4", ignoreCase = true)) "mp4" else "png"
+                            viewModel.exportMediaToGallery(target.localMediaPath, "WA_Status_${target.id}.$ext", target.mimeType.ifBlank { "image/png" })
+                        }
+                    },
+                    onReply = { target ->
+                        if (allowed(target) && !isOwnStatusSender(target.senderJid, bridgeStatus.ownJid)) {
+                            feedSelection = null
+                            onOpenChat(target.senderJid)
+                        }
+                    },
+                    onSendReply = { target, text ->
+                        if (allowed(target) && !isOwnStatusSender(target.senderJid, bridgeStatus.ownJid)) viewModel.sendStatusReply(target, text)
+                    },
+                    onSendReaction = { target, emoji ->
+                        if (allowed(target) && !isOwnStatusSender(target.senderJid, bridgeStatus.ownJid)) viewModel.sendStatusReaction(target, emoji)
+                    },
+                    viewersFor = { statusId -> viewModel.observeStatusViewers(statusId) },
+                )
+            }
+        }
     }
 
     activeStatusViewer?.let { st ->

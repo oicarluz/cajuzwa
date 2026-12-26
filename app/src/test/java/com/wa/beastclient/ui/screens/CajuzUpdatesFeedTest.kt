@@ -1,0 +1,57 @@
+package com.wa.beastclient.ui.screens
+
+import com.wa.beastclient.data.db.ChatEntity
+import com.wa.beastclient.data.db.MessageEntity
+import com.wa.beastclient.data.db.StatusEntity
+import com.wa.beastclient.domain.appearance.CAJUZ_FEED_TAB_ID
+import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
+import org.junit.Assert.*
+import org.junit.Test
+
+class CajuzUpdatesFeedTest {
+    private val now = 200_000_000L
+    private val sender = "111@s.whatsapp.net"
+    private val channel = ChatEntity("456@newsletter", "News")
+    private fun status(id: String, delta: Long = 0, jid: String = sender) =
+        StatusEntity(id = id, senderJid = jid, timestamp = now - delta)
+    private fun post(id: String, delta: Long = 0, jid: String = channel.jid) =
+        MessageEntity(id, jid, jid, timestamp = now - delta, body = id)
+    private fun snapshot(statuses: List<StatusEntity> = emptyList(), messages: List<MessageEntity> = emptyList(),
+        chats: List<ChatEntity> = listOf(channel)) = UpdatesFeedSnapshot(4, statuses, messages, chats, ready = true)
+    private fun rows(s: UpdatesFeedSnapshot, gen: Long = 4, hidden: Set<String> = emptySet(),
+        aliases: Map<String, String> = emptyMap(), hideChannels: Boolean = false) =
+        updatesFeedPosts(s, gen, now, hidden, aliases, hideChannels)
+
+    @Test fun individualPostsFromSameSourceInterleaveAndDeduplicate() {
+        val s1 = status("s1", 100); val s2 = status("s2", 300)
+        val p1 = post("p1", 200); val p2 = post("p2", 400)
+        val r = rows(snapshot(listOf(s1, s2, s1), listOf(p1, p2, p1)))
+        assertEquals(listOf("status:s1", "channel:456@newsletter:p1", "status:s2", "channel:456@newsletter:p2"), r.map { it.key })
+        assertEquals(listOf("s2","s1"), feedViewerStories(r, listOf("s2","s1")).map { it.status.id })
+    }
+    @Test fun expiresAndProtectsStatusAndRejectsOtherAccount() {
+        val s = snapshot(listOf(status("valid"), status("expired",86_400_001), status("revoked").copy(isRevoked=true),
+            status("locked", jid = "999@lid")), listOf(post("one")))
+        assertEquals(listOf("channel:456@newsletter:one","status:valid"), rows(s, hidden=setOf("777@s.whatsapp.net"),
+            aliases=mapOf("999@lid" to "777@s.whatsapp.net")).map { it.key })
+        assertTrue(rows(s, gen=5).isEmpty())
+        assertTrue(rows(s.copy(ready=false)).isEmpty())
+    }
+    @Test fun respectsChannelVisibilityAndDoesNotExposeDeletedOrPrivateMedia() {
+        val m = listOf(post("visible"), post("deleted").copy(isDeletedBySender=true),
+            post("once").copy(isViewOnce=true), post("ephemeral").copy(isEphemeral=true),
+            post("dm", jid=sender))
+        val s = snapshot(listOf(status("story")), m, listOf(channel, ChatEntity(sender,"Person")))
+        assertEquals(listOf("channel:456@newsletter:visible","status:story"), rows(s).map { it.key })
+        assertEquals(listOf("status:story"), rows(s,hideChannels=true).map { it.key })
+        assertEquals(listOf("status:story"), rows(s.copy(chats=listOf(channel.copy(isArchived=true)))).map { it.key })
+        assertEquals(listOf("status:story"), rows(s.copy(chats=listOf(channel.copy(isLocked=true)))).map { it.key })
+    }
+    @Test fun newTabDoesNotReplaceCallsOrExistingSavedOrder() {
+        val old = listOf(5,3,0,4,1,6,2,9,10,11)
+        assertEquals(old + CAJUZ_FEED_TAB_ID, sanitizeNavTabOrder(old))
+        val default = resolveHomeTabOrder(false, mergeStatus=true)
+        assertTrue(5 in default); assertTrue(CAJUZ_FEED_TAB_ID in default)
+        assertFalse(CAJUZ_FEED_TAB_ID in resolveHomeTabOrder(false, hiddenNavTabs=setOf(CAJUZ_FEED_TAB_ID), mergeStatus=true))
+    }
+}

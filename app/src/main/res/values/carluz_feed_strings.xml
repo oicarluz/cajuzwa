@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_feed">Feed</string>
+    <string name="carluz_feed_all">All</string>
+    <string name="carluz_feed_status">Status</string>
+    <string name="carluz_feed_channel">Channel</string>
+    <string name="carluz_feed_failed">Could not load the feed.</string>
+    <string name="carluz_feed_empty">No updates to display.</string>
+    <string name="carluz_feed_open_video">Play video</string>
+    <string name="carluz_feed_open_media">Open media</string>
+    <string name="carluz_feed_open_post">Open post</string>
+    <string name="carluz_feed_sound_on">Turn sound on</string>
+    <string name="carluz_feed_sound_off">Mute</string>
+</resources>

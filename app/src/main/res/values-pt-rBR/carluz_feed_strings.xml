@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_feed">Feed</string>
+    <string name="carluz_feed_all">Todos</string>
+    <string name="carluz_feed_status">Status</string>
+    <string name="carluz_feed_channel">Canal</string>
+    <string name="carluz_feed_failed">Não foi possível carregar o feed.</string>
+    <string name="carluz_feed_empty">Nenhuma atualização para exibir.</string>
+    <string name="carluz_feed_open_video">Reproduzir vídeo</string>
+    <string name="carluz_feed_open_media">Abrir mídia</string>
+    <string name="carluz_feed_open_post">Abrir publicação</string>
+    <string name="carluz_feed_sound_on">Ativar som</string>
+    <string name="carluz_feed_sound_off">Silenciar</string>
+</resources>

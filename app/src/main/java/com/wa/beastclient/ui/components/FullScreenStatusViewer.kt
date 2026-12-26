@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +47,8 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -225,7 +228,8 @@ fun FullScreenStatusViewer(
     onAddStatus: (() -> Unit)? = null,
     viewersFor: ((String) -> kotlinx.coroutines.flow.Flow<List<StatusViewer>>)? = null,
     viewerIdentityFor: (StatusViewer) -> StatusViewerIdentity = { StatusViewerIdentity(it.jid.substringBefore("@"), null) },
-    onOpenSenderProfile: ((senderJid: String) -> Unit)? = null
+    onOpenSenderProfile: ((senderJid: String) -> Unit)? = null,
+    verticalFeed: Boolean = false,
 ) {
     val nonEmptyGroups = remember(groups) { groups.filter { it.items.isNotEmpty() } }
     if (nonEmptyGroups.isEmpty()) {
@@ -234,6 +238,31 @@ fun FullScreenStatusViewer(
     }
 
     val clampedInitialGroup = initialGroupIndex.coerceIn(0, nonEmptyGroups.lastIndex)
+    if (verticalFeed) {
+        // Data is frozen in chronological order at open; one actual status per page.
+        // No automatic read receipt, no horizontal navigation, and no automatic skip.
+        val vertical = rememberPagerState(initialPage = clampedInitialGroup, pageCount = { nonEmptyGroups.size })
+        var muted by remember { mutableStateOf(true) }
+        Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            VerticalPager(state = vertical, modifier = Modifier.fillMaxSize().background(Color.Black),
+                key = { page -> nonEmptyGroups[page].items.first().id }) { page ->
+                StatusGroupPage(
+                    group = nonEmptyGroups[page], storyIndex = 0,
+                    isPageActive = vertical.settledPage == page && !vertical.isScrollInProgress,
+                    allowSingleGroupHorizontalSwipe = false,
+                    downloadingStatusIds = downloadingStatusIds, failedStatusIds = failedStatusIds,
+                    onRequestDownload = onRequestDownload, onStatusViewed = onStatusViewed,
+                    onAdvanceNext = {}, onStepPrevious = {},
+                    onDismiss = onDismiss, onSaveToGallery = onSaveToGallery,
+                    onReply = onReply, onSendReply = onSendReply, onSendReaction = onSendReaction,
+                    onAddStatus = onAddStatus, viewersFor = viewersFor, viewerIdentityFor = viewerIdentityFor,
+                    onOpenSenderProfile = onOpenSenderProfile, verticalFeed = true, muted = muted,
+                    onToggleMute = { muted = !muted },
+                )
+            }
+        }
+        return
+    }
     val pagerState = rememberPagerState(
         initialPage = clampedInitialGroup,
         pageCount = { nonEmptyGroups.size }
@@ -408,13 +437,17 @@ private fun StatusGroupPage(
     onAddStatus: (() -> Unit)?,
     viewersFor: ((String) -> kotlinx.coroutines.flow.Flow<List<StatusViewer>>)?,
     viewerIdentityFor: (StatusViewer) -> StatusViewerIdentity,
-    onOpenSenderProfile: ((senderJid: String) -> Unit)? = null
+    onOpenSenderProfile: ((senderJid: String) -> Unit)? = null,
+    verticalFeed: Boolean = false,
+    muted: Boolean = false,
+    onToggleMute: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val statuses = group.items
     val current = statuses[storyIndex.coerceIn(0, statuses.lastIndex)]
     var progress by remember(current.id, storyIndex) { mutableFloatStateOf(0f) }
     var isPressed by remember { mutableStateOf(false) }
+    var userPaused by remember(current.id) { mutableStateOf(false) }
     var showOverflow by remember { mutableStateOf(false) }
     var isReplying by remember(current.id) { mutableStateOf(false) }
     var replyText by remember(current.id) { mutableStateOf("") }
@@ -426,12 +459,12 @@ private fun StatusGroupPage(
         else kotlinx.coroutines.flow.flowOf(emptyList())
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val isPaused = !isPageActive || isPressed || showOverflow || isReplying || showViewers
+    val isPaused = !isPageActive || isPressed || userPaused || showOverflow || isReplying || showViewers
     // #363: with auto-advance off, a status stays on screen until you tap or swipe.
     val autoAdvance by remember {
         com.wa.beastclient.domain.stealth.StealthMatrixManager.config
     }.collectAsStateWithLifecycle()
-    val advanceWhenDone = autoAdvance.statusAutoAdvance
+    val advanceWhenDone = !verticalFeed && autoAdvance.statusAutoAdvance
 
     val mediaFile = remember(current.id, current.localMediaPath) {
         current.localMediaPath?.takeIf { it.isNotBlank() }?.let { path ->
@@ -481,7 +514,7 @@ private fun StatusGroupPage(
     }
 
     LaunchedEffect(current.id, storyIndex, isPaused, isVideo, isMediaPending) {
-        if (isPaused || isVideo || isMediaPending) return@LaunchedEffect
+        if (verticalFeed || isPaused || isVideo || isMediaPending) return@LaunchedEffect
         val totalMs = 5500L
         val stepMs = 40L
         while (progress < 1f) {
@@ -531,7 +564,9 @@ private fun StatusGroupPage(
                         },
                         onTap = { offset ->
                             val width = size.width.toFloat().coerceAtLeast(1f)
-                            if (offset.x < width * 0.30f) {
+                            if (verticalFeed) {
+                                userPaused = !userPaused
+                            } else if (offset.x < width * 0.30f) {
                                 onStepPrevious { progress = 0f }
                             } else {
                                 onAdvanceNext()
@@ -547,7 +582,8 @@ private fun StatusGroupPage(
                         file = mediaFile,
                         isPaused = isPaused,
                         onProgress = { progress = it },
-                        onEnded = { if (advanceWhenDone) onAdvanceNext() }
+                        onEnded = { if (advanceWhenDone) onAdvanceNext() },
+                        muted = muted, loop = verticalFeed
                     )
                 }
             } else if (bitmap != null) {
@@ -654,7 +690,7 @@ private fun StatusGroupPage(
                 .statusBarsPadding()
                 .padding(top = 8.dp, bottom = 12.dp)
         ) {
-            Row(
+            if (!verticalFeed || isVideo) Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp),
@@ -781,6 +817,10 @@ private fun StatusGroupPage(
                             softWrap = false
                         )
                     }
+                }
+                if (verticalFeed && isVideo) IconButton(onClick = onToggleMute) {
+                    Icon(if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                        stringResource(if (muted) R.string.carluz_feed_sound_on else R.string.carluz_feed_sound_off), tint = Color.White)
                 }
                 Box {
                     IconButton(onClick = { showOverflow = true }) {
@@ -1092,17 +1132,22 @@ private fun StatusVideoPlayer(
     file: File,
     isPaused: Boolean,
     onProgress: (Float) -> Unit,
-    onEnded: () -> Unit
+    onEnded: () -> Unit,
+    muted: Boolean = false,
+    loop: Boolean = false,
 ) {
     val context = LocalContext.current
     val player = remember(file.absolutePath) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+            volume = if (muted) 0f else 1f
+            repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             prepare()
             playWhenReady = !isPaused
         }
     }
-    LaunchedEffect(isPaused) {
+    LaunchedEffect(isPaused, muted) {
+        player.volume = if (muted) 0f else 1f
         if (isPaused) player.pause() else player.play()
     }
     DisposableEffect(player) {
