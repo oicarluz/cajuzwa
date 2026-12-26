@@ -54,7 +54,7 @@ internal fun travelMapPoint(item:DriveAgendaItem):TravelMapPoint? {
         else -> null
     }
 }
-internal data class TravelMapStop(val number:Int,val item:DriveAgendaItem,val city:String,val point:TravelMapPoint?)
+internal data class TravelMapStop(val number:Int,val item:DriveAgendaItem,val city:String,val point:TravelMapPoint?,val sequence:Int=number)
 internal fun travelMapDates(items:List<DriveAgendaItem>,start:String,end:String):List<LocalDate>{
     val planned=items.filter{it.type=="activity"||it.type=="stay"}.mapNotNull{runCatching{LocalDate.parse(it.startLocal.take(10))}.getOrNull()}.distinct()
     val a=runCatching{LocalDate.parse(start)}.getOrNull()
@@ -68,6 +68,51 @@ internal fun travelMapStops(items:List<DriveAgendaItem>,cities:Map<String,String
         .sortedWith(compareBy<DriveAgendaItem>({agendaInstant(it.startLocal,it.startOffset,false)?:Instant.MAX},{it.id}))
         .mapIndexed{i,it->TravelMapStop(i+1,it,cities[it.stopId].orEmpty(),travelMapPoint(it))}
 
+/** Regional filters use geodesic distance, not screen zoom or city-name guesses. */
+internal const val TRAVEL_MAP_RADIUS_KM=50.0
+internal fun travelMapDistanceKm(a:TravelMapPoint,b:TravelMapPoint):Double{
+    val lat1=Math.toRadians(a.latitude);val lat2=Math.toRadians(b.latitude)
+    val dLat=lat2-lat1;val dLon=Math.toRadians(b.longitude-a.longitude)
+    val h=sin(dLat/2).pow(2)+cos(lat1)*cos(lat2)*sin(dLon/2).pow(2)
+    return 6371.0088*2*asin(sqrt(h.coerceIn(0.0,1.0)))
+}
+internal data class TravelMapRegion(val key:String,val city:String,val stops:List<TravelMapStop>,val anchor:TravelMapPoint?)
+internal fun travelMapRegions(stops:List<TravelMapStop>):List<TravelMapRegion>{
+    val regions=mutableListOf<TravelMapRegion>()
+    for((_,cityStops) in stops.groupBy{it.item.stopId}){
+        val clusters=mutableListOf<MutableList<TravelMapStop>>()
+        for(stop in cityStops.filter{it.point!=null}){
+            val cluster=clusters.firstOrNull{travelMapDistanceKm(requireNotNull(it.first().point),requireNotNull(stop.point))<=TRAVEL_MAP_RADIUS_KM}
+            if(cluster!=null)cluster.add(stop)else clusters.add(mutableListOf(stop))
+        }
+        if(clusters.isEmpty())clusters.add(cityStops.toMutableList())
+        else for(stop in cityStops.filter{it.point==null}){
+            // Unlocated stops remain reachable in their itinerary region; never invent coordinates.
+            val cluster=clusters.minBy{c->c.minOf{abs(it.sequence-stop.sequence)}}
+            cluster.add(stop)
+        }
+        for(cluster in clusters){
+            val anchor=cluster.firstOrNull{it.point!=null}
+            val sorted=cluster.sortedBy{it.sequence}
+            regions.add(TravelMapRegion(anchor?.item?.id?:sorted.first().item.id,sorted.first().city,sorted,anchor?.point))
+        }
+    }
+    return regions.sortedBy{it.stops.first().sequence}
+}
+internal fun travelMapDefaultRegion(regions:List<TravelMapRegion>,now:Instant,isToday:Boolean):TravelMapRegion?{
+    if(!isToday)return regions.firstOrNull()
+    val latest=regions.flatMap{r->r.stops.map{r to it}}
+        .mapNotNull{(r,s)->agendaInstant(s.item.startLocal,s.item.startOffset,false)?.let{Triple(r,s,it)}}
+        .filter{!it.third.isAfter(now)}.maxByOrNull{it.third}
+    return latest?.first?:regions.firstOrNull()
+}
+internal fun travelMapNearbyStops(stops:List<TravelMapStop>,center:TravelMapPoint):List<TravelMapStop>{
+    val pinned=stops.filter{it.point?.let{p->travelMapDistanceKm(center,p)<=TRAVEL_MAP_RADIUS_KM}==true}
+    val cityIds=pinned.map{it.item.stopId}.toSet()
+    return stops.filter{it in pinned || it.point==null&&it.item.stopId in cityIds}
+}
+internal fun travelMapRenumber(stops:List<TravelMapStop>)=stops.mapIndexed{i,s->s.copy(number=i+1)}
+
 /** Missing stops and inter-city transfers split routes; the app never bridges a gap by guessing. */
 internal fun travelMapRouteGroups(stops:List<TravelMapStop>):List<List<TravelMapStop>> {
     val groups=mutableListOf<MutableList<TravelMapStop>>()
@@ -75,7 +120,7 @@ internal fun travelMapRouteGroups(stops:List<TravelMapStop>):List<List<TravelMap
     fun finish(){if(current.size>=2)groups.add(current);current=mutableListOf()}
     for(stop in stops){
         if(stop.point==null){finish();continue}
-        if(current.lastOrNull()?.item?.stopId?.let{it!=stop.item.stopId}==true)finish()
+        if(current.lastOrNull()?.let{it.item.stopId!=stop.item.stopId||it.sequence+1!=stop.sequence}==true)finish()
         current.add(stop)
     }
     finish()

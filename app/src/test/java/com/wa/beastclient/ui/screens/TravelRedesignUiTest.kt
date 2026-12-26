@@ -69,6 +69,23 @@ class TravelRedesignUiTest {
         ui.runOnIdle{assertEquals(TravelMapPoint(-1.45,-48.49),saved)}
     }
 
+    @Test fun sameDayMapCanSwitchCityWithoutLoadingDistantStops(){
+        val rows=listOf(stays.last().copy(stopId="origin",title="Recife cedo"),
+            stays.last().copy(id=hotelId,stopId="destination",title="Belém tarde",startLocal="2026-12-25T17:00"))
+        ui.setContent{
+            MaterialTheme{
+                TravelDailyMap(rows,mapOf("origin" to "Recife","destination" to "Belém"),"2026-12-25","2026-12-25",
+                    false,true,onEdit={},onPin={_,_->true},onList={},modifier=Modifier.fillMaxSize())
+            }
+        }
+        ui.onNodeWithText("Recife").assertExists()
+        ui.onNodeWithText("Belém").performClick()
+        ui.onNodeWithText("1/2 • 50 km").assertExists()
+        ui.onNodeWithText("Ponto a ponto").performClick()
+        ui.onNodeWithText("Belém tarde").assertExists()
+        ui.onNodeWithText("Recife cedo").assertDoesNotExist()
+    }
+
     @Test fun reopeningExistingDriveRecordsKeepsStopsTransportHotelAndActivity() {
         val rows = restoredRows()
         assertEquals(5, rows.size)

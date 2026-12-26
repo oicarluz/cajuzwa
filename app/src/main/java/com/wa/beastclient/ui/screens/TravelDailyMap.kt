@@ -1,6 +1,16 @@
 package com.wa.beastclient.ui.screens
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.os.Build
+import android.os.CancellationSignal
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import android.graphics.BitmapFactory
 import android.location.Geocoder
 import android.os.SystemClock
@@ -53,10 +63,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -67,7 +81,7 @@ private data class TravelTile(val z:Int,val x:Int,val y:Int)
 private data class VisibleTravelTile(val key:TravelTile,val x:Int,val y:Int)
 
 private object TravelMapHttp {
-    private const val agent="CarluzWA/0.1.127 (https://github.com/oicarluz/cajuzwa)"
+    private const val agent="CarluzWA/0.1.128 (https://github.com/oicarluz/cajuzwa)"
     private var tileClient:OkHttpClient?=null
     @Synchronized private fun tiles(context:Context):OkHttpClient=tileClient?:OkHttpClient.Builder()
         .cache(Cache(File(context.applicationContext.cacheDir,"travel-map-tiles"),32L*1024*1024))
@@ -290,6 +304,33 @@ private fun TravelPinEditor(stop:TravelMapStop,busy:Boolean,onDismiss:()->Unit,o
     }
 }
 
+/** A single optional, approximate location fix. No background tracking or Drive write. */
+@SuppressLint("MissingPermission")
+private suspend fun travelMapDevicePoint(context:Context):TravelMapPoint?{
+    if(ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return null
+    val manager=context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager?:return null
+    fun usable(location:Location?):TravelMapPoint?{
+        if(location==null||!location.hasAccuracy()||location.accuracy>10_000f||
+            SystemClock.elapsedRealtimeNanos()-location.elapsedRealtimeNanos !in 0L..300_000_000_000L)return null
+        return runCatching{TravelMapPoint(location.latitude,location.longitude)}.getOrNull()
+    }
+    val provider=LocationManager.NETWORK_PROVIDER
+    return try{
+        val cached=usable(manager.getLastKnownLocation(provider))
+        if(cached!=null)return cached
+        if(Build.VERSION.SDK_INT<30||!manager.isProviderEnabled(provider))return null
+        withTimeoutOrNull(10_000L){
+            suspendCancellableCoroutine<TravelMapPoint?>{c->
+                val signal=CancellationSignal()
+                c.invokeOnCancellation{signal.cancel()}
+                try{manager.getCurrentLocation(provider,signal,ContextCompat.getMainExecutor(context)){location->
+                    if(c.isActive)c.resume(usable(location))
+                }}catch(_:Exception){if(c.isActive)c.resume(null)}
+            }
+        }
+    }catch(e:CancellationException){throw e}catch(_:Exception){null}
+}
+
 @Composable
 internal fun TravelDailyMap(items:List<DriveAgendaItem>,cities:Map<String,String>,start:String,end:String,busy:Boolean,
     canEdit:Boolean,onEdit:(DriveAgendaItem)->Unit,onPin:suspend(DriveAgendaItem,TravelMapPoint)->Boolean,onList:()->Unit,
@@ -298,10 +339,31 @@ internal fun TravelDailyMap(items:List<DriveAgendaItem>,cities:Map<String,String
     var chosen by remember{mutableStateOf<LocalDate?>(null)}
     val today=LocalDate.now()
     val day=chosen?.takeIf{it in dates}?:today.takeIf{it in dates}?:dates.firstOrNull()
-    val stops=remember(items,cities,day){day?.let{travelMapStops(items,cities,it)}.orEmpty()}
+    val dayStops=remember(items,cities,day){day?.let{travelMapStops(items,cities,it)}.orEmpty()}
+    val regions=remember(dayStops){travelMapRegions(dayStops)}
+    var regionKey by remember(day){mutableStateOf<String?>(null)}
+    var nearbyCenter by remember(day){mutableStateOf<TravelMapPoint?>(null)}
+    var locationAttempt by remember(day){mutableIntStateOf(0)}
+    var locationBusy by remember(day){mutableStateOf(false)}
+    var locationError by remember(day){mutableStateOf(false)}
+    val context=LocalContext.current
+    val locationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
+        if(granted&&day==today){locationAttempt++}else if(!granted){locationError=true}
+    }
+    LaunchedEffect(day,locationAttempt){
+        if(day!=today||locationAttempt==0)return@LaunchedEffect
+        locationBusy=true;locationError=false
+        try{
+            val point=travelMapDevicePoint(context)
+            if(point!=null){nearbyCenter=point;regionKey=null}else locationError=true
+        }finally{locationBusy=false}
+    }
+    val region=regions.firstOrNull{it.key==regionKey}?:travelMapDefaultRegion(regions,Instant.now(),day==today)
+    val filtered=remember(dayStops,region,nearbyCenter){nearbyCenter?.let{travelMapNearbyStops(dayStops,it)}?:region?.stops.orEmpty()}
+    val stops=remember(filtered){travelMapRenumber(filtered)}
     val missing=stops.filter{it.point==null}
     val groups=remember(stops){travelMapRouteGroups(stops)}
-    var selectedId by remember(day){mutableStateOf<String?>(null)}
+    var selectedId by remember(day,region?.key,nearbyCenter){mutableStateOf<String?>(null)}
     val selected=stops.firstOrNull{it.item.id==selectedId}
     val next=selected?.let{stops.getOrNull(it.number)}
     val previous=selected?.let{stops.getOrNull(it.number-2)}
@@ -324,7 +386,7 @@ internal fun TravelDailyMap(items:List<DriveAgendaItem>,cities:Map<String,String
         }catch(e:CancellationException){throw e}catch(_:Exception){routeError=true}
         finally{calculating=false}
     }
-    val editing=stops.firstOrNull{it.item.id==pinId}
+    val editing=dayStops.firstOrNull{it.item.id==pinId}
     if(editing!=null){
         TravelPinEditor(editing,busy,onDismiss={pinId=null},onSave={point->onPin(editing.item,point)},modifier=modifier)
         return
@@ -335,8 +397,32 @@ internal fun TravelDailyMap(items:List<DriveAgendaItem>,cities:Map<String,String
                 FilterChip(selected=date==day,onClick={chosen=date},label={Text(date.format(formatter))})
             }
         }
+        if(regions.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            LazyRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                items(regions,key={it.key}){area->
+                    val sameCity=regions.filter{it.city==area.city}
+                    val label=area.city.ifBlank{stringResource(R.string.carluz_map_region)}
+                    val title=if(sameCity.size>1)"$label ${sameCity.indexOf(area)+1}"else label
+                    FilterChip(selected=nearbyCenter==null&&region?.key==area.key,enabled=!locationBusy,onClick={
+                        nearbyCenter=null;regionKey=area.key;locationError=false
+                    },label={Text(title,maxLines=1,overflow=TextOverflow.Ellipsis)},modifier=Modifier.widthIn(max=180.dp))
+                }
+                if(nearbyCenter!=null)item{
+                    FilterChip(selected=true,onClick={nearbyCenter=null;regionKey=null},label={Text(stringResource(R.string.carluz_map_nearby))})
+                }
+            }
+            if(day==today)IconButton(enabled=!locationBusy,onClick={
+                if(ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED)locationAttempt++
+                else locationPermission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            },modifier=Modifier.testTag("travel-map-nearby")){
+                if(locationBusy)CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)
+                else Icon(Icons.Rounded.MyLocation,stringResource(R.string.carluz_map_nearby),
+                    tint=if(nearbyCenter!=null)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if(locationError)Text(stringResource(R.string.carluz_map_nearby_error),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error)
         Row(verticalAlignment=Alignment.CenterVertically){
-            Text(stringResource(R.string.carluz_map_stop_count,stops.size),Modifier.weight(1f),style=MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.carluz_map_regional_count,stops.size,dayStops.size),Modifier.weight(1f),style=MaterialTheme.typography.labelLarge)
             FilterChip(mode==TravelMapMode.WALK,{mode=TravelMapMode.WALK},{Text(stringResource(R.string.carluz_map_walk))},enabled=!calculating)
             Spacer(Modifier.width(5.dp))
             FilterChip(mode==TravelMapMode.CAR,{mode=TravelMapMode.CAR},{Text(stringResource(R.string.carluz_map_car))},enabled=!calculating)
@@ -346,9 +432,10 @@ internal fun TravelDailyMap(items:List<DriveAgendaItem>,cities:Map<String,String
             contentAlignment=Alignment.Center){
             Column(Modifier.padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Icon(Icons.Rounded.Map,null,Modifier.size(40.dp),tint=MaterialTheme.colorScheme.primary)
-                Text(stringResource(if(stops.isEmpty())R.string.carluz_map_no_stops else R.string.carluz_map_no_pins))
+                Text(stringResource(if(stops.isEmpty()&&dayStops.isNotEmpty()&&nearbyCenter!=null)R.string.carluz_map_nearby_empty else if(stops.isEmpty())R.string.carluz_map_no_stops else R.string.carluz_map_no_pins))
                 if(missing.isNotEmpty()&&canEdit)Button(onClick={pinId=missing.first().item.id},enabled=!busy){Text(stringResource(R.string.carluz_map_locate))}
-                if(stops.isEmpty())TextButton(onClick=onList){Text(stringResource(R.string.carluz_map_list))}
+                if(stops.isEmpty()&&nearbyCenter!=null)TextButton(onClick={nearbyCenter=null;regionKey=null}){Text(stringResource(R.string.carluz_map_itinerary_region))}
+                if(dayStops.isEmpty())TextButton(onClick=onList){Text(stringResource(R.string.carluz_map_list))}
             }
         }
         if(missing.isNotEmpty()&&stops.any{it.point!=null})Row(verticalAlignment=Alignment.CenterVertically){
@@ -369,7 +456,7 @@ internal fun TravelDailyMap(items:List<DriveAgendaItem>,cities:Map<String,String
                     if(leg!=null)Text(stringResource(R.string.carluz_map_estimate,String.format(Locale.forLanguageTag("pt-BR"),"%.1f",leg.meters/1000),ceil(leg.seconds/60).toInt()),style=MaterialTheme.typography.labelMedium)
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
                         IconButton(enabled=previous!=null,onClick={selectedId=previous?.item?.id}){Icon(Icons.Rounded.KeyboardArrowLeft,stringResource(R.string.carluz_map_previous))}
-                        Button(modifier=Modifier.weight(1f),enabled=selected.point!=null&&next?.point!=null&&selected.item.stopId==next.item.stopId,onClick={
+                        Button(modifier=Modifier.weight(1f),enabled=selected.point!=null&&next?.point!=null&&selected.item.stopId==next.item.stopId&&selected.sequence+1==next.sequence,onClick={
                             val from=selected.point?:return@Button;val to=next?.point?:return@Button
                             runCatching{uri.openUri("https://www.google.com/maps/dir/?api=1&origin=${from.wire()}&destination=${to.wire()}&travelmode=${mode.mapsMode}")}
                         }){Text(stringResource(R.string.carluz_map_open_leg),maxLines=1)}

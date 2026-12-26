@@ -33,4 +33,10 @@
     <string name="carluz_map_title">Mapa</string>
     <string name="carluz_map_searching">Buscando localização…</string>
     <string name="carluz_map_calculating">Calculando os trajetos…</string>
+    <string name="carluz_map_region">Região</string>
+    <string name="carluz_map_nearby">Perto de mim</string>
+    <string name="carluz_map_nearby_error">Localização indisponível. Escolha uma região do roteiro.</string>
+    <string name="carluz_map_nearby_empty">Nenhuma parada localizada no raio de 50 km.</string>
+    <string name="carluz_map_itinerary_region">Usar região do roteiro</string>
+    <string name="carluz_map_regional_count">%1$d/%2$d • 50 km</string>
 </resources>

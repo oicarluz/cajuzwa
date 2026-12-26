@@ -33,4 +33,10 @@
     <string name="carluz_map_title">Map</string>
     <string name="carluz_map_searching">Finding location…</string>
     <string name="carluz_map_calculating">Calculating routes…</string>
+    <string name="carluz_map_region">Region</string>
+    <string name="carluz_map_nearby">Near me</string>
+    <string name="carluz_map_nearby_error">Location unavailable. Choose a region from the itinerary.</string>
+    <string name="carluz_map_nearby_empty">No mapped stops within 50 km.</string>
+    <string name="carluz_map_itinerary_region">Use itinerary region</string>
+    <string name="carluz_map_regional_count">%1$d/%2$d • 50 km</string>
 </resources>
