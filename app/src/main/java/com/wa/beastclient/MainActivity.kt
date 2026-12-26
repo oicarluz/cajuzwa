@@ -106,6 +106,7 @@ data class IncomingShareData(
 )
 
 open class MainActivity : FragmentActivity() {
+    private var messageNotificationAccess by mutableStateOf(WaRealtimeService.Companion.MessageNotificationAccess.READY)
     private val pendingChatReminderToken = MutableStateFlow<String?>(null)
     private val pendingOpenChatJid = MutableStateFlow<String?>(null)
     private val pendingOpenChatAccountId = MutableStateFlow<String?>(null)
@@ -252,6 +253,10 @@ open class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (getSharedPreferences("wupp_setup_prefs", Context.MODE_PRIVATE)
+                .getBoolean("setup_completed_v1", false)) {
+            messageNotificationAccess = WaRealtimeService.readMessageNotificationAccess(this)
+        }
         com.wa.beastclient.ui.theme.applyHighRefreshRate(
             this,
             StealthMatrixManager.config.value.highRefreshRate
@@ -326,6 +331,7 @@ open class MainActivity : FragmentActivity() {
             val updateState by vm.updateState.collectAsStateWithLifecycle()
             val showUpdatePrompt by vm.showUpdatePrompt.collectAsStateWithLifecycle()
             var setupDone by remember { mutableStateOf(initialSetupDone) }
+            var notificationAccessDismissed by rememberSaveable { mutableStateOf(false) }
             val backStack = rememberNavBackStack(WuppRoute.Home)
             // Tell the slow-frame log which screen is showing.
             val perfScreen = com.wa.beastclient.ui.navigation.perfScreenLabel(backStack.lastOrNull())
@@ -782,6 +788,31 @@ open class MainActivity : FragmentActivity() {
                         onDismiss = {
                             setupPrefs.edit().putBoolean(PREF_TELEGRAM_COMMUNITY_PROMPTED, true).apply()
                             telegramCommunityDismissed = true
+                        }
+                    )
+                }
+
+                if (setupDone && bridgeStatus.isLoggedIn && !isAppLocked &&
+                    !notificationAccessDismissed && !showUpdatePrompt && !showOfficialCoexistenceDialog &&
+                    !canShowTelegramCommunity && callUiState.phase == CallPhase.IDLE &&
+                    (stealth.notifyDmEnabled || stealth.notifyGroupEnabled) &&
+                    (messageNotificationAccess == WaRealtimeService.Companion.MessageNotificationAccess.APP_BLOCKED ||
+                        messageNotificationAccess == WaRealtimeService.Companion.MessageNotificationAccess.CHANNEL_BLOCKED)
+                ) {
+                    AlertDialog(
+                        onDismissRequest = { notificationAccessDismissed = true },
+                        title = { Text(stringResource(R.string.carluz_message_alert_blocked_title)) },
+                        text = { Text(stringResource(R.string.carluz_message_alert_blocked_body)) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                notificationAccessDismissed = true
+                                WaRealtimeService.openMessageNotificationSettings(this@MainActivity)
+                            }) { Text(stringResource(R.string.carluz_message_alert_settings)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { notificationAccessDismissed = true }) {
+                                Text(stringResource(R.string.carluz_message_alert_later))
+                            }
                         }
                     )
                 }

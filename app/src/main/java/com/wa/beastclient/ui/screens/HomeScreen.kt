@@ -6981,6 +6981,9 @@ private fun ToolsVaultTab(
     var showAntiCallDialog by remember { mutableStateOf(false) }
     var showReadPopupScopeDialog by remember { mutableStateOf(false) }
     var showReadPopupPositionDialog by remember { mutableStateOf(false) }
+    var messageNotificationAccess by remember {
+        mutableStateOf(WaRealtimeService.readMessageNotificationAccess(context))
+    }
     var isSyncNotifHidden by remember {
         mutableStateOf(WaRealtimeService.isRealtimeStatusNotificationHidden(context))
     }
@@ -7016,6 +7019,7 @@ private fun ToolsVaultTab(
         val lifecycleOwner = context as? LifecycleOwner
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                messageNotificationAccess = WaRealtimeService.readMessageNotificationAccess(context)
                 isSyncNotifHidden = WaRealtimeService.isRealtimeStatusNotificationHidden(context)
                 isBatteryUnrestricted = WaRealtimeService.isIgnoringBatteryOptimizations(context)
                 isFullScreenCallsAllowed = com.wa.beastclient.core.calling.FullScreenCallAccess.isAllowed(context)
@@ -8117,11 +8121,32 @@ private fun ToolsVaultTab(
             if (showAlertsSection) {
                 item(key = "patch_section_notifications_sync") {
                     ExpressiveSegmentedGroup(title = appString(R.string.home_notifications_amp_background_sync)) {
+                        ExpressiveSegmentedActionRow(
+                            icon = if (messageNotificationAccess == WaRealtimeService.Companion.MessageNotificationAccess.READY)
+                                Icons.Rounded.Notifications else Icons.Rounded.NotificationsOff,
+                            title = stringResource(R.string.carluz_message_alert_test),
+                            subtitle = stringResource(when (messageNotificationAccess) {
+                                WaRealtimeService.Companion.MessageNotificationAccess.READY -> R.string.carluz_message_alert_ready
+                                WaRealtimeService.Companion.MessageNotificationAccess.QUIET -> R.string.carluz_message_alert_quiet
+                                else -> R.string.carluz_message_alert_blocked_title
+                            }),
+                            position = ExpressiveSegmentPosition.TOP,
+                            onClick = {
+                                messageNotificationAccess = WaRealtimeService.readMessageNotificationAccess(context)
+                                if (messageNotificationAccess == WaRealtimeService.Companion.MessageNotificationAccess.READY) {
+                                    if (!WaRealtimeService.postMessageNotificationTest(context)) {
+                                        Toast.makeText(context, appString(R.string.carluz_message_alert_test_failed), Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    WaRealtimeService.openMessageNotificationSettings(context)
+                                }
+                            }
+                        )
                         ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.BellDot,
                             title = stringResource(R.string.settings_notify_dm_title),
                             checked = stealth.notifyDmEnabled,
-                            position = ExpressiveSegmentPosition.TOP,
+                            position = ExpressiveSegmentPosition.MIDDLE,
                             onInfoClick = {
                                 infoDialogContent = context.getString(R.string.settings_notify_dm_title) to
                                     context.getString(R.string.settings_notify_dm_subtitle)

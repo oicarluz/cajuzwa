@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_message_alert_test">Testar notificações de mensagens</string>
+    <string name="carluz_message_alert_test_body">O canal de mensagens do Android está funcionando.</string>
+    <string name="carluz_message_alert_blocked_title">Notificações de mensagens bloqueadas</string>
+    <string name="carluz_message_alert_blocked_body">O Android está bloqueando os alertas. Ative as notificações do Carluz WA e a categoria Mensagens nos ajustes do sistema.</string>
+    <string name="carluz_message_alert_settings">Abrir ajustes</string>
+    <string name="carluz_message_alert_later">Agora não</string>
+    <string name="carluz_message_alert_ready">Permitidas · toque para testar</string>
+    <string name="carluz_message_alert_quiet">Silenciosas ou sem banner · toque para ajustar</string>
+    <string name="carluz_message_alert_test_failed">Não foi possível exibir a notificação de teste.</string>
+</resources>

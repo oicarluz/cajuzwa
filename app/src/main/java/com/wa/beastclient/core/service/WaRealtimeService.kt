@@ -2610,6 +2610,16 @@ class WaRealtimeService : Service() {
         }
         val targetChat = dao.getChat(msg.chatJid)
         val suppressHiddenAlerts = AppLockManager.shouldSuppressAlertsForChat(targetChat?.isLocked == true)
+        if (shouldConsiderIncomingNotification(insertedNew, isSync, msg.isFromMe, isActiveChat, msg.chatJid) &&
+            !suppressHiddenAlerts
+        ) {
+            // Do not let a notification failure prevent the rest of message processing.
+            runCatching { postIncomingMessageNotification(msg, isGrp) }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    Log.w(TAG, "Incoming message alert failed: ${it.javaClass.simpleName}")
+                }
+        }
         val isMedia = msg.msgType in setOf("IMAGE", "VIDEO", "AUDIO", "PTT", "DOCUMENT", "STICKER") ||
             msg.mimeType.startsWith("image/", ignoreCase = true) ||
             msg.mimeType.startsWith("video/", ignoreCase = true) ||
@@ -2639,11 +2649,6 @@ class WaRealtimeService : Service() {
                 isFromMe = msg.isFromMe
             )
         }
-        if (insertedNew && !isSync && !msg.isFromMe && !isActiveChat && !msg.chatJid.endsWith("@newsletter")) {
-            if (!suppressHiddenAlerts) {
-                postIncomingMessageNotification(msg, isGrp)
-            }
-        }
     }
 
     private suspend fun postIncomingMessageNotification(msg: MessageEntity, isGroup: Boolean) {
@@ -2655,18 +2660,14 @@ class WaRealtimeService : Service() {
         if (isGroup && !stealthCfg.notifyGroupEnabled) return
         if (!isGroup && !stealthCfg.notifyDmEnabled) return
 
-        val alertMode = resolveIncomingAlertMode(
-            isUiForeground = isUiForeground,
-            activeChatJid = activeChatJid.value,
-            messageChatJid = msg.chatJid
-        )
-        if (alertMode == IncomingAlertMode.IN_APP_TONE) {
-            // On the chat list: the list updates in front of you, so just a soft tone (no banner).
-            SoundPoolManager.playIncoming()
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        // Recheck visibility after the database write. A user opening this exact chat in the
+        // meantime needs no banner; Finance, Travel, the chat list and other chats do.
+        if (isChatActivelyVisible(msg.chatJid)) return
+        val access = readMessageNotificationAccess(applicationContext)
+        if (access == MessageNotificationAccess.APP_BLOCKED ||
+            access == MessageNotificationAccess.CHANNEL_BLOCKED
         ) {
+            Log.w(TAG, "Message notifications blocked by Android: $access")
             return
         }
 
@@ -2735,8 +2736,7 @@ class WaRealtimeService : Service() {
             applicationContext,
             msg.chatJid,
             state,
-            alertOnce = false,
-            alertWhileOpen = alertMode == IncomingAlertMode.FULL_ALERT
+            alertOnce = false
         )
     }
 
@@ -4904,28 +4904,82 @@ class WaRealtimeService : Service() {
             }
         }
 
-        /** How to alert for a new message from a chat you are not currently reading. */
-        internal enum class IncomingAlertMode {
-            /** Normal notification with sound, vibration and banner. */
-            FULL_ALERT,
-            /** Silent notification plus the soft in-app tone (you're looking at the chat list). */
-            IN_APP_TONE
+        /** Only live, new incoming conversation messages can create a message alert. */
+        internal fun shouldConsiderIncomingNotification(
+            insertedNew: Boolean,
+            isSync: Boolean,
+            isFromMe: Boolean,
+            isActiveChat: Boolean,
+            chatJid: String
+        ): Boolean = insertedNew && !isSync && !isFromMe && !isActiveChat &&
+            chatJid.isNotBlank() && !chatJid.endsWith("@broadcast") && !chatJid.endsWith("@newsletter")
+
+        enum class MessageNotificationAccess { READY, QUIET, APP_BLOCKED, CHANNEL_BLOCKED }
+
+        internal fun resolveMessageNotificationAccess(
+            appAllowed: Boolean,
+            channelImportance: Int?
+        ): MessageNotificationAccess = when {
+            !appAllowed -> MessageNotificationAccess.APP_BLOCKED
+            channelImportance == NotificationManager.IMPORTANCE_NONE -> MessageNotificationAccess.CHANNEL_BLOCKED
+            channelImportance != null && channelImportance < NotificationManager.IMPORTANCE_HIGH ->
+                MessageNotificationAccess.QUIET
+            else -> MessageNotificationAccess.READY
         }
 
-        /**
-         * App in background → full alert.
-         * App open inside a different chat → full alert, like the official app (#303).
-         * App open on the chat list → soft in-app tone only.
-         */
-        internal fun resolveIncomingAlertMode(
-            isUiForeground: Boolean,
-            activeChatJid: String?,
-            messageChatJid: String
-        ): IncomingAlertMode = when {
-            !isUiForeground -> IncomingAlertMode.FULL_ALERT
-            !activeChatJid.isNullOrBlank() && activeChatJid != messageChatJid -> IncomingAlertMode.FULL_ALERT
-            else -> IncomingAlertMode.IN_APP_TONE
+        fun readMessageNotificationAccess(context: Context): MessageNotificationAccess {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return MessageNotificationAccess.APP_BLOCKED
+            ensureMessageNotificationChannel(manager)
+            val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED
+            return resolveMessageNotificationAccess(
+                appAllowed = granted && manager.areNotificationsEnabled(),
+                channelImportance = manager.getNotificationChannel(MESSAGES_CHANNEL_ID)?.importance
+            )
         }
+
+        fun openMessageNotificationSettings(context: Context) {
+            if (readMessageNotificationAccess(context) != MessageNotificationAccess.APP_BLOCKED) {
+                openNotificationChannelSettings(context, MESSAGES_CHANNEL_ID)
+                return
+            }
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+            if (!launchSettingsIntent(context, intent)) {
+                launchSettingsIntent(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = android.net.Uri.fromParts("package", context.packageName, null)
+                })
+            }
+        }
+
+        fun postMessageNotificationTest(context: Context): Boolean {
+            if (readMessageNotificationAccess(context) != MessageNotificationAccess.READY) return false
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return false
+            return runCatching {
+                val open = PendingIntent.getActivity(context, 19_998,
+                    Intent(context, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                manager.notify(19_998, NotificationCompat.Builder(context, MESSAGES_CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_stat_wupp)
+                    .setContentTitle(appString(R.string.carluz_message_alert_test))
+                    .setContentText(appString(R.string.carluz_message_alert_test_body))
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setAutoCancel(true)
+                    .setContentIntent(open)
+                    .build())
+                true
+            }.onFailure { Log.w(TAG, "Local notification test failed", it) }.getOrDefault(false)
+        }
+
+        internal fun messageNotificationGroup(enabled: Boolean, privateConversation: Boolean): String? =
+            if (enabled && !privateConversation) MESSAGE_GROUP_KEY else null
 
         internal fun shouldAutoMarkChatRead(
             activeChatJid: String?,
@@ -5445,9 +5499,7 @@ class WaRealtimeService : Service() {
             appCtx: Context,
             chatJid: String,
             state: NotificationChatState,
-            alertOnce: Boolean,
-            /** Play sound / vibrate / show the banner even though Wupp is on screen (another chat is open). */
-            alertWhileOpen: Boolean = false
+            alertOnce: Boolean
         ) {
             val mgr = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             val dao = WaUiDatabase.getInstance(appCtx).waDao()
@@ -5512,142 +5564,160 @@ class WaRealtimeService : Service() {
                 else -> latest.text
             }
 
-            val builder = NotificationCompat.Builder(appCtx, MESSAGES_CHANNEL_ID)
+            val group = messageNotificationGroup(stealthCfg.groupMessageNotifications, privateConversation)
+            fun baseBuilder() = NotificationCompat.Builder(appCtx, MESSAGES_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_wupp)
-                .setContentTitle(if (privateConversation) "Wupp" else state.chatTitle)
+                .setContentTitle(if (privateConversation) appString(R.string.app_name) else state.chatTitle)
                 .setVisibility(if (privateConversation) NotificationCompat.VISIBILITY_SECRET else NotificationCompat.VISIBILITY_PRIVATE)
                 .setContentText(fallbackText)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(alertOnce)
-                .setSilent(alertOnce || (isUiForeground && !alertWhileOpen))
+                .setSilent(alertOnce)
                 .setWhen(latest?.timestamp ?: System.currentTimeMillis())
                 .setShowWhen(true)
-                .setGroup(MESSAGE_GROUP_KEY)
                 .setContentIntent(contentPendingIntent)
-
-            if (conversationHandle != null) {
-                builder
-                    .setShortcutId(conversationHandle.shortcutId)
-                    .setLocusId(LocusIdCompat(conversationHandle.shortcutId))
-                    .addPerson(conversationHandle.person)
-
-                val bubbleIntent = Intent(appCtx, BubbleChatActivity::class.java).apply {
-                    action = AppShortcutManager.ACTION_SHORTCUT_OPEN_CHAT
-                    data = android.net.Uri.parse("wupp://bubble/$notifId")
-                    putExtra("open_chat_jid", chatJid)
-                    putExtra(AppShortcutManager.EXTRA_SHORTCUT_ACCOUNT_ID, activeAccountId)
-                }
-                val bubbleFlags = PendingIntent.FLAG_UPDATE_CURRENT or
-                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
-                val bubblePendingIntent = PendingIntent.getActivity(
-                    appCtx,
-                    notifId,
-                    bubbleIntent,
-                    bubbleFlags
-                )
-                val bubbleMetadata = NotificationCompat.BubbleMetadata.Builder(
-                    bubblePendingIntent,
-                    conversationHandle.icon
-                )
-                    .setDesiredHeight(600)
-                    .setAutoExpandBubble(false)
-                    .setSuppressNotification(false)
-                    .build()
-                builder.setBubbleMetadata(bubbleMetadata)
-            }
-
-            if (showPreview && entriesSnapshot.isNotEmpty()) {
-                val mePerson = Person.Builder().setName(com.wa.beastclient.core.i18n.appString(com.wa.beastclient.R.string.ui_call_you)).build()
-                val style = NotificationCompat.MessagingStyle(mePerson)
-                    .setGroupConversation(state.isGroup)
-                if (state.isGroup) {
-                    style.setConversationTitle(state.chatTitle)
-                }
-                entriesSnapshot.forEach { item ->
-                    val sender = if (item.isSelf) {
-                        null
-                    } else if (!state.isGroup && conversationHandle != null) {
-                        conversationHandle.person
-                    } else {
-                        Person.Builder().setName(item.senderName.ifBlank { state.chatTitle }).build()
+                .apply {
+                    if (!stealthCfg.notifyVibrateEnabled) setVibrate(longArrayOf(0L))
+                    if (group != null) {
+                        setGroup(group)
+                        if (!alertOnce) setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                     }
-                    style.addMessage(item.text, item.timestamp, sender)
                 }
-                builder.setStyle(style)
-            } else {
-                builder.setStyle(NotificationCompat.BigTextStyle().bigText(fallbackText))
-            }
 
-            if (policy.showReplyAction) {
-                val remoteInput = RemoteInput.Builder(NotificationActionReceiver.KEY_REPLY_TEXT)
-                    .setLabel(appString(R.string.ui_full_screen_media_viewer_reply))
-                    .build()
-                val replyIntent = Intent(appCtx, NotificationActionReceiver::class.java).apply {
-                    action = NotificationActionReceiver.ACTION_INLINE_REPLY
-                    data = android.net.Uri.parse("wupp://notif/reply/$notifId")
-                    putExtra(NotificationActionReceiver.EXTRA_CHAT_JID, chatJid)
-                    putExtra(NotificationActionReceiver.EXTRA_MESSAGE_ID, state.lastMessageId)
-                    putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notifId)
-                    putExtra(NotificationActionReceiver.EXTRA_IS_GROUP, state.isGroup)
+            try {
+                val builder = baseBuilder()
+                if (conversationHandle != null) {
+                    builder
+                        .setShortcutId(conversationHandle.shortcutId)
+                        .setLocusId(LocusIdCompat(conversationHandle.shortcutId))
+                        .addPerson(conversationHandle.person)
+
+                    val bubbleIntent = Intent(appCtx, BubbleChatActivity::class.java).apply {
+                        action = AppShortcutManager.ACTION_SHORTCUT_OPEN_CHAT
+                        data = android.net.Uri.parse("wupp://bubble/$notifId")
+                        putExtra("open_chat_jid", chatJid)
+                        putExtra(AppShortcutManager.EXTRA_SHORTCUT_ACCOUNT_ID, activeAccountId)
+                    }
+                    val bubbleFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+                    val bubblePendingIntent = PendingIntent.getActivity(
+                        appCtx,
+                        notifId,
+                        bubbleIntent,
+                        bubbleFlags
+                    )
+                    val bubbleMetadata = NotificationCompat.BubbleMetadata.Builder(
+                        bubblePendingIntent,
+                        conversationHandle.icon
+                    )
+                        .setDesiredHeight(600)
+                        .setAutoExpandBubble(false)
+                        .setSuppressNotification(false)
+                        .build()
+                    builder.setBubbleMetadata(bubbleMetadata)
                 }
-                val mutableFlags = PendingIntent.FLAG_UPDATE_CURRENT or
-                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
-                val replyPendingIntent = PendingIntent.getBroadcast(
-                    appCtx,
-                    notifId,
-                    replyIntent,
-                    mutableFlags
-                )
-                val replyAction = NotificationCompat.Action.Builder(
-                    R.drawable.ic_stat_wupp,
-                    appString(R.string.ui_full_screen_media_viewer_reply),
-                    replyPendingIntent
-                )
-                    .addRemoteInput(remoteInput)
-                    .setAllowGeneratedReplies(true)
-                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
-                    .build()
-                builder.addAction(replyAction)
-            }
 
-            if (policy.showMarkReadAction) {
-                val readIntent = Intent(appCtx, NotificationActionReceiver::class.java).apply {
-                    action = NotificationActionReceiver.ACTION_MARK_READ
-                    data = android.net.Uri.parse("wupp://notif/read/$notifId")
-                    putExtra(NotificationActionReceiver.EXTRA_CHAT_JID, chatJid)
-                    putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notifId)
+                if (showPreview && entriesSnapshot.isNotEmpty()) {
+                    val mePerson = Person.Builder().setName(com.wa.beastclient.core.i18n.appString(com.wa.beastclient.R.string.ui_call_you)).build()
+                    val style = NotificationCompat.MessagingStyle(mePerson)
+                        .setGroupConversation(state.isGroup)
+                    if (state.isGroup) {
+                        style.setConversationTitle(state.chatTitle)
+                    }
+                    entriesSnapshot.forEach { item ->
+                        val sender = if (item.isSelf) {
+                            null
+                        } else if (!state.isGroup && conversationHandle != null) {
+                            conversationHandle.person
+                        } else {
+                            Person.Builder().setName(item.senderName.ifBlank { state.chatTitle }).build()
+                        }
+                        style.addMessage(item.text, item.timestamp, sender)
+                    }
+                    builder.setStyle(style)
+                } else {
+                    builder.setStyle(NotificationCompat.BigTextStyle().bigText(fallbackText))
                 }
-                val readPendingIntent = PendingIntent.getBroadcast(
-                    appCtx,
-                    notifId,
-                    readIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                val readAction = NotificationCompat.Action.Builder(
-                    R.drawable.ic_stat_wupp,
-                    appString(R.string.chat_peek_mark_read),
-                    readPendingIntent
-                )
-                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
-                    .setShowsUserInterface(false)
-                    .build()
-                builder.addAction(readAction)
-            }
 
-            if (!stealthCfg.notifyVibrateEnabled) {
-                builder.setVibrate(longArrayOf(0L))
-            }
+                if (policy.showReplyAction) {
+                    val remoteInput = RemoteInput.Builder(NotificationActionReceiver.KEY_REPLY_TEXT)
+                        .setLabel(appString(R.string.ui_full_screen_media_viewer_reply))
+                        .build()
+                    val replyIntent = Intent(appCtx, NotificationActionReceiver::class.java).apply {
+                        action = NotificationActionReceiver.ACTION_INLINE_REPLY
+                        data = android.net.Uri.parse("wupp://notif/reply/$notifId")
+                        putExtra(NotificationActionReceiver.EXTRA_CHAT_JID, chatJid)
+                        putExtra(NotificationActionReceiver.EXTRA_MESSAGE_ID, state.lastMessageId)
+                        putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notifId)
+                        putExtra(NotificationActionReceiver.EXTRA_IS_GROUP, state.isGroup)
+                    }
+                    val mutableFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+                    val replyPendingIntent = PendingIntent.getBroadcast(
+                        appCtx,
+                        notifId,
+                        replyIntent,
+                        mutableFlags
+                    )
+                    val replyAction = NotificationCompat.Action.Builder(
+                        R.drawable.ic_stat_wupp,
+                        appString(R.string.ui_full_screen_media_viewer_reply),
+                        replyPendingIntent
+                    )
+                        .addRemoteInput(remoteInput)
+                        .setAllowGeneratedReplies(true)
+                        .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                        .build()
+                    builder.addAction(replyAction)
+                }
 
-            // #351: the chat's photo as the notification icon (only when previews are shown), so
-            // bubble/notification apps can show who it's from.
-            if (showPreview && !privateConversation) {
-                decodeNotificationAvatar(chatEntity?.avatarPath)?.let { builder.setLargeIcon(it) }
-            }
+                if (policy.showMarkReadAction) {
+                    val readIntent = Intent(appCtx, NotificationActionReceiver::class.java).apply {
+                        action = NotificationActionReceiver.ACTION_MARK_READ
+                        data = android.net.Uri.parse("wupp://notif/read/$notifId")
+                        putExtra(NotificationActionReceiver.EXTRA_CHAT_JID, chatJid)
+                        putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notifId)
+                    }
+                    val readPendingIntent = PendingIntent.getBroadcast(
+                        appCtx,
+                        notifId,
+                        readIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    val readAction = NotificationCompat.Action.Builder(
+                        R.drawable.ic_stat_wupp,
+                        appString(R.string.chat_peek_mark_read),
+                        readPendingIntent
+                    )
+                        .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                        .setShowsUserInterface(false)
+                        .build()
+                    builder.addAction(readAction)
+                }
 
-            runCatching { mgr.notify(notifId, builder.build()) }
-                .onFailure { Log.w(TAG, "Failed to post message notification: ${it.message}") }
+                if (!stealthCfg.notifyVibrateEnabled) {
+                    builder.setVibrate(longArrayOf(0L))
+                }
+
+                // #351: the chat's photo as the notification icon (only when previews are shown), so
+                // bubble/notification apps can show who it's from.
+                if (showPreview && !privateConversation) {
+                    decodeNotificationAvatar(chatEntity?.avatarPath)?.let { builder.setLargeIcon(it) }
+                }
+
+                mgr.notify(notifId, builder.build())
+            } catch (err: Exception) {
+                // A rejected bubble, shortcut, avatar or action is not a reason to lose a
+                // message alert. Fall back to the same privacy-safe text and chat deep link.
+                Log.w(TAG, "Rich message notification failed; using basic alert", err)
+                runCatching {
+                    mgr.notify(notifId, baseBuilder()
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(fallbackText))
+                        .build())
+                }.onFailure { Log.w(TAG, "Basic message notification failed", it) }
+            }
             refreshMessageGroupSummary(mgr)
         }
 
@@ -5668,12 +5738,15 @@ class WaRealtimeService : Service() {
                         (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
                 }
                 val ctx = com.wa.beastclient.core.i18n.AppStrings.localizedContext()
-                if (ctx == null || !StealthMatrixManager.config.value.groupMessageNotifications || children.size < 2) {
+                if (ctx == null || !StealthMatrixManager.config.value.groupMessageNotifications || children.isEmpty()) {
                     mgr.cancel(MESSAGE_SUMMARY_ID)
                     return@runCatching
                 }
                 val chatCount = children.size
-                val messageCount = notificationThreads.values.sumOf { it.entries.count { e -> !e.isSelf } }
+                val childIds = children.map { it.id }.toSet()
+                val messageCount = notificationThreads.entries
+                    .filter { notificationIdForChat(it.key) in childIds }
+                    .sumOf { it.value.entries.count { e -> !e.isSelf } }
                     .coerceAtLeast(chatCount)
                 val summaryText = appString(R.string.notification_summary_messages_from_chats, messageCount, chatCount)
                 val openIntent = PendingIntent.getActivity(
@@ -5695,6 +5768,7 @@ class WaRealtimeService : Service() {
                     .setGroup(MESSAGE_GROUP_KEY)
                     .setGroupSummary(true)
                     .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                    .setSilent(true)
                     .setOnlyAlertOnce(true)
                     .setAutoCancel(true)
                     .setContentIntent(openIntent)
@@ -5844,7 +5918,11 @@ class WaRealtimeService : Service() {
             // Already running in the foreground: nothing to start. Another
             // startForegroundService() here would only open a new "must call startForeground()"
             // window, which is what kept crashing the app on reopen.
-            if (instance?.isForegroundActive == true) return
+            val running = instance
+            if (running?.isForegroundActive == true) {
+                running.nudgeReconnectIfNeeded()
+                return
+            }
             runCatching {
                 val intent = Intent(context, WaRealtimeService::class.java)
                 ContextCompat.startForegroundService(context, intent)
