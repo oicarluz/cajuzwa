@@ -240,7 +240,7 @@ private suspend fun findTravelMapCandidates(context:Context,query:String):List<T
 }
 
 @Composable
-private fun TravelPinDialog(stop:TravelMapStop,busy:Boolean,onDismiss:()->Unit,onSave:suspend(TravelMapPoint)->Boolean){
+private fun TravelPinEditor(stop:TravelMapStop,busy:Boolean,onDismiss:()->Unit,onSave:suspend(TravelMapPoint)->Boolean,modifier:Modifier=Modifier){
     val context=LocalContext.current.applicationContext
     val scope=rememberCoroutineScope()
     var query by remember(stop.item.id){mutableStateOf(listOf(travelMapAddressText(stop.item.address).takeIf{it.isNotBlank()&&parseTravelMapPoint(it)==null}?:stop.item.title,stop.city).filter{it.isNotBlank()}.distinct().joinToString(", "))}
@@ -250,8 +250,13 @@ private fun TravelPinDialog(stop:TravelMapStop,busy:Boolean,onDismiss:()->Unit,o
     var failed by remember{mutableStateOf(false)}
     var saving by remember{mutableStateOf(false)}
     val point=parseTravelMapPoint(coordinate)
-    AlertDialog(onDismissRequest={if(!saving&&!busy)onDismiss()},title={Text(stop.item.title)},
-        text={Column(Modifier.heightIn(max=440.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    // Render in the existing itinerary surface rather than a second Android dialog window.
+    Column(modifier.fillMaxWidth().imePadding(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically){
+            IconButton(enabled=!saving&&!busy,onClick=onDismiss){Icon(Icons.Rounded.ArrowBack,stringResource(android.R.string.cancel))}
+            Text(stop.item.title,style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(stringResource(R.string.carluz_map_search_explanation),style=MaterialTheme.typography.bodySmall)
             OutlinedTextField(query,{query=it.take(300);candidates=emptyList()},label={Text(stringResource(R.string.carluz_map_address))},modifier=Modifier.fillMaxWidth(),enabled=!searching&&!saving)
             TextButton(enabled=query.isNotBlank()&&!searching&&!saving,onClick={
@@ -270,15 +275,19 @@ private fun TravelPinDialog(stop:TravelMapStop,busy:Boolean,onDismiss:()->Unit,o
             OutlinedTextField(coordinate,{coordinate=it.take(60)},label={Text(stringResource(R.string.carluz_map_coordinates))},
                 singleLine=true,modifier=Modifier.fillMaxWidth().testTag("travel-map-coordinates"),isError=coordinate.isNotBlank()&&point==null,enabled=!saving)
             if(failed)Text(stringResource(R.string.carluz_map_location_error),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
-        }},
-        confirmButton={TextButton(enabled=point!=null&&!busy&&!saving&&!searching,onClick={
-            val p=point?:return@TextButton
-            saving=true;failed=false;scope.launch{
-                try{if(onSave(p))onDismiss()else failed=true}
-                finally{saving=false}
-            }
-        }){Text(stringResource(R.string.carluz_map_save_pin))}},
-        dismissButton={TextButton(enabled=!saving&&!busy,onClick=onDismiss){Text(stringResource(android.R.string.cancel))}})
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
+            TextButton(enabled=!saving&&!busy,onClick=onDismiss){Text(stringResource(android.R.string.cancel))}
+            Button(enabled=point!=null&&!busy&&!saving&&!searching,onClick={
+                val p=point?:return@Button
+                saving=true;failed=false;scope.launch{
+                    try{if(onSave(p))onDismiss()else failed=true}
+                    catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
+                    finally{saving=false}
+                }
+            }){Text(stringResource(R.string.carluz_map_save_pin))}
+        }
+    }
 }
 
 @Composable
@@ -314,6 +323,11 @@ internal fun TravelDailyMap(items:List<DriveAgendaItem>,cities:Map<String,String
             if(found.isEmpty())routeError=true
         }catch(e:CancellationException){throw e}catch(_:Exception){routeError=true}
         finally{calculating=false}
+    }
+    val editing=stops.firstOrNull{it.item.id==pinId}
+    if(editing!=null){
+        TravelPinEditor(editing,busy,onDismiss={pinId=null},onSave={point->onPin(editing.item,point)},modifier=modifier)
+        return
     }
     Column(modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         if(dates.isNotEmpty())LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -384,6 +398,4 @@ internal fun TravelDailyMap(items:List<DriveAgendaItem>,cities:Map<String,String
         }
         Text(stringResource(R.string.carluz_map_route_privacy),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    val editing=stops.firstOrNull{it.item.id==pinId}
-    editing?.let{stop->TravelPinDialog(stop,busy,onDismiss={pinId=null},onSave={point->onPin(stop.item,point)})}
 }
