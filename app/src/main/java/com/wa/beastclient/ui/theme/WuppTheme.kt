@@ -263,51 +263,51 @@ data class WaColors(
 val WaLightColors = WaColors(
     themeMode = WuppThemeMode.LIGHT,
     isDark = false,
-    chatCanvas = Color(0xFFEFEAE2),
-    appSurface = Color(0xFFFFFFFF),
-    elevatedBar = Color(0xFFF1F3F5),
-    outgoingBubble = Color(0xFFDCF5D4),
-    incomingBubble = Color(0xFFFFFFFF),
-    accentGreen = Color(0xFF0A7D68),
-    brightGreen = Color(0xFF22A464),
+    chatCanvas = Color(0xFFE9EEE8),
+    appSurface = Color(0xFFF8FAF6),
+    elevatedBar = Color(0xFFE5EBE3),
+    outgoingBubble = Color(0xFFBFEAD5),
+    incomingBubble = Color(0xFFDFE8E0),
+    accentGreen = Color(0xFF176448),
+    brightGreen = Color(0xFF216C4E),
     blueTick = Color(0xFF4FB3E8),
-    textPrimary = Color(0xFF121A1F),
-    textSecondary = Color(0xFF6A7880),
-    pillActiveBg = Color(0xFFD8FDD2),
-    pillActiveText = Color(0xFF15603E),
-    pillInactiveBg = Color(0xFFF1F3F5),
+    textPrimary = Color(0xFF19221C),
+    textSecondary = Color(0xFF45554B),
+    pillActiveBg = Color(0xFFBCE6D1),
+    pillActiveText = Color(0xFF124B36),
+    pillInactiveBg = Color(0xFFE5EBE3),
     antiDeleteRed = Color(0xFFD32F2F),
     warningAmber = Color(0xFFE65100),
     quotedBg = Color(0x14000000),
-    divider = Color(0xFFE8ECEE),
+    divider = Color(0xFFD0DAD0),
     mediaScrim = Color(0x66000000),
-    doodleColor = Color(0xFF8C8275),
-    doodleTintAlpha = 0.18f
+    doodleColor = Color(0xFF52685A),
+    doodleTintAlpha = 0.035f
 )
 
 val WaAmoledColors = WaColors(
     themeMode = WuppThemeMode.AMOLED,
     isDark = true,
-    chatCanvas = Color(0xFF000000),
-    appSurface = Color(0xFF000000),
-    elevatedBar = Color(0xFF14181B),
-    outgoingBubble = Color(0xFF194A36),
-    incomingBubble = Color(0xFF1E2226),
-    accentGreen = Color(0xFF00C49A),
-    brightGreen = Color(0xFF2BC46D),
+    chatCanvas = Color(0xFF141C17),
+    appSurface = Color(0xFF141C17),
+    elevatedBar = Color(0xFF26352C),
+    outgoingBubble = Color(0xFF294C3A),
+    incomingBubble = Color(0xFF303D34),
+    accentGreen = Color(0xFF9AD7B8),
+    brightGreen = Color(0xFFA5E1C1),
     blueTick = Color(0xFF4FB3E8),
-    textPrimary = Color(0xFFF5F7FA),
-    textSecondary = Color(0xFF9AA3AB),
-    pillActiveBg = Color(0xFF0A332B),
-    pillActiveText = Color(0xFF2FE676),
-    pillInactiveBg = Color(0xFF181C20),
+    textPrimary = Color(0xFFE8F1E8),
+    textSecondary = Color(0xFFB6C8BA),
+    pillActiveBg = Color(0xFF355B46),
+    pillActiveText = Color(0xFFC3F1D8),
+    pillInactiveBg = Color(0xFF303D34),
     antiDeleteRed = Color(0xFFFF5C72),
     warningAmber = Color(0xFFFFB74D),
     quotedBg = Color(0x4D000000),
-    divider = Color(0xFF1F2429),
+    divider = Color(0xFF435448),
     mediaScrim = Color(0x80000000),
-    doodleColor = Color(0xFFCBD5E1),
-    doodleTintAlpha = 0.055f
+    doodleColor = Color(0xFFB2C5B4),
+    doodleTintAlpha = 0.028f
 )
 
 
@@ -489,8 +489,11 @@ fun colorsForTheme(
         else -> {
             val accentColor = Color(accent.accentArgb)
             val brightColor = Color(accent.brightArgb)
+            val neutralBase = if (mode == WuppThemeMode.LIGHT || mode == WuppThemeMode.AMOLED) {
+                if (base.isDark) Color(0xFF171A18) else Color(0xFFF8F9F7)
+            } else base.appSurface
             val outgoing = if (base.isDark) {
-                blendRgb(base.appSurface, accentColor, 0.36f)
+                blendRgb(neutralBase, accentColor, 0.30f)
             } else {
                 blendRgb(Color.White, brightColor, 0.22f)
             }
@@ -501,6 +504,11 @@ fun colorsForTheme(
             }
             val pillText = if (base.isDark) brightColor else accentColor
             base.copy(
+                appSurface = blendRgb(neutralBase, accentColor, if (base.isDark) 0.045f else 0.018f),
+                chatCanvas = blendRgb(neutralBase, accentColor, if (base.isDark) 0.07f else 0.075f),
+                elevatedBar = blendRgb(neutralBase, accentColor, if (base.isDark) 0.14f else 0.105f),
+                incomingBubble = blendRgb(neutralBase, accentColor, if (base.isDark) 0.17f else 0.10f),
+                pillInactiveBg = blendRgb(neutralBase, accentColor, if (base.isDark) 0.17f else 0.10f),
                 accentGreen = accentColor,
                 brightGreen = brightColor,
                 outgoingBubble = outgoing,
@@ -649,9 +657,7 @@ fun WuppTheme(
                     FontFamily.SansSerif
                 }
             }
-            WuppFontStyle.ROBO_CLEAN -> runCatching {
-                FontFamily(Typeface.createFromAsset(assetManager, "fonts/Roboto-Medium.ttf"))
-            }.getOrDefault(FontFamily.SansSerif)
+            WuppFontStyle.ROBO_CLEAN -> FontFamily.SansSerif
         }
     }
 
@@ -663,14 +669,14 @@ fun WuppTheme(
         Typography(
             displaySmall = TextStyle(
                 fontFamily = sansFamily,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Normal,
                 fontSize = WuppTextSize.DisplayLarge,
                 lineHeight = 38.sp,
                 letterSpacing = tight(-0.4f)
             ),
             headlineMedium = TextStyle(
                 fontFamily = sansFamily,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 fontSize = WuppTextSize.Display,
                 lineHeight = 32.sp,
                 letterSpacing = tight(-0.3f)
@@ -763,8 +769,8 @@ fun WuppTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = m3Scheme,
-            // Calm motion: no overshoot or bounce, settles fast (closer to a stock Android chat app).
-            motionScheme = MotionScheme.standard(),
+            // Expressive motion on real Material components, respecting Android animator scale.
+            motionScheme = MotionScheme.expressive(),
             shapes = expressiveShapes,
             typography = typography,
             content = {
@@ -800,7 +806,7 @@ internal fun buildWuppMaterialColorScheme(
     val base = dynamicScheme ?: com.materialkolor.material3.dynamicColorScheme(
         seedColor = waColors.accentGreen,
         isDark = waColors.isDark,
-        isAmoled = waColors.isDark && (pureBlackOled || themeMode == WuppThemeMode.AMOLED),
+        isAmoled = waColors.isDark && pureBlackOled,
         style = resolvePaletteStyleForTheme(themeMode)
     )
     return base.copy(
@@ -816,15 +822,16 @@ internal fun buildWuppMaterialColorScheme(
         background = waColors.appSurface,
         surface = waColors.appSurface,
         surfaceVariant = waColors.elevatedBar,
+        surfaceContainerLowest = if (pureBlackOled) Color.Black else waColors.appSurface,
         surfaceContainerLow = waColors.appSurface,
         surfaceContainer = if (dynamicScheme != null) waColors.pillInactiveBg else waColors.elevatedBar,
         surfaceContainerHigh = when {
             dynamicScheme != null -> waColors.elevatedBar
             waColors.isDark -> waColors.incomingBubble
-            else -> Color(0xFFE7ECEF)
+            else -> waColors.incomingBubble
         },
         surfaceContainerHighest = waColors.pillInactiveBg,
-        outline = waColors.divider,
+        outline = waColors.textSecondary,
         outlineVariant = waColors.divider.copy(alpha = if (waColors.isDark && dynamicScheme == null) 0.65f else 0.7f),
         onBackground = waColors.textPrimary,
         onSurface = waColors.textPrimary,

@@ -78,6 +78,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -391,7 +392,7 @@ fun WuppGlassContainer(
         isDark = colors.isDark,
         renderEffectSupported = hasLiveBackdrop
     )
-    val surfaceTint = surfaceTintOverride ?: if (colors.isDark) Color(0xFF14181C) else Color(0xFFF7F9FC)
+    val surfaceTint = surfaceTintOverride ?: colors.elevatedBar
 
     Box(
         modifier = modifier
@@ -984,7 +985,7 @@ fun WuppGlassNavBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .semantics { contentDescription = tab.label }
+                                .semantics { contentDescription = tab.label; this.selected = selected }
                                 .combinedClickable(
                                     onClick = { onSelectTab(tab.index) },
                                     onLongClick = if (tabEditingEnabled) {
@@ -1069,15 +1070,8 @@ fun WuppGlassNavBar(
         return
     }
 
-    val outerBackdrop: Backdrop = liveBackdropOrEmpty(backdropState)
-    val tabsBackdrop = rememberLayerBackdrop()
-    val hasLiveBackdrop = backdropState?.live == true
     val homeWallpaperOn = LocalHomeWallpaperOn.current
-    val barSurfaceTint = if (colors.isDark) Color(0xFF141E24) else Color(0xFFF6F9F7)
-    val barSurfaceAlpha = resolveNavPillSurfaceAlpha(
-        isDark = colors.isDark,
-        liveBlur = hasLiveBackdrop
-    )
+    val barSurfaceTint = colors.elevatedBar
 
     val activePosition = tabs.indexOfFirst { it.index == currentTab }.coerceAtLeast(0)
     val scope = rememberCoroutineScope()
@@ -1088,17 +1082,6 @@ fun WuppGlassNavBar(
     var scrubFraction by remember { mutableFloatStateOf(activePosition.toFloat()) }
     val leftEdge = remember { Animatable(activePosition.toFloat()) }
     val rightEdge = remember { Animatable((activePosition + 1).toFloat()) }
-
-    val pressProgress by animateFloatAsState(
-        targetValue = if (isScrubbing) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
-        label = "liquid_nav_press_progress"
-    )
-    val lensScale by animateFloatAsState(
-        targetValue = if (isScrubbing) 1.12f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f),
-        label = "liquid_nav_lens_scale"
-    )
 
     // Liquid stretch-and-settle animation (#67):
     // When moving forward, the leading right edge springs ahead quickly while the trailing left edge follows with a softer spring.
@@ -1250,39 +1233,8 @@ fun WuppGlassNavBar(
                 .weight(1f)
                 .height(if (compactIcons) 52.dp else 62.dp)
                 .graphicsLayer { translationX = panelOffsetPx }
-                .drawBackdrop(
-                    backdrop = outerBackdrop,
-                    shape = { Capsule() },
-                    effects = {
-                        if (hasLiveBackdrop) {
-                            vibrancy()
-                            // Strong enough that text under the pill turns into soft color, not
-                            // readable words fighting with the tab labels.
-                            blur(NAV_PILL_BLUR_DP.dp.toPx())
-                            lens(
-                                refractionHeight = 16.dp.toPx(),
-                                refractionAmount = 28.dp.toPx(),
-                                depthEffect = true
-                            )
-                        }
-                    },
-                    highlight = {
-                        Highlight(
-                            width = 0.65.dp,
-                            alpha = if (colors.isDark) 0.72f else 0.94f,
-                            style = HighlightStyle.Default
-                        )
-                    },
-                    shadow = {
-                        Shadow(
-                            radius = 20.dp,
-                            color = Color.Black.copy(alpha = if (colors.isDark) 0.42f else 0.16f)
-                        )
-                    },
-                    onDrawSurface = {
-                        drawRect(barSurfaceTint.copy(alpha = barSurfaceAlpha))
-                    }
-                )
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+                .background(barSurfaceTint)
                 .padding(4.dp)
         ) {
             val tabWidth = maxWidth / tabs.size
@@ -1325,29 +1277,25 @@ fun WuppGlassNavBar(
                 size.coerceAtLeast(floor).sp
             }
 
-            val lensBackdrop = rememberCombinedBackdrop(outerBackdrop, tabsBackdrop)
-            val pillSurfaceTint = if (colors.isDark) {
-                Color.White.copy(alpha = (0.14f - 0.08f * pressProgress).coerceAtLeast(0.05f))
-            } else {
-                colors.accentGreen.copy(alpha = (0.12f - 0.05f * pressProgress).coerceAtLeast(0.05f))
-            }
-
-            // Tab labels/icons row recorded into tabsBackdrop for optical magnification by active pill
+            // The expressive indicator sits behind the icons, rather than refracting their pixels.
+            if (tabs.any { it.index == currentTab } || isScrubbing) Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(indicatorWidth)
+                    .fillMaxHeight()
+                    .padding(horizontal = 1.dp, vertical = 2.dp)
+                    .graphicsLayer { scaleY = verticalSquash }
+                    .background(colors.pillActiveBg, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            )
             Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .layerBackdrop(tabsBackdrop),
+                    .fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 tabs.forEach { tab ->
                     val selected = tab.index == currentTab
                     val tintColor by animateColorAsState(
-                        targetValue = when {
-                            selected && colors.isDark -> Color.White
-                            selected -> colors.accentGreen
-                            colors.isDark -> Color.White.copy(alpha = 0.86f)
-                            else -> Color(0xFF202B32).copy(alpha = 0.78f)
-                        },
+                        targetValue = if (selected) colors.pillActiveText else colors.textSecondary,
                         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                         label = "glass_nav_tint_${tab.index}"
                     )
@@ -1362,7 +1310,7 @@ fun WuppGlassNavBar(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .semantics { contentDescription = tab.label }
+                            .semantics { contentDescription = tab.label; this.selected = selected }
                             .combinedClickable(
                                 interactionSource = interactionSource,
                                 indication = null,
@@ -1458,47 +1406,7 @@ fun WuppGlassNavBar(
                 }
             }
 
-            // Floating refractive Liquid Glass active tab pill with lens + chromatic aberration
-            if (tabs.any { it.index == currentTab } || isScrubbing) Box(
-                modifier = Modifier
-                    .offset(x = indicatorOffset)
-                    .width(indicatorWidth)
-                    .fillMaxHeight()
-                    .graphicsLayer {
-                        scaleX = lensScale
-                        scaleY = lensScale * verticalSquash
-                    }
-                    .drawBackdrop(
-                        backdrop = lensBackdrop,
-                        shape = { Capsule() },
-                        effects = {
-                            if (hasLiveBackdrop) {
-                                lens(
-                                    refractionHeight = (6.dp + 4.dp * pressProgress).toPx(),
-                                    refractionAmount = (10.dp + 6.dp * pressProgress).toPx(),
-                                    depthEffect = true,
-                                    chromaticAberration = isScrubbing
-                                )
-                            }
-                        },
-                        highlight = {
-                            Highlight(
-                                width = 0.6.dp,
-                                alpha = (0.35f + 0.55f * pressProgress).coerceIn(0f, 1f),
-                                style = HighlightStyle.Default
-                            )
-                        },
-                        innerShadow = {
-                            InnerShadow(
-                                radius = (4.dp + 4.dp * pressProgress),
-                                alpha = if (colors.isDark) 0.14f + 0.16f * pressProgress else 0.06f + 0.10f * pressProgress
-                            )
-                        },
-                        onDrawSurface = {
-                            drawRect(pillSurfaceTint)
-                        }
-                    )
-            )
+
         }
         if (hasTrailingOrb) {
             WuppGlassCircleButton(

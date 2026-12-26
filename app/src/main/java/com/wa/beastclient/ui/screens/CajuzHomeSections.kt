@@ -128,28 +128,24 @@ internal fun conversationSlideModifier(
 @Composable
 internal fun compactTabHighlight(
     selected: Boolean,
-    accent: Color,
-    outline: Color,
+    @Suppress("UNUSED_PARAMETER") accent: Color,
+    @Suppress("UNUSED_PARAMETER") outline: Color,
     reducedMotion: Boolean,
     squareSelected: Boolean = true,
 ): Modifier {
+    val colors = com.wa.beastclient.ui.theme.LocalWaColors.current
     val radius by animateDpAsState(
-        if (selected && squareSelected) 12.dp else 20.dp,
+        if (selected) 24.dp else if (squareSelected) 12.dp else 16.dp,
         animationSpec = if (reducedMotion) snap() else spring(),
         label = "section.tab.radius",
     )
     val fill by animateColorAsState(
-        if (selected) accent.copy(alpha = 0.18f) else accent.copy(alpha = 0f),
+        if (selected) colors.pillActiveBg else colors.pillInactiveBg,
         animationSpec = if (reducedMotion) snap() else spring(),
         label = "section.tab.fill",
     )
-    val border by animateColorAsState(
-        if (selected) accent.copy(alpha = 0.55f) else outline,
-        animationSpec = if (reducedMotion) snap() else spring(),
-        label = "section.tab.border",
-    )
     val shape = RoundedCornerShape(radius)
-    return Modifier.clip(shape).background(fill).border(1.dp, border, shape)
+    return Modifier.clip(shape).background(fill)
 }
 
 /** Scoped to the list body so a drag of the label strip only scrolls that strip. */

@@ -74,7 +74,7 @@ internal fun CajuzConversationTabs(
     LazyRow(
         state = strip,
         modifier = modifier.testTag("cajuz-label-strip").selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         items(fixed, key = { it.second }) { (target, title) ->
@@ -84,7 +84,7 @@ internal fun CajuzConversationTabs(
                 .padding(horizontal = 10.dp, vertical = 7.dp)) {
                 Text(stringResource(title), fontSize = WuppTextSize.BodySmall,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) accent else colors.textSecondary, maxLines = 1)
+                    color = if (selected) colors.pillActiveText else colors.textPrimary, maxLines = 1)
             }
         }
         if (onOpenLocked != null) {
@@ -97,7 +97,7 @@ internal fun CajuzConversationTabs(
                 ) {
                     Text(stringResource(R.string.home_filter_locked), fontSize = WuppTextSize.BodySmall,
                         fontWeight = if (lockedSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (lockedSelected) accent else colors.textSecondary, maxLines = 1)
+                        color = if (lockedSelected) colors.pillActiveText else colors.textPrimary, maxLines = 1)
                 }
             }
         }
@@ -120,7 +120,7 @@ internal fun CajuzConversationTabs(
                     text = if (unread > 0) stringResource(R.string.home_filter_with_count, label.name, unread) else label.name,
                     fontSize = WuppTextSize.BodySmall,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected || label.color != LabelColor.DEFAULT) labelAccent else colors.textSecondary,
+                    color = if (label.color != LabelColor.DEFAULT && com.wa.beastclient.ui.theme.paletteContrast(labelAccent, if (selected) colors.pillActiveBg else colors.pillInactiveBg) >= 4.5f) labelAccent else if (selected) colors.pillActiveText else colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 128.dp)

@@ -132,8 +132,8 @@ fun styledBubbleShape(
 
         com.wa.beastclient.ui.theme.WuppBubbleStyle.STACK -> {
             // Joined corners on the sender's side, so a run of messages reads as one block.
-            val big = maxOf(r, 18.dp)
-            val joined = 5.dp
+            val big = maxOf(r, 22.dp)
+            val joined = 6.dp
             val senderTop = if (isFirstInCluster) big else joined
             val senderBottom = if (isLastInCluster) big else joined
             if (isFromMe) {

@@ -104,7 +104,7 @@ internal data class CajuzWallNote(
     val driveStatus: NoteDriveStatus = NoteDriveStatus.LOCAL,
 )
 
-internal val cajuzNoteShape = RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp)
+internal val cajuzNoteShape = RoundedCornerShape(24.dp)
 
 @StringRes
 internal fun noteToneLabel(tone: String): Int = when (tone) {

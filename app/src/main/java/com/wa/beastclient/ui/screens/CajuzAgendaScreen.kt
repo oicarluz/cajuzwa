@@ -695,7 +695,7 @@ internal fun AgendaChip(label: String, selected: Boolean, reducedMotion: Boolean
     Box(compactTabHighlight(selected, accent, colors.textSecondary.copy(alpha = 0.28f), reducedMotion)
         .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 7.dp)) {
-        Text(label, color = if (selected) accent else if (enabled) colors.textSecondary else colors.textSecondary.copy(alpha = .55f),
+        Text(label, color = if (selected) colors.pillActiveText else if (enabled) colors.textPrimary else colors.textSecondary.copy(alpha = .55f),
             fontSize = WuppTextSize.BodySmall, maxLines = 1,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
     }

@@ -181,7 +181,7 @@ private fun FeedPostCard(post: FeedPost, ownJid: String, hideAvatars: Boolean, o
             StatusPreview.cardImageFile(path, video, MediaThumbs.file(context, id))
         }
     }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.elevatedBar)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.elevatedBar)
         .clickable(onClick = onClick).testTag("carluz-feed-${post.key}")) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             ContactAvatar(jid = post.sender, avatarPath = avatar, isGroup = channel != null, size = 40.dp, hideAvatar = hideAvatars)

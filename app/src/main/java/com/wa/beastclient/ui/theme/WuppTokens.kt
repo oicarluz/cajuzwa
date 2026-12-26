@@ -46,11 +46,11 @@ object WuppRadius {
     /** Buttons, inputs, list tiles. */
     val Medium = 12.dp
     /** Cards and grouped settings. */
-    val Large = 16.dp
+    val Large = 20.dp
     /** Floating panels and pills. */
-    val XLarge = 20.dp
+    val XLarge = 24.dp
     /** Large cards and media previews. */
-    val XXLarge = 24.dp
+    val XXLarge = 28.dp
     /** Bottom sheets and dialogs. */
-    val Sheet = 28.dp
+    val Sheet = 32.dp
 }

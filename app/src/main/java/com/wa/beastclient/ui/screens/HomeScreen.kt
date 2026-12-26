@@ -83,6 +83,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -1228,7 +1229,7 @@ fun HomeScreen(
     val homeAccent = colors.accentGreen
     val effectiveAppSurface = when (homeAppearance.surfaceTone) {
         HomeSurfaceTone.OLED_PURE -> if (colors.isDark) Color(0xFF000000) else colors.appSurface
-        HomeSurfaceTone.ELEVATED_CARDS -> if (colors.isDark) Color(0xFF101318) else Color(0xFFF6F7FA)
+        HomeSurfaceTone.ELEVATED_CARDS -> colors.appSurface
         HomeSurfaceTone.ADAPTIVE -> colors.appSurface
         HomeSurfaceTone.GRADIENT -> colors.appSurface
     }
@@ -1549,7 +1550,7 @@ fun HomeScreen(
                     )
                 }
                 else -> {
-                val iosCircleBg = if (colors.isDark) Color(0xFF1F2024) else Color(0xFFEBEBF0)
+                val iosCircleBg = colors.pillInactiveBg
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1593,19 +1594,8 @@ fun HomeScreen(
                             Text(
                                 text = titleText,
                                 color = colors.textPrimary,
-                                fontSize = when (homeAppearance.layoutPreset) {
-                                    HomeLayoutPreset.IOS_INSPIRED -> 32.sp
-                                    HomeLayoutPreset.CLASSIC -> 24.sp
-                                    HomeLayoutPreset.COMPACT -> 21.sp
-                                    HomeLayoutPreset.AIRY -> 28.sp
-                                    HomeLayoutPreset.CARDS -> 26.sp
-                                    HomeLayoutPreset.EDITORIAL -> 34.sp
-                                },
-                                fontWeight = when (homeAppearance.layoutPreset) {
-                                    HomeLayoutPreset.AIRY -> FontWeight.Light
-                                    HomeLayoutPreset.EDITORIAL -> FontWeight.Black
-                                    else -> FontWeight.ExtraBold
-                                },
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Normal,
                                 fontFamily = if (homeAppearance.layoutPreset == HomeLayoutPreset.EDITORIAL) {
                                     androidx.compose.ui.text.font.FontFamily.Serif
                                 } else {
@@ -4192,7 +4182,7 @@ private fun ChatsTabContent(
                 }
             }
         } else {
-            items(chats, key = { it.jid }) { chat ->
+            itemsIndexed(chats, key = { _, chat -> chat.jid }) { index, chat ->
                 // A chat that gets a new message glides to the top instead of jumping there.
                 Column(
                     modifier = Modifier.fillMaxWidth().then(
@@ -4203,6 +4193,8 @@ private fun ChatsTabContent(
                 ) {
                     ChatListRow(
                         chat = chat,
+                        connectedTop = index > 0,
+                        connectedBottom = index < chats.lastIndex,
                         previewLabel = labelsByMember[canonicalChatLabelJid(chat.jid, labelAliases)].takeUnless { chat.isLocked },
                         selected = chat.jid == singleSelectedChatJid || chat.jid in selectedChatJids,
                         compactRows = compactRows,
@@ -4640,7 +4632,9 @@ internal fun ChatListRow(
     onRowClick: () -> Unit,
     onRowLongClick: () -> Unit = {},
     onBoundsChanged: (Rect) -> Unit = {},
-    previewLabel: com.wa.beastclient.domain.lists.ChatList? = null
+    previewLabel: com.wa.beastclient.domain.lists.ChatList? = null,
+    connectedTop: Boolean = false,
+    connectedBottom: Boolean = false,
 ) {
     val chatDrafts by ChatDraftManager.drafts.collectAsStateWithLifecycle()
     val draftText = if (chat.isLocked) "" else chatDrafts[chat.jid].orEmpty()
@@ -4662,19 +4656,25 @@ internal fun ChatListRow(
         }
     }
     val cardBaseBg = if (homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) {
-        if (colors.isDark) Color(0xFF191E26) else Color.White
+        colors.elevatedBar
     } else {
         Color.Transparent
     }
     val rowBg by animateColorAsState(
-        targetValue = if (selected) homeAccent.copy(alpha = 0.16f) else cardBaseBg,
+        targetValue = if (selected) colors.pillActiveBg else cardBaseBg,
         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "chat_row_selection_bg"
     )
     val rowRadius by animateDpAsState(
-        targetValue = if (selected) 20.dp else if (homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 16.dp else 14.dp,
+        targetValue = if (selected) 24.dp else 22.dp,
         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "chat_row_radius"
+    )
+    val rowShape = RoundedCornerShape(
+        topStart = if (!selected && connectedTop) 6.dp else rowRadius,
+        topEnd = if (!selected && connectedTop) 6.dp else rowRadius,
+        bottomStart = if (!selected && connectedBottom) 6.dp else rowRadius,
+        bottomEnd = if (!selected && connectedBottom) 6.dp else rowRadius,
     )
     val avatarSize = if (compactRows) minOf(46, homeAppearance.avatarSizeDp).dp else homeAppearance.avatarSizeDp.dp
     val rowVerticalPad = if (compactRows) minOf(6f, homeAppearance.rowDensity.verticalPadDp).dp else homeAppearance.rowDensity.verticalPadDp.dp
@@ -4692,9 +4692,9 @@ internal fun ChatListRow(
             .then(if (reducedMotion) Modifier else Modifier.expressivePressScale(rowInteraction, pressedScale = 0.985f))
             .padding(
                 horizontal = if (selected || homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 8.dp else 0.dp,
-                vertical = if (homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 3.dp else 1.dp
+                vertical = 1.dp
             )
-            .clip(RoundedCornerShape(rowRadius))
+            .clip(rowShape)
             .heightIn(min = 48.dp)
             .background(rowBg)
             .then(
@@ -4702,7 +4702,7 @@ internal fun ChatListRow(
                     Modifier.border(
                         1.dp,
                         homeAccent.copy(alpha = 0.35f),
-                        RoundedCornerShape(rowRadius)
+                        rowShape
                     )
                 } else {
                     Modifier

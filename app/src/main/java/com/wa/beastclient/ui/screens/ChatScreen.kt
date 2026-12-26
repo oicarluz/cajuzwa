@@ -2284,12 +2284,14 @@ fun ChatScreen(
                                 }
                             } else if (!isBotChat) {
                                 // Bots like Meta AI can't take WhatsApp calls, so no call buttons.
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 val videoInteraction = remember { MutableInteractionSource() }
                                 Box(
                                     modifier = Modifier
                                         .size(36.dp)
                                         .expressivePressScale(videoInteraction, pressedScale = 0.88f)
-                                        .clip(CircleShape)
+                                        .clip(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 6.dp, bottomEnd = 6.dp))
+                                        .background(colors.pillInactiveBg)
                                         .clickable(
                                             interactionSource = videoInteraction,
                                             indication = null,
@@ -2309,7 +2311,8 @@ fun ChatScreen(
                                     modifier = Modifier
                                         .size(36.dp)
                                         .expressivePressScale(voiceInteraction, pressedScale = 0.88f)
-                                        .clip(CircleShape)
+                                        .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp))
+                                        .background(colors.pillInactiveBg)
                                         .clickable(
                                             interactionSource = voiceInteraction,
                                             indication = null,
@@ -2323,6 +2326,7 @@ fun ChatScreen(
                                         tint = colors.textPrimary,
                                         modifier = Modifier.size(22.dp)
                                     )
+                                }
                                 }
                             }
                             Box {
@@ -4321,13 +4325,9 @@ fun ChatScreen(
                                 }
 
                                 // Middle: Smooth Borderless Pill Input (Embedded Quoted Reply + Message + Folded Sticker Icon)
-                                val pillShape = RoundedCornerShape(if (replyTarget != null) 20.dp else 22.dp)
+                                val pillShape = RoundedCornerShape(if (replyTarget != null) 24.dp else 28.dp)
                                 // Nearly solid so messages scrolling behind the bar don't show through the text.
-                                val pillBg = if (colors.isDark) {
-                                    Color(0xFF262B30).copy(alpha = 0.97f)
-                                } else {
-                                    Color(0xFFE9EDF0)
-                                }
+                                val pillBg = colors.elevatedBar
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)

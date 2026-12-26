@@ -22,6 +22,9 @@ internal fun CajuzFab(
         onClick = onClick,
         modifier = modifier,
         interactionSource = interactionSource,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer,
+        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer,
         content = { content() },
     )
 }
