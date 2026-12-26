@@ -4070,7 +4070,7 @@ private fun ChatsTabContent(
                             ContainedLoadingIndicator(
                                 containerColor = colors.pillActiveBg,
                                 indicatorColor = colors.brightGreen,
-                                modifier = Modifier.size(52.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         } else {
                             ExpressiveIconBadge(
@@ -4091,12 +4091,14 @@ private fun ChatsTabContent(
                             fontWeight = FontWeight.Bold,
                             fontSize = WuppTextSize.TitleLarge
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.ui_home_your_synced_conversations_will_appear),
-                            color = colors.textSecondary,
-                            fontSize = WuppTextSize.Body
-                        )
+                        if(!syncingNow){
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = stringResource(R.string.ui_home_your_synced_conversations_will_appear),
+                                color = colors.textSecondary,
+                                fontSize = WuppTextSize.Body
+                            )
+                        }
                     }
                 }
             }

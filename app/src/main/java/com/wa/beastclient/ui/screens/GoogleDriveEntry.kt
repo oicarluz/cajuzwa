@@ -66,7 +66,7 @@ internal fun GoogleDriveEntry(
         }
         val selected = config
         Column(Modifier.fillMaxSize()) {
-            if (!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!ready) CajuzSyncInline(CajuzSyncTone.WORKING)
             else if (selected != null && GoogleModule.DRIVE in selected.modules) {
                 if (error && !notes) Text(stringResource(R.string.carluz_drive_error))
                 Box(Modifier.weight(1f)) {

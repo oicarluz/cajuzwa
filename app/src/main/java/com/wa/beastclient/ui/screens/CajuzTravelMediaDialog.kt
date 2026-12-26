@@ -155,7 +155,7 @@ internal fun CajuzTravelMediaDialog(
                 if((coverId!=null || coverConflict) && canEditCover) TextButton(onClick={changeCover(null)},enabled=!busy){
                     Text(stringResource(R.string.carluz_travel_cover_remove))
                 }
-                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(busy)CajuzSyncInline(CajuzSyncTone.WORKING)
                 status?.let{Text(stringResource(it))}
                 val selected=target?.takeIf(targets::contains)
                 val visible=rows.filter{it.info.targetKind==selected?.kind&&it.info.targetId==selected?.id}

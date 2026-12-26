@@ -206,7 +206,7 @@ internal fun TravelDetailScreen(
                         if (returnOrder != null && !returnOrder.editable) TextButton(onClick = onReturn) {
                             Text(stringResource(R.string.carluz_travel_stops_conflict), color = MaterialTheme.colorScheme.error)
                         }
-                        if (heads == null || agendaOrder == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (heads == null || agendaOrder == null) CajuzSyncInline(CajuzSyncTone.WORKING)
                         if (heads.orEmpty().size > 1 || agendaOrder?.editable == false) TextButton(onClick = onAgenda) {
                             Text(stringResource(R.string.carluz_trip_agenda_conflict), color = MaterialTheme.colorScheme.error)
                         }

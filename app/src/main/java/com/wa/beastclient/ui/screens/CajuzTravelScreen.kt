@@ -400,7 +400,7 @@ internal fun TravelDrivePane(
     Box(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom + 88.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (syncing || coverBusy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (!online || syncing || coverBusy) item { CajuzSyncInline(if(!online)CajuzSyncTone.OFFLINE else CajuzSyncTone.WORKING) }
             if (loadFailed) item {
                 TextButton(onClick = { revision++ }) { Text(stringResource(R.string.carluz_travel_retry)) }
             } else if (online && access == null) item {
@@ -436,8 +436,7 @@ internal fun TravelDrivePane(
                         details?.get("startDate") as? String ?: "", details?.get("endDate") as? String ?: ""), photo?.bitmap,
                         Modifier.clickable { detailFor = entry.key }, compact = true, onCover = { chooseCover(entry.key) })
                     TravelPhotoAttribution(photo?.name)
-                    if (entry.pending) Text(stringResource(R.string.carluz_travel_pending),
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (entry.pending) CajuzSyncInline(if(online)CajuzSyncTone.PENDING else CajuzSyncTone.OFFLINE)
                 } else Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         if (entry.conflict) Text(stringResource(R.string.carluz_travel_conflict),

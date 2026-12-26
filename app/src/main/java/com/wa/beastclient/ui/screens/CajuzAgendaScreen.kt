@@ -29,6 +29,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.DropdownMenu
@@ -364,10 +366,16 @@ private fun CajuzAgendaContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.weight(1f)) {
-                            if (outcomes.isNotEmpty()) TextButton(
-                                onClick = { showSyncStatus = true },
-                                modifier = Modifier.testTag("agenda-inbox-sync-status"),
-                            ) { Text(stringResource(R.string.cajuz_ical_inbox_sync_status), fontSize = WuppTextSize.BodySmall) }
+                            if (outcomes.isNotEmpty()) IconButton(
+                                 onClick = { showSyncStatus = true },
+                                 modifier = Modifier.testTag("agenda-inbox-sync-status"),
+                             ) {
+                                 Box {
+                                     Icon(Icons.Rounded.Sync,stringResource(R.string.cajuz_ical_inbox_sync_status),modifier=Modifier.size(20.dp))
+                                     if(refreshing||outcomes.any{it.failure!=null||it.feed?.incomplete==true})
+                                         CajuzSyncDot(if(refreshing)CajuzSyncTone.WORKING else CajuzSyncTone.PENDING,Modifier.align(Alignment.TopEnd))
+                                 }
+                             }
                         }
                         if (calendarChoices.size > 1) Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                             val allLabel = stringResource(R.string.cajuz_calendar_filter_all)

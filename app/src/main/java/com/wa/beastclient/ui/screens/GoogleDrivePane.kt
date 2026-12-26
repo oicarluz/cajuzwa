@@ -68,6 +68,7 @@ internal fun GoogleDrivePane(
     var records by remember(journal) { mutableStateOf<List<DriveRecord>?>(null) }
     var error by remember(journal) { mutableStateOf(false) }
     var busy by remember(journal) { mutableStateOf(false) }
+    var syncNotice by remember(journal){mutableIntStateOf(0)}
     var board by remember(journal) { mutableStateOf<String?>(null) }
     var query by remember(journal) { mutableStateOf("") }
     var edit by remember(journal) { mutableStateOf<DriveEdit?>(null) }
@@ -239,7 +240,10 @@ internal fun GoogleDrivePane(
     } ?: draftFor(activeNotes.first { it.entityId == id })
     fun revise(op: DriveOp) { edit = draftFor(op) }
     val refreshFromScreen = {
-        if (verified == null || error) onConnect() else scope.launch { refresh(verified) }
+        if (verified == null || error) onConnect() else if(!busy&&online) scope.launch {
+            refresh(verified)
+            if (online&&!error&&runCatching{records?.let{rows->rows.none{it.pending}&&driveHeads(rows.map(DriveRecord::op)).none{it.size>1}}==true}.getOrDefault(false))syncNotice++
+        }
         Unit
     }
 
@@ -271,10 +275,10 @@ internal fun GoogleDrivePane(
                         commit(draft, draft.data + ("body" to body), item.style)
                     },
                 ) {
-                if (busy) item("note-loading", span = StaggeredGridItemSpan.FullLine) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (!online || busy || pending) item("note-loading", span = StaggeredGridItemSpan.FullLine) {
+                        CajuzSyncInline(if(!online)CajuzSyncTone.OFFLINE else if(busy)CajuzSyncTone.WORKING else CajuzSyncTone.PENDING)
                     }
-                    if (error || pending || verified == null) item("note-state", span = StaggeredGridItemSpan.FullLine) {
+                    if (error || (online && verified == null)) item("note-state", span = StaggeredGridItemSpan.FullLine) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(if (error) R.string.carluz_drive_error else R.string.carluz_drive_pending),
                                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
@@ -294,13 +298,13 @@ internal fun GoogleDrivePane(
             } else {
                 Column(Modifier.fillMaxSize().padding(top = 6.dp, bottom = bottomPadding + 8.dp)
                     .testTag("kanban-board"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (error || pending || verified == null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    if (!online || busy || pending) CajuzSyncInline(if(!online)CajuzSyncTone.OFFLINE else if(busy)CajuzSyncTone.WORKING else CajuzSyncTone.PENDING,Modifier.padding(horizontal=16.dp))
+                    if (error || (online && verified == null)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(if (error) R.string.carluz_drive_error else R.string.carluz_drive_pending),
                             Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = {
-                            if (verified == null || error) onConnect() else scope.launch { refresh(verified) }
+                            refreshFromScreen()
                         }, enabled = !busy) { Text(stringResource(if (verified == null || error) R.string.carluz_drive_connect else R.string.carluz_drive_sync)) }
                     }
                     if (disputes.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -404,6 +408,7 @@ internal fun GoogleDrivePane(
                 }
             }
         }
+        CajuzSyncNotice(syncNotice,Modifier.align(Alignment.TopCenter).padding(top=4.dp))
 
     }
     edit?.let { draft ->

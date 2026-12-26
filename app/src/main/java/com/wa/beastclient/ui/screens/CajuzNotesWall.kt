@@ -323,7 +323,7 @@ internal fun CajuzCompactNoteEditor(
                     Spacer(Modifier.height(6.dp))
                     CajuzNoteBodyField(body, onBody, maxBody, !busy)
                     if (error) Text(stringResource(R.string.cajuz_notes_problem), color = colors.error)
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (busy) CajuzSyncInline(CajuzSyncTone.WORKING)
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     val next = if (checklist) body + "\n- [ ] " else noteToChecklist(body)

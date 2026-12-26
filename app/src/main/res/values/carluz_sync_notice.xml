@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_sync_working">Syncing</string>
+    <string name="carluz_sync_pending">Sync pending</string>
+    <string name="carluz_sync_offline">Offline</string>
+    <string name="carluz_sync_confirmed">Sync complete</string>
+    <string name="carluz_sync_title">Google Drive</string>
+</resources>

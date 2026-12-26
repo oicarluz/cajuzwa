@@ -47,6 +47,22 @@ import java.util.Locale
 class FinanceAppearanceTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun compactSyncSignalsKeepStateAccessibleWithoutAutomaticPopup(){
+        val context=RuntimeEnvironment.getApplication()
+        ui.setContent{
+            WuppTheme(themeMode=WuppThemeMode.LIGHT,useSystemFont=true,assetManager=LocalContext.current.assets){
+                Column{
+                    CajuzSyncInline(CajuzSyncTone.WORKING)
+                    CajuzSyncInline(CajuzSyncTone.OFFLINE)
+                    CajuzSyncNotice(0)
+                }
+            }
+        }
+        ui.onNodeWithContentDescription(context.getString(R.string.carluz_sync_working)).assertIsDisplayed()
+        ui.onNodeWithContentDescription(context.getString(R.string.carluz_sync_offline)).assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.carluz_sync_confirmed)).assertDoesNotExist()
+    }
+
     @Test fun launchTargetsAreSeparatedAndArchivedAccountsExcluded(){
         val bank=DriveRecord(DriveOp.create("financeBank",data=mapOf("wallet" to "personal","title" to "Bank","color" to "#123456","opening" to "10000")),false)
         val card=DriveRecord(DriveOp.create("financeCard",data=mapOf("wallet" to "personal","bankId" to bank.op.entityId,"title" to "Credit","color" to "#123456","closing" to "20","due" to "10","limit" to "100000")),false)

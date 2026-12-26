@@ -147,6 +147,7 @@ internal fun FinancePersonalPane(
     var financeReview by remember(journal){mutableStateOf<FinanceConflictReview?>(null)}
     var legacyDelete by remember(journal){mutableStateOf<FinanceItem?>(null)}
     var categoryEditor by remember(journal) { mutableStateOf<FinanceCategoryItem?>(null) }
+    var syncNotice by remember(journal){mutableIntStateOf(0)}
     var launchEditor by remember(journal) { mutableStateOf<FinanceLaunchRequest?>(null) }
     var month by monthState
     var expandedOverviewCard by rememberSaveable(account,owner.subject,month.toString()){mutableStateOf<String?>(null)}
@@ -169,7 +170,7 @@ internal fun FinancePersonalPane(
     val remote = remember(access, online) { access?.takeIf { online && it.owner.subject == owner.subject }?.let { GoogleDriveTransport(it.token, financeWallets = true) } }
     val ledgerRemote = remember(access, online) { access?.takeIf { online && it.owner.subject == owner.subject }?.let { GoogleDriveTransport(it.token, financeLedger = true) } }
     val categoryRemote = remember(access, online) { access?.takeIf { online && it.owner.subject == owner.subject }?.let { GoogleDriveTransport(it.token, financeCategories = true) } }
-    suspend fun push() {
+    suspend fun push(notify:Boolean=false) {
         if (remote == null || access == null || ledgerRemote == null || categoryRemote == null || busy) return
         busy = true
         try {
@@ -181,6 +182,7 @@ internal fun FinancePersonalPane(
             }
             reload()
             error = false
+            if(notify&&runCatching{records?.let{loaded->(loaded.base+loaded.old+loaded.ledger+loaded.categories).none{it.pending}&&!projectFinanceLedger(loaded.base,loaded.ledger).blocked&&!financeHasConflicts(loaded.old)&&!financeHasConflicts(loaded.categories)}==true}.getOrDefault(false))syncNotice++
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = true }
         finally { busy = false }
@@ -268,7 +270,7 @@ internal fun FinancePersonalPane(
                 editor=null;launchEditor=null
             } catch(e:CancellationException){throw e} catch(_:Exception){saveError=true;runCatching{reload()}}
             finally{busy=false}
-            if(editor==null&&launchEditor==null)push()
+            if(editor==null&&launchEditor==null)push(notify=true)
         }
     }
     fun deleteEntry(item:FinanceItem,legacyEntry:Boolean=false,paidCorrection:String="") {
@@ -308,7 +310,7 @@ internal fun FinancePersonalPane(
                 }
                 ledgerEditor=null;launchEditor=null
             }catch(e:CancellationException){throw e}catch(_:Exception){saveError=true}finally{busy=false}
-            if(ledgerEditor==null&&launchEditor==null)push()
+            if(ledgerEditor==null&&launchEditor==null)push(notify=true)
         }
     }
     fun resolveReview(review:FinanceConflictReview,option:FinanceResolutionOption){
@@ -385,9 +387,10 @@ internal fun FinancePersonalPane(
                 financeTabs.getOrNull(financeTabs.indexOf(activeTab)+step)?.let(::selectTab)
             }){
             LazyColumn(state=listState,modifier=Modifier.fillMaxSize().then(bodyMotion),contentPadding=PaddingValues(start=16.dp,top=8.dp,end=16.dp,bottom=bottom+88.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                if(busy||loaded==null&&!error)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
+                if(!online)item{CajuzSyncInline(CajuzSyncTone.OFFLINE)}
+                else if(busy||loaded==null&&!error)item{CajuzSyncInline(CajuzSyncTone.WORKING)}
+                else if(pending)item{CajuzSyncInline(CajuzSyncTone.PENDING)}
                 if(error||access==null&&online)item{TextButton(onClick=onGoogle){Text(stringResource(R.string.carluz_finance_retry))}}
-                else if(pending)item{Text(stringResource(R.string.carluz_finance_waiting),color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 if(revisionReviews.isNotEmpty())items(revisionReviews,key={it.kind+"|"+it.entityId}){review->ListItem(headlineContent={Text(review.options.firstOrNull{!it.op.deleted}?.op?.ledgerField(if(review.kind=="financeCategoryCatalog")"label" else "title")?:stringResource(R.string.carluz_fin_conflict_title))},supportingContent={Text(if(review.reason!=null)financeConflictReason(review.reason)else stringResource(R.string.carluz_fin_conflict_versions,review.options.size))},trailingContent={if(review.reason==null)TextButton(enabled=!busy&&remote!=null&&categoryRemote!=null,onClick={saveError=false;financeReview=review}){Text(stringResource(R.string.carluz_fin_ledger_review))}})}
                 if(conflict){
                     item{Text(stringResource(R.string.carluz_fin_ledger_incomplete),color=MaterialTheme.colorScheme.error)}
@@ -588,6 +591,7 @@ internal fun FinancePersonalPane(
                     }
                 }
             }
+            CajuzSyncNotice(syncNotice,Modifier.align(Alignment.TopCenter).padding(top=4.dp))
             // The daily action is independent of the lazy list, overview subsection and sync progress.
             if(!managementOnly){
                 val canLaunch=loaded!=null&&!busy&&!conflict
@@ -888,7 +892,7 @@ internal fun FinanceEditorFrame(
                     }
                     Box(Modifier.weight(1f)){ProvideTextStyle(MaterialTheme.typography.titleLarge){title()}}
                 }
-                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(busy)CajuzSyncInline(CajuzSyncTone.WORKING,Modifier.padding(horizontal=16.dp))
                 Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal=20.dp)){text()}
                 HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),
