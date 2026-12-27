@@ -13,7 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.SemanticsActions
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -127,8 +128,11 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
                 }
             }
         }
-        composeRule.onNodeWithTag("feed-caption-${post.key}", useUnmergedTree=true)
-            .performTouchInput { click(Offset(width * 0.18f, center.y)) }
+        val caption = composeRule.onNodeWithTag("feed-caption-${post.key}", useUnmergedTree=true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        caption.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val linkPoint = layouts.single().getBoundingBox(5).center
+        caption.performTouchInput { click(linkPoint) }
         composeRule.runOnIdle { assertEquals(listOf(url),uriCalls); assertEquals(0,opened) }
         composeRule.onNodeWithTag("feed-react-${post.key}").performClick()
         composeRule.onNodeWithTag("feed-emoji-👍").performClick()

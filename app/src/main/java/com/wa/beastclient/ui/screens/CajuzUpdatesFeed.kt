@@ -30,11 +30,14 @@ import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.AddReaction
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.platform.LocalUriHandler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import com.wa.beastclient.ui.components.formatWhatsAppBody
-import com.wa.beastclient.ui.components.messageLinks
+import com.wa.beastclient.ui.components.MESSAGE_URL_TAG
+import com.wa.beastclient.ui.components.openLinkInWuppFirst
 import com.wa.beastclient.ui.components.ReactionQuickAddDialog
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
@@ -389,9 +392,11 @@ private fun FeedPostCard(
             onRequestAutoDownload()
         }
     }
+    // Only the identity and media open the channel. Caption links and reactions have
+    // their own native touch targets and cannot accidentally open the channel.
     Column(Modifier.fillMaxWidth().background(colors.appSurface)
-        .clickable(onClick = onClick).testTag("carluz-feed-${post.key}")) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        .testTag("carluz-feed-${post.key}")) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             ContactAvatar(jid = post.sender, avatarPath = avatar, isGroup = channel != null, size = 40.dp, hideAvatar = hideAvatars)
             Column(Modifier.weight(1f).padding(start = 10.dp, end = 8.dp)) {
                 Text(name, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -405,7 +410,7 @@ private fun FeedPostCard(
             }
         }
         if (media) {
-            Box(Modifier.fillMaxWidth().aspectRatio(frameRatio)
+            Box(Modifier.fillMaxWidth().aspectRatio(frameRatio).clickable(onClick = onClick)
                 .testTag("carluz-feed-media-${post.key}")
                 .onGloballyPositioned { coords ->
                     onMediaSlot(FeedMediaSlot(post.key, coords.positionInParent().y, coords.size.height.toFloat()))
@@ -440,14 +445,24 @@ private fun FeedPostCard(
         val fullCaption = if (link != null && !caption.contains(link)) listOf(caption, link).filter { it.isNotBlank() }.joinToString("\n") else caption
         if (fullCaption.isNotBlank() || !media) {
             val text = fullCaption.ifBlank { stringResource(R.string.carluz_feed_open_post) }
-            val annotated = remember(text, colors.accentGreen, colors.elevatedBar) {
-                formatWhatsAppBody(text, colors.accentGreen, colors.elevatedBar)
+            val uriHandler = LocalUriHandler.current
+            val annotated = remember(text, colors.accentGreen, colors.elevatedBar, uriHandler, context) {
+                val formatted = formatWhatsAppBody(text, colors.accentGreen, colors.elevatedBar)
+                buildAnnotatedString {
+                    append(formatted)
+                    formatted.getStringAnnotations(MESSAGE_URL_TAG, 0, formatted.length).forEach { range ->
+                        val url = range.item
+                        if (url.startsWith("https://", true) || url.startsWith("http://", true)) {
+                            addLink(LinkAnnotation.Url(url, linkInteractionListener = {
+                                openLinkInWuppFirst(context, uriHandler, url)
+                            }), range.start, range.end)
+                        }
+                    }
+                }
             }
-            var layout by remember(post.key, annotated) { mutableStateOf<TextLayoutResult?>(null) }
             Text(annotated, color = colors.textPrimary, fontSize = 15.sp, lineHeight = 21.sp,
-                onTextLayout = { layout = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)
-                    .testTag("feed-caption-${post.key}").messageLinks(annotated, { layout }))
+                    .testTag("feed-caption-${post.key}"))
         }
         if (channel != null && onReact != null) FeedChannelReactionBar(
             key = post.key, summary = msg?.reactionSummary.orEmpty(), mine = myReaction, onReact = onReact
