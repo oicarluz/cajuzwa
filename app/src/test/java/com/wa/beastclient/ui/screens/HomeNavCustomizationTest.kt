@@ -27,10 +27,18 @@ class HomeNavCustomizationTest {
         assertEquals(12, pager[pager.indexOf(0) - 1])
         assertEquals(tabs, pager.filterNot { it == 12 })
         assertEquals(0, conversationModuleTab(12))
-        assertEquals(12, conversationFeedSwipeTarget(0, -1))
-        assertEquals(0, conversationFeedSwipeTarget(12, 1))
-        assertEquals(null, conversationFeedSwipeTarget(12, -1))
-        assertEquals(null, conversationFeedSwipeTarget(5, 1))
+        assertEquals(12, conversationFeedSwipeTarget(0, -1, ConversationDestination.Inbox))
+        assertEquals(0, conversationFeedSwipeTarget(12, 1, ConversationDestination.Inbox))
+        assertEquals(null, conversationFeedSwipeTarget(12, -1, ConversationDestination.Inbox))
+        assertEquals(null, conversationFeedSwipeTarget(5, 1, ConversationDestination.Inbox))
+        assertEquals(null, conversationFeedSwipeTarget(0, -1, ConversationDestination.All))
+        assertEquals(null, conversationFeedSwipeTarget(0, -1, ConversationDestination.Groups))
+        assertEquals(null, conversationFeedSwipeTarget(0, -1, ConversationDestination.Label("wa:example")))
+        assertEquals(null, conversationFeedSwipeTarget(0, -1, null))
+        assertEquals(null, conversationFeedSwipeTarget(0, -1, ConversationDestination.Communities))
+        assertEquals(null, conversationFeedSwipeTarget(0, 1, ConversationDestination.Inbox))
+        assertEquals(null, conversationFeedSwipeTarget(4, -1, ConversationDestination.Inbox))
+        assertEquals(null, conversationFeedSwipeTarget(2, -1, ConversationDestination.Inbox))
     }
 
     @Test

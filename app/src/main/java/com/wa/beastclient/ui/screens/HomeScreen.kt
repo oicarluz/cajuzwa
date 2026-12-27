@@ -474,8 +474,8 @@ internal fun conversationFeedPagerOrder(bottomTabs: List<Int>): List<Int> =
 
 internal fun conversationModuleTab(tab: Int): Int = if (tab == CAJUZ_FEED_TAB_ID) 0 else tab
 
-internal fun conversationFeedSwipeTarget(tab: Int, step: Int): Int? = when {
-    tab == 0 && step == -1 -> CAJUZ_FEED_TAB_ID
+internal fun conversationFeedSwipeTarget(tab: Int, step: Int, destination: ConversationDestination?): Int? = when {
+    tab == 0 && step == -1 && destination == ConversationDestination.Inbox -> CAJUZ_FEED_TAB_ID
     tab == CAJUZ_FEED_TAB_ID && step == 1 -> 0
     else -> null
 }
@@ -1982,7 +1982,7 @@ fun HomeScreen(
                                 val canSwipe = tabIndex == latestCurrentTab && !isGroupsTab &&
                                     !chatSelectionState.hasAnySelection && peekChat == null &&
                                     !archivedScreenOpen && !settingsScreenOpen &&
-                                    !lockedChatsRevealed && !homeSearchBlocked
+                                    !lockedChatsRevealed && !homeSearchBlocked && homeSearchTab == null
                                 val navigateConversation: (ConversationDestination) -> Unit = { target ->
                                     val step = conversationNavigationStep(
                                         conversationTarget, target, chatLists.map { it.id },
@@ -2048,13 +2048,13 @@ fun HomeScreen(
                                     val feedAccessLabel = stringResource(R.string.carluz_feed)
                                     Box(
                                         Modifier.fillMaxWidth().weight(1f).clipToBounds()
-                                            .then(if (canSwipe && tabIndex == 0) Modifier.semantics {
+                                            .then(if (canSwipe && conversationFeedSwipeTarget(tabIndex, -1, conversationTarget) != null) Modifier.semantics {
                                                 customActions = listOf(CustomAccessibilityAction(feedAccessLabel) {
                                                     onSelectTab(CAJUZ_FEED_TAB_ID); true
                                                 })
                                             } else Modifier)
                                             .swipeHomeSections(canSwipe) { step ->
-                                            val feedTarget = conversationFeedSwipeTarget(tabIndex, step)
+                                            val feedTarget = conversationFeedSwipeTarget(tabIndex, step, conversationTarget)
                                             if (feedTarget != null && feedTarget in activeTabOrder) {
                                                 pendingSwipe = null
                                                 onSelectTab(feedTarget)
@@ -2257,7 +2257,7 @@ fun HomeScreen(
                                             feedSelection == null && activeStatusViewer == null && statusComposerInitialMode == null
                                     ) { step ->
                                         if (step == 1 && channelDirectoryOpen) channelDirectoryOpen = false
-                                        else conversationFeedSwipeTarget(tabIndex, step)?.let(onSelectTab)
+                                        else conversationFeedSwipeTarget(tabIndex, step, conversationTarget)?.let(onSelectTab)
                                     }
                                 ) {
                                 if (channelDirectoryOpen && !stealth.hideChannels && currentTab == CAJUZ_FEED_TAB_ID) {

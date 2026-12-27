@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -39,6 +40,30 @@ class FeedChannelDaoTest {
             assertEquals(listOf("new-a","a"), d.observeFeedChannelPosts().first().map { it.id })
         } finally { db.close() }
     }
+    @Test fun newlyFollowedChannelBecomesVisibleWhenHistoryArrivesWithoutReopeningFeed() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), WaUiDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val dao = db.waDao()
+            val previous = ChatEntity("1@newsletter", "Já seguido")
+            val fresh = ChatEntity("2@newsletter", "Novo canal")
+            dao.replaceNewsletterSubscriptions(listOf(previous))
+            dao.upsertMessage(MessageEntity("old", previous.jid, previous.jid, timestamp = 1))
+            // A confirmed subscription can arrive before the recent-history batch.
+            dao.replaceNewsletterSubscriptions(listOf(previous, fresh))
+            assertTrue(dao.isNewsletterFollowed(fresh.jid))
+            assertEquals(listOf("old"), dao.observeFeedChannelPosts().first().map { it.id })
+            val post = MessageEntity("new", fresh.jid, fresh.jid, timestamp = 3, newsletterServerId = "123")
+            dao.upsertMessage(post)
+            dao.upsertMessage(post)
+            assertEquals(listOf("new", "old"), dao.observeFeedChannelPosts().first().map { it.id })
+            dao.replaceNewsletterSubscriptions(listOf(previous))
+            dao.upsertMessage(post.copy(id = "late", timestamp = 4))
+            assertEquals(listOf("old"), dao.observeFeedChannelPosts().first().map { it.id })
+            assertEquals("123", dao.getMessage("new")?.newsletterServerId)
+        } finally { db.close() }
+    }
+
     @Test fun queryReturnsIndividualChannelPostsInOrderAndRespectsArchiveAndMediaPrivacy() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), WaUiDatabase::class.java)
             .allowMainThreadQueries().build()

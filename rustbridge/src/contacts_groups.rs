@@ -395,7 +395,7 @@ pub async fn sync_contacts_and_avatars(runtime: Arc<BridgeRuntime>, filter_csv: 
     }
     let session_gen = runtime.current_session_gen();
     let trimmed = filter_csv.trim();
-    // Feed refresh asks only for subscriptions, not contacts, avatars or message history.
+    // Feed refresh reconciles subscriptions and backfills recent posts without a full contact sync.
     if trimmed == "newsletters:" {
         if runtime.contact_sync_active.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
             return;
@@ -403,13 +403,48 @@ pub async fn sync_contacts_and_avatars(runtime: Arc<BridgeRuntime>, filter_csv: 
         if let Some(client) = runtime.client_arc() {
             match client.newsletter().list_subscribed().await {
                 Ok(newsletters) if runtime.is_session_authenticated(session_gen) => {
-                    let channels: Vec<Value> = newsletters.into_iter().map(|nl| json!({
+                    let channels: Vec<Value> = newsletters.iter().map(|nl| json!({
                         "jid": canonical_jid_str(&nl.jid.to_string()),
-                        "name": nl.name,
-                        "description": nl.description.unwrap_or_default(),
+                        "name": nl.name.clone(),
+                        "description": nl.description.clone().unwrap_or_default(),
                         "isMuted": nl.muted.unwrap_or(false),
                     })).collect();
                     runtime.emit_json("NEWSLETTERS_SYNC_BATCH", json!({ "channels": channels, "complete": true }));
+                    // Newly followed channels have no cached history. Fetch their latest messages
+                    // before refreshing established channels. No automatic media requests here:
+                    // the Feed's own settings control downloads when a post becomes visible.
+                    let mut new_channels = Vec::new();
+                    let mut due_channels = Vec::new();
+                    let shared = runtime.shared_db_arc();
+                    for nl in newsletters {
+                        if !runtime.is_session_authenticated(session_gen) || runtime.is_rate_limited() {
+                            break;
+                        }
+                        let jid = canonical_jid_str(&nl.jid.to_string());
+                        match &shared {
+                            Some(sdb) if should_sync_newsletter(sdb, &jid, i64::MAX).await => new_channels.push(jid),
+                            Some(sdb) if should_sync_newsletter(sdb, &jid, 15 * 60).await => due_channels.push(jid),
+                            None => new_channels.push(jid),
+                            _ => {}
+                        }
+                    }
+                    // The per-channel attempt cooldown prevents failed histories starving later
+                    // channels and avoids overlap with the startup history batch.
+                    let mut attempts = 0;
+                    for jid in new_channels.into_iter().chain(due_channels) {
+                        if !runtime.is_session_authenticated(session_gen) || runtime.is_rate_limited() || attempts >= 12 {
+                            break;
+                        }
+                        if attempts > 0 {
+                            tokio::time::sleep(jitter_ms(500, 900)).await;
+                        }
+                        if !runtime.is_session_authenticated(session_gen) || runtime.is_rate_limited() {
+                            break;
+                        }
+                        if fetch_newsletter_messages_inner(Arc::clone(&runtime), &jid, 15, true, 0).await {
+                            attempts += 1;
+                        }
+                    }
                 }
                 Err(e) if looks_like_rate_limit_error(&e.to_string()) => runtime.trip_rate_limit(60),
                 _ => {}
@@ -1264,32 +1299,43 @@ pub async fn fetch_newsletter_messages_inner(
     count: u32,
     is_sync: bool,
     max_auto_dl: usize,
-) {
+) -> bool {
+    let session_gen = runtime.current_session_gen();
     if !runtime.is_authenticated_now() || (is_sync && runtime.is_rate_limited()) {
-        return;
+        return false;
     }
     let Some(client) = runtime.client_arc() else {
-        return;
+        return false;
     };
     let Ok(njid) = parse_jid_flexible(nl_jid_str) else {
-        return;
+        return false;
     };
+    // Serialize automatic history requests across the startup and Feed refresh paths.
+    if is_sync && runtime.should_throttle_peer_media_req(
+        &format!("newsletter_history:{}", canonical_jid_str(nl_jid_str)),
+        now_millis(), 120_000,
+    ) {
+        return false;
+    }
     let msgs = match client.newsletter().get_messages(&njid, count, None).await {
         Ok(m) => m,
         Err(e) => {
             if looks_like_rate_limit_error(&e.to_string()) {
                 runtime.trip_rate_limit(60);
             }
-            return;
+            return true; // attempted; retry after cooldown
         }
     };
-    if let Some(ref sdb) = runtime.shared_db_arc() {
-        mark_newsletter_synced(sdb, &canonical_jid_str(nl_jid_str)).await;
+    if !runtime.is_session_authenticated(session_gen) {
+        return true;
     }
     let nl_user = njid.user.clone();
     let mut auto_dl_used = 0usize;
 
     for nm in msgs {
+        if !runtime.is_session_authenticated(session_gen) {
+            return true;
+        }
         let Some(body) = nm.message else { continue };
         let msg_id_str = nm
             .message_id
@@ -1332,9 +1378,18 @@ pub async fn fetch_newsletter_messages_inner(
             payload["reactionSummary"] = json!(reaction_summary);
             payload["newsletterReactionSummaryKnown"] = json!(true);
             payload["isSync"] = json!(is_sync);
+            if !runtime.is_session_authenticated(session_gen) {
+                return true;
+            }
             runtime.emit_json("MESSAGE_UPSERT", payload);
         }
     }
+    if runtime.is_session_authenticated(session_gen) {
+        if let Some(ref sdb) = runtime.shared_db_arc() {
+            mark_newsletter_synced(sdb, &canonical_jid_str(nl_jid_str)).await;
+        }
+    }
+    true
 }
 
 pub async fn toggle_newsletter_mute(
