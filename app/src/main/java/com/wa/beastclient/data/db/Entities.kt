@@ -200,8 +200,17 @@ data class MessageEntity(
     val isForwarded: Boolean = false,
     /** WhatsApp's forward count: 0 on a first forward, 5 or more shows "Forwarded many times". */
     @ColumnInfo(name = "forwarding_score", defaultValue = "0")
-    val forwardingScore: Int = 0
+    val forwardingScore: Int = 0,
+    /** Server ID required by the channel protocol; never infer it from an opaque message ID. */
+    @ColumnInfo(name = "newsletter_server_id", defaultValue = "''")
+    val newsletterServerId: String = ""
 )
+
+/** One account-local authoritative subscription snapshot. The marker distinguishes empty from unknown. */
+@Entity(tableName = "newsletter_subscriptions")
+data class NewsletterSubscriptionEntity(@PrimaryKey val jid: String) {
+    companion object { const val SNAPSHOT_MARKER = "__snapshot__" }
+}
 
 @Fts4(contentEntity = MessageEntity::class)
 @Entity(tableName = "messages_fts")

@@ -549,6 +549,7 @@ pub async fn normalize_message(
         "hasMemberLabel": member_label.is_some(),
         "hdParentId": extract_dual_upload_parent_id(raw_msg),
         "reactionSummary": "",
+        "newsletterServerId": info.newsletter_server_id.as_ref().map(|id| id.to_string()).unwrap_or_default(),
         "isSync": from_history,
         "linkPreview": link_preview,
     });

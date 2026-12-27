@@ -27,6 +27,15 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.List
+import androidx.compose.material.icons.rounded.AddReaction
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.text.TextLayoutResult
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import com.wa.beastclient.ui.components.formatWhatsAppBody
+import com.wa.beastclient.ui.components.messageLinks
+import com.wa.beastclient.ui.components.ReactionQuickAddDialog
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
@@ -179,6 +188,8 @@ internal fun CajuzUpdatesFeed(
     playbackAllowed: Boolean = true,
     storiesStrip: @Composable () -> Unit = {},
     onOpenDirectory: (() -> Unit)? = null,
+    observeMyReaction: (String) -> Flow<String?> = { flowOf(null) },
+    onReact: ((FeedPost.Channel, String, (Boolean) -> Unit) -> Unit)? = null,
     reducedMotion: Boolean = false,
     downloadConnected: Boolean = true,
     downloadingIds: Set<String> = emptySet(), failedIds: Map<String, String> = emptyMap(),
@@ -270,8 +281,12 @@ internal fun CajuzUpdatesFeed(
                 DisposableEffect(post.key) {
                     onDispose { slots.remove(post.key) }
                 }
+                val reactionFlow = remember(post.key) { observeMyReaction(post.message.id) }
+                val mine by reactionFlow.collectAsStateWithLifecycle(initialValue = null)
                 FeedPostCard(
                     post = post, ownJid = ownJid, hideAvatars = hideAvatars,
+                    myReaction = mine,
+                    onReact = onReact?.let { handler -> { emoji, finished -> handler(post, emoji, finished) } },
                     autoplay = activeKey == post.key, downloadInFocus = downloadKey == post.key,
                     downloadingIds = downloadingIds, failedIds = failedIds,
                     onMediaSlot = { slot -> if (slots[slot.key] != slot) slots[slot.key] = slot },
@@ -318,6 +333,7 @@ private fun FeedPostCard(
     post: FeedPost, ownJid: String, hideAvatars: Boolean,
     autoplay: Boolean, downloadInFocus: Boolean, downloadingIds: Set<String>, failedIds: Map<String, String>,
     onMediaSlot: (FeedMediaSlot) -> Unit, onRequestAutoDownload: () -> Unit,
+    myReaction: String? = null, onReact: ((String, (Boolean) -> Unit) -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val colors = LocalWaColors.current
@@ -420,10 +436,69 @@ private fun FeedPostCard(
                 } else if (preview == null) Text(stringResource(R.string.carluz_feed_open_media), color = colors.textSecondary)
             }
         }
-        if (caption.isNotBlank() || !media) {
-            Text(caption.ifBlank { stringResource(R.string.carluz_feed_open_post) }, color = colors.textPrimary,
-                fontSize = 15.sp, lineHeight = 21.sp, maxLines = 6, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp))
+        val link = msg?.linkUrl.orEmpty().takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
+        val fullCaption = if (link != null && !caption.contains(link)) listOf(caption, link).filter { it.isNotBlank() }.joinToString("\n") else caption
+        if (fullCaption.isNotBlank() || !media) {
+            val text = fullCaption.ifBlank { stringResource(R.string.carluz_feed_open_post) }
+            val annotated = remember(text, colors.accentGreen, colors.elevatedBar) {
+                formatWhatsAppBody(text, colors.accentGreen, colors.elevatedBar)
+            }
+            var layout by remember(post.key, annotated) { mutableStateOf<TextLayoutResult?>(null) }
+            Text(annotated, color = colors.textPrimary, fontSize = 15.sp, lineHeight = 21.sp,
+                onTextLayout = { layout = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)
+                    .testTag("feed-caption-${post.key}").messageLinks(annotated, { layout }))
+        }
+        if (channel != null && onReact != null) FeedChannelReactionBar(
+            key = post.key, summary = msg?.reactionSummary.orEmpty(), mine = myReaction, onReact = onReact
+        )
+    }
+}
+
+/** Aggregate counts come from the server; the selected emoji is our acknowledged reaction only. */
+@Composable
+private fun FeedChannelReactionBar(key: String, summary: String, mine: String?,
+    onReact: (String, (Boolean) -> Unit) -> Unit) {
+    val colors = LocalWaColors.current
+    var menu by remember(key) { mutableStateOf(false) }
+    var custom by remember(key) { mutableStateOf(false) }
+    var pending by remember(key) { mutableStateOf(false) }
+    fun react(emoji: String) {
+        if (pending) return
+        menu = false
+        custom = false
+        pending = true
+        onReact(emoji) { pending = false }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (summary.isNotBlank()) Text(summary, color = colors.textSecondary, fontSize = 13.sp,
+            modifier = Modifier.weight(1f).padding(start = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        else Spacer(Modifier.weight(1f))
+        Box {
+            IconButton(onClick = { menu = true }, enabled = !pending,
+                modifier = Modifier.size(44.dp).testTag("feed-react-${key}")) {
+                when {
+                    pending -> CircularProgressIndicator(modifier = Modifier.size(20.dp), color = colors.accentGreen, strokeWidth = 2.dp)
+                    !mine.isNullOrBlank() -> Text(mine, fontSize = 22.sp)
+                    else -> Icon(Icons.Rounded.AddReaction, stringResource(R.string.carluz_feed_react), tint = colors.textSecondary)
+                }
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("👍", "❤️", "😂", "😮", "😢", "🙏").forEach { emoji ->
+                        IconButton(onClick = { react(emoji) }, modifier = Modifier.size(38.dp)
+                            .clip(CircleShape).background(if (mine == emoji) colors.pillActiveBg else Color.Transparent)
+                            .testTag("feed-emoji-$emoji")) { Text(emoji, fontSize = 21.sp) }
+                    }
+                    IconButton(onClick = { menu = false; custom = true }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Add, stringResource(R.string.carluz_feed_react), tint = colors.textSecondary)
+                    }
+                }
+                if (!mine.isNullOrBlank()) TextButton(onClick = { react("") }) {
+                    Text(stringResource(R.string.carluz_feed_remove_reaction))
+                }
+            }
         }
     }
+    if (custom) ReactionQuickAddDialog(onPick = ::react, onDismiss = { custom = false })
 }

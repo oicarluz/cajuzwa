@@ -965,7 +965,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    val channels: StateFlow<List<ChatEntity>> = allChats
+    val channels: StateFlow<List<ChatEntity>> = activeDaoFlow.flatMapLatest { it.observeFeedEligibleChats() }
         .map { chats ->
             chats.filter { it.jid.endsWith("@newsletter") }
                 .sortedWith(
@@ -981,7 +981,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         flow {
             emit(com.wa.beastclient.ui.screens.UpdatesFeedSnapshot(generation))
             val source = dao
-            emitAll(combine(source.observeStatuses(), source.observeFeedChannelPosts(), source.observeChats(true)) { statuses, posts, chats ->
+            emitAll(combine(source.observeStatuses(), source.observeFeedChannelPosts(), source.observeFeedEligibleChats()) { statuses, posts, chats ->
                 com.wa.beastclient.ui.screens.UpdatesFeedSnapshot(generation, statuses, posts, chats, ready = true)
             })
         }.catch { emit(com.wa.beastclient.ui.screens.UpdatesFeedSnapshot(generation, failed = true)) }
@@ -1874,7 +1874,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             description = json.optString("description"),
             size = json.optLong("size", 0L),
             needsApproval = json.optBoolean("approval", false),
-            alreadyMember = json.optBoolean("member", false) || dao.getChat(jid) != null
+            alreadyMember = json.optBoolean("member", false) || (kind != INVITE_KIND_CHANNEL && dao.getChat(jid) != null)
         )
     }
 
@@ -1884,7 +1884,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * need admin approval return null too, with a toast.
      */
     suspend fun joinInviteLink(preview: InviteLinkPreview): String? = withContext(Dispatchers.IO) {
-        if (preview.alreadyMember && dao.getChat(preview.jid) != null) return@withContext preview.jid
+        if (preview.alreadyMember && dao.getChat(preview.jid) != null) {
+            if (preview.kind == INVITE_KIND_CHANNEL) dao.insertNewsletterSubscriptions(listOf(
+                com.wa.beastclient.data.db.NewsletterSubscriptionEntity(preview.jid)))
+            return@withContext preview.jid
+        }
         if (stealthConfig.value.offlineMode) {
             showToast(appString(R.string.invite_link_offline))
             return@withContext null
@@ -1914,6 +1918,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         if (isChannel) {
             dao.upsertSyncedNewsletters(listOf(row))
+            dao.insertNewsletterSubscriptions(listOf(com.wa.beastclient.data.db.NewsletterSubscriptionEntity(jid)))
             runCatching { com.wa.bridge.whatsbridge.Whatsbridge.fetchNewsletterMessages(jid) }
         } else {
             dao.upsertSyncedGroups(listOf(row))
@@ -2027,8 +2032,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             WaRealtimeService.sendReaction(appContext, chatJid, target, emoji)
                 .onFailure { err ->
-                    showToast(appString(R.string.main_view_model_reaction_saved_locally, err.message ?: appString(R.string.main_view_model_offline_lower)))
+                    showToast(appString(if (chatJid.endsWith("@newsletter")) R.string.main_view_model_reaction_failed else R.string.main_view_model_reaction_saved_locally, err.message ?: appString(R.string.main_view_model_offline_lower)))
                 }
+        }
+    }
+
+    fun sendFeedChannelReaction(expectedGeneration: Long, target: MessageEntity, emoji: String, onFinished: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            if (accountGeneration.value != expectedGeneration || isSwitchingAccount.value || isAppLocked.value) {
+                onFinished(false)
+                return@launch
+            }
+            val result = WaRealtimeService.sendReaction(appContext, target.chatJid, target, emoji, expectedGeneration)
+            result.onFailure { err ->
+                if (accountGeneration.value == expectedGeneration) showToast(appString(R.string.carluz_feed_reaction_failed,
+                    err.message ?: appString(R.string.main_view_model_offline_lower)))
+            }
+            onFinished(result.isSuccess && accountGeneration.value == expectedGeneration)
         }
     }
 

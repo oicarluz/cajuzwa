@@ -395,6 +395,29 @@ pub async fn sync_contacts_and_avatars(runtime: Arc<BridgeRuntime>, filter_csv: 
     }
     let session_gen = runtime.current_session_gen();
     let trimmed = filter_csv.trim();
+    // Feed refresh asks only for subscriptions, not contacts, avatars or message history.
+    if trimmed == "newsletters:" {
+        if runtime.contact_sync_active.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            return;
+        }
+        if let Some(client) = runtime.client_arc() {
+            match client.newsletter().list_subscribed().await {
+                Ok(newsletters) if runtime.is_session_authenticated(session_gen) => {
+                    let channels: Vec<Value> = newsletters.into_iter().map(|nl| json!({
+                        "jid": canonical_jid_str(&nl.jid.to_string()),
+                        "name": nl.name,
+                        "description": nl.description.unwrap_or_default(),
+                        "isMuted": nl.muted.unwrap_or(false),
+                    })).collect();
+                    runtime.emit_json("NEWSLETTERS_SYNC_BATCH", json!({ "channels": channels, "complete": true }));
+                }
+                Err(e) if looks_like_rate_limit_error(&e.to_string()) => runtime.trip_rate_limit(60),
+                _ => {}
+            }
+        }
+        runtime.contact_sync_active.store(false, Ordering::SeqCst);
+        return;
+    }
     let raw_csv = trimmed.strip_prefix("avatars:").unwrap_or(trimmed).trim();
     let is_explicit = !raw_csv.is_empty();
     if trimmed.starts_with("avatars:") && !is_explicit {
@@ -512,9 +535,8 @@ async fn sync_inner(
                 }));
                 nl_tasks.push((nl_jid, nl.preview_url, nl.picture_url));
             }
-            if !ch_batch.is_empty() {
-                runtime.emit_json("NEWSLETTERS_SYNC_BATCH", json!({ "channels": ch_batch }));
-            }
+            // An empty successful list means the account no longer follows any channel.
+            runtime.emit_json("NEWSLETTERS_SYNC_BATCH", json!({ "channels": ch_batch, "complete": true }));
             if !nl_tasks.is_empty() {
                 let rt_nl = Arc::clone(runtime);
                 runtime.rt.spawn(async move {
@@ -1307,9 +1329,8 @@ pub async fn fetch_newsletter_messages_inner(
         if let crate::messaging::NormalizedItem::Message(mut payload) =
             normalize_message(&runtime, &info, &body, true).await
         {
-            if !reaction_summary.is_empty() {
-                payload["reactionSummary"] = json!(reaction_summary);
-            }
+            payload["reactionSummary"] = json!(reaction_summary);
+            payload["newsletterReactionSummaryKnown"] = json!(true);
             payload["isSync"] = json!(is_sync);
             runtime.emit_json("MESSAGE_UPSERT", payload);
         }

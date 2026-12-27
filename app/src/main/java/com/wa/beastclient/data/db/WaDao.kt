@@ -56,6 +56,28 @@ interface WaDao {
     )
     fun observeChats(includeArchived: Boolean = false): Flow<List<ChatEntity>>
 
+    // Old cached channels remain readable until the first successful authoritative snapshot.
+    @Query("SELECT * FROM chats WHERE jid NOT LIKE '%@newsletter' OR NOT EXISTS (SELECT 1 FROM newsletter_subscriptions WHERE jid = '__snapshot__') OR jid IN (SELECT jid FROM newsletter_subscriptions)")
+    fun observeFeedEligibleChats(): Flow<List<ChatEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM newsletter_subscriptions WHERE jid = :jid)")
+    suspend fun isNewsletterFollowed(jid: String): Boolean
+
+    @Query("DELETE FROM newsletter_subscriptions")
+    suspend fun clearNewsletterSubscriptions()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNewsletterSubscriptions(rows: List<NewsletterSubscriptionEntity>)
+
+    @Transaction
+    suspend fun replaceNewsletterSubscriptions(channels: List<ChatEntity>) {
+        require(channels.all { it.jid.endsWith("@newsletter") && it.jid.substringBefore("@").isNotBlank() })
+        upsertSyncedNewsletters(channels)
+        clearNewsletterSubscriptions()
+        insertNewsletterSubscriptions((channels.map { NewsletterSubscriptionEntity(it.jid) } +
+            NewsletterSubscriptionEntity(NewsletterSubscriptionEntity.SNAPSHOT_MARKER)).distinct())
+    }
+
     @Query("SELECT * FROM chats WHERE jid = :jid LIMIT 1")
     fun observeChat(jid: String): Flow<ChatEntity?>
 
@@ -701,7 +723,7 @@ interface WaDao {
     fun observeRecentMessages(chatJid: String, limit: Int = 200): Flow<List<MessageEntity>>
 
     // Individual channel posts, not chat previews. Only locally available, active channel history.
-    @Query("SELECT m.* FROM messages m INNER JOIN chats c ON c.jid = m.chat_jid WHERE c.jid LIKE '%@newsletter' AND c.is_locked = 0 AND c.is_archived = 0 AND m.is_deleted_by_sender = 0 AND m.is_view_once = 0 AND m.is_ephemeral = 0 ORDER BY m.timestamp DESC, m.id DESC LIMIT :limit")
+    @Query("SELECT m.* FROM messages m INNER JOIN chats c ON c.jid = m.chat_jid WHERE c.jid LIKE '%@newsletter' AND (NOT EXISTS (SELECT 1 FROM newsletter_subscriptions WHERE jid = '__snapshot__') OR c.jid IN (SELECT jid FROM newsletter_subscriptions)) AND c.is_locked = 0 AND c.is_archived = 0 AND m.is_deleted_by_sender = 0 AND m.is_view_once = 0 AND m.is_ephemeral = 0 ORDER BY m.timestamp DESC, m.id DESC LIMIT :limit")
     fun observeFeedChannelPosts(limit: Int = 300): Flow<List<MessageEntity>>
 
     @Query(
@@ -1110,6 +1132,9 @@ interface WaDao {
         updateMessageDeliveryStatusIfHigher(messageId, status, rank, receiptTs)
         updateChatLastMessageStatusIfHigher(messageId, status, rank)
     }
+
+    @Query("UPDATE messages SET newsletter_server_id = :serverId WHERE id = :messageId AND chat_jid = :chatJid AND newsletter_server_id = ''")
+    suspend fun fillNewsletterServerId(messageId: String, chatJid: String, serverId: String)
 
     @Query("UPDATE messages SET reaction_summary = :summary WHERE id = :messageId")
     suspend fun updateReactionSummary(messageId: String, summary: String)
@@ -1832,6 +1857,9 @@ interface WaDao {
             if (m.reactionSummary.isNotBlank()) {
                 fillReactionSummaryIfBlank(m.id, m.reactionSummary)
             }
+            if (m.chatJid.endsWith("@newsletter") && m.newsletterServerId.isNotBlank()) {
+                fillNewsletterServerId(m.id, m.chatJid, m.newsletterServerId)
+            }
         }
         // Ensure chat last message previews are refreshed for any newly inserted latest message
         val grouped = messages.groupBy { it.chatJid }
@@ -1929,6 +1957,7 @@ interface WaDao {
                     waveformCsv = effectiveMessage.waveformCsv.ifBlank { existing.waveformCsv },
                     audioTranscript = effectiveMessage.audioTranscript ?: existing.audioTranscript,
                     reactionSummary = effectiveMessage.reactionSummary.ifBlank { existing.reactionSummary },
+                    newsletterServerId = effectiveMessage.newsletterServerId.ifBlank { existing.newsletterServerId },
                     linkUrl = effectiveMessage.linkUrl.ifBlank { existing.linkUrl },
                     linkTitle = effectiveMessage.linkTitle.ifBlank { existing.linkTitle },
                     linkDescription = effectiveMessage.linkDescription.ifBlank { existing.linkDescription },

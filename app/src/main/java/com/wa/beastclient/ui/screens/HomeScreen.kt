@@ -470,13 +470,13 @@ internal fun resolveHomeTabOrder(
 
 /** Feed is a secondary Conversations page, never a bottom navigation destination. */
 internal fun conversationFeedPagerOrder(bottomTabs: List<Int>): List<Int> =
-    bottomTabs.flatMap { if (it == 0) listOf(0, CAJUZ_FEED_TAB_ID) else listOf(it) }
+    bottomTabs.flatMap { if (it == 0) listOf(CAJUZ_FEED_TAB_ID, 0) else listOf(it) }
 
 internal fun conversationModuleTab(tab: Int): Int = if (tab == CAJUZ_FEED_TAB_ID) 0 else tab
 
 internal fun conversationFeedSwipeTarget(tab: Int, step: Int): Int? = when {
-    tab == 0 && step == 1 -> CAJUZ_FEED_TAB_ID
-    tab == CAJUZ_FEED_TAB_ID && step == -1 -> 0
+    tab == 0 && step == -1 -> CAJUZ_FEED_TAB_ID
+    tab == CAJUZ_FEED_TAB_ID && step == 1 -> 0
     else -> null
 }
 
@@ -1148,6 +1148,18 @@ fun HomeScreen(
     var settingsScreenOpen by rememberSaveable { mutableStateOf(false) }
     val homeSearchBlocked = syncedLabelsAppLocked || switchingProfileAccount || archivedScreenOpen || settingsScreenOpen
     val feedSnapshot by viewModel.updatesFeed.collectAsStateWithLifecycle()
+    val feedLifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(currentTab, pinAccountGeneration, homeSearchBlocked, stealth.hideChannels,
+        stealth.offlineMode, bridgeStatus.connectionState, feedLifecycle) {
+        if (currentTab == CAJUZ_FEED_TAB_ID && !homeSearchBlocked && !stealth.hideChannels &&
+            !stealth.offlineMode && bridgeStatus.connectionState == "CONNECTED" &&
+            feedLifecycle.isAtLeast(Lifecycle.State.RESUMED)) {
+            while (true) {
+                WaRealtimeService.refreshFeedChannelSubscriptions(pinAccountGeneration)
+                delay(60_000)
+            }
+        }
+    }
     val feedListState = androidx.compose.runtime.key(pinAccountGeneration) { rememberLazyListState() }
     var channelDirectoryOpen by remember(pinAccountGeneration) { mutableStateOf(false) }
     LaunchedEffect(currentTab, homeSearchBlocked, stealth.hideChannels) {
@@ -2244,7 +2256,7 @@ fun HomeScreen(
                                         currentTab == CAJUZ_FEED_TAB_ID && !chatSelectionState.hasAnySelection &&
                                             feedSelection == null && activeStatusViewer == null && statusComposerInitialMode == null
                                     ) { step ->
-                                        if (step == -1 && channelDirectoryOpen) channelDirectoryOpen = false
+                                        if (step == 1 && channelDirectoryOpen) channelDirectoryOpen = false
                                         else conversationFeedSwipeTarget(tabIndex, step)?.let(onSelectTab)
                                     }
                                 ) {
@@ -2273,6 +2285,14 @@ fun HomeScreen(
                                     playbackAllowed = currentTab == CAJUZ_FEED_TAB_ID && pagerState.settledPage == pageIndex &&
                                         feedSelection == null && activeStatusViewer == null && statusComposerInitialMode == null,
                                     onOpenDirectory = if (stealth.hideChannels) null else ({ channelDirectoryOpen = true }),
+                                    observeMyReaction = viewModel::observeMyReaction,
+                                    onReact = { row, emoji, finished ->
+                                        if (currentTab == CAJUZ_FEED_TAB_ID && viewModel.accountGeneration.value == pinAccountGeneration &&
+                                            !viewModel.isAppLocked.value && !viewModel.isSwitchingAccount.value && !stealth.hideChannels &&
+                                            !isCajuzSearchProtected(row.sender, viewModel.hiddenLockedJids.value, WaRealtimeService.persistedLidToPn)) {
+                                            viewModel.sendFeedChannelReaction(pinAccountGeneration, row.message, emoji, finished)
+                                        } else finished(false)
+                                    },
                                     storiesStrip = {
                                         val safeStories = feedPosts.filterIsInstance<FeedPost.Story>().map { it.status }
                                         CajuzFeedStatusStrip(safeStories, feedSnapshot.chats, allContacts, hiddenLockedJids,

@@ -24,12 +24,12 @@ class HomeNavCustomizationTest {
         assertFalse(6 in tabs)
         assertFalse(12 in tabs)
         val pager = conversationFeedPagerOrder(tabs)
-        assertEquals(12, pager[pager.indexOf(0) + 1])
+        assertEquals(12, pager[pager.indexOf(0) - 1])
         assertEquals(tabs, pager.filterNot { it == 12 })
         assertEquals(0, conversationModuleTab(12))
-        assertEquals(12, conversationFeedSwipeTarget(0, 1))
-        assertEquals(0, conversationFeedSwipeTarget(12, -1))
-        assertEquals(null, conversationFeedSwipeTarget(12, 1))
+        assertEquals(12, conversationFeedSwipeTarget(0, -1))
+        assertEquals(0, conversationFeedSwipeTarget(12, 1))
+        assertEquals(null, conversationFeedSwipeTarget(12, -1))
         assertEquals(null, conversationFeedSwipeTarget(5, 1))
     }
 

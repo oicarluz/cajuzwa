@@ -14,6 +14,31 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class FeedChannelDaoTest {
+    @Test fun authoritativeSubscriptionSnapshotRemovesPostsWithoutDeletingHistory() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), WaUiDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val d = db.waDao()
+            val a = ChatEntity("1@newsletter", "A")
+            val b = ChatEntity("2@newsletter", "B")
+            d.upsertChats(listOf(a,b))
+            d.upsertMessage(MessageEntity("a",a.jid,a.jid,timestamp=1))
+            d.upsertMessage(MessageEntity("b",b.jid,b.jid,timestamp=2))
+            d.replaceNewsletterSubscriptions(listOf(a,b))
+            assertEquals(listOf("b","a"), d.observeFeedChannelPosts().first().map { it.id })
+            d.replaceNewsletterSubscriptions(listOf(b))
+            assertEquals(listOf("b"), d.observeFeedChannelPosts().first().map { it.id })
+            assertEquals(listOf(b.jid), d.observeFeedEligibleChats().first().filter { it.jid.endsWith("@newsletter") }.map { it.jid })
+            assertEquals("a", d.getMessage("a")?.id)
+            d.upsertChat(a.copy(name="Stale event"))
+            d.upsertMessage(MessageEntity("new-a",a.jid,a.jid,timestamp=3))
+            assertEquals(listOf("b"), d.observeFeedChannelPosts().first().map { it.id })
+            d.replaceNewsletterSubscriptions(emptyList())
+            assertEquals(emptyList<String>(), d.observeFeedChannelPosts().first().map { it.id })
+            d.replaceNewsletterSubscriptions(listOf(a))
+            assertEquals(listOf("new-a","a"), d.observeFeedChannelPosts().first().map { it.id })
+        } finally { db.close() }
+    }
     @Test fun queryReturnsIndividualChannelPostsInOrderAndRespectsArchiveAndMediaPrivacy() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), WaUiDatabase::class.java)
             .allowMainThreadQueries().build()

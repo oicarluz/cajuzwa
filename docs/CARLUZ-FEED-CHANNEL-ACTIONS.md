@@ -1,0 +1,7 @@
+# Feed — WA 0.1.140
+
+- Feed fica fisicamente à esquerda de Conversas: arraste da esquerda para a direita; o gesto inverso volta. A navegação inferior não ganha outro botão.
+- Exit/unfollow: a lista de inscritos da conexão WhatsApp é a fonte de verdade, inclusive quando vazia. A atualização leve roda ao entrar/retornar ao Feed conectado e a cada 60 segundos enquanto visível, sem buscar contatos ou avatares. Falha de rede não apaga a lista conhecida. Posts de canais não inscritos param de aparecer assim que a lista é confirmada. Histórico continua no banco; mensagens atrasadas não reativam canais. Migração Room 17→18 explícita, sem exclusão.
+- Texto da publicação usa o formatador de links das conversas, sem cortar links em seis linhas. O link abre pelo roteamento já existente, sem abrir a conversa do canal.
+- Reações: botão de emoji com escolhas rápidas e adicionais; repetir/remove troca a reação. O envio usa o servidor ID real do canal, e o resultado local só aparece depois de resposta da ponte. Não inventar IDs de mensagens antigas; nesse caso solicita a atualização do canal e informa que é necessário tentar novamente. O contador agregado é do servidor, separado da reação própria.
+- Testes automatizados: swipe, link e reação no card sem abrir canal, lista autoritativa (inclusive vazia, reentrada e evento atrasado), migração Room a partir do schema 17, e validação do ID. Validação com conta real depende do dispositivo.

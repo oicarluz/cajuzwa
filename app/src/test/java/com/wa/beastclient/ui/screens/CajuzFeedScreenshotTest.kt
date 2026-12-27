@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -95,6 +99,45 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
         assertEquals(listOf(story.key), opened)
     }
 
+    @Test fun linkAndReactionInteractWithoutOpeningChannel() {
+        RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
+        com.wa.beastclient.core.i18n.AppStrings.init(RuntimeEnvironment.getApplication())
+        val url = "https://example.com/agenda"
+        val channel = ChatEntity("456@newsletter", "Notícias")
+        val post = FeedPost.Channel(MessageEntity("post", channel.jid, channel.jid, timestamp=System.currentTimeMillis(),
+            body=url, newsletterServerId="15"), channel)
+        val uriCalls = mutableListOf<String>()
+        val reactions = mutableListOf<Pair<String,String>>()
+        val mine = MutableStateFlow<String?>(null)
+        var opened = 0
+        composeRule.setContent {
+            WuppTheme(themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
+                assetManager = LocalContext.current.assets) {
+                CompositionLocalProvider(LocalUriHandler provides object : UriHandler {
+                    override fun openUri(uri: String) { uriCalls += uri }
+                }) {
+                    CajuzUpdatesFeed(posts=listOf(post), listState=rememberLazyListState(), bottomPadding=72.dp,
+                        ready=true, failed=false, ownJid="me", hideAvatars=false, hideChannels=false, playbackAllowed=false,
+                        observeMyReaction={mine}, onOpenChannel={opened++},
+                        onReact={row, emoji, done ->
+                            reactions += row.message.id to emoji
+                            mine.value = emoji.takeIf { it.isNotBlank() && it != mine.value }
+                            done(true)
+                        })
+                }
+            }
+        }
+        composeRule.onNodeWithTag("feed-caption-${post.key}", useUnmergedTree=true)
+            .performTouchInput { click(Offset(width * 0.18f, center.y)) }
+        composeRule.runOnIdle { assertEquals(listOf(url),uriCalls); assertEquals(0,opened) }
+        composeRule.onNodeWithTag("feed-react-${post.key}").performClick()
+        composeRule.onNodeWithTag("feed-emoji-👍").performClick()
+        composeRule.runOnIdle { assertEquals(listOf("post" to "👍"),reactions); assertEquals(0,opened) }
+        composeRule.onNodeWithTag("feed-react-${post.key}").performClick()
+        composeRule.onNodeWithText("Remover reação").performClick()
+        composeRule.runOnIdle { assertEquals(listOf("post" to "👍","post" to ""),reactions); assertEquals(0,opened) }
+    }
+
     @Test fun conversationSwipeOpensAndReturnsFromFeedWithoutExtraTab() {
         RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
         composeRule.setContent {
@@ -111,10 +154,10 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
             }
         }
         composeRule.onNodeWithText("Conversas").assertExists()
-        composeRule.onNodeWithTag("conversation-swipe-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
+        composeRule.onNodeWithTag("conversation-swipe-body").performTouchInput { swipeRight(startX = width * 0.2f, endX = width * 0.8f) }
         composeRule.onNodeWithText("Feed").assertExists()
         composeRule.onNodeWithText("Navegação: 0").assertExists()
-        composeRule.onNodeWithTag("conversation-swipe-body").performTouchInput { swipeRight(startX = width * 0.2f, endX = width * 0.8f) }
+        composeRule.onNodeWithTag("conversation-swipe-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
         composeRule.onNodeWithText("Conversas").assertExists()
     }
 }

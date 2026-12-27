@@ -25,9 +25,10 @@ import java.io.File
         PollEntity::class,
         PollVoteEntity::class,
         ContactUsernameEntity::class,
-        OutboxEntity::class
+        OutboxEntity::class,
+        NewsletterSubscriptionEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = true
 )
 abstract class WaUiDatabase : RoomDatabase() {
@@ -212,6 +213,13 @@ abstract class WaUiDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN newsletter_server_id TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE TABLE IF NOT EXISTS newsletter_subscriptions (jid TEXT NOT NULL, PRIMARY KEY(jid))")
+            }
+        }
+
         fun getInstance(context: Context): WaUiDatabase {
             AccountManager.init(context)
             return INSTANCE ?: synchronized(this) {
@@ -236,7 +244,8 @@ abstract class WaUiDatabase : RoomDatabase() {
                         MIGRATION_13_14,
                         MIGRATION_14_15,
                         MIGRATION_15_16,
-                        MIGRATION_16_17
+                        MIGRATION_16_17,
+                        MIGRATION_17_18
                     )
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .addCallback(object : Callback() {

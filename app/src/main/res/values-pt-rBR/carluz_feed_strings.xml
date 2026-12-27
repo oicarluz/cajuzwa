@@ -17,4 +17,9 @@
     <string name="carluz_feed_mobile_data">Usar dados móveis</string>
     <string name="carluz_feed_settings_hint">Baixa apenas fotos e vídeos em foco. Não altera as configurações das conversas.</string>
     <string name="carluz_feed_done">Concluir</string>
+    <string name="carluz_feed_channel_not_followed">A inscrição no canal ainda não foi confirmada.</string>
+    <string name="carluz_feed_refresh_post">Atualizando esta publicação. Tente reagir novamente em instantes.</string>
+    <string name="carluz_feed_reaction_failed">Reação não enviada: %1$s</string>
+    <string name="carluz_feed_react">Reagir</string>
+    <string name="carluz_feed_remove_reaction">Remover reação</string>
 </resources>

@@ -17,4 +17,9 @@
     <string name="carluz_feed_mobile_data">Use mobile data</string>
     <string name="carluz_feed_settings_hint">Only downloads photos and videos in focus. Conversation settings stay unchanged.</string>
     <string name="carluz_feed_done">Done</string>
+    <string name="carluz_feed_channel_not_followed">Channel subscription is not confirmed yet.</string>
+    <string name="carluz_feed_refresh_post">Refreshing this channel post. Try reacting again shortly.</string>
+    <string name="carluz_feed_reaction_failed">Reaction not sent: %1$s</string>
+    <string name="carluz_feed_react">React</string>
+    <string name="carluz_feed_remove_reaction">Remove reaction</string>
 </resources>

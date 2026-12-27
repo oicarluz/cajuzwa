@@ -2564,13 +2564,17 @@ class WaRealtimeService : Service() {
             val targets = lockTargets(msg.chatJid, json.optString("chatJid"), json.optString("altChatJid"))
             val record = ChatLockSync.latest(applicationContext, messageAccount, targets)
             if (record != null) ChatLockSync.remember(applicationContext, messageAccount, targets, record)
-            messageDao.upsertIncomingMessageAndRefreshChat(
+            val inserted = messageDao.upsertIncomingMessageAndRefreshChat(
                 message = msg,
                 chatNameHint = nameHint,
                 isGroup = isGrp,
                 incrementUnread = !isSync && !isActiveChat,
                 lockOverride = record?.locked
             )
+            if (msg.chatJid.endsWith("@newsletter") && json.optBoolean("newsletterReactionSummaryKnown", false)) {
+                messageDao.updateReactionSummary(msg.id, msg.reactionSummary)
+            }
+            inserted
         } ?: return
         pendingDownloadedMedia.remove(msg.id)?.let { raceDl ->
             dao.updateMessageMedia(
@@ -3075,16 +3079,16 @@ class WaRealtimeService : Service() {
             }
             return
         }
-        if (summary.isNotBlank() || existing.chatJid.endsWith("@newsletter")) {
-            // Channel reactions arrive as aggregate counts, not per-participant entries.
-            val updated = when {
-                summary.isNotBlank() -> summary
-                emoji.isBlank() -> ""
-                existing.reactionSummary.isBlank() -> emoji
-                existing.reactionSummary.contains(emoji) -> existing.reactionSummary
-                else -> "${existing.reactionSummary} $emoji"
+        if (existing.chatJid.endsWith("@newsletter")) {
+            // An individual reaction must never overwrite or fabricate aggregate counts.
+            if (json.has("reactionSummary")) dao.updateReactionSummary(targetId, summary)
+            if (isFromMe) {
+                if (emoji.isBlank()) dao.deleteReaction(targetId, MessageReactionEntity.ME_ACTOR)
+                else dao.upsertReaction(MessageReactionEntity(messageId = targetId, actor = MessageReactionEntity.ME_ACTOR,
+                    emoji = emoji, updatedAt = ts))
             }
-            dao.updateReactionSummary(targetId, updated)
+        } else if (summary.isNotBlank()) {
+            dao.updateReactionSummary(targetId, summary)
         } else {
             val actor = if (isFromMe) {
                 MessageReactionEntity.ME_ACTOR
@@ -3739,12 +3743,15 @@ class WaRealtimeService : Service() {
     }
 
     private suspend fun handleNewslettersSyncBatch(json: JSONObject) {
+        val account = AccountManager.activeAccountId.value
+        val generation = AccountManager.accountGeneration.value
+        val targetDao = dao
         val arr = json.optJSONArray("channels") ?: return
         val entities = ArrayList<ChatEntity>(arr.length())
         for (i in 0 until arr.length()) {
             val c = arr.optJSONObject(i) ?: continue
             val jid = c.optString("jid")
-            if (jid.isBlank()) continue
+            if (!jid.endsWith("@newsletter") || jid.substringBefore("@").isBlank()) continue
             val name = c.optString("name").ifBlank { jid.substringBefore("@") }
             val desc = c.optString("description")
             val isMuted = c.optBoolean("isMuted", false)
@@ -3764,8 +3771,13 @@ class WaRealtimeService : Service() {
                 )
             )
         }
-        if (entities.isNotEmpty()) {
-            dao.upsertSyncedNewsletters(entities)
+        ChatLockSync.mutex.withLock {
+            if (AccountManager.activeAccountId.value != account || AccountManager.accountGeneration.value != generation || dao !== targetDao) return@withLock
+            // Full snapshots are authoritative even when empty. A partial/invalid batch is never allowed
+            // to hide channels; preserve their cached histories in either case.
+            if (json.optBoolean("complete", false) && entities.size == arr.length()) {
+                targetDao.replaceNewsletterSubscriptions(entities)
+            } else if (entities.isNotEmpty()) targetDao.upsertSyncedNewsletters(entities)
         }
     }
 
@@ -4247,6 +4259,7 @@ class WaRealtimeService : Service() {
             quotedType = json.optString("quotedType").trim().uppercase(),
             mentionsCsv = json.optString("mentionsCsv"),
             reactionSummary = json.optString("reactionSummary"),
+            newsletterServerId = json.optString("newsletterServerId"),
             // A business message's buttons, list and cards (msgType INTERACTIVE).
             interactiveJson = json.optJSONObject("interactive")?.toString().orEmpty(),
             isForwarded = json.optBoolean("isForwarded", false),
@@ -6257,6 +6270,19 @@ class WaRealtimeService : Service() {
         private const val PRESENCE_RESUBSCRIBE_MS = 10 * 60_000L
         private const val PRESENCE_MIN_GAP_MS = 60_000L
 
+        fun refreshFeedChannelSubscriptions(expectedGeneration: Long) {
+            if (AccountManager.accountGeneration.value != expectedGeneration ||
+                StealthMatrixManager.config.value.offlineMode ||
+                !runCatching { Whatsbridge.isConnected() }.getOrDefault(false)) return
+            companionScope.launch {
+                if (AccountManager.accountGeneration.value == expectedGeneration &&
+                    !StealthMatrixManager.config.value.offlineMode &&
+                    runCatching { Whatsbridge.isConnected() }.getOrDefault(false)) {
+                    runCatching { Whatsbridge.syncContactsAndAvatars("newsletters:") }
+                }
+            }
+        }
+
         fun requestAvatarIfNeeded(jid: String) {
             val clean = jid.trim()
             if (clean.isBlank() || clean == "status@broadcast" || clean.endsWith("@broadcast")) return
@@ -7879,23 +7905,44 @@ class WaRealtimeService : Service() {
             context: Context,
             chatJid: String,
             targetMsg: MessageEntity,
-            emoji: String
+            emoji: String,
+            expectedGeneration: Long = AccountManager.accountGeneration.value
         ): Result<Unit> = withContext(Dispatchers.IO) {
             runCatching {
                 ensureOnlineForOutbound()
+                check(AccountManager.accountGeneration.value == expectedGeneration)
+                val generation = expectedGeneration
+                val account = AccountManager.activeAccountId.value
                 val dao = WaUiDatabase.getInstance(context).waDao()
                 val isChannel = chatJid.endsWith("@newsletter")
                 val finalEmoji: String
                 if (isChannel) {
-                    val existingSummary = targetMsg.reactionSummary.trim()
-                    finalEmoji = if (emoji.isBlank() || existingSummary == emoji) "" else emoji
-                    val updatedSummary = when {
-                        finalEmoji.isBlank() -> ""
-                        existingSummary.isBlank() -> finalEmoji
-                        existingSummary.contains(finalEmoji) -> existingSummary
-                        else -> "$existingSummary $finalEmoji"
+                    bridgeLifecycleMutex.withLock {
+                        check(AccountManager.accountGeneration.value == generation && AccountManager.activeAccountId.value == account)
+                        ensureOnlineForOutbound()
+                        check(Whatsbridge.isConnected()) { appString(R.string.main_view_model_offline_lower) }
+                        val live = requireNotNull(dao.getMessage(targetMsg.id))
+                        check(live.chatJid == chatJid && !live.isDeletedBySender && !live.isViewOnce && !live.isEphemeral)
+                        val channel = requireNotNull(dao.getChat(chatJid))
+                        check(!channel.isLocked && !channel.isArchived && dao.isNewsletterFollowed(chatJid)) {
+                            appString(R.string.carluz_feed_channel_not_followed)
+                        }
+                        val serverId = newsletterReactionServerId(live)
+                        if (serverId == null) {
+                            runCatching { Whatsbridge.fetchNewsletterMessages(chatJid) }
+                            error(appString(R.string.carluz_feed_refresh_post))
+                        }
+                        val mine = dao.getMyReaction(live.id)
+                        val chosen = if (emoji.isBlank() || mine == emoji) "" else emoji
+                        // The JNI method waits for the real server request. Do not report local
+                        // success or change aggregate counts if it fails.
+                        Whatsbridge.sendReaction(chatJid, serverId, live.senderJid, live.isFromMe, chosen)
+                        check(AccountManager.accountGeneration.value == generation && AccountManager.activeAccountId.value == account)
+                        if (chosen.isBlank()) dao.deleteReaction(live.id, MessageReactionEntity.ME_ACTOR)
+                        else dao.upsertReaction(MessageReactionEntity(messageId = live.id, actor = MessageReactionEntity.ME_ACTOR,
+                            emoji = chosen, updatedAt = System.currentTimeMillis()))
                     }
-                    dao.updateReactionSummary(targetMsg.id, updatedSummary)
+                    return@runCatching Unit
                 } else {
                     // WhatsApp keeps a single reaction per person: tapping the same emoji clears it,
                     // tapping another one replaces it, and other participants' reactions stay intact.
