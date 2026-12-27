@@ -113,7 +113,8 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
                         CajuzHomeSearchFab(colors.accentGreen, true) { searchClicks++ }
                     }
                     WuppGlassNavBar(0, 3, {}, includeProfile = false, showLabels = true,
-                        pagerTabOrder = listOf(0, 5, 2, 9, 10, 11, 12))
+                        pagerTabOrder = listOf(0, 5, 2, 9, 10, 11, 12),
+                        activeLabelOnly = true, reducedMotion = true)
                 }
             }
         }
@@ -124,6 +125,38 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
         assertEquals(1, searchClicks)
         composeRule.onNodeWithTag("cajuz-label-strip").assertExists()
         composeRule.onNodeWithText("Entrada").assertIsDisplayed()
+    }
+
+    @Test fun expressiveModuleNavigationShowsOnlyTheActiveTitle() {
+        configure()
+        var selectedModule by mutableStateOf(0)
+        composeRule.setContent {
+            Theme {
+                Box(Modifier.fillMaxWidth().background(LocalWaColors.current.appSurface)) {
+                    WuppGlassNavBar(
+                        currentTab = selectedModule, unreadChatsCount = 56,
+                        onSelectTab = { selectedModule = it }, includeProfile = false,
+                        chatsLabel = "Conversas", callsLabel = "Chamadas", agendaLabel = "Agenda",
+                        pagerTabOrder = listOf(0, 5, 2, 9, 10, 11, 12),
+                        activeLabelOnly = true, reducedMotion = false
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Conversas", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Chamadas", useUnmergedTree = true).assertDoesNotExist()
+        val oldActive = composeRule.onNodeWithContentDescription("Conversas").getBoundsInRoot()
+        composeRule.onNodeWithContentDescription("Chamadas").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Chamadas", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Conversas", useUnmergedTree = true).assertDoesNotExist()
+        val oldInactive = composeRule.onNodeWithContentDescription("Conversas").getBoundsInRoot()
+        val newActive = composeRule.onNodeWithContentDescription("Chamadas").getBoundsInRoot()
+        assertTrue(oldInactive.right - oldInactive.left < oldActive.right - oldActive.left)
+        assertTrue(newActive.right - newActive.left > oldInactive.right - oldInactive.left)
+        composeRule.onNodeWithContentDescription("Agenda").assertHasClickAction()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_conversation_nav_$modeName.png")
     }
 
     @Test fun conversationOpen() {

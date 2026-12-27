@@ -108,6 +108,7 @@ import com.wa.beastclient.ui.theme.LocalWuppClassicUi
 import com.wa.beastclient.ui.theme.LocalWuppSmoothMode
 import com.wa.beastclient.ui.theme.WaColors
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -886,7 +887,9 @@ fun WuppGlassNavBar(
     pagerTabOrder: List<Int> = emptyList(),
     modifier: Modifier = Modifier,
     profileIcon: (@Composable (Modifier) -> Unit)? = null,
-    includeProfile: Boolean = true
+    includeProfile: Boolean = true,
+    activeLabelOnly: Boolean = false,
+    reducedMotion: Boolean = false
 ) {
     val colors = LocalWaColors.current
     val navIsLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -947,6 +950,23 @@ fun WuppGlassNavBar(
         visible.ifEmpty {
             listOf(GlassNavTab(0, chatsLabel, imageVector = Icons.Rounded.ChatBubble, badgeCount = unreadChatsCount))
         }
+    }
+    if (activeLabelOnly && showLabels && onTrailingActionClick == null) {
+        CajuzExpressiveModuleNav(
+            tabs = tabs,
+            currentTab = currentTab,
+            onSelectTab = onSelectTab,
+            classicMode = classicMode,
+            reducedMotion = reducedMotion,
+            livePagerPosition = livePagerPosition,
+            pagerTabOrder = pagerTabOrder,
+            onMoveTab = onMoveTab,
+            onHideTab = onHideTab,
+            onEditTabs = onEditTabs,
+            modifier = modifier,
+            profileIcon = profileIcon
+        )
+        return
     }
     val fiveTabs = tabs.size >= 5
     val sixTabs = tabs.size >= 6
@@ -1421,6 +1441,176 @@ fun WuppGlassNavBar(
                 classicMode = false
             )
         }
+        }
+    }
+}
+
+
+/** The extra width travels between destinations. All the remaining icon slots stay present. */
+internal fun computeExpressiveNavSlotWidths(
+    availableWidth: Dp,
+    count: Int,
+    position: Float,
+    selected: Boolean = true
+): List<Dp> {
+    if (count <= 0 || availableWidth <= 0.dp) return emptyList()
+    val extra = if (selected && count > 1)
+        minOf(64.dp, (availableWidth - 40.dp * count).coerceAtLeast(0.dp)) else 0.dp
+    val base = (availableWidth - extra) / count
+    val at = position.coerceIn(0f, (count - 1).toFloat())
+    return List(count) { index ->
+        base + extra * (1f - abs(index - at)).coerceIn(0f, 1f)
+    }
+}
+
+/** One filled, fluid destination; inactive destinations retain their labeled accessibility actions. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CajuzExpressiveModuleNav(
+    tabs: List<GlassNavTab>,
+    currentTab: Int,
+    onSelectTab: (Int) -> Unit,
+    classicMode: Boolean,
+    reducedMotion: Boolean,
+    livePagerPosition: (() -> Float?)?,
+    pagerTabOrder: List<Int>,
+    onMoveTab: ((tabId: Int, step: Int) -> Unit)?,
+    onHideTab: ((tabId: Int) -> Unit)?,
+    onEditTabs: (() -> Unit)?,
+    modifier: Modifier,
+    profileIcon: (@Composable (Modifier) -> Unit)?
+) {
+    val colors = LocalWaColors.current
+    val ids = tabs.map { it.index }
+    val selectedIndex = ids.indexOf(currentTab)
+    val target = selectedIndex.coerceAtLeast(0).toFloat()
+    val movingPosition = remember { Animatable(target) }
+    LaunchedEffect(target, ids, pagerTabOrder, livePagerPosition, reducedMotion) {
+        snapshotFlow {
+            livePagerPosition?.invoke()?.let { mapPagerPositionToNavPosition(it, pagerTabOrder, ids) }
+        }.collectLatest { live ->
+            if (live != null || reducedMotion) movingPosition.snapTo(live ?: target)
+            else movingPosition.animateTo(target, spring(dampingRatio = 0.82f, stiffness = 380f))
+        }
+    }
+    val at = movingPosition.value.coerceIn(0f, tabs.lastIndex.toFloat())
+    val editEnabled = onMoveTab != null || onHideTab != null || onEditTabs != null
+    val editLabel = stringResource(R.string.nav_tab_edit_bar)
+    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    var menuId by remember { mutableStateOf<Int?>(null) }
+    val density = LocalDensity.current
+    val textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
+    val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
+    Box(
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, colors.appSurface)))
+            .navigationBarsPadding()
+            .padding(horizontal = if (classicMode) 0.dp else 6.dp, vertical = if (classicMode) 0.dp else 8.dp)
+    ) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().height(56.dp)
+                .clip(if (classicMode) RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+                .background(colors.elevatedBar)
+                .padding(horizontal = 4.dp, vertical = 4.dp)
+        ) {
+            val widths = computeExpressiveNavSlotWidths(maxWidth, tabs.size, at, selectedIndex >= 0)
+            if (widths.isNotEmpty()) {
+                if (selectedIndex >= 0) {
+                    val lower = kotlin.math.floor(at).toInt()
+                    val upper = (lower + 1).coerceAtMost(tabs.lastIndex)
+                    val fraction = at - lower
+                    val start = widths.take(lower).fold(0.dp) { a, b -> a + b }
+                    val nextStart = widths.take(upper).fold(0.dp) { a, b -> a + b }
+                    val offset = start + (nextStart - start) * fraction
+                    val width = widths[lower] + (widths[upper] - widths[lower]) * fraction
+                    Box(Modifier.offset(x = offset).width(width).fillMaxHeight()
+                        .padding(horizontal = 1.dp)
+                        .background(colors.pillActiveBg, androidx.compose.foundation.shape.RoundedCornerShape(24.dp)))
+                }
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    tabs.forEachIndexed { index, tab ->
+                        val isSelected = index == selectedIndex
+                        val showTitle = isSelected && abs(at - index) < 0.16f
+                        val targetTint = if (isSelected) colors.pillActiveText else colors.textSecondary
+                        val tint by animateColorAsState(targetTint,
+                            animationSpec = if (reducedMotion) androidx.compose.animation.core.snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "expressive-module-tint-${tab.index}")
+                        val titleWidth = with(density) {
+                            textMeasurer.measure(tab.label, style = textStyle, maxLines = 1, softWrap = false).size.width.toDp()
+                        }
+                        val horizontal = showTitle && widths[index] >= titleWidth + 48.dp
+                        val icon: @Composable () -> Unit = {
+                            Box(Modifier.size(width = if (horizontal) 32.dp else 30.dp, height = 24.dp), contentAlignment = Alignment.Center) {
+                                if (tab.index == CAJUZ_PROFILE_TAB_ID && profileIcon != null) {
+                                    profileIcon(Modifier)
+                                } else if (tab.drawableRes != null) {
+                                    Icon(painter = painterResource(tab.drawableRes), contentDescription = null,
+                                        tint = tint, modifier = Modifier.size(21.dp))
+                                } else if (tab.imageVector != null) {
+                                    Icon(imageVector = tab.imageVector, contentDescription = null,
+                                        tint = tint, modifier = Modifier.size(21.dp))
+                                }
+                                if (tab.badgeCount > 0) {
+                                    Box(
+                                        Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp)
+                                            .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
+                                            .background(colors.brightGreen, CircleShape)
+                                            .border(1.dp, colors.elevatedBar, CircleShape)
+                                            .padding(horizontal = 3.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(if (tab.badgeCount > 99) "99+" else tab.badgeCount.toString(),
+                                            color = colors.brightGreen.contrastingContentColor(),
+                                            fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                        val title: @Composable (Modifier) -> Unit = { titleModifier ->
+                            Text(tab.label, modifier = titleModifier, style = textStyle,
+                                color = tint, maxLines = 1, softWrap = false,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                        Box(
+                            Modifier.weight(widths[index].value.coerceAtLeast(0.1f)).fillMaxHeight()
+                                .semantics { contentDescription = tab.label; this.selected = isSelected }
+                                .combinedClickable(
+                                    role = androidx.compose.ui.semantics.Role.Tab,
+                                    onClick = { onSelectTab(tab.index) },
+                                    onLongClick = if (editEnabled) { { menuId = tab.index } } else null,
+                                    onLongClickLabel = if (editEnabled) editLabel else null
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            NavTabLongPressMenu(
+                                expanded = menuId == tab.index,
+                                tabId = tab.index,
+                                visibleIds = ids,
+                                isLtr = isLtr,
+                                onDismiss = { menuId = null },
+                                onMoveTab = onMoveTab,
+                                onHideTab = onHideTab,
+                                onEditTabs = onEditTabs
+                            )
+                            if (horizontal) {
+                                Row(Modifier.padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    icon()
+                                    title(Modifier.weight(1f, fill = false))
+                                }
+                            } else if (showTitle) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center) {
+                                    icon()
+                                    title(Modifier.fillMaxWidth().padding(horizontal = 2.dp))
+                                }
+                            } else icon()
+                        }
+                    }
+                }
+            }
         }
     }
 }

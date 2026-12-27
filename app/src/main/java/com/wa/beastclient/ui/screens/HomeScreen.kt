@@ -1757,7 +1757,9 @@ fun HomeScreen(
                 includeProfile = false,
                 youLabel = stringResource(R.string.cajuz_nav_profile),
                 livePagerPosition = livePagerPosition,
-                pagerTabOrder = activeTabOrder
+                pagerTabOrder = activeTabOrder,
+                activeLabelOnly = true,
+                reducedMotion = isReducedMotion
             )
         }
     ) { innerPadding ->

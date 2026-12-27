@@ -13,8 +13,31 @@ import com.wa.beastclient.domain.appearance.serializeHomeAppearance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.unit.dp
 
 class HomeNavCustomizationTest {
+    @Test
+    fun expressiveNavigationSharesWidthWithoutLosingAnyDestination() {
+        for (width in listOf(304, 344, 391, 600)) {
+            for (count in 1..7) {
+                val start = com.wa.beastclient.ui.components.computeExpressiveNavSlotWidths(width.dp, count, 0f)
+                val moving = com.wa.beastclient.ui.components.computeExpressiveNavSlotWidths(width.dp, count, 0.5f)
+                val end = com.wa.beastclient.ui.components.computeExpressiveNavSlotWidths(width.dp, count, (count - 1).toFloat())
+                for (slots in listOf(start, moving, end)) {
+                    assertEquals(count, slots.size)
+                    assertEquals(width.toFloat(), slots.sumOf { it.value.toDouble() }.toFloat(), 0.01f)
+                    assertTrue(slots.all { it >= 40.dp })
+                }
+                if (count > 1) {
+                    assertTrue(start.first() > start.last())
+                    assertTrue(end.last() > end.first())
+                    assertTrue(moving.first() <= start.first())
+                }
+            }
+        }
+    }
+
 
     @Test
     fun statusMovesIntoCallsWithoutAddingASearchTab() {
