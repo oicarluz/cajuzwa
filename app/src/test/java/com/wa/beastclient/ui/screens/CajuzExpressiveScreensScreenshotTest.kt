@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Person
@@ -59,6 +60,7 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
     private val timestamp = System.currentTimeMillis()
     private fun configure() {
         RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
+        com.wa.beastclient.core.i18n.AppStrings.init(RuntimeEnvironment.getApplication())
         if (largeFont) RuntimeEnvironment.setFontScale(1.3f)
     }
     @Composable
@@ -109,7 +111,8 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
                     Box(Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 8.dp), contentAlignment = Alignment.CenterEnd) {
                         CajuzHomeSearchFab(colors.accentGreen, true) { searchClicks++ }
                     }
-                    WuppGlassNavBar(0, 3, {}, includeProfile = false, showLabels = !largeFont)
+                    WuppGlassNavBar(0, 3, {}, includeProfile = false, showLabels = true,
+                        pagerTabOrder = listOf(0, 5, 2, 9, 10, 11, 12))
                 }
             }
         }
@@ -119,6 +122,7 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
         composeRule.onNodeWithTag("cajuz-conversations-search-fab").performClick()
         assertEquals(1, searchClicks)
         composeRule.onNodeWithTag("cajuz-label-strip").assertExists()
+        composeRule.onNodeWithText("Entrada").assertIsDisplayed()
     }
 
     @Test fun conversationOpen() {
@@ -150,13 +154,14 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
                         CajuzCallActionGroup(onVideo = { videoCalls++ }, onVoice = { voiceCalls++ })
                     }
                     HorizontalDivider(color = colors.divider)
-                    Column(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
-                        Text("Hoje", modifier = Modifier.align(Alignment.CenterHorizontally).background(colors.elevatedBar, CircleShape).padding(10.dp),
-                            color = colors.textSecondary)
+                    Column(Modifier.weight(1f).fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+                        DateHeaderPill(timestamp)
                         val rendered = if (largeFont) messages.take(6) else messages
                         rendered.forEachIndexed { i, (body, mine) ->
                             val first = i == 0 || rendered[i-1].second != mine
                             val last = i == rendered.lastIndex || rendered[i+1].second != mine
+                            if (i == 3) UnreadMessagesDividerPill(3)
+                            Spacer(Modifier.height(cajuzMessageClusterSpacing(first)))
                             MessageBubbleRow(msg = MessageEntity(
                                 id = "fixture-$i", chatJid = "1000@s.whatsapp.net", senderJid = if (mine) "me" else "1000@s.whatsapp.net",
                                 isFromMe = mine, timestamp = timestamp - (rendered.size - i) * 60_000L,
@@ -175,7 +180,10 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
                                     .clickable { cameraClicks++ }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PhotoCamera, "Câmera") } })
                             Box(Modifier.weight(1f).heightIn(min = 48.dp).then(cajuzComposerInputSurface()).testTag("fixture-input")
                                 .padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                                Text("Mensagem", color = colors.textSecondary, fontSize = 16.sp)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Mensagem", color = colors.textSecondary, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                                    Icon(Icons.Rounded.EmojiEmotions, "Emoji", tint = colors.textSecondary, modifier = Modifier.size(22.dp))
+                                }
                             }
                             Box(Modifier.size(48.dp).clip(RoundedCornerShape(17.dp)).background(MaterialTheme.colorScheme.primary)
                                 .testTag("fixture-mic"), contentAlignment = Alignment.Center) {

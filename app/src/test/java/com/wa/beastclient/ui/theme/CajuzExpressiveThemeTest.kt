@@ -27,6 +27,20 @@ class CajuzExpressiveThemeTest {
         }
     }
 
+    @Test fun groupSenderNamesKeepContrastAcrossAccentsAndThemes() {
+        for (mode in listOf(WuppThemeMode.LIGHT, WuppThemeMode.AMOLED)) {
+            for (accent in WuppAccentColor.carluzChoices) {
+                val c = colorsForTheme(mode, accent)
+                for (key in listOf("A", "B", "C", "D", "E", "F")) {
+                    for (surface in listOf(c.chatCanvas, c.incomingBubble)) {
+                        val label = com.wa.beastclient.ui.screens.cajuzGroupSenderColor(key, c.isDark, c.textPrimary, surface)
+                        assertTrue("$mode $accent $key", paletteContrast(label, surface) >= 4.5f)
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun defaultDarkIsTonalAndExplicitOledRemainsBlack() {
         assertNotEquals(Color.Black, colorsForTheme(WuppThemeMode.AMOLED).appSurface)
         assertEquals(Color.Black, colorsForTheme(WuppThemeMode.AMOLED, pureBlackOled = true).appSurface)

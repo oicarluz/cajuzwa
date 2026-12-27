@@ -26,6 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +74,8 @@ internal fun CajuzConversationTabs(
     }
     LaunchedEffect(activeIndex, reducedMotion) {
         if (activeIndex >= 0) {
-            val layout = strip.layoutInfo
+            // Wait for the first measured list: an empty initial layout is not a hidden item.
+            val layout = snapshotFlow { strip.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
             val item = layout.visibleItemsInfo.find { it.index == activeIndex }
             if (item == null || item.offset < layout.viewportStartOffset ||
                 item.offset + item.size > layout.viewportEndOffset) {

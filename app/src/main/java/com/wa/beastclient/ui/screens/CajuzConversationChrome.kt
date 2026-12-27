@@ -96,3 +96,22 @@ internal fun cajuzComposerInputSurface(quoted: Boolean = false): Modifier {
     return Modifier.clip(RoundedCornerShape(if (quoted) 24.dp else 28.dp))
         .background(if (colors.isDark) colors.elevatedBar else colors.incomingBubble)
 }
+
+/** Group labels keep their identity without the neon-on-light contrast loss. */
+internal fun cajuzGroupSenderColor(
+    key: String,
+    dark: Boolean,
+    ink: androidx.compose.ui.graphics.Color,
+    surface: androidx.compose.ui.graphics.Color
+): androidx.compose.ui.graphics.Color {
+    val palette = if (dark) listOf(0xFF4FB3E8, 0xFFFFB74D, 0xFF7CE8A5, 0xFFF48FB1)
+        else listOf(0xFF176083, 0xFF805016, 0xFF176448, 0xFF933456)
+    val base = androidx.compose.ui.graphics.Color(palette[Math.floorMod(key.hashCode(), palette.size)])
+    for (step in 0..20) {
+        val candidate = androidx.compose.ui.graphics.lerp(base, ink, step / 20f)
+        if (com.wa.beastclient.ui.theme.paletteContrast(candidate, surface) >= 4.5f) return candidate
+    }
+    return ink
+}
+
+internal fun cajuzMessageClusterSpacing(first: Boolean) = if (first) 8.dp else 2.dp

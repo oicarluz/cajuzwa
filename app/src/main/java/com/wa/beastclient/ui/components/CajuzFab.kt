@@ -23,6 +23,9 @@ internal fun CajuzFab(
         modifier = modifier,
         interactionSource = interactionSource,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(
+            defaultElevation = 0.dp, pressedElevation = 2.dp, focusedElevation = 2.dp, hoveredElevation = 2.dp
+        ),
         containerColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer,
         contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer,
         content = { content() },

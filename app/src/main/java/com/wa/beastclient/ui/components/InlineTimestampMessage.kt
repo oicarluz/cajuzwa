@@ -178,7 +178,9 @@ fun InlineTimestampMessage(
     modifier: Modifier = Modifier,
     mentionDisplayResolver: ((String) -> String?)? = null,
     /** The bubble behind this message is hidden, so the time and ticks get their own small pill. */
-    bareEmoji: Boolean = false
+    bareEmoji: Boolean = false,
+    /** Expressive conversations put the metadata in its own line. Previews keep the compact layout. */
+    separateTimestamp: Boolean = false
 ) {
     val colors = LocalWaColors.current
     val showSeconds = LocalWuppShowSeconds.current
@@ -337,7 +339,7 @@ fun InlineTimestampMessage(
                         textPlaceable.width
                     }
                     val tuckW = lastLineW + gapPx + metaPlaceable.width
-                    val baseW = (if (tuckW <= constraints.maxWidth) max(textPlaceable.width, tuckW) else max(textPlaceable.width, metaPlaceable.width))
+                    val baseW = (if (!separateTimestamp && tuckW <= constraints.maxWidth) max(textPlaceable.width, tuckW) else max(textPlaceable.width, metaPlaceable.width))
                         .coerceAtMost(constraints.maxWidth)
                     val layoutW = max(baseW, constraints.minWidth).coerceAtMost(constraints.maxWidth)
                     val textX = layoutW - textPlaceable.width
@@ -346,7 +348,7 @@ fun InlineTimestampMessage(
                     } else {
                         0
                     }
-                    val tuck = textX + lastLineLeft >= metaPlaceable.width + gapPx
+                    val tuck = !separateTimestamp && textX + lastLineLeft >= metaPlaceable.width + gapPx
                     val textBottom = topInset + textPlaceable.height
                     val metaYr = if (tuck) {
                         (textBottom - metaPlaceable.height + sameLineDrop).coerceAtLeast(0)
@@ -366,7 +368,7 @@ fun InlineTimestampMessage(
                 }
 
                 val canTuckSameLine =
-                    lastLineRight + gapPx + metaPlaceable.width <= constraints.maxWidth
+                    !separateTimestamp && lastLineRight + gapPx + metaPlaceable.width <= constraints.maxWidth
                 val totalWidth: Int
                 val totalHeight: Int
                 val metaX: Int

@@ -1992,15 +1992,6 @@ fun ChatScreen(
                                     tint = colors.textPrimary,
                                     modifier = Modifier.size(28.dp)
                                 )
-                                if (unreadChatsCount > 0) {
-                                    Text(
-                                        text = if (unreadChatsCount > 99) "99+" else unreadChatsCount.toString(),
-                                        color = colors.textPrimary,
-                                        fontSize = WuppTextSize.Title,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1
-                                    )
-                                }
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -2573,8 +2564,8 @@ fun ChatScreen(
                             .drawReadingShift(readingKeeper),
                         reverseLayout = true,
                         contentPadding = PaddingValues(
-                            start = 8.dp,
-                            end = 8.dp,
+                            start = 12.dp,
+                            end = 12.dp,
                             // Clear of the fade, so the first message never starts half see-through.
                             top = topBarInsetDp + 18.dp,
                             bottom = bottomOverlayInsetDp + 8.dp
@@ -2684,7 +2675,7 @@ fun ChatScreen(
                             if (unreadDividerForMsg != null) {
                                 UnreadMessagesDividerPill(unreadCount = unreadDividerForMsg.unreadCount)
                             }
-                            Spacer(modifier = Modifier.height(if (isFirstInCluster || showDateHeader || unreadDividerForMsg != null) 5.dp else 1.5.dp))
+                            Spacer(modifier = Modifier.height(cajuzMessageClusterSpacing(isFirstInCluster || showDateHeader || unreadDividerForMsg != null)))
 
                             if (msg.msgType == "SYSTEM") {
                                 SystemNoticePill(text = msg.body)
@@ -4213,7 +4204,9 @@ fun ChatScreen(
                                 // #483: the attach (+) and camera buttons can trade places, and the
                                 // attach button can move inside the message field.
                                 val swapCameraAndAttach = stealthConfig.composerSwapCameraAndAttach
-                                val attachInsideField = stealthConfig.composerAttachInsideField
+                                // The previous customization can leave the legacy plus inside the text field on upgrades.
+                                // The reference layout has a stable leading attachment group.
+                                val attachInsideField = false
                                 // (+) / keyboard toggle for the attachment tray.
                                 val attachButton: @Composable (Modifier, Dp, Dp, CajuzActionPosition) -> Unit = { modifier, boxSize, idleIconSize, position ->
                                     val attachInteraction = remember { MutableInteractionSource() }
@@ -4541,10 +4534,10 @@ fun ChatScreen(
                                                         modifier = Modifier.size(21.dp)
                                                     )
                                                 } else {
-                                                    ComposerStickerIcon(
-                                                        tint = colors.textPrimary.copy(alpha = 0.86f),
-                                                        modifier = Modifier.size(21.dp)
-                                                    )
+                                                    Icon(Icons.Rounded.EmojiEmotions,
+                                                        contentDescription = stringResource(R.string.chat_switch_to_emoji),
+                                                        tint = colors.textSecondary,
+                                                        modifier = Modifier.size(21.dp))
                                                 }
                                             }
                                         }
@@ -7086,11 +7079,10 @@ internal fun MessageBubbleRow(
                     ?: cleanSenderJid.substringBefore("@").takeIf { it.isNotBlank() }
                     ?: "~ Member"
                 if (isGroup && !effectiveOutgoing && showSenderHeader && senderPrimary.isNotBlank()) {
-                    val palette = listOf(Color(0xFF4FB3E8), Color(0xFFFFB74D), Color(0xFF7CE8A5), Color(0xFFF48FB1))
                     val colorKey = senderDisplay?.keyForColor?.takeIf {
                         it.isNotBlank() && it != "participant" && it != "group"
                     } ?: cleanSenderJid.takeIf { it.isNotBlank() } ?: msg.senderName.ifBlank { msg.id }
-                    val c = palette[abs(colorKey.hashCode()) % palette.size]
+                    val c = cajuzGroupSenderColor(colorKey, colors.isDark, colors.textPrimary, if (isBareMedia || isSticker || isBareJumboEmoji) colors.chatCanvas else bubbleColor)
                     val resolvedPrimary = StealthMatrixManager.maskGroupSenderIfHidden(senderPrimary, hideContactNames)
                     val resolvedPhone = if (hideContactNames) "" else senderDisplay?.secondaryPhone.orEmpty()
                     Row(
@@ -8213,7 +8205,8 @@ internal fun MessageBubbleRow(
                         InlineTimestampMessage(
                             msg = msg,
                             mentionDisplayResolver = mentionDisplayResolver,
-                            bareEmoji = isBareJumboEmoji
+                            bareEmoji = isBareJumboEmoji,
+                            separateTimestamp = !isBareJumboEmoji && msg.msgType == "TEXT"
                         )
                     }
                 }
@@ -8339,11 +8332,10 @@ private fun formatChatDateHeader(timestamp: Long): String {
 }
 
 @Composable
-private fun DateHeaderPill(timestamp: Long) {
+internal fun DateHeaderPill(timestamp: Long) {
     val colors = LocalWaColors.current
     // Solid enough to read over any bubble it floats above, with brighter text.
-    val pillBg = if (colors.isDark) Color(0xFA1B2127) else Color(0xFAECF2F6)
-    val pillBorder = if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+    val pillBg = colors.elevatedBar
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -8354,7 +8346,6 @@ private fun DateHeaderPill(timestamp: Long) {
             modifier = Modifier
                 .clip(CircleShape)
                 .background(pillBg)
-                .border(0.65.dp, pillBorder, CircleShape)
                 .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
             Text(
@@ -8368,29 +8359,24 @@ private fun DateHeaderPill(timestamp: Long) {
 }
 
 @Composable
-private fun UnreadMessagesDividerPill(unreadCount: Int) {
+internal fun UnreadMessagesDividerPill(unreadCount: Int) {
     val colors = LocalWaColors.current
-    val bandBg = if (colors.isDark) Color(0x4D0C1317) else Color(0x33D9E6EE)
-    val pillBg = if (colors.isDark) Color(0xEB151E24) else Color(0xF5FFFFFF)
-    val pillBorder = if (colors.isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.08f)
+    val pillBg = MaterialTheme.colorScheme.primaryContainer
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp)
-            .background(bandBg)
-            .padding(vertical = 7.dp),
+            .padding(vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
                 .clip(CircleShape)
                 .background(pillBg)
-                .border(0.7.dp, pillBorder, CircleShape)
                 .padding(horizontal = 16.dp, vertical = 5.dp)
         ) {
             Text(
                 text = WaRealtimeService.formatUnreadDividerLabel(unreadCount),
-                color = colors.textPrimary,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
                 fontSize = WuppTextSize.BodySmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
