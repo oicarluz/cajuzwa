@@ -10,11 +10,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -30,29 +32,42 @@ import java.io.File
  * A downloaded status video playing on its Updates card: muted, looping, cropped to the card.
  *
  * It fades in over the still preview once its first frame is drawn, so there's no black flash.
- * [running] false pauses it on the current frame (while the list scrolls). The sound track is
- * switched off, so it never takes audio focus or stops music. If the phone can't start one more
+ * [running] false pauses it on the current frame (while the list scrolls). Sound is off by default,
+ * so the preview never takes audio focus unless explicitly unmuted. If the phone can't start one more
  * video decoder, the card simply keeps its still preview. Plays a file already on the phone.
  */
 @OptIn(UnstableApi::class)
 @Composable
-internal fun StatusCardVideo(file: File, running: Boolean, modifier: Modifier = Modifier) {
+internal fun StatusCardVideo(
+    file: File, running: Boolean, modifier: Modifier = Modifier,
+    muted: Boolean = true,
+    onPlaybackFailed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val path = file.absolutePath
     var firstFrameShown by remember(path) { mutableStateOf(false) }
     var failed by remember(path) { mutableStateOf(false) }
+    val latestFailure by rememberUpdatedState(onPlaybackFailed)
     val player = remember(path) {
-        ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
-            .build()
-            .apply {
-                volume = 0f
-                repeatMode = Player.REPEAT_MODE_ONE
-                trackSelectionParameters = trackSelectionParameters.buildUpon()
-                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
-                    .build()
-                setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
-                prepare()
-            }
+        var created: ExoPlayer? = null
+        runCatching {
+            ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
+                .build().also { created = it }
+                .apply {
+                    volume = if (muted) 0f else 1f
+                    setAudioAttributes(AudioAttributes.DEFAULT, !muted)
+                    repeatMode = Player.REPEAT_MODE_ONE
+                    trackSelectionParameters = trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, muted)
+                        .build()
+                    setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+                    prepare()
+                }
+        }.getOrElse { created?.release(); null }
+    }
+    if (player == null) {
+        LaunchedEffect(path) { latestFailure() }
+        return
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -62,6 +77,7 @@ internal fun StatusCardVideo(file: File, running: Boolean, modifier: Modifier = 
 
             override fun onPlayerError(error: PlaybackException) {
                 failed = true
+                latestFailure()
             }
         }
         player.addListener(listener)
@@ -70,7 +86,11 @@ internal fun StatusCardVideo(file: File, running: Boolean, modifier: Modifier = 
             player.release()
         }
     }
-    LaunchedEffect(player, running, failed) {
+    LaunchedEffect(player, running, failed, muted) {
+        player.volume = if (muted) 0f else 1f
+        player.setAudioAttributes(AudioAttributes.DEFAULT, !muted)
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, muted).build()
         player.playWhenReady = running && !failed
     }
     if (failed) return

@@ -1,0 +1,7 @@
+# Feed imersivo — Carluz WA 0.1.137
+
+- Fluxo cronológico individual de Status e Canais continua sem agrupar remetentes.
+- A mídia preenche a largura do Feed, sem borda/margem lateral; usa a proporção conhecida ou medida no arquivo/miniatura, limitada de 4:5 a 1.91:1 para uma prévia rolável. Toque abre o visualizador existente de Status (vertical) ou canal original, sem alterar o histórico.
+- Só um vídeo substancialmente visível toca em repetição depois de a rolagem parar (180 ms), por proximidade ao centro da área útil; nenhuma reprodução fora da aba, no visualizador em tela cheia, em segundo plano, durante rolagem, em modo suave/economia de energia/redução de movimento. Solta o player ao sair; som desativado por padrão, botão de som no vídeo atual, volta a silenciar ao mudar de vídeo. Falha de decoder mantém a miniatura, sem travar o Feed.
+- Arquivo local primeiro, download automático apenas do vídeo em foco permitido pelas configurações de mídia existentes; não força download nem gera recibo de leitura visualizando prévia, não transfere dados entre contas. Sem mudança de infraestrutura, motor, histórico ou assinatura; R8 segue desligado.
+- Testes com dados fictícios cobrem proporção, escolha de um vídeo, exclusões de privados/protegidos, largura e ação de abrir. Capturas da UI não provam decodificação/recebimento/download no dispositivo físico; testar no Samsung com Status e Canal reais.

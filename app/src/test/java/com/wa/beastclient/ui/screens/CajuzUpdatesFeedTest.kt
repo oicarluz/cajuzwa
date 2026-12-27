@@ -47,6 +47,30 @@ class CajuzUpdatesFeedTest {
         assertEquals(listOf("status:story"), rows(s.copy(chats=listOf(channel.copy(isArchived=true)))).map { it.key })
         assertEquals(listOf("status:story"), rows(s.copy(chats=listOf(channel.copy(isLocked=true)))).map { it.key })
     }
+    @Test fun autoplayChoosesSingleMostCentralSignificantlyVisibleVideo() {
+        val visible = listOf(
+            FeedMediaSlot("first", -180f, 500f),
+            FeedMediaSlot("next", 340f, 420f),
+            FeedMediaSlot("hidden", 760f, 500f),
+            FeedMediaSlot("photo", 220f, 300f)
+        )
+        assertEquals("next", feedAutoplayCandidate(visible, 0f, 760f, setOf("first","next","hidden")))
+        assertEquals("first", feedAutoplayCandidate(visible, 0f, 500f, setOf("first","next","hidden")))
+        assertNull(feedAutoplayCandidate(visible, 0f, 100f, setOf("next")))
+        // Giant portrait media can still play if it fills the usable viewport.
+        assertEquals("tall", feedAutoplayCandidate(listOf(FeedMediaSlot("tall", -50f, 2000f)), 0f, 700f, setOf("tall")))
+        assertNull(feedAutoplayCandidate(visible, 400f, 400f, setOf("next")))
+        assertNull(feedAutoplayCandidate(listOf(FeedMediaSlot("bad", Float.NaN, 400f)), 0f, 700f, setOf("bad")))
+    }
+
+    @Test fun mediaUsesFullWidthWithBoundedFeedAspectRatio() {
+        assertEquals(0.8f, feedFrameRatio(9f / 16f, true), 0.001f)
+        assertEquals(1.91f, feedFrameRatio(3f, false), 0.001f)
+        assertEquals(1.2f, feedFrameRatio(1.2f, false), 0.001f)
+        assertEquals(0.8f, feedFrameRatio(null, true), 0.001f)
+        assertEquals(1f, feedFrameRatio(Float.NaN, false), 0.001f)
+    }
+
     @Test fun newTabDoesNotReplaceCallsOrExistingSavedOrder() {
         val old = listOf(5,3,0,4,1,6,2,9,10,11)
         assertEquals(old + CAJUZ_FEED_TAB_ID, sanitizeNavTabOrder(old))

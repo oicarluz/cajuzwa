@@ -7,6 +7,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material3.CircularProgressIndicator
@@ -18,6 +23,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.graphics.BitmapFactory
+import android.os.PowerManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -33,12 +47,17 @@ import com.wa.beastclient.data.db.MessageEntity
 import com.wa.beastclient.data.db.StatusEntity
 import com.wa.beastclient.data.media.MediaThumbs
 import com.wa.beastclient.ui.components.StatusPreview
+import com.wa.beastclient.ui.components.StatusCardVideo
+import com.wa.beastclient.ui.components.probeVideoMetadata
+import com.wa.beastclient.ui.theme.LocalWuppSmoothMode
 import com.wa.beastclient.ui.components.STATUS_EXPIRATION_WINDOW_MILLIS
 import com.wa.beastclient.ui.components.isOwnStatusSender
 import com.wa.beastclient.ui.components.formatChatListTime
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.LocalWuppUse24Hour
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -101,11 +120,51 @@ internal fun feedViewerStories(rows: List<FeedPost>, ids: List<String>): List<Fe
     return ids.mapNotNull { byId[it] }
 }
 
+internal data class FeedMediaSlot(val key: String, val top: Float, val height: Float)
+
+/** Choose one substantially visible video, by distance to the unobscured viewport's center. */
+internal fun feedAutoplayCandidate(
+    slots: Collection<FeedMediaSlot>, viewportTop: Float, viewportBottom: Float,
+    allowedKeys: Set<String>
+): String? {
+    val viewportHeight = viewportBottom - viewportTop
+    if (!viewportHeight.isFinite() || viewportHeight <= 0f) return null
+    val center = (viewportTop + viewportBottom) / 2f
+    return slots.asSequence().filter { it.key in allowedKeys && it.top.isFinite() && it.height.isFinite() && it.height > 0f }
+        .map { slot ->
+            val start = maxOf(slot.top, viewportTop)
+            val end = minOf(slot.top + slot.height, viewportBottom)
+            val shown = (end - start).coerceAtLeast(0f)
+            Triple(slot, shown / minOf(slot.height, viewportHeight),
+                abs((start + end) / 2f - center))
+        }
+        .filter { it.second >= 0.60f }
+        .sortedWith(compareBy<Triple<FeedMediaSlot, Float, Float>> { it.third }
+            .thenByDescending { it.second }.thenBy { it.first.key })
+        .firstOrNull()?.first?.key
+}
+
+/** Instagram-like feed crop; portrait media opens at its full aspect in the existing viewer. */
+internal fun feedFrameRatio(reported: Float?, story: Boolean): Float =
+    (reported?.takeIf { it.isFinite() && it > 0f } ?: if (story) 0.8f else 1f).coerceIn(0.8f, 1.91f)
+
+private fun FeedPost.isVideoPost(): Boolean = when (this) {
+    is FeedPost.Story -> StatusPreview.isVideo(status.msgType, status.mimeType)
+    is FeedPost.Channel -> StatusPreview.isVideo(message.msgType, message.mimeType)
+}
+
+private data class FeedViewport(val start: Float, val end: Float)
+private data class FeedVideoSource(val checked: Boolean, val file: File? = null)
+
 @Composable
 internal fun CajuzUpdatesFeed(
     posts: List<FeedPost>, listState: LazyListState, bottomPadding: Dp,
     ready: Boolean, failed: Boolean, ownJid: String, hideAvatars: Boolean, hideChannels: Boolean,
     onOpenStatus: (FeedPost.Story) -> Unit, onOpenChannel: (FeedPost.Channel) -> Unit,
+    playbackAllowed: Boolean = true,
+    reducedMotion: Boolean = false,
+    downloadingIds: Set<String> = emptySet(), failedIds: Map<String, String> = emptyMap(),
+    onRequestAutoDownload: (FeedPost) -> Boolean = { false },
 ) {
     val colors = LocalWaColors.current
     var filter by rememberSaveable { mutableStateOf(FeedFilter.ALL.name) }
@@ -119,6 +178,33 @@ internal fun CajuzUpdatesFeed(
         }
     }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val powerSave = remember(resumed) { context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true }
+    val autoPlayback = playbackAllowed && resumed && !LocalWuppSmoothMode.current && !powerSave && !reducedMotion
+    val density = LocalDensity.current
+    val reservedBottomPx = with(density) { bottomPadding.toPx() }
+    val videoKeys = remember(visible) { visible.filter { it.isVideoPost() }.mapTo(mutableSetOf()) { it.key } }
+    val latestKeys by rememberUpdatedState(videoKeys)
+    val slots = remember { mutableStateMapOf<String, FeedMediaSlot>() }
+    var viewport by remember { mutableStateOf<FeedViewport?>(null) }
+    val candidate by remember {
+        derivedStateOf {
+            viewport?.let { feedAutoplayCandidate(slots.values, it.start, it.end, latestKeys) }
+        }
+    }
+    val target = candidate.takeIf { autoPlayback && !listState.isScrollInProgress }
+    var playingKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(target) {
+        playingKey = null
+        if (target != null) {
+            delay(180L)
+            playingKey = target
+        }
+    }
+    val requested = remember { mutableSetOf<String>() }
+    val activeKey = playingKey.takeIf { it == target }
     Column(Modifier.fillMaxSize().testTag("carluz-updates-feed")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -141,23 +227,41 @@ internal fun CajuzUpdatesFeed(
                 if (!ready && !failed) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = colors.accentGreen)
                 else Text(stringResource(if (failed) R.string.carluz_feed_failed else R.string.carluz_feed_empty), color = colors.textSecondary)
             }
-        } else LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = bottomPadding + 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        } else LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()
+            .testTag("carluz-feed-list").onGloballyPositioned { coordinates ->
+                val top = coordinates.positionInRoot().y
+                viewport = FeedViewport(top, top + coordinates.size.height - reservedBottomPx)
+            },
+            contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 10.dp)) {
             items(visible, key = { it.key }) { post ->
-                FeedPostCard(post, ownJid, hideAvatars) {
+                DisposableEffect(post.key) {
+                    onDispose { slots.remove(post.key) }
+                }
+                FeedPostCard(
+                    post = post, ownJid = ownJid, hideAvatars = hideAvatars,
+                    autoplay = activeKey == post.key,
+                    downloadingIds = downloadingIds, failedIds = failedIds,
+                    onVideoSlot = { slot -> if (slots[slot.key] != slot) slots[slot.key] = slot },
+                    onRequestAutoDownload = { if (post.key !in requested && onRequestAutoDownload(post)) requested.add(post.key) }
+                ) {
                     when (post) {
                         is FeedPost.Story -> onOpenStatus(post)
                         is FeedPost.Channel -> onOpenChannel(post)
                     }
                 }
+                HorizontalDivider(color = colors.divider.copy(alpha = 0.55f))
             }
         }
     }
 }
 
 @Composable
-private fun FeedPostCard(post: FeedPost, ownJid: String, hideAvatars: Boolean, onClick: () -> Unit) {
+private fun FeedPostCard(
+    post: FeedPost, ownJid: String, hideAvatars: Boolean,
+    autoplay: Boolean, downloadingIds: Set<String>, failedIds: Map<String, String>,
+    onVideoSlot: (FeedMediaSlot) -> Unit, onRequestAutoDownload: () -> Unit,
+    onClick: () -> Unit
+) {
     val colors = LocalWaColors.current
     val status = (post as? FeedPost.Story)?.status
     val channel = post as? FeedPost.Channel
@@ -176,12 +280,39 @@ private fun FeedPostCard(post: FeedPost, ownJid: String, hideAvatars: Boolean, o
     val image = type.equals("IMAGE", true) || mime.startsWith("image/", true)
     val media = image || video
     val context = LocalContext.current
-    val preview by produceState<File?>(null, id, path, media, video) {
+    val preview by produceState<File?>(null, post.key, path, media, video) {
         value = if (!media) null else withContext(Dispatchers.IO) {
             StatusPreview.cardImageFile(path, video, MediaThumbs.file(context, id))
         }
     }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.elevatedBar)
+    val source by produceState(FeedVideoSource(false), post.key, path, video) {
+        value = FeedVideoSource(false)
+        value = FeedVideoSource(true, if (!video) null else withContext(Dispatchers.IO) { StatusPreview.downloadedVideoFile(path) })
+    }
+    val downloadedVideo = source.file
+    val reportedRatio = if (msg != null && msg.mediaWidth > 0 && msg.mediaHeight > 0)
+        msg.mediaWidth.toFloat() / msg.mediaHeight else null
+    val frameRatio by produceState(feedFrameRatio(reportedRatio, status != null), post.key, reportedRatio, downloadedVideo, preview) {
+        val actual = withContext(Dispatchers.IO) {
+            downloadedVideo?.let { probeVideoMetadata(it).aspectRatio } ?: reportedRatio ?: preview?.let { f ->
+                runCatching {
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(f.absolutePath, opts)
+                    if (opts.outWidth > 0 && opts.outHeight > 0) opts.outWidth.toFloat() / opts.outHeight else null
+                }.getOrNull()
+            }
+        }
+        value = feedFrameRatio(actual, status != null)
+    }
+    var muted by remember(post.key, autoplay) { mutableStateOf(true) }
+    var playbackFailed by remember(post.key, downloadedVideo) { mutableStateOf(false) }
+    val downloading = id in downloadingIds
+    val failed = id in failedIds
+    // A visible preview never sends a read/view receipt. Existing data settings govern downloads.
+    LaunchedEffect(autoplay, source, downloading, failed) {
+        if (autoplay && video && source.checked && downloadedVideo == null && !downloading && !failed) onRequestAutoDownload()
+    }
+    Column(Modifier.fillMaxWidth().background(colors.appSurface)
         .clickable(onClick = onClick).testTag("carluz-feed-${post.key}")) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             ContactAvatar(jid = post.sender, avatarPath = avatar, isGroup = channel != null, size = 40.dp, hideAvatar = hideAvatars)
@@ -197,10 +328,35 @@ private fun FeedPostCard(post: FeedPost, ownJid: String, hideAvatars: Boolean, o
             }
         }
         if (media) {
-            Box(Modifier.fillMaxWidth().height(236.dp).background(colors.pillActiveBg), contentAlignment = Alignment.Center) {
-                preview?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
-                if (video) Icon(Icons.Rounded.PlayCircleOutline, stringResource(R.string.carluz_feed_open_video), Modifier.size(52.dp), tint = colors.textPrimary)
-                else if (preview == null) Text(stringResource(R.string.carluz_feed_open_media), color = colors.textSecondary)
+            Box(Modifier.fillMaxWidth().aspectRatio(frameRatio)
+                .testTag("carluz-feed-media-${post.key}")
+                .then(if (video) Modifier.onGloballyPositioned { coords ->
+                    onVideoSlot(FeedMediaSlot(post.key, coords.positionInRoot().y, coords.size.height.toFloat()))
+                } else Modifier)
+                .background(if (video) Color.Black else colors.elevatedBar),
+                contentAlignment = Alignment.Center
+            ) {
+                preview?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                val playing = autoplay && downloadedVideo != null && !playbackFailed
+                if (playing) {
+                    StatusCardVideo(file = downloadedVideo!!, running = true, modifier = Modifier.fillMaxSize(),
+                        muted = muted, onPlaybackFailed = { playbackFailed = true })
+                    IconButton(
+                        onClick = { muted = !muted },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).size(44.dp)
+                            .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+                    ) {
+                        Icon(if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                            contentDescription = stringResource(if (muted) R.string.carluz_feed_sound_on else R.string.carluz_feed_sound_off),
+                            tint = Color.White, modifier = Modifier.size(22.dp))
+                    }
+                } else if (video && downloading) {
+                    CircularProgressIndicator(modifier = Modifier.size(30.dp), color = Color.White)
+                } else if (video) {
+                    Icon(Icons.Rounded.PlayCircleOutline, stringResource(R.string.carluz_feed_open_video),
+                        Modifier.size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)),
+                        tint = Color.White)
+                } else if (preview == null) Text(stringResource(R.string.carluz_feed_open_media), color = colors.textSecondary)
             }
         }
         if (caption.isNotBlank() || !media) {

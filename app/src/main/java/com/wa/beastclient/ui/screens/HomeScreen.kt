@@ -2220,6 +2220,34 @@ fun HomeScreen(
                                     failed = feedSnapshot.failed && feedSnapshot.generation == pinAccountGeneration,
                                     ownJid = bridgeStatus.ownJid, hideAvatars = stealth.hideChatProfilePictures,
                                     hideChannels = stealth.hideChannels,
+                                    playbackAllowed = feedSelection == null && activeStatusViewer == null,
+                                    reducedMotion = isReducedMotion,
+                                    downloadingIds = downloadingMediaIds, failedIds = failedMediaIds,
+                                    onRequestAutoDownload = { post ->
+                                        val allowed = viewModel.accountGeneration.value == pinAccountGeneration &&
+                                            !viewModel.isAppLocked.value && !viewModel.isSwitchingAccount.value &&
+                                            !stealth.offlineMode && !isCajuzSearchProtected(post.sender,
+                                                viewModel.hiddenLockedJids.value, WaRealtimeService.persistedLidToPn)
+                                        if (!allowed) false else when (post) {
+                                            is FeedPost.Story -> {
+                                                val status = post.status
+                                                val eligible = !status.isRevoked && status.timestamp >= System.currentTimeMillis() - 86_400_000L &&
+                                                    com.wa.beastclient.domain.stealth.StealthMatrixManager.isAutoDownloadAllowed(
+                                                        context, "VIDEO", status.mimeType, chatJid = status.senderJid)
+                                                if (eligible) viewModel.requestStatusMediaDownload(status, userInitiated = false)
+                                                eligible
+                                            }
+                                            is FeedPost.Channel -> {
+                                                val eligible = !stealth.hideChannels && !post.chat.isArchived &&
+                                                    !post.chat.isLocked && !post.message.isViewOnce && !post.message.isEphemeral &&
+                                                    !post.message.isDeletedBySender &&
+                                                    com.wa.beastclient.domain.stealth.StealthMatrixManager.isAutoDownloadAllowed(
+                                                        context, "VIDEO", post.message.mimeType, chatJid = post.message.chatJid)
+                                                if (eligible) viewModel.requestMediaDownload(post.message, userInitiated = false)
+                                                eligible
+                                            }
+                                        }
+                                    },
                                     onOpenStatus = { row ->
                                         if (viewModel.accountGeneration.value == pinAccountGeneration &&
                                             !isCajuzSearchProtected(row.sender, viewModel.hiddenLockedJids.value, WaRealtimeService.persistedLidToPn)) {
