@@ -44,7 +44,11 @@ class MainViewModelStartupSafetyTest {
         assertTrue("Expected matching brace for init block", initEndIdx > initStartIdx)
 
         val initBody = lines.subList(initStartIdx, initEndIdx + 1).joinToString("\n")
-        val afterInitDecls = lines.subList(initEndIdx + 1, lines.size)
+        // Class-level properties only: a top-level helper below the class may declare a
+        // local with the same name as an init-local (e.g. result), but it is not a field.
+        val classEndIdx = (initEndIdx + 1 until lines.size).firstOrNull { lines[it] == "}" } ?: -1
+        assertTrue("Expected end of MainViewModel class", classEndIdx > initEndIdx)
+        val afterInitDecls = lines.subList(initEndIdx + 1, classEndIdx)
             .mapIndexedNotNull { offset, line ->
                 val trimmed = line.trimStart()
                 if (!line.startsWith("    ") || line.startsWith("        ")) return@mapIndexedNotNull null
