@@ -11,4 +11,10 @@
     <string name="carluz_feed_open_post">Open post</string>
     <string name="carluz_feed_sound_on">Turn sound on</string>
     <string name="carluz_feed_sound_off">Mute</string>
+    <string name="carluz_feed_settings">Feed media</string>
+    <string name="carluz_feed_download_auto">Automatic media download</string>
+    <string name="carluz_feed_play_auto">Autoplay videos</string>
+    <string name="carluz_feed_mobile_data">Use mobile data</string>
+    <string name="carluz_feed_settings_hint">Only downloads photos and videos in focus. Conversation settings stay unchanged.</string>
+    <string name="carluz_feed_done">Done</string>
 </resources>

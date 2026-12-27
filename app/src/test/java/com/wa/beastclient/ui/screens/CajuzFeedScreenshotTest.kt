@@ -65,6 +65,19 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
         val list = composeRule.onNodeWithTag("carluz-feed-list", useUnmergedTree = true).getBoundsInRoot()
         assertTrue(kotlin.math.abs((media.right - media.left - (list.right - list.left)).value) < 1f)
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_feed_${if (dark) "dark" else "light"}.png")
+        composeRule.onNodeWithTag("feed-media-settings").performClick()
+        composeRule.onNodeWithText("Mídias do Feed").assertExists()
+        composeRule.onNodeWithText("Baixar mídias automaticamente").assertExists()
+        composeRule.onNodeWithText("Reproduzir vídeos automaticamente").assertExists()
+        val context = RuntimeEnvironment.getApplication()
+        val settings = com.wa.beastclient.domain.appearance.FeedMediaSettings
+        val original = settings.read(context)
+        // Toggle the autoplay switch (second visible switch) and verify durable settings.
+        composeRule.onAllNodes(isToggleable())[1].performClick()
+        composeRule.runOnIdle { assertEquals(!original.autoplay, settings.read(context).autoplay) }
+        composeRule.onAllNodes(isToggleable())[1].performClick()
+        composeRule.runOnIdle { assertEquals(original, settings.read(context)) }
+        composeRule.onNodeWithText("Concluir").performClick()
         composeRule.onNodeWithTag("carluz-feed-status:daily").performClick()
         assertEquals(listOf(story.key), opened)
     }

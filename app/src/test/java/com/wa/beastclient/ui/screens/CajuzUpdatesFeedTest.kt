@@ -63,6 +63,28 @@ class CajuzUpdatesFeedTest {
         assertNull(feedAutoplayCandidate(listOf(FeedMediaSlot("bad", Float.NaN, 400f)), 0f, 700f, setOf("bad")))
     }
 
+    @Test fun feedMediaPositionsFollowLazyScrollOffsets() {
+        val media = mapOf("one" to FeedMediaSlot("one", 50f, 500f), "two" to FeedMediaSlot("two", 50f, 500f))
+        val first = feedVisibleMediaSlots(media, mapOf("one" to 0, "two" to 550))
+        assertEquals("one", feedAutoplayCandidate(first, 0f, 700f, media.keys, 0.50f))
+        val scrolled = feedVisibleMediaSlots(media, mapOf("one" to -500, "two" to 50))
+        assertEquals("two", feedAutoplayCandidate(scrolled, 0f, 700f, media.keys, 0.50f))
+        assertEquals(1, feedVisibleMediaSlots(media, mapOf("two" to 50)).size)
+    }
+
+    @Test fun feedPolicyIndependentOfConversationPolicy() {
+        val prefs = com.wa.beastclient.domain.appearance.FeedMediaPreferences()
+        val policy = com.wa.beastclient.domain.appearance.FeedMediaSettings
+        assertTrue(policy.permitsDownload(prefs, true, true))
+        assertTrue(policy.permitsDownload(prefs.copy(autoplay = false), true, false))
+        assertFalse(policy.permitsDownload(prefs.copy(autoDownload = false), true, false))
+        assertFalse(policy.permitsDownload(prefs.copy(allowMetered = false), true, true))
+        assertFalse(policy.permitsDownload(prefs, false, false))
+        assertTrue(policy.isVisualMedia("IMAGE", ""))
+        assertTrue(policy.isVisualMedia("VIDEO", ""))
+        assertFalse(policy.isVisualMedia("AUDIO", "audio/aac"))
+    }
+
     @Test fun mediaUsesFullWidthWithBoundedFeedAspectRatio() {
         assertEquals(0.8f, feedFrameRatio(9f / 16f, true), 0.001f)
         assertEquals(1.91f, feedFrameRatio(3f, false), 0.001f)

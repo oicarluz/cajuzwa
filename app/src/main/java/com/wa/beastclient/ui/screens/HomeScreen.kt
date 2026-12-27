@@ -2222,6 +2222,7 @@ fun HomeScreen(
                                     hideChannels = stealth.hideChannels,
                                     playbackAllowed = feedSelection == null && activeStatusViewer == null,
                                     reducedMotion = isReducedMotion,
+                                    downloadConnected = bridgeStatus.connectionState == "CONNECTED" && !stealth.offlineMode,
                                     downloadingIds = downloadingMediaIds, failedIds = failedMediaIds,
                                     onRequestAutoDownload = { post ->
                                         val allowed = viewModel.accountGeneration.value == pinAccountGeneration &&
@@ -2232,18 +2233,18 @@ fun HomeScreen(
                                             is FeedPost.Story -> {
                                                 val status = post.status
                                                 val eligible = !status.isRevoked && status.timestamp >= System.currentTimeMillis() - 86_400_000L &&
-                                                    com.wa.beastclient.domain.stealth.StealthMatrixManager.isAutoDownloadAllowed(
-                                                        context, "VIDEO", status.mimeType, chatJid = status.senderJid)
-                                                if (eligible) viewModel.requestStatusMediaDownload(status, userInitiated = false)
+                                                    com.wa.beastclient.domain.appearance.FeedMediaSettings.isVisualMedia(status.msgType, status.mimeType) &&
+                                                    com.wa.beastclient.domain.appearance.FeedMediaSettings.networkPermitsDownload(context)
+                                                if (eligible) viewModel.requestFeedStatusMediaDownload(status)
                                                 eligible
                                             }
                                             is FeedPost.Channel -> {
                                                 val eligible = !stealth.hideChannels && !post.chat.isArchived &&
                                                     !post.chat.isLocked && !post.message.isViewOnce && !post.message.isEphemeral &&
                                                     !post.message.isDeletedBySender &&
-                                                    com.wa.beastclient.domain.stealth.StealthMatrixManager.isAutoDownloadAllowed(
-                                                        context, "VIDEO", post.message.mimeType, chatJid = post.message.chatJid)
-                                                if (eligible) viewModel.requestMediaDownload(post.message, userInitiated = false)
+                                                    com.wa.beastclient.domain.appearance.FeedMediaSettings.isVisualMedia(post.message.msgType, post.message.mimeType) &&
+                                                    com.wa.beastclient.domain.appearance.FeedMediaSettings.networkPermitsDownload(context)
+                                                if (eligible) viewModel.requestFeedMediaDownload(post.message)
                                                 eligible
                                             }
                                         }

@@ -1143,6 +1143,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         WaRealtimeService.requestStatusMediaDownload(appContext, status, userInitiated)
     }
 
+    internal fun requestFeedMediaDownload(msg: MessageEntity) {
+        WaRealtimeService.requestFeedMediaDownload(appContext, msg)
+    }
+
+    internal fun requestFeedStatusMediaDownload(status: StatusEntity) {
+        WaRealtimeService.requestFeedStatusMediaDownload(appContext, status)
+    }
+
     fun markStatusViewed(status: StatusEntity) {
         if (status.isViewed) return
         viewModelScope.launch {

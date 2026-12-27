@@ -11,4 +11,10 @@
     <string name="carluz_feed_open_post">Abrir publicação</string>
     <string name="carluz_feed_sound_on">Ativar som</string>
     <string name="carluz_feed_sound_off">Silenciar</string>
+    <string name="carluz_feed_settings">Mídias do Feed</string>
+    <string name="carluz_feed_download_auto">Baixar mídias automaticamente</string>
+    <string name="carluz_feed_play_auto">Reproduzir vídeos automaticamente</string>
+    <string name="carluz_feed_mobile_data">Usar dados móveis</string>
+    <string name="carluz_feed_settings_hint">Baixa apenas fotos e vídeos em foco. Não altera as configurações das conversas.</string>
+    <string name="carluz_feed_done">Concluir</string>
 </resources>

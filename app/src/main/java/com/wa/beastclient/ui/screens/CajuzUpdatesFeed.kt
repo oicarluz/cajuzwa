@@ -24,14 +24,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import com.wa.beastclient.domain.appearance.FeedMediaSettings
+import com.wa.beastclient.domain.appearance.FeedMediaPreferences
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.graphics.BitmapFactory
-import android.os.PowerManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -49,7 +54,6 @@ import com.wa.beastclient.data.media.MediaThumbs
 import com.wa.beastclient.ui.components.StatusPreview
 import com.wa.beastclient.ui.components.StatusCardVideo
 import com.wa.beastclient.ui.components.probeVideoMetadata
-import com.wa.beastclient.ui.theme.LocalWuppSmoothMode
 import com.wa.beastclient.ui.components.STATUS_EXPIRATION_WINDOW_MILLIS
 import com.wa.beastclient.ui.components.isOwnStatusSender
 import com.wa.beastclient.ui.components.formatChatListTime
@@ -125,7 +129,7 @@ internal data class FeedMediaSlot(val key: String, val top: Float, val height: F
 /** Choose one substantially visible video, by distance to the unobscured viewport's center. */
 internal fun feedAutoplayCandidate(
     slots: Collection<FeedMediaSlot>, viewportTop: Float, viewportBottom: Float,
-    allowedKeys: Set<String>
+    allowedKeys: Set<String>, minFraction: Float = 0.60f
 ): String? {
     val viewportHeight = viewportBottom - viewportTop
     if (!viewportHeight.isFinite() || viewportHeight <= 0f) return null
@@ -138,7 +142,7 @@ internal fun feedAutoplayCandidate(
             Triple(slot, shown / minOf(slot.height, viewportHeight),
                 abs((start + end) / 2f - center))
         }
-        .filter { it.second >= 0.60f }
+        .filter { it.second >= minFraction }
         .sortedWith(compareBy<Triple<FeedMediaSlot, Float, Float>> { it.third }
             .thenByDescending { it.second }.thenBy { it.first.key })
         .firstOrNull()?.first?.key
@@ -153,7 +157,17 @@ private fun FeedPost.isVideoPost(): Boolean = when (this) {
     is FeedPost.Channel -> StatusPreview.isVideo(message.msgType, message.mimeType)
 }
 
-private data class FeedViewport(val start: Float, val end: Float)
+private fun FeedPost.isVisualPost(): Boolean = when (this) {
+    is FeedPost.Story -> FeedMediaSettings.isVisualMedia(status.msgType, status.mimeType)
+    is FeedPost.Channel -> FeedMediaSettings.isVisualMedia(message.msgType, message.mimeType)
+}
+private fun FeedPost.mediaId(): String = when (this) {
+    is FeedPost.Story -> status.id
+    is FeedPost.Channel -> message.id
+}
+/** Lazy item offsets are updated on scroll even when the media's own layout does not change. */
+internal fun feedVisibleMediaSlots(media: Map<String, FeedMediaSlot>, offsets: Map<String, Int>): List<FeedMediaSlot> =
+    offsets.mapNotNull { (key, offset) -> media[key]?.let { it.copy(top = it.top + offset) } }
 private data class FeedVideoSource(val checked: Boolean, val file: File? = null)
 
 @Composable
@@ -163,6 +177,7 @@ internal fun CajuzUpdatesFeed(
     onOpenStatus: (FeedPost.Story) -> Unit, onOpenChannel: (FeedPost.Channel) -> Unit,
     playbackAllowed: Boolean = true,
     reducedMotion: Boolean = false,
+    downloadConnected: Boolean = true,
     downloadingIds: Set<String> = emptySet(), failedIds: Map<String, String> = emptyMap(),
     onRequestAutoDownload: (FeedPost) -> Boolean = { false },
 ) {
@@ -181,30 +196,55 @@ internal fun CajuzUpdatesFeed(
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-    val powerSave = remember(resumed) { context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true }
-    val autoPlayback = playbackAllowed && resumed && !LocalWuppSmoothMode.current && !powerSave && !reducedMotion
+    var preferences by remember { mutableStateOf(FeedMediaSettings.read(context)) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    fun changePreferences(value: FeedMediaPreferences) {
+        FeedMediaSettings.write(context, value)
+        preferences = value
+    }
+    val feedActive = playbackAllowed && resumed && !showSettings
+    // The user's explicit Feed autoplay setting is independent of conversation smooth mode.
+    val autoPlayback = feedActive && preferences.autoplay
+    var networkAllowed by remember { mutableStateOf(false) }
+    LaunchedEffect(feedActive, preferences, downloadConnected) {
+        networkAllowed = false
+        if (feedActive && downloadConnected) {
+            while (true) {
+                networkAllowed = FeedMediaSettings.networkPermitsDownload(context, preferences)
+                delay(1200L)
+            }
+        }
+    }
     val density = LocalDensity.current
     val reservedBottomPx = with(density) { bottomPadding.toPx() }
     val videoKeys = remember(visible) { visible.filter { it.isVideoPost() }.mapTo(mutableSetOf()) { it.key } }
-    val latestKeys by rememberUpdatedState(videoKeys)
+    val visualKeys = remember(visible) { visible.filter { it.isVisualPost() }.mapTo(mutableSetOf()) { it.key } }
+    val latestVideoKeys by rememberUpdatedState(videoKeys)
+    val latestVisualKeys by rememberUpdatedState(visualKeys)
     val slots = remember { mutableStateMapOf<String, FeedMediaSlot>() }
-    var viewport by remember { mutableStateOf<FeedViewport?>(null) }
-    val candidate by remember {
+    val visibleSlots by remember {
         derivedStateOf {
-            viewport?.let { feedAutoplayCandidate(slots.values, it.start, it.end, latestKeys) }
+            feedVisibleMediaSlots(slots, listState.layoutInfo.visibleItemsInfo.associate { it.key.toString() to it.offset })
         }
     }
-    val target = candidate.takeIf { autoPlayback && !listState.isScrollInProgress }
-    var playingKey by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(target) {
-        playingKey = null
-        if (target != null) {
-            delay(180L)
-            playingKey = target
+    val candidate by remember(reservedBottomPx) {
+        derivedStateOf {
+            val layout = listState.layoutInfo
+            feedAutoplayCandidate(visibleSlots, layout.viewportStartOffset.toFloat(),
+                layout.viewportEndOffset - reservedBottomPx, latestVideoKeys, 0.50f)
         }
     }
-    val requested = remember { mutableSetOf<String>() }
-    val activeKey = playingKey.takeIf { it == target }
+    val downloadCandidate by remember(reservedBottomPx) {
+        derivedStateOf {
+            val layout = listState.layoutInfo
+            feedAutoplayCandidate(visibleSlots, layout.viewportStartOffset.toFloat(),
+                layout.viewportEndOffset - reservedBottomPx, latestVisualKeys, 0.25f)
+        }
+    }
+    // Keep playing during slow scrolling; switch decoder only when the focused video changes.
+    val activeKey = candidate.takeIf { autoPlayback }
+    val busy = posts.any { it.mediaId() in downloadingIds }
+    val downloadKey = downloadCandidate.takeIf { feedActive && downloadConnected && networkAllowed && preferences.autoDownload && !busy }
     Column(Modifier.fillMaxSize().testTag("carluz-updates-feed")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -221,6 +261,10 @@ internal fun CajuzUpdatesFeed(
                         .clickable { filter = mode.name; scope.launch { listState.scrollToItem(0) } }
                         .padding(horizontal = 16.dp, vertical = 8.dp))
             }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { showSettings = true }, modifier = Modifier.size(44.dp).testTag("feed-media-settings")) {
+                Icon(Icons.Rounded.Settings, stringResource(R.string.carluz_feed_settings), tint = colors.textSecondary)
+            }
         }
         if (visible.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = bottomPadding), contentAlignment = Alignment.Center) {
@@ -228,10 +272,7 @@ internal fun CajuzUpdatesFeed(
                 else Text(stringResource(if (failed) R.string.carluz_feed_failed else R.string.carluz_feed_empty), color = colors.textSecondary)
             }
         } else LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()
-            .testTag("carluz-feed-list").onGloballyPositioned { coordinates ->
-                val top = coordinates.positionInRoot().y
-                viewport = FeedViewport(top, top + coordinates.size.height - reservedBottomPx)
-            },
+            .testTag("carluz-feed-list"),
             contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 10.dp)) {
             items(visible, key = { it.key }) { post ->
                 DisposableEffect(post.key) {
@@ -239,10 +280,10 @@ internal fun CajuzUpdatesFeed(
                 }
                 FeedPostCard(
                     post = post, ownJid = ownJid, hideAvatars = hideAvatars,
-                    autoplay = activeKey == post.key,
+                    autoplay = activeKey == post.key, downloadInFocus = downloadKey == post.key,
                     downloadingIds = downloadingIds, failedIds = failedIds,
-                    onVideoSlot = { slot -> if (slots[slot.key] != slot) slots[slot.key] = slot },
-                    onRequestAutoDownload = { if (post.key !in requested && onRequestAutoDownload(post)) requested.add(post.key) }
+                    onMediaSlot = { slot -> if (slots[slot.key] != slot) slots[slot.key] = slot },
+                    onRequestAutoDownload = { onRequestAutoDownload(post) }
                 ) {
                     when (post) {
                         is FeedPost.Story -> onOpenStatus(post)
@@ -253,13 +294,41 @@ internal fun CajuzUpdatesFeed(
             }
         }
     }
+    if (showSettings) AlertDialog(
+        onDismissRequest = { showSettings = false },
+        title = { Text(stringResource(R.string.carluz_feed_settings)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                FeedSettingToggle(stringResource(R.string.carluz_feed_download_auto), preferences.autoDownload) {
+                    changePreferences(preferences.copy(autoDownload = it))
+                }
+                FeedSettingToggle(stringResource(R.string.carluz_feed_play_auto), preferences.autoplay) {
+                    changePreferences(preferences.copy(autoplay = it))
+                }
+                FeedSettingToggle(stringResource(R.string.carluz_feed_mobile_data), preferences.allowMetered,
+                    enabled = preferences.autoDownload) {
+                    changePreferences(preferences.copy(allowMetered = it))
+                }
+                Text(stringResource(R.string.carluz_feed_settings_hint), color = colors.textSecondary, fontSize = 12.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = { showSettings = false }) { Text(stringResource(R.string.carluz_feed_done)) } }
+    )
+}
+
+@Composable
+private fun FeedSettingToggle(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.weight(1f).padding(end = 8.dp))
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
 }
 
 @Composable
 private fun FeedPostCard(
     post: FeedPost, ownJid: String, hideAvatars: Boolean,
-    autoplay: Boolean, downloadingIds: Set<String>, failedIds: Map<String, String>,
-    onVideoSlot: (FeedMediaSlot) -> Unit, onRequestAutoDownload: () -> Unit,
+    autoplay: Boolean, downloadInFocus: Boolean, downloadingIds: Set<String>, failedIds: Map<String, String>,
+    onMediaSlot: (FeedMediaSlot) -> Unit, onRequestAutoDownload: () -> Unit,
     onClick: () -> Unit
 ) {
     val colors = LocalWaColors.current
@@ -285,11 +354,11 @@ private fun FeedPostCard(
             StatusPreview.cardImageFile(path, video, MediaThumbs.file(context, id))
         }
     }
-    val source by produceState(FeedVideoSource(false), post.key, path, video) {
+    val source by produceState(FeedVideoSource(false), post.key, path, media, id in downloadingIds) {
         value = FeedVideoSource(false)
-        value = FeedVideoSource(true, if (!video) null else withContext(Dispatchers.IO) { StatusPreview.downloadedVideoFile(path) })
+        value = FeedVideoSource(true, if (!media) null else withContext(Dispatchers.IO) { StatusPreview.downloadedVideoFile(path) })
     }
-    val downloadedVideo = source.file
+    val downloadedVideo = source.file.takeIf { video }
     val reportedRatio = if (msg != null && msg.mediaWidth > 0 && msg.mediaHeight > 0)
         msg.mediaWidth.toFloat() / msg.mediaHeight else null
     val frameRatio by produceState(feedFrameRatio(reportedRatio, status != null), post.key, reportedRatio, downloadedVideo, preview) {
@@ -308,9 +377,12 @@ private fun FeedPostCard(
     var playbackFailed by remember(post.key, downloadedVideo) { mutableStateOf(false) }
     val downloading = id in downloadingIds
     val failed = id in failedIds
-    // A visible preview never sends a read/view receipt. Existing data settings govern downloads.
-    LaunchedEffect(autoplay, source, downloading, failed) {
-        if (autoplay && video && source.checked && downloadedVideo == null && !downloading && !failed) onRequestAutoDownload()
+    // No read receipt, and only one focused image/video is queued at a time.
+    LaunchedEffect(downloadInFocus, source, downloading, failed) {
+        if (downloadInFocus && media && source.checked && source.file == null && !downloading && !failed) {
+            delay(350L)
+            onRequestAutoDownload()
+        }
     }
     Column(Modifier.fillMaxWidth().background(colors.appSurface)
         .clickable(onClick = onClick).testTag("carluz-feed-${post.key}")) {
@@ -330,9 +402,9 @@ private fun FeedPostCard(
         if (media) {
             Box(Modifier.fillMaxWidth().aspectRatio(frameRatio)
                 .testTag("carluz-feed-media-${post.key}")
-                .then(if (video) Modifier.onGloballyPositioned { coords ->
-                    onVideoSlot(FeedMediaSlot(post.key, coords.positionInRoot().y, coords.size.height.toFloat()))
-                } else Modifier)
+                .onGloballyPositioned { coords ->
+                    onMediaSlot(FeedMediaSlot(post.key, coords.positionInParent().y, coords.size.height.toFloat()))
+                }
                 .background(if (video) Color.Black else colors.elevatedBar),
                 contentAlignment = Alignment.Center
             ) {
@@ -350,7 +422,7 @@ private fun FeedPostCard(
                             contentDescription = stringResource(if (muted) R.string.carluz_feed_sound_on else R.string.carluz_feed_sound_off),
                             tint = Color.White, modifier = Modifier.size(22.dp))
                     }
-                } else if (video && downloading) {
+                } else if (downloading) {
                     CircularProgressIndicator(modifier = Modifier.size(30.dp), color = Color.White)
                 } else if (video) {
                     Icon(Icons.Rounded.PlayCircleOutline, stringResource(R.string.carluz_feed_open_video),

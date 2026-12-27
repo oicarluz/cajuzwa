@@ -1,6 +1,7 @@
 package com.wa.beastclient.core.service
 
 import com.wa.beastclient.core.i18n.appString
+import com.wa.beastclient.domain.appearance.FeedMediaSettings
 
 import android.Manifest
 import android.app.Notification
@@ -6443,15 +6444,28 @@ class WaRealtimeService : Service() {
             }
         }
 
-        fun requestMediaDownload(context: Context, msg: MessageEntity, userInitiated: Boolean = true) {
+        fun requestMediaDownload(context: Context, msg: MessageEntity, userInitiated: Boolean = true) =
+            requestMediaDownloadInternal(context, msg, userInitiated, false)
+
+        internal fun requestFeedMediaDownload(context: Context, msg: MessageEntity) =
+            requestMediaDownloadInternal(context, msg, false, true)
+
+        private fun requestMediaDownloadInternal(context: Context, msg: MessageEntity, userInitiated: Boolean, feedAutomatic: Boolean) {
             if (msg.id.isBlank()) return
+            // Feed downloads are automatic, not disguised as user-initiated downloads.
+            if (feedAutomatic && (userInitiated || !msg.chatJid.endsWith("@newsletter") ||
+                    msg.isViewOnce || msg.isEphemeral || msg.isDeletedBySender ||
+                    StealthMatrixManager.config.value.offlineMode ||
+                    !FeedMediaSettings.isVisualMedia(msg.msgType, msg.mimeType) ||
+                    !FeedMediaSettings.networkPermitsDownload(context) ||
+                    !runCatching { Whatsbridge.isConnected() }.getOrDefault(false))) return
             if (isViewOnceBlockedDownload(msg, userInitiated = userInitiated)) return
             val nowMs = System.currentTimeMillis()
             val alreadyDownloading = _downloadingMediaIds.value.contains(msg.id)
             val elapsedMs = downloadingStartedAtMs[msg.id]?.let { nowMs - it } ?: Long.MAX_VALUE
             if (!shouldAllowMediaDownloadRequest(alreadyDownloading, userInitiated, elapsedMs)) return
             if (!userInitiated && _failedMediaIds.value.containsKey(msg.id)) return
-            if (!userInitiated && !msg.isViewOnce &&
+            if (!userInitiated && !feedAutomatic && !msg.isViewOnce &&
                 !StealthMatrixManager.isAutoDownloadAllowed(context, msg.msgType, msg.mimeType, chatJid = msg.chatJid)
             ) return
 
@@ -6551,10 +6565,22 @@ class WaRealtimeService : Service() {
             }
         }
 
-        fun requestStatusMediaDownload(context: Context, status: StatusEntity, userInitiated: Boolean = true) {
+        fun requestStatusMediaDownload(context: Context, status: StatusEntity, userInitiated: Boolean = true) =
+            requestStatusMediaDownloadInternal(context, status, userInitiated, false)
+
+        internal fun requestFeedStatusMediaDownload(context: Context, status: StatusEntity) =
+            requestStatusMediaDownloadInternal(context, status, false, true)
+
+        private fun requestStatusMediaDownloadInternal(context: Context, status: StatusEntity, userInitiated: Boolean, feedAutomatic: Boolean) {
             if (status.id.isBlank()) return
+            if (feedAutomatic && (userInitiated || status.isRevoked ||
+                    status.timestamp < System.currentTimeMillis() - 86_400_000L ||
+                    StealthMatrixManager.config.value.offlineMode ||
+                    !FeedMediaSettings.isVisualMedia(status.msgType, status.mimeType) ||
+                    !FeedMediaSettings.networkPermitsDownload(context) ||
+                    !runCatching { Whatsbridge.isConnected() }.getOrDefault(false))) return
             val upperType = status.msgType.uppercase()
-            val isMedia = upperType in setOf("IMAGE", "VIDEO", "AUDIO", "PTT") ||
+            val isMedia = upperType in setOf("IMAGE", "VIDEO", "GIF", "AUDIO", "PTT") ||
                 status.mimeType.startsWith("image/", ignoreCase = true) ||
                 status.mimeType.startsWith("video/", ignoreCase = true) ||
                 status.mimeType.startsWith("audio/", ignoreCase = true)
