@@ -126,6 +126,7 @@ fun NavBarEditorDialog(
     onSetSeparateGroups: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     mergeStatus: Boolean = false,
+    mergeFeed: Boolean = false,
 ) {
     val colors = LocalWaColors.current
     val haptics = LocalHapticFeedback.current
@@ -133,7 +134,7 @@ fun NavBarEditorDialog(
 
     val storedOrder = sanitizeNavTabOrder(appearance.navTabOrder)
     val ordered = if (mergeStatus && storedOrder == sanitizeNavTabOrder(emptyList())) listOf(0, 5, 6, 2, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, 3) else storedOrder
-    val savedRows = ordered.filter { it != CAJUZ_PROFILE_TAB_ID && it != 4 && (!mergeStatus || it != 1) && (it != 6 || channelsAvailable) }
+    val savedRows = ordered.filter { it != CAJUZ_PROFILE_TAB_ID && it != 4 && (!mergeStatus || it != 1) && (it != 6 || channelsAvailable) && (!mergeFeed || it !in listOf(1, 6, CAJUZ_FEED_TAB_ID)) }
     var rows by remember { mutableStateOf(savedRows) }
     var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(savedRows) {

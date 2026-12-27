@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.List
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
@@ -174,25 +175,19 @@ private data class FeedVideoSource(val checked: Boolean, val file: File? = null)
 internal fun CajuzUpdatesFeed(
     posts: List<FeedPost>, listState: LazyListState, bottomPadding: Dp,
     ready: Boolean, failed: Boolean, ownJid: String, hideAvatars: Boolean, hideChannels: Boolean,
-    onOpenStatus: (FeedPost.Story) -> Unit, onOpenChannel: (FeedPost.Channel) -> Unit,
+    onOpenChannel: (FeedPost.Channel) -> Unit,
     playbackAllowed: Boolean = true,
+    storiesStrip: @Composable () -> Unit = {},
+    onOpenDirectory: (() -> Unit)? = null,
     reducedMotion: Boolean = false,
     downloadConnected: Boolean = true,
     downloadingIds: Set<String> = emptySet(), failedIds: Map<String, String> = emptyMap(),
     onRequestAutoDownload: (FeedPost) -> Boolean = { false },
 ) {
     val colors = LocalWaColors.current
-    var filter by rememberSaveable { mutableStateOf(FeedFilter.ALL.name) }
-    val filters = if (hideChannels) listOf(FeedFilter.ALL, FeedFilter.STATUS) else FeedFilter.entries
-    val selected = filters.firstOrNull { it.name == filter } ?: FeedFilter.ALL
-    val visible = remember(posts, selected) {
-        when (selected) {
-            FeedFilter.ALL -> posts
-            FeedFilter.STATUS -> posts.filterIsInstance<FeedPost.Story>()
-            FeedFilter.CHANNELS -> posts.filterIsInstance<FeedPost.Channel>()
-        }
+    val visible = remember(posts, hideChannels) {
+        if (hideChannels) emptyList() else posts.filterIsInstance<FeedPost.Channel>()
     }
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
@@ -246,34 +241,31 @@ internal fun CajuzUpdatesFeed(
     val busy = posts.any { it.mediaId() in downloadingIds }
     val downloadKey = downloadCandidate.takeIf { feedActive && downloadConnected && networkAllowed && preferences.autoDownload && !busy }
     Column(Modifier.fillMaxSize().testTag("carluz-updates-feed")) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            filters.forEach { mode ->
-                val label = stringResource(when (mode) {
-                    FeedFilter.ALL -> R.string.carluz_feed_all
-                    FeedFilter.STATUS -> R.string.carluz_feed_status
-                    FeedFilter.CHANNELS -> R.string.nav_channels
-                })
-                Text(label, color = if (selected == mode) colors.pillActiveText else colors.textSecondary,
-                    fontSize = 13.sp, fontWeight = if (selected == mode) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier.clip(RoundedCornerShape(24.dp))
-                        .background(if (selected == mode) colors.pillActiveBg else colors.elevatedBar)
-                        .clickable { filter = mode.name; scope.launch { listState.scrollToItem(0) } }
-                        .padding(horizontal = 16.dp, vertical = 8.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { showSettings = true }, modifier = Modifier.size(44.dp).testTag("feed-media-settings")) {
-                Icon(Icons.Rounded.Settings, stringResource(R.string.carluz_feed_settings), tint = colors.textSecondary)
-            }
-        }
-        if (visible.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = bottomPadding), contentAlignment = Alignment.Center) {
-                if (!ready && !failed) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = colors.accentGreen)
-                else Text(stringResource(if (failed) R.string.carluz_feed_failed else R.string.carluz_feed_empty), color = colors.textSecondary)
-            }
-        } else LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()
             .testTag("carluz-feed-list"),
             contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 10.dp)) {
+            item(key = "feed_stories") { storiesStrip() }
+            item(key = "feed_channel_controls") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (!hideChannels) Text(stringResource(R.string.nav_channels), color = colors.textPrimary,
+                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    if (onOpenDirectory != null && !hideChannels) IconButton(
+                        onClick = onOpenDirectory, modifier = Modifier.size(44.dp).testTag("feed-channel-directory")
+                    ) { Icon(Icons.Rounded.List, stringResource(R.string.nav_channels), tint = colors.textSecondary) }
+                    IconButton(onClick = { showSettings = true }, modifier = Modifier.size(44.dp).testTag("feed-media-settings")) {
+                        Icon(Icons.Rounded.Settings, stringResource(R.string.carluz_feed_settings), tint = colors.textSecondary)
+                    }
+                }
+            }
+            if (visible.isEmpty() && !hideChannels) item(key = "feed_empty") {
+                Box(Modifier.fillMaxWidth().heightIn(min = 180.dp).padding(20.dp), contentAlignment = Alignment.Center) {
+                    if (!ready && !failed) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = colors.accentGreen)
+                    else Text(stringResource(if (failed) R.string.carluz_feed_failed else R.string.carluz_feed_empty),
+                        color = colors.textSecondary)
+                }
+            }
             items(visible, key = { it.key }) { post ->
                 DisposableEffect(post.key) {
                     onDispose { slots.remove(post.key) }
@@ -285,10 +277,7 @@ internal fun CajuzUpdatesFeed(
                     onMediaSlot = { slot -> if (slots[slot.key] != slot) slots[slot.key] = slot },
                     onRequestAutoDownload = { onRequestAutoDownload(post) }
                 ) {
-                    when (post) {
-                        is FeedPost.Story -> onOpenStatus(post)
-                        is FeedPost.Channel -> onOpenChannel(post)
-                    }
+                    onOpenChannel(post)
                 }
                 HorizontalDivider(color = colors.divider.copy(alpha = 0.55f))
             }

@@ -453,6 +453,7 @@ internal fun resolveHomeTabOrder(
     hiddenNavTabs: Set<Int> = emptySet(),
     navTabOrder: List<Int> = DEFAULT_NAV_TAB_ORDER,
     mergeStatus: Boolean = false,
+    mergeFeed: Boolean = false,
 ): List<Int> {
     val sorted = sanitizeNavTabOrder(navTabOrder)
     val full = (if (mergeStatus && sorted == DEFAULT_NAV_TAB_ORDER) listOf(0, 4, 5, 6, 2, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, 3) else sorted).filter { id ->
@@ -463,8 +464,20 @@ internal fun resolveHomeTabOrder(
             else -> true
         }
     }
-    val filtered = full.filterNot { it != CAJUZ_PROFILE_TAB_ID && it in hiddenNavTabs }
+    val filtered = full.filterNot { (mergeFeed && it in listOf(1, 6, CAJUZ_FEED_TAB_ID)) || (it != CAJUZ_PROFILE_TAB_ID && it in hiddenNavTabs) }
     return filtered.ifEmpty { listOf(0) }
+}
+
+/** Feed is a secondary Conversations page, never a bottom navigation destination. */
+internal fun conversationFeedPagerOrder(bottomTabs: List<Int>): List<Int> =
+    bottomTabs.flatMap { if (it == 0) listOf(0, CAJUZ_FEED_TAB_ID) else listOf(it) }
+
+internal fun conversationModuleTab(tab: Int): Int = if (tab == CAJUZ_FEED_TAB_ID) 0 else tab
+
+internal fun conversationFeedSwipeTarget(tab: Int, step: Int): Int? = when {
+    tab == 0 && step == 1 -> CAJUZ_FEED_TAB_ID
+    tab == CAJUZ_FEED_TAB_ID && step == -1 -> 0
+    else -> null
 }
 
 internal fun filterChannelsByQuery(
@@ -671,7 +684,7 @@ fun HomeScreen(
     val unreadChatsCount = homeUnreadCounts.chats
     val unreadGroupsCount = homeUnreadCounts.groups
 
-    val showChannelsTab = stealth.separateChannelsTab && !stealth.hideChannels
+    val showChannelsTab = false // Channels are part of the Conversations feed.
 
     var editProfileRequestNonce by remember { mutableIntStateOf(0) }
     var showPairingDialog by remember { mutableStateOf(false) }
@@ -1110,7 +1123,7 @@ fun HomeScreen(
 
     val backdropState = rememberWuppBackdropState()
     val homeAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
-    val activeTabOrder = remember(
+    val bottomTabOrder = remember(
         showChannelsTab,
         homeAppearance.hiddenNavTabs,
         homeAppearance.navTabOrder
@@ -1121,11 +1134,13 @@ fun HomeScreen(
             hiddenNavTabs = homeAppearance.hiddenNavTabs,
             navTabOrder = homeAppearance.navTabOrder,
             mergeStatus = true,
+            mergeFeed = true,
         )
     }
+    val activeTabOrder = remember(bottomTabOrder) { conversationFeedPagerOrder(bottomTabOrder) }
     LaunchedEffect(activeTabOrder, currentTab) {
         if (currentTab !in activeTabOrder) {
-            onSelectTab(activeTabOrder.first())
+            onSelectTab(if (0 in activeTabOrder) 0 else activeTabOrder.first())
         }
     }
     // Settings normally lives on the You tab. When that tab is hidden, the menu opens Settings
@@ -1134,6 +1149,10 @@ fun HomeScreen(
     val homeSearchBlocked = syncedLabelsAppLocked || switchingProfileAccount || archivedScreenOpen || settingsScreenOpen
     val feedSnapshot by viewModel.updatesFeed.collectAsStateWithLifecycle()
     val feedListState = androidx.compose.runtime.key(pinAccountGeneration) { rememberLazyListState() }
+    var channelDirectoryOpen by remember(pinAccountGeneration) { mutableStateOf(false) }
+    LaunchedEffect(currentTab, homeSearchBlocked, stealth.hideChannels) {
+        if (currentTab != CAJUZ_FEED_TAB_ID || homeSearchBlocked || stealth.hideChannels) channelDirectoryOpen = false
+    }
     var feedSelection by remember(pinAccountGeneration) { mutableStateOf<Pair<String, List<String>>?>(null) }
     var feedNow by remember(pinAccountGeneration) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(currentTab, pinAccountGeneration) {
@@ -1221,6 +1240,7 @@ fun HomeScreen(
             },
             onDismiss = { showNavBarEditor = false },
             mergeStatus = true,
+            mergeFeed = true,
         )
     }
     val isReducedMotion = remember(homeAppearance.reducedMotion, context) {
@@ -1290,7 +1310,7 @@ fun HomeScreen(
         topBar = {
             val motionScheme = MaterialTheme.motionScheme
             Column(modifier = Modifier.background(if (homeWallpaperOn) Color.Transparent else colors.appSurface)) {
-                val selectionTabActive = chromeTab in listOf(0, 1, 2, 4, 6)
+                val selectionTabActive = chromeTab in listOf(0, 1, 2, 4, 6) || (chromeTab == CAJUZ_FEED_TAB_ID && channelDirectoryOpen)
                 val topBarState = when {
                     settingsScreenOpen -> 4
                     selectionTabActive && chatSelectionState.multiSelectedJids.isNotEmpty() -> 2
@@ -1603,7 +1623,7 @@ fun HomeScreen(
                             CAJUZ_FINANCE_TAB_ID -> stringResource(R.string.carluz_finance)
                             CAJUZ_NOTES_TAB_ID -> stringResource(R.string.cajuz_notes)
                             CAJUZ_FEED_TAB_ID -> stringResource(R.string.carluz_feed)
-                            5 -> stringResource(R.string.cajuz_calls_and_status_title)
+                            5 -> stringResource(R.string.nav_calls)
                             else -> stringResource(R.string.nav_calls)
                         }
                         CajuzHomeHeaderRow {
@@ -1725,7 +1745,7 @@ fun HomeScreen(
         },
         bottomBar = {
             if (!archivedScreenOpen && !settingsScreenOpen) WuppGlassNavBar(
-                currentTab = chromeTab,
+                currentTab = conversationModuleTab(chromeTab),
                 unreadChatsCount = unreadChatsCount,
                 onSelectTab = onSelectTab,
                 backdropState = backdropState,
@@ -1736,7 +1756,7 @@ fun HomeScreen(
                 navTabOrder = homeAppearance.navTabOrder,
                 onMoveTab = { tabId, step ->
                     HomeAppearanceManager.update { cfg ->
-                        cfg.copy(navTabOrder = moveNavTab(cfg.navTabOrder, activeTabOrder.filterNot { it == CAJUZ_PROFILE_TAB_ID }, tabId, step))
+                        cfg.copy(navTabOrder = moveNavTab(cfg.navTabOrder, bottomTabOrder.filterNot { it == CAJUZ_PROFILE_TAB_ID }, tabId, step))
                     }
                 },
                 onHideTab = { tabId ->
@@ -1757,7 +1777,7 @@ fun HomeScreen(
                 includeProfile = false,
                 youLabel = stringResource(R.string.cajuz_nav_profile),
                 livePagerPosition = livePagerPosition,
-                pagerTabOrder = activeTabOrder,
+                pagerTabOrder = bottomTabOrder,
                 activeLabelOnly = true,
                 reducedMotion = isReducedMotion
             )
@@ -1950,7 +1970,7 @@ fun HomeScreen(
                                 val canSwipe = tabIndex == latestCurrentTab && !isGroupsTab &&
                                     !chatSelectionState.hasAnySelection && peekChat == null &&
                                     !archivedScreenOpen && !settingsScreenOpen &&
-                                    !lockedChatsRevealed
+                                    !lockedChatsRevealed && !homeSearchBlocked
                                 val navigateConversation: (ConversationDestination) -> Unit = { target ->
                                     val step = conversationNavigationStep(
                                         conversationTarget, target, chatLists.map { it.id },
@@ -2013,9 +2033,20 @@ fun HomeScreen(
                                     val bodyMotion = conversationSlideModifier(swipe, bodyReady, enabled = canSwipe) { finished ->
                                         if (pendingSwipe === finished) pendingSwipe = null
                                     }
+                                    val feedAccessLabel = stringResource(R.string.carluz_feed)
                                     Box(
-                                        Modifier.fillMaxWidth().weight(1f).clipToBounds().swipeHomeSections(canSwipe) { step ->
-                                            conversationSwipeTarget(
+                                        Modifier.fillMaxWidth().weight(1f).clipToBounds()
+                                            .then(if (canSwipe && tabIndex == 0) Modifier.semantics {
+                                                customActions = listOf(CustomAccessibilityAction(feedAccessLabel) {
+                                                    onSelectTab(CAJUZ_FEED_TAB_ID); true
+                                                })
+                                            } else Modifier)
+                                            .swipeHomeSections(canSwipe) { step ->
+                                            val feedTarget = conversationFeedSwipeTarget(tabIndex, step)
+                                            if (feedTarget != null && feedTarget in activeTabOrder) {
+                                                pendingSwipe = null
+                                                onSelectTab(feedTarget)
+                                            } else conversationSwipeTarget(
                                                 conversationTarget, chatLists.map { it.id }, step,
                                             )?.let(navigateConversation)
                                         }
@@ -2201,12 +2232,6 @@ fun HomeScreen(
                                 showSeconds = showSeconds,
                                 onOpenChat = onOpenChat,
                                 onStartCall = launchHomeCall,
-                                statusStrip = {
-                                    CajuzCallsStatusStrip(statuses, allChats, allContacts, hiddenLockedJids,
-                                        HashMap(WaRealtimeService.persistedLidToPn), bridgeStatus.ownJid,
-                                        stealth.preferPhonebookContactNames, { activeStatusViewer = it },
-                                        { statusComposerInitialMode = it })
-                                },
                                 onOpenCallingSettings = { showHomeCallingSetupDialog = true }
                             )
 
@@ -2214,13 +2239,54 @@ fun HomeScreen(
 
 
                             tabIndex == CAJUZ_FEED_TAB_ID -> {
-                                if (currentTab == CAJUZ_FEED_TAB_ID && !homeSearchBlocked) CajuzUpdatesFeed(
+                                if (!homeSearchBlocked && (currentTab == CAJUZ_FEED_TAB_ID || pagerState.currentPage == pageIndex || pagerState.targetPage == pageIndex)) Box(
+                                    Modifier.fillMaxSize().swipeHomeSections(
+                                        currentTab == CAJUZ_FEED_TAB_ID && !chatSelectionState.hasAnySelection &&
+                                            feedSelection == null && activeStatusViewer == null && statusComposerInitialMode == null
+                                    ) { step ->
+                                        if (step == -1 && channelDirectoryOpen) channelDirectoryOpen = false
+                                        else conversationFeedSwipeTarget(tabIndex, step)?.let(onSelectTab)
+                                    }
+                                ) {
+                                if (channelDirectoryOpen && !stealth.hideChannels && currentTab == CAJUZ_FEED_TAB_ID) {
+                                    BackHandler(enabled = !chatSelectionState.hasAnySelection) { channelDirectoryOpen = false }
+                                    val safeChannels = remember(feedSnapshot, hiddenLockedJids, pinAccountGeneration) {
+                                        val source = feedSnapshot.chats.takeIf { feedSnapshot.ready && feedSnapshot.generation == pinAccountGeneration }.orEmpty()
+                                        val protected = cajuzSearchProtectedIdentities(hiddenLockedJids + source.filter { it.isLocked }.map { it.jid },
+                                            HashMap(WaRealtimeService.persistedLidToPn))
+                                        source.filter { it.jid.endsWith("@newsletter") && !it.isArchived && !it.isLocked && searchIdentity(it.jid) !in protected }
+                                            .sortedWith(compareByDescending<ChatEntity> { it.isPinned }.thenByDescending { it.lastMessageTimestamp })
+                                    }
+                                    ChannelsTabContent(
+                                        channels = safeChannels, searchQuery = "", listState = channelsListState,
+                                        bottomPadding = contentBottomPad, selectedChatJids = chatSelectionState.multiSelectedJids,
+                                        singleSelectedChatJid = liveSingleSelectedChat?.jid, onRowBoundsChanged = recordRowBounds,
+                                        onChannelLongClick = handleLongClick, onDismissSelection = { chatSelectionState = ChatSelectionState() },
+                                        onOpenChannel = handleChatClick, onBack = { channelDirectoryOpen = false }
+                                    )
+                                } else CajuzUpdatesFeed(
                                     posts = feedPosts, listState = feedListState, bottomPadding = contentBottomPad,
                                     ready = feedSnapshot.ready && feedSnapshot.generation == pinAccountGeneration,
                                     failed = feedSnapshot.failed && feedSnapshot.generation == pinAccountGeneration,
                                     ownJid = bridgeStatus.ownJid, hideAvatars = stealth.hideChatProfilePictures,
                                     hideChannels = stealth.hideChannels,
-                                    playbackAllowed = feedSelection == null && activeStatusViewer == null,
+                                    playbackAllowed = currentTab == CAJUZ_FEED_TAB_ID && pagerState.settledPage == pageIndex &&
+                                        feedSelection == null && activeStatusViewer == null && statusComposerInitialMode == null,
+                                    onOpenDirectory = if (stealth.hideChannels) null else ({ channelDirectoryOpen = true }),
+                                    storiesStrip = {
+                                        val safeStories = feedPosts.filterIsInstance<FeedPost.Story>().map { it.status }
+                                        CajuzFeedStatusStrip(safeStories, feedSnapshot.chats, allContacts, hiddenLockedJids,
+                                            HashMap(WaRealtimeService.persistedLidToPn), bridgeStatus.ownJid,
+                                            stealth.preferPhonebookContactNames,
+                                            onOpen = { status ->
+                                                if (currentTab == CAJUZ_FEED_TAB_ID && viewModel.accountGeneration.value == pinAccountGeneration &&
+                                                    !isCajuzSearchProtected(status.senderJid, viewModel.hiddenLockedJids.value, WaRealtimeService.persistedLidToPn)) {
+                                                    feedSelection = status.id to safeStories.map { it.id }
+                                                }
+                                            },
+                                            onAdd = { if (currentTab == CAJUZ_FEED_TAB_ID && viewModel.accountGeneration.value == pinAccountGeneration && !viewModel.isAppLocked.value && !viewModel.isSwitchingAccount.value) statusComposerInitialMode = it },
+                                            hideAvatars = stealth.hideChatProfilePictures)
+                                    },
                                     reducedMotion = isReducedMotion,
                                     downloadConnected = bridgeStatus.connectionState == "CONNECTED" && !stealth.offlineMode,
                                     downloadingIds = downloadingMediaIds, failedIds = failedMediaIds,
@@ -2249,12 +2315,6 @@ fun HomeScreen(
                                             }
                                         }
                                     },
-                                    onOpenStatus = { row ->
-                                        if (viewModel.accountGeneration.value == pinAccountGeneration &&
-                                            !isCajuzSearchProtected(row.sender, viewModel.hiddenLockedJids.value, WaRealtimeService.persistedLidToPn)) {
-                                            feedSelection = row.status.id to feedPosts.filterIsInstance<FeedPost.Story>().map { it.status.id }
-                                        }
-                                    },
                                     onOpenChannel = { row ->
                                         if (viewModel.accountGeneration.value == pinAccountGeneration && !stealth.hideChannels &&
                                             !isCajuzSearchProtected(row.sender, viewModel.hiddenLockedJids.value, WaRealtimeService.persistedLidToPn)) {
@@ -2262,20 +2322,8 @@ fun HomeScreen(
                                         }
                                     },
                                 )
+                                }
                             }
-
-                            tabIndex == 6 -> ChannelsTabContent(
-                                channels = channels,
-                                searchQuery = searchQuery,
-                                listState = channelsListState,
-                                bottomPadding = contentBottomPad,
-                                selectedChatJids = chatSelectionState.multiSelectedJids,
-                                singleSelectedChatJid = liveSingleSelectedChat?.jid,
-                                onRowBoundsChanged = recordRowBounds,
-                                onChannelLongClick = handleLongClick,
-                                onDismissSelection = { chatSelectionState = ChatSelectionState() },
-                                onOpenChannel = handleChatClick
-                            )
 
                             tabIndex == CAJUZ_AGENDA_TAB_ID -> CajuzAgendaScreen(
                                 bottomPadding = contentBottomPad,
@@ -3233,7 +3281,6 @@ private fun CallsTab(
     onOpenChat: (String) -> Unit,
     onStartCall: (peerJid: String, peerName: String, avatarPath: String?, isVideo: Boolean) -> Unit,
     onOpenCallingSettings: () -> Unit,
-    statusStrip: @Composable () -> Unit = {},
 ) {
     val colors = LocalWaColors.current
     val use24Hour = LocalWuppUse24Hour.current
@@ -3262,7 +3309,6 @@ private fun CallsTab(
                     ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                statusStrip()
                 CallingSetupCard(
                     ownJid = ownJid,
                     stealth = stealth,
@@ -3333,7 +3379,6 @@ private fun CallsTab(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 2.dp, bottom = bottomPadding + 64.dp)
         ) {
-            item(key = "calls_status_strip") { statusStrip() }
 
             item(key = "calls_filters") {
                 Row(
@@ -5155,7 +5200,8 @@ private fun ChannelsTabContent(
     onRowBoundsChanged: (String, Rect) -> Unit = { _, _ -> },
     onChannelLongClick: (ChatEntity) -> Unit = {},
     onDismissSelection: () -> Unit = {},
-    onOpenChannel: (ChatEntity) -> Unit
+    onOpenChannel: (ChatEntity) -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     val colors = LocalWaColors.current
     val filteredChannels = remember(channels, searchQuery) {
@@ -5178,13 +5224,18 @@ private fun ChannelsTabContent(
         contentPadding = PaddingValues(top = 8.dp, bottom = bottomPadding + 16.dp)
     ) {
         item(key = "channels_tab_header") {
-            Text(
-                text = stringResource(R.string.nav_channels),
-                fontWeight = FontWeight.Bold,
-                fontSize = WuppTextSize.Headline,
-                color = colors.textPrimary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.carluz_feed), tint = colors.textPrimary)
+                }
+                Text(
+                    text = stringResource(R.string.nav_channels),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = WuppTextSize.Headline,
+                    color = colors.textPrimary,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)
+                )
+            }
         }
         if (filteredChannels.isEmpty()) {
             item(key = "channels_tab_empty") {
@@ -5215,10 +5266,11 @@ private fun ChannelsTabContent(
 }
 
 @Composable
-private fun CajuzCallsStatusStrip(
+internal fun CajuzFeedStatusStrip(
     statuses: List<StatusEntity>, chats: List<ChatEntity>, contacts: List<ContactEntity>,
     hidden: Set<String>, aliases: Map<String, String>, ownJid: String, preferPhonebookNames: Boolean,
     onOpen: (StatusEntity) -> Unit, onAdd: (StatusComposerMode) -> Unit,
+    hideAvatars: Boolean = false,
 ) {
     val colors = LocalWaColors.current
     val protected = remember(chats, hidden, aliases) {
@@ -5238,7 +5290,7 @@ private fun CajuzCallsStatusStrip(
     }
     val latest = own.maxByOrNull { it.timestamp }
     LazyRow(
-        modifier = Modifier.fillMaxWidth().testTag("cajuz-calls-status-strip"),
+        modifier = Modifier.fillMaxWidth().testTag("cajuz-feed-status-strip"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
@@ -5246,9 +5298,9 @@ private fun CajuzCallsStatusStrip(
             var menu by remember { mutableStateOf(false) }
             Box {
                 CajuzCallStatusBubble(stringResource(R.string.status_my_status), ownJid,
-                    resolveStatusSenderChat(ownJid, byJid, byUser)?.avatarPath,
+                    if (hideAvatars) null else resolveStatusSenderChat(ownJid, byJid, byUser)?.avatarPath,
                     if (latest == null) colors.textSecondary.copy(alpha = 0.46f) else colors.brightGreen,
-                    onClick = { menu = true })
+                    hideAvatar = hideAvatars, onClick = { menu = true })
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     if (latest != null) DropdownMenuItem(
                         text = { Text(stringResource(R.string.status_my_status)) },
@@ -5271,18 +5323,18 @@ private fun CajuzCallsStatusStrip(
                 group.hasUnviewed -> colors.brightGreen
                 else -> colors.textSecondary.copy(alpha = 0.46f)
             }
-            CajuzCallStatusBubble(name, chat?.jid ?: s.senderJid, chat?.avatarPath, ring, onClick = { onOpen(s) })
+            CajuzCallStatusBubble(name, chat?.jid ?: s.senderJid, if (hideAvatars) null else chat?.avatarPath, ring, hideAvatar = hideAvatars, onClick = { onOpen(s) })
         }
     }
 }
 
 @Composable
-private fun CajuzCallStatusBubble(label: String, jid: String, avatar: String?, ring: Color, onClick: () -> Unit) {
+private fun CajuzCallStatusBubble(label: String, jid: String, avatar: String?, ring: Color, hideAvatar: Boolean = false, onClick: () -> Unit) {
     Column(Modifier.width(67.dp).clip(RoundedCornerShape(WuppRadius.Medium))
         .clickable(onClick = onClick).padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(51.dp).border(2.dp, ring, CircleShape).padding(3.dp),
             contentAlignment = Alignment.Center) {
-            ContactAvatar(jid = jid, avatarPath = avatar, isGroup = false, size = 45.dp)
+            ContactAvatar(jid = jid, avatarPath = avatar, isGroup = false, size = 45.dp, hideAvatar = hideAvatar)
         }
         Text(label, modifier = Modifier.padding(top = 4.dp), color = LocalWaColors.current.textPrimary,
             fontSize = WuppTextSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -8223,12 +8275,14 @@ private fun ToolsVaultTab(
                         val navAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
                         val navOrderAll = resolveHomeTabOrder(
                             separateGroupsAndChats = stealth.separateGroupsAndChats,
-                            separateChannelsTab = stealth.separateChannelsTab && !stealth.hideChannels,
+                            separateChannelsTab = false,
+                            mergeStatus = true, mergeFeed = true,
                             hiddenNavTabs = emptySet()
                         )
                         val navOrderVisible = resolveHomeTabOrder(
                             separateGroupsAndChats = stealth.separateGroupsAndChats,
-                            separateChannelsTab = stealth.separateChannelsTab && !stealth.hideChannels,
+                            separateChannelsTab = false,
+                            mergeStatus = true, mergeFeed = true,
                             hiddenNavTabs = navAppearance.hiddenNavTabs
                         )
                         ExpressiveSegmentedActionRow(

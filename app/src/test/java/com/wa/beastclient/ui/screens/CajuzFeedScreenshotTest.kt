@@ -3,6 +3,10 @@ package com.wa.beastclient.ui.screens
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.*
+import androidx.compose.material3.Text
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Modifier
@@ -49,6 +53,7 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
             timestamp = now - 60_000, body = "Novidades da cidade", msgType = "VIDEO", mimeType = "video/mp4",
             mediaWidth = 1080, mediaHeight = 1080), channel)
         val opened = mutableListOf<String>()
+        var directoryOpens = 0
         composeRule.setContent {
             WuppTheme(themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
                 assetManager = LocalContext.current.assets) {
@@ -56,15 +61,23 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
                     CajuzUpdatesFeed(posts = listOf(story, post), listState = rememberLazyListState(),
                         bottomPadding = 72.dp, ready = true, failed = false, ownJid = "me",
                         hideAvatars = false, hideChannels = false, playbackAllowed = false,
-                        onOpenStatus = { opened += it.key }, onOpenChannel = { opened += it.key })
+                        storiesStrip = {
+                            CajuzFeedStatusStrip(listOf(story.status), emptyList(), emptyList(), emptySet(),
+                                emptyMap(), "me", false, onOpen = { opened += "status:${it.id}" }, onAdd = {})
+                        },
+                        onOpenDirectory = { directoryOpens++ }, onOpenChannel = { opened += it.key })
                 }
             }
         }
         composeRule.waitForIdle()
-        val media = composeRule.onNodeWithTag("carluz-feed-media-status:daily", useUnmergedTree = true).getBoundsInRoot()
+        composeRule.onNodeWithTag("cajuz-feed-status-strip").assertExists()
+        composeRule.onNodeWithTag("carluz-feed-status:daily").assertDoesNotExist()
+        val media = composeRule.onNodeWithTag("carluz-feed-media-channel:456@newsletter:channel-post", useUnmergedTree = true).getBoundsInRoot()
         val list = composeRule.onNodeWithTag("carluz-feed-list", useUnmergedTree = true).getBoundsInRoot()
         assertTrue(kotlin.math.abs((media.right - media.left - (list.right - list.left)).value) < 1f)
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_feed_${if (dark) "dark" else "light"}.png")
+        composeRule.onNodeWithTag("feed-channel-directory").performClick()
+        assertEquals(1, directoryOpens)
         composeRule.onNodeWithTag("feed-media-settings").performClick()
         composeRule.onNodeWithText("Mídias do Feed").assertExists()
         composeRule.onNodeWithText("Baixar mídias automaticamente").assertExists()
@@ -78,7 +91,30 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
         composeRule.onAllNodes(isToggleable())[1].performClick()
         composeRule.runOnIdle { assertEquals(original, settings.read(context)) }
         composeRule.onNodeWithText("Concluir").performClick()
-        composeRule.onNodeWithTag("carluz-feed-status:daily").performClick()
+        composeRule.onNodeWithText("Marina Campos").performClick()
         assertEquals(listOf(story.key), opened)
+    }
+
+    @Test fun conversationSwipeOpensAndReturnsFromFeedWithoutExtraTab() {
+        RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
+        composeRule.setContent {
+            WuppTheme(themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
+                assetManager = LocalContext.current.assets) {
+                var page by remember { mutableIntStateOf(0) }
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxSize().testTag("conversation-swipe-body")
+                        .swipeHomeSections(true) { step ->
+                            conversationFeedSwipeTarget(page, step)?.let { page = it }
+                        }) { Text(if (page == 0) "Conversas" else "Feed") }
+                    Text("Navegação: ${conversationModuleTab(page)}")
+                }
+            }
+        }
+        composeRule.onNodeWithText("Conversas").assertExists()
+        composeRule.onNodeWithTag("conversation-swipe-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
+        composeRule.onNodeWithText("Feed").assertExists()
+        composeRule.onNodeWithText("Navegação: 0").assertExists()
+        composeRule.onNodeWithTag("conversation-swipe-body").performTouchInput { swipeRight(startX = width * 0.2f, endX = width * 0.8f) }
+        composeRule.onNodeWithText("Conversas").assertExists()
     }
 }

@@ -17,6 +17,22 @@ import org.junit.Assert.assertTrue
 import androidx.compose.ui.unit.dp
 
 class HomeNavCustomizationTest {
+    @Test fun feedIsSecondaryToConversationsEvenWithLegacyPreferences() {
+        val tabs = resolveHomeTabOrder(false, true, setOf(12), listOf(12, 6, 5, 0, 2, 3), mergeStatus = true, mergeFeed = true)
+        assertTrue(0 in tabs)
+        assertFalse(1 in tabs)
+        assertFalse(6 in tabs)
+        assertFalse(12 in tabs)
+        val pager = conversationFeedPagerOrder(tabs)
+        assertEquals(12, pager[pager.indexOf(0) + 1])
+        assertEquals(tabs, pager.filterNot { it == 12 })
+        assertEquals(0, conversationModuleTab(12))
+        assertEquals(12, conversationFeedSwipeTarget(0, 1))
+        assertEquals(0, conversationFeedSwipeTarget(12, -1))
+        assertEquals(null, conversationFeedSwipeTarget(12, 1))
+        assertEquals(null, conversationFeedSwipeTarget(5, 1))
+    }
+
     @Test
     fun expressiveNavigationSharesWidthWithoutLosingAnyDestination() {
         for (width in listOf(304, 344, 391, 600)) {
