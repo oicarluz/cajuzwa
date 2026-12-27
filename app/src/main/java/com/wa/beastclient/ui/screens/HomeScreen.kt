@@ -1618,7 +1618,7 @@ fun HomeScreen(
                             Text(
                                 text = titleText,
                                 color = colors.textPrimary,
-                                fontSize = 28.sp,
+                                fontSize = if (titleTab == 0) 30.sp else 28.sp,
                                 fontWeight = FontWeight.Normal,
                                 fontFamily = if (homeAppearance.layoutPreset == HomeLayoutPreset.EDITORIAL) {
                                     androidx.compose.ui.text.font.FontFamily.Serif
@@ -4660,7 +4660,7 @@ internal fun ChatListRow(
     }
     // Connected list surfaces are intentionally distinct from the page in both modes.
     val cardBaseBg = if (homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) {
-        if (colors.isDark) colors.elevatedBar else colors.chatCanvas
+        cajuzConversationListSurface(colors)
     } else Color.Transparent
     val rowBg by animateColorAsState(
         targetValue = if (selected) colors.pillActiveBg else cardBaseBg,
@@ -4668,15 +4668,15 @@ internal fun ChatListRow(
         label = "chat_row_selection_bg"
     )
     val rowRadius by animateDpAsState(
-        targetValue = if (selected) 24.dp else 22.dp,
+        targetValue = if (selected) 24.dp else 18.dp,
         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "chat_row_radius"
     )
     val rowShape = RoundedCornerShape(
-        topStart = if (!selected && connectedTop) 6.dp else rowRadius,
-        topEnd = if (!selected && connectedTop) 6.dp else rowRadius,
-        bottomStart = if (!selected && connectedBottom) 6.dp else rowRadius,
-        bottomEnd = if (!selected && connectedBottom) 6.dp else rowRadius,
+        topStart = if (!selected && connectedTop) 4.dp else rowRadius,
+        topEnd = if (!selected && connectedTop) 4.dp else rowRadius,
+        bottomStart = if (!selected && connectedBottom) 4.dp else rowRadius,
+        bottomEnd = if (!selected && connectedBottom) 4.dp else rowRadius,
     )
     val avatarSize = if (compactRows) minOf(46, homeAppearance.avatarSizeDp).dp else homeAppearance.avatarSizeDp.dp
     val rowVerticalPad = if (compactRows) minOf(6f, homeAppearance.rowDensity.verticalPadDp).dp else homeAppearance.rowDensity.verticalPadDp.dp
@@ -4697,7 +4697,7 @@ internal fun ChatListRow(
                 vertical = 1.dp
             )
             .clip(rowShape)
-            .heightIn(min = 48.dp)
+            .heightIn(min = if (compactRows) 52.dp else 62.dp)
             .background(rowBg)
             .then(
                 if (selected) {
@@ -4716,7 +4716,7 @@ internal fun ChatListRow(
                 onClick = onRowClick,
                 onLongClick = onRowLongClick
             )
-            .padding(horizontal = if (selected) 10.dp else 14.dp, vertical = rowVerticalPad),
+            .padding(horizontal = if (selected) 10.dp else 12.dp, vertical = rowVerticalPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (editorialRows) {
@@ -4775,7 +4775,7 @@ internal fun ChatListRow(
             }
         }
 
-        Spacer(modifier = Modifier.width(if (editorialRows) 10.dp else 12.dp))
+        Spacer(modifier = Modifier.width(if (editorialRows) 10.dp else 11.dp))
 
         Column(
             modifier = Modifier.weight(1f),
@@ -4850,7 +4850,7 @@ internal fun ChatListRow(
                 Text(
                     text = com.wa.beastclient.ui.components.formatChatListTime(chat.lastMessageTimestamp, includeSeconds = showSeconds, use24Hour = LocalWuppUse24Hour.current),
                     fontFamily = mono,
-                    fontSize = WuppTextSize.Label,
+                    fontSize = WuppTextSize.Caption,
                     color = if (chat.unreadCount > 0) homeAccent else colors.textSecondary,
                     fontWeight = if (chat.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1
@@ -5014,7 +5014,7 @@ internal fun ChatListRow(
                                 Box(
                                     modifier = Modifier
                                         .animateContentSize()
-                                        .defaultMinSize(minWidth = 21.dp, minHeight = 21.dp)
+                                        .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
                                         .clip(CircleShape)
                                         .background(homeAccent)
                                         .padding(horizontal = 5.dp),

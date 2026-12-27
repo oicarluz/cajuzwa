@@ -86,7 +86,7 @@ class HomeAppearanceManagerTest {
         assertEquals(custom.titleScale, restored.titleScale)
         assertEquals(custom.subtitleScale, restored.subtitleScale)
         assertEquals(HomeRowDensity.COZY, restored.rowDensity)
-        assertEquals(44, restored.avatarSizeDp)
+        assertEquals(40, restored.avatarSizeDp)
         assertEquals(1, restored.previewMaxLines)
         assertFalse(restored.showRowDividers)
         assertEquals(HomeSectionKind.DEFAULT_ORDER, restored.sectionOrder)

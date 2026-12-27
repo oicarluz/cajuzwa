@@ -27,6 +27,22 @@ class CajuzExpressiveThemeTest {
         }
     }
 
+    @Test fun conversationSurfacesRemainMutedAndReadableInEveryTheme() {
+        for (mode in listOf(WuppThemeMode.LIGHT, WuppThemeMode.AMOLED)) {
+            for (accent in WuppAccentColor.carluzChoices) {
+                val c = colorsForTheme(mode, accent)
+                val row = com.wa.beastclient.ui.screens.cajuzConversationListSurface(c)
+                val tab = com.wa.beastclient.ui.screens.cajuzConversationSegmentSurface(c)
+                assertNotEquals(c.appSurface, row)
+                assertNotEquals(row, tab)
+                assertTrue(paletteContrast(c.textPrimary, row) >= 4.5f)
+                assertTrue(paletteContrast(c.textSecondary, row) >= 4.5f)
+                assertTrue(paletteContrast(c.textPrimary, tab) >= 4.5f)
+                assertTrue(paletteContrast(c.accentGreen, c.appSurface) >= 4.5f)
+            }
+        }
+    }
+
     @Test fun groupSenderNamesKeepContrastAcrossAccentsAndThemes() {
         for (mode in listOf(WuppThemeMode.LIGHT, WuppThemeMode.AMOLED)) {
             for (accent in WuppAccentColor.carluzChoices) {

@@ -67,6 +67,7 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
     private fun Theme(content: @Composable () -> Unit) {
         WuppTheme(
             themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
+            accentColor = WuppAccentColor.EMERALD,
             bubbleStyle = WuppBubbleStyle.STACK,
             use24HourFormat = true,
             assetManager = LocalContext.current.assets,
@@ -84,14 +85,14 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
                 name = name, isGroup = group, unreadCount = if (index < 3) index + 1 else 0,
                 lastMessageType = "TEXT", lastMessagePreview = previews[index], lastMessageTimestamp = timestamp - index * 3600_000L)
         }
-        var destination: ConversationDestination? by mutableStateOf(ConversationDestination.All)
+        var destination: ConversationDestination? by mutableStateOf(ConversationDestination.Inbox)
         var searchClicks = 0
         composeRule.setContent {
             Theme {
                 val colors = LocalWaColors.current
                 Column(Modifier.fillMaxSize().background(colors.appSurface).padding(top = 12.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        Text("Conversas", fontSize = 28.sp, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                        Text("Conversas", fontSize = 30.sp, color = colors.textPrimary, modifier = Modifier.weight(1f))
                         CajuzConversationOverflow(listOf(CajuzConversationAction("Arquivadas") {}))
                         Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Person, "Perfil") }

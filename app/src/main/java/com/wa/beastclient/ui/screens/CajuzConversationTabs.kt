@@ -7,6 +7,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -45,6 +46,10 @@ import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.LabelColor
 import com.wa.beastclient.domain.lists.isRemoteChatListId
 import com.wa.beastclient.ui.theme.WuppTextSize
+import com.wa.beastclient.ui.theme.LocalWaColors
+import com.wa.beastclient.ui.theme.WaColors
+import com.wa.beastclient.ui.theme.blendRgb
+import com.wa.beastclient.ui.theme.paletteContrast
 
 @Composable
 internal fun CajuzConversationTabs(
@@ -138,6 +143,15 @@ internal fun CajuzConversationTabs(
     }
 }
 
+/** Muted, near-neutral conversation surfaces; saturated colors are reserved for actions and unread counts. */
+internal fun cajuzConversationListSurface(colors: WaColors): Color =
+    if (colors.isDark) blendRgb(colors.appSurface, colors.textPrimary, 0.075f)
+    else blendRgb(colors.appSurface, colors.textPrimary, 0.045f)
+
+internal fun cajuzConversationSegmentSurface(colors: WaColors): Color =
+    if (colors.isDark) blendRgb(colors.appSurface, colors.accentGreen, 0.19f)
+    else blendRgb(colors.appSurface, colors.accentGreen, 0.17f)
+
 /** The selected segment is a capsule; adjacent unselected segments share smaller inside corners. */
 @Composable
 internal fun CajuzConversationSegment(
@@ -150,28 +164,32 @@ internal fun CajuzConversationSegment(
     labelTint: Color? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val colors = LocalWaColors.current
+    val inactiveSurface = cajuzConversationSegmentSurface(colors)
     val outer = 24.dp
-    val inner by animateDpAsState(if (selected) outer else 6.dp,
+    val inner by animateDpAsState(if (selected) outer else 4.dp,
         animationSpec = if (reducedMotion) snap() else spring(), label = "conversation.segment.corner")
-    val fill by animateColorAsState(if (selected) scheme.primary else scheme.primaryContainer,
+    val fill by animateColorAsState(if (selected) scheme.primary else inactiveSurface,
         animationSpec = if (reducedMotion) snap() else spring(), label = "conversation.segment.fill")
-    val baseText = if (selected) scheme.onPrimary else scheme.onPrimaryContainer
+    val baseText = if (selected) scheme.onPrimary else colors.textPrimary
     val textColor = if (!selected && labelTint != null &&
-        com.wa.beastclient.ui.theme.paletteContrast(labelTint, scheme.primaryContainer) >= 4.5f) labelTint else baseText
+        paletteContrast(labelTint, inactiveSurface) >= 4.5f) labelTint else baseText
     val shape = RoundedCornerShape(
         topStart = if (first) outer else inner, bottomStart = if (first) outer else inner,
         topEnd = if (last) outer else inner, bottomEnd = if (last) outer else inner
     )
-    Row(
-        Modifier.clip(shape).background(fill).then(modifier)
-            .heightIn(min = 44.dp).padding(horizontal = 13.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (selected) Icon(Icons.Rounded.Check, contentDescription = null,
-            tint = textColor, modifier = Modifier.size(16.dp))
-        Text(title, color = textColor, fontSize = WuppTextSize.BodySmall,
-            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 142.dp))
+    Box(modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.padding(vertical = 2.dp).clip(shape).background(fill)
+                .heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (selected) Icon(Icons.Rounded.Check, contentDescription = null,
+                tint = textColor, modifier = Modifier.size(16.dp))
+            Text(title, color = textColor, fontSize = WuppTextSize.BodySmall,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 142.dp))
+        }
     }
 }
