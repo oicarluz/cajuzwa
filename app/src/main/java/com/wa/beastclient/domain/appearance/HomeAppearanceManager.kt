@@ -270,13 +270,13 @@ fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (la
 
 // Apply the same visual defaults on fresh installs, upgrades and settings imports.
 internal fun HomeAppearanceConfig.withCajuzDefaults(): HomeAppearanceConfig = copy(
-    unreadBadgeStyle = HomeBadgeStyle.SOFT_TINT,
+    unreadBadgeStyle = HomeBadgeStyle.SOLID_PILL,
     surfaceTone = HomeSurfaceTone.ELEVATED_CARDS,
     boldUnreadTitles = true,
     layoutPreset = HomeLayoutPreset.IOS_INSPIRED,
     rowDensity = HomeRowDensity.COZY,
-    avatarSizeDp = 54,
-    previewMaxLines = 2,
+    avatarSizeDp = 44,
+    previewMaxLines = 1,
     showRowDividers = false,
     sectionOrder = HomeSectionKind.DEFAULT_ORDER,
     showFilterChips = true,

@@ -1,0 +1,202 @@
+package com.wa.beastclient.ui.screens
+
+import android.app.Application
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.wa.beastclient.data.db.ChatEntity
+import com.wa.beastclient.data.db.MessageEntity
+import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
+import com.wa.beastclient.domain.appearance.withCajuzDefaults
+import com.wa.beastclient.domain.lists.ChatList
+import com.wa.beastclient.ui.components.WuppGlassNavBar
+import com.wa.beastclient.ui.theme.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** No account, network, or personal data. Real production rows, tabs, nav, call group, bubble and composer layout. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class)
+class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private val largeFont: Boolean) {
+    @get:Rule val composeRule = createComposeRule()
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "dark={0}_largeFont={1}")
+        fun modes(): List<Array<Any>> = listOf(arrayOf<Any>(false, false), arrayOf<Any>(true, false), arrayOf<Any>(false, true))
+    }
+    private val modeName get() = if (largeFont) "large_font" else if (dark) "dark" else "light"
+    private val timestamp = System.currentTimeMillis()
+    private fun configure() {
+        RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
+        if (largeFont) RuntimeEnvironment.setFontScale(1.3f)
+    }
+    @Composable
+    private fun Theme(content: @Composable () -> Unit) {
+        WuppTheme(
+            themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
+            bubbleStyle = WuppBubbleStyle.STACK,
+            use24HourFormat = true,
+            assetManager = LocalContext.current.assets,
+            content = content
+        )
+    }
+
+    @Test fun conversationList() {
+        configure()
+        val names = listOf("Marina Campos", "Rafael Mendes", "Trilha do sábado", "Camila Rocha", "Lucas Araújo", "Férias 2027", "Ana Martins", "Família", "Pedro Almeida")
+        val previews = listOf("Te mando as fotos já!", "Fechou! Nos vemos amanhã.", "Levo uns lanches também!", "Que bom! Depois me conta.", "Conseguiu resolver?", "Já comprei as passagens!", "Obrigada pela ajuda!", "Almoço no domingo?", "Até mais!")
+        val rows = names.mapIndexed { index, name ->
+            val group = index in listOf(2, 5, 7)
+            ChatEntity(jid = "${1000 + index}@" + if (group) "g.us" else "s.whatsapp.net",
+                name = name, isGroup = group, unreadCount = if (index < 3) index + 1 else 0,
+                lastMessageType = "TEXT", lastMessagePreview = previews[index], lastMessageTimestamp = timestamp - index * 3600_000L)
+        }
+        var destination: ConversationDestination? by mutableStateOf(ConversationDestination.All)
+        var searchClicks = 0
+        composeRule.setContent {
+            Theme {
+                val colors = LocalWaColors.current
+                Column(Modifier.fillMaxSize().background(colors.appSurface).padding(top = 12.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        Text("Conversas", fontSize = 28.sp, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                        CajuzConversationOverflow(listOf(CajuzConversationAction("Arquivadas") {}))
+                        Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Person, "Perfil") }
+                    }
+                    CajuzConversationHeader(emptyList()) { modifier ->
+                        CajuzConversationTabs(destination, listOf(ChatList("test", "Trabalho e compromissos", emptyList())),
+                            emptyMap(), colors.accentGreen, true, { destination = it }, {}, modifier, onOpenLocked = {})
+                    }
+                    val appearance = HomeAppearanceConfig().withCajuzDefaults()
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                        itemsIndexed(rows, key = { _, chat -> chat.jid }) { index, chat ->
+                            ChatListRow(chat, homeAppearance = appearance, reducedMotion = true,
+                                connectedTop = index > 0, connectedBottom = index < rows.lastIndex,
+                                onAvatarClick = {}, onRowClick = {})
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 8.dp), contentAlignment = Alignment.CenterEnd) {
+                        CajuzHomeSearchFab(colors.accentGreen, true) { searchClicks++ }
+                    }
+                    WuppGlassNavBar(0, 3, {}, includeProfile = false, showLabels = !largeFont)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_conversation_list_$modeName.png")
+        composeRule.onNodeWithText("Marina Campos").assertExists()
+        composeRule.onNodeWithTag("cajuz-conversations-search-fab").performClick()
+        assertEquals(1, searchClicks)
+        composeRule.onNodeWithTag("cajuz-label-strip").assertExists()
+    }
+
+    @Test fun conversationOpen() {
+        configure()
+        val messages = listOf(
+            "Bom dia, Marina!" to true, "Bom dia!" to false, "Oi! Tudo bem?" to false,
+            "Conseguiu ver a programação da viagem?" to false,
+            "Oi, Mari! Vi sim. Ficou ótima!" to true, "A gente pode reservar o passeio." to true,
+            "Perfeito! Vou confirmar com o pessoal." to false, "Combinado! Me manda as fotos depois!" to true,
+            "Te mando as fotos já!" to false
+        )
+        var attachClicks = 0
+        var cameraClicks = 0
+        var voiceCalls = 0
+        var videoCalls = 0
+        composeRule.setContent {
+            Theme {
+                val colors = LocalWaColors.current
+                Column(Modifier.fillMaxSize().background(colors.chatCanvas)) {
+                    Row(Modifier.fillMaxWidth().background(colors.appSurface).padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Voltar")
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center) { Text("M", fontWeight = FontWeight.Bold) }
+                        Column(Modifier.weight(1f)) {
+                            Text("Marina Campos", color = colors.textPrimary, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("Online", color = colors.textSecondary, fontSize = 12.sp)
+                        }
+                        CajuzCallActionGroup(onVideo = { videoCalls++ }, onVoice = { voiceCalls++ })
+                    }
+                    HorizontalDivider(color = colors.divider)
+                    Column(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
+                        Text("Hoje", modifier = Modifier.align(Alignment.CenterHorizontally).background(colors.elevatedBar, CircleShape).padding(10.dp),
+                            color = colors.textSecondary)
+                        val rendered = if (largeFont) messages.take(6) else messages
+                        rendered.forEachIndexed { i, (body, mine) ->
+                            val first = i == 0 || rendered[i-1].second != mine
+                            val last = i == rendered.lastIndex || rendered[i+1].second != mine
+                            MessageBubbleRow(msg = MessageEntity(
+                                id = "fixture-$i", chatJid = "1000@s.whatsapp.net", senderJid = if (mine) "me" else "1000@s.whatsapp.net",
+                                isFromMe = mine, timestamp = timestamp - (rendered.size - i) * 60_000L,
+                                body = body, msgType = "TEXT", deliveryStatus = if (mine) "READ" else "DELIVERED"
+                            ), isGroup = false, showTail = last, isFirstInCluster = first, isLastInCluster = last,
+                                ghostPlayedActive = false, onClickEditBadge = {}, onManualSendPlayedReceipt = {},
+                                onOpenMedia = {}, onRequestDownload = {}, onLongPress = {})
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().background(colors.appSurface)) {
+                        CajuzComposerRow {
+                            CajuzComposerLeadingActions(false, false,
+                                attach = { pos -> Box(Modifier.size(44.dp).then(cajuzActionSurface(pos)).testTag("fixture-attach")
+                                    .clickable { attachClicks++ }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, "Anexar") } },
+                                camera = { pos -> Box(Modifier.size(44.dp).then(cajuzActionSurface(pos)).testTag("fixture-camera")
+                                    .clickable { cameraClicks++ }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PhotoCamera, "Câmera") } })
+                            Box(Modifier.weight(1f).heightIn(min = 48.dp).then(cajuzComposerInputSurface()).testTag("fixture-input")
+                                .padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                                Text("Mensagem", color = colors.textSecondary, fontSize = 16.sp)
+                            }
+                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(17.dp)).background(MaterialTheme.colorScheme.primary)
+                                .testTag("fixture-mic"), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Mic, "Gravar", tint = MaterialTheme.colorScheme.onPrimary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_conversation_open_$modeName.png")
+        val attach = composeRule.onNodeWithTag("fixture-attach").getBoundsInRoot()
+        val camera = composeRule.onNodeWithTag("fixture-camera").getBoundsInRoot()
+        val input = composeRule.onNodeWithTag("fixture-input").getBoundsInRoot()
+        val mic = composeRule.onNodeWithTag("fixture-mic").getBoundsInRoot()
+        assertTrue(attach.right <= camera.left && camera.right <= input.left && input.right <= mic.left)
+        assertTrue(input.right - input.left > 90.dp)
+        composeRule.onNodeWithTag("fixture-attach").performClick()
+        composeRule.onNodeWithTag("fixture-camera").performClick()
+        assertEquals(1, attachClicks)
+        assertEquals(1, cameraClicks)
+    }
+}

@@ -1256,6 +1256,30 @@ fun HomeScreen(
     val selfChatIdentity = remember(bridgeStatus.ownJid, bridgeStatus.ownLid, ownPushName) {
         SelfChatIdentity(bridgeStatus.ownJid, bridgeStatus.ownLid, ownPushName)
     }
+    val allowConversationActions = !syncedLabelsAppLocked
+    val archiveText = stringResource(R.string.home_archived_chats)
+    val favoriteText = stringResource(R.string.ui_home_starred_messages)
+    val offlineText = stringResource(R.string.home_offline_mode)
+    val visibleText = stringResource(R.string.ghost_profile_visible)
+    val ghostText = stringResource(R.string.ghost_profile_ghost)
+    val conversationActions = buildList {
+        if (allowConversationActions) {
+            add(CajuzConversationAction(archiveText) { viewModel.openArchivedScreen(groupFilter = null) })
+            add(CajuzConversationAction(favoriteText, selectedChip == HomeFilterChip.FAVORITES) {
+                communitiesOpen = false
+                if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
+                viewModel.selectFilter(HomeFilterChip.FAVORITES)
+            })
+        }
+        if ((bridgeStatus.isLoggedIn || stealth.offlineMode) && !syncedLabelsAppLocked) {
+            add(CajuzConversationAction(offlineText, switchOn = stealth.offlineMode) {
+                viewModel.toggleOfflineMode()
+            })
+            if (bridgeStatus.isLoggedIn && stealth.ghostProfilesEnabled) add(CajuzConversationAction(
+                if (stealth.ghostProfileVisibleActive) visibleText else ghostText
+            ) { viewModel.switchGhostProfile() })
+        }
+    }
     CompositionLocalProvider(
         LocalHomeWallpaperOn provides homeWallpaperOn,
         LocalUnsavedGroupSenders provides unsavedGroupSenders,
@@ -1594,7 +1618,7 @@ fun HomeScreen(
                             Text(
                                 text = titleText,
                                 color = colors.textPrimary,
-                                fontSize = 30.sp,
+                                fontSize = 28.sp,
                                 fontWeight = FontWeight.Normal,
                                 fontFamily = if (homeAppearance.layoutPreset == HomeLayoutPreset.EDITORIAL) {
                                     androidx.compose.ui.text.font.FontFamily.Serif
@@ -1634,6 +1658,9 @@ fun HomeScreen(
                                         }
                                     }
                                 }
+                                if ((titleTab == 0 || (titleTab == 4 && !stealth.separateGroupsAndChats)) && homeSearchTab == null) {
+                                    CajuzConversationOverflow(conversationActions)
+                                }
                                 if (titleTab != CAJUZ_PROFILE_TAB_ID) {
                                     val profileLabel = stringResource(R.string.cajuz_nav_profile)
                                     IconButton(
@@ -1646,7 +1673,7 @@ fun HomeScreen(
                                                 jid = profileNavJid,
                                                 avatarPath = profileNavAvatar,
                                                 isGroup = false,
-                                                size = 34.dp,
+                                                size = 40.dp,
                                                 hideAvatar = stealth.hideChatProfilePictures
                                             )
                                         } else {
@@ -1970,31 +1997,7 @@ fun HomeScreen(
                                     }
                                 Column(Modifier.fillMaxSize()) {
                                     if (conversationTabs != null) {
-                                        val allowConversationActions = !syncedLabelsAppLocked
-                                        val archiveText = stringResource(R.string.home_archived_chats)
-                                        val favoriteText = stringResource(R.string.ui_home_starred_messages)
-                                        val offlineText = stringResource(R.string.home_offline_mode)
-                                        val visibleText = stringResource(R.string.ghost_profile_visible)
-                                        val ghostText = stringResource(R.string.ghost_profile_ghost)
-                                        val actions = buildList {
-                                            if (allowConversationActions) {
-                                                add(CajuzConversationAction(archiveText) { viewModel.openArchivedScreen(groupFilter = null) })
-                                                add(CajuzConversationAction(favoriteText, selectedChip == HomeFilterChip.FAVORITES) {
-                                                    communitiesOpen = false
-                                                    if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
-                                                    viewModel.selectFilter(HomeFilterChip.FAVORITES)
-                                                })
-                                            }
-                                            if ((bridgeStatus.isLoggedIn || stealth.offlineMode) && !syncedLabelsAppLocked) {
-                                                add(CajuzConversationAction(offlineText, switchOn = stealth.offlineMode) {
-                                                    viewModel.toggleOfflineMode()
-                                                })
-                                                if (bridgeStatus.isLoggedIn && stealth.ghostProfilesEnabled) add(CajuzConversationAction(
-                                                    if (stealth.ghostProfileVisibleActive) visibleText else ghostText
-                                                ) { viewModel.switchGhostProfile() })
-                                            }
-                                        }
-                                        CajuzConversationHeader(actions = actions) { modifier -> conversationTabs(modifier) }
+                                        CajuzConversationHeader(actions = emptyList()) { modifier -> conversationTabs(modifier) }
                                     }
                                     val swipe = pendingSwipe?.takeIf { canSwipe && !isReducedMotion }
                                     val bodyReady = swipe == null || (swipe.destination == conversationTarget &&
@@ -4655,11 +4658,10 @@ internal fun ChatListRow(
             }
         }
     }
+    // Connected list surfaces are intentionally distinct from the page in both modes.
     val cardBaseBg = if (homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) {
-        colors.elevatedBar
-    } else {
-        Color.Transparent
-    }
+        if (colors.isDark) colors.elevatedBar else colors.chatCanvas
+    } else Color.Transparent
     val rowBg by animateColorAsState(
         targetValue = if (selected) colors.pillActiveBg else cardBaseBg,
         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
@@ -4691,7 +4693,7 @@ internal fun ChatListRow(
             .onGloballyPositioned { coords -> onBoundsChanged(coords.boundsInRoot()) }
             .then(if (reducedMotion) Modifier else Modifier.expressivePressScale(rowInteraction, pressedScale = 0.985f))
             .padding(
-                horizontal = if (selected || homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 8.dp else 0.dp,
+                horizontal = if (selected || homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 12.dp else 0.dp,
                 vertical = 1.dp
             )
             .clip(rowShape)
@@ -4798,7 +4800,7 @@ internal fun ChatListRow(
                         fontWeight = when {
                             airyRows -> if (chat.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
                             chat.unreadCount > 0 && homeAppearance.boldUnreadTitles -> FontWeight.Bold
-                            else -> FontWeight.SemiBold
+                            else -> FontWeight.Normal
                         },
                         fontFamily = if (editorialRows) androidx.compose.ui.text.font.FontFamily.Serif else null,
                         fontSize = titleSize,
@@ -4849,7 +4851,9 @@ internal fun ChatListRow(
                     text = com.wa.beastclient.ui.components.formatChatListTime(chat.lastMessageTimestamp, includeSeconds = showSeconds, use24Hour = LocalWuppUse24Hour.current),
                     fontFamily = mono,
                     fontSize = WuppTextSize.Label,
-                    color = if (chat.unreadCount > 0) homeAccent else colors.textSecondary
+                    color = if (chat.unreadCount > 0) homeAccent else colors.textSecondary,
+                    fontWeight = if (chat.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1
                 )
             }
 

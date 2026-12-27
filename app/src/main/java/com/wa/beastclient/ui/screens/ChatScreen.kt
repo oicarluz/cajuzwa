@@ -1968,9 +1968,9 @@ fun ChatScreen(
                     0 -> {
                     WuppGlassTopBar(
                         backdropState = wallpaperBackdropState,
-                        classicMode = stealthConfig.classicFlatLook,
-                        showBottomDivider = false,
-                        height = 56.dp,
+                        classicMode = true,
+                        showBottomDivider = true,
+                        height = 60.dp,
                         leading = {
                             val backInteraction = remember { MutableInteractionSource() }
                             Row(
@@ -1987,7 +1987,7 @@ fun ChatScreen(
                                 horizontalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = appString(R.string.full_screen_status_viewer_back),
                                     tint = colors.textPrimary,
                                     modifier = Modifier.size(28.dp)
@@ -2006,7 +2006,7 @@ fun ChatScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(
                                     start = 6.dp,
-                                    end = if (isChannel) 82.dp else 118.dp
+                                    end = if (isChannel) 82.dp else if (isBotChat) 45.dp else 132.dp
                                 )
                             ) {
                                 Box(
@@ -2283,51 +2283,11 @@ fun ChatScreen(
                                     )
                                 }
                             } else if (!isBotChat) {
-                                // Bots like Meta AI can't take WhatsApp calls, so no call buttons.
-                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                val videoInteraction = remember { MutableInteractionSource() }
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .expressivePressScale(videoInteraction, pressedScale = 0.88f)
-                                        .clip(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 6.dp, bottomEnd = 6.dp))
-                                        .background(colors.pillInactiveBg)
-                                        .clickable(
-                                            interactionSource = videoInteraction,
-                                            indication = null,
-                                            onClick = { initiateCall(true) }
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Videocam,
-                                        contentDescription = appString(R.string.chat_video_call),
-                                        tint = colors.textPrimary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                                val voiceInteraction = remember { MutableInteractionSource() }
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .expressivePressScale(voiceInteraction, pressedScale = 0.88f)
-                                        .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp))
-                                        .background(colors.pillInactiveBg)
-                                        .clickable(
-                                            interactionSource = voiceInteraction,
-                                            indication = null,
-                                            onClick = { initiateCall(false) }
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Call,
-                                        contentDescription = appString(R.string.chat_voice_call),
-                                        tint = colors.textPrimary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                                }
+                                // Keep the two call actions connected, with independent hit targets.
+                                CajuzCallActionGroup(
+                                    onVideo = { initiateCall(true) },
+                                    onVoice = { initiateCall(false) }
+                                )
                             }
                             Box {
                                 val moreInteraction = remember { MutableInteractionSource() }
@@ -2573,7 +2533,7 @@ fun ChatScreen(
                 DoodleBackground(
                     wallpaperUriOverride = effectiveWallpaper.uri,
                     wallpaperDimOverride = effectiveWallpaper.dim,
-                    showDoodleOverride = effectiveWallpaper.showDoodle,
+                    showDoodleOverride = effectiveWallpaper.showDoodle && effectiveWallpaper.uri.isNotBlank(),
                     wallpaperScaleOverride = effectiveWallpaper.scale,
                     wallpaperOffsetXOverride = effectiveWallpaper.offsetXFraction,
                     wallpaperOffsetYOverride = effectiveWallpaper.offsetYFraction,
@@ -4246,28 +4206,22 @@ fun ChatScreen(
                         }
                         WuppGlassBottomBar(
                             backdropState = wallpaperBackdropState,
-                            classicMode = stealthConfig.classicFlatLook,
-                            fadeBottom = !showAttachTray && !showEmojiPicker
+                            classicMode = true,
+                            fadeBottom = false
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.Bottom,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
+                            CajuzComposerRow {
                                 // #483: the attach (+) and camera buttons can trade places, and the
                                 // attach button can move inside the message field.
                                 val swapCameraAndAttach = stealthConfig.composerSwapCameraAndAttach
                                 val attachInsideField = stealthConfig.composerAttachInsideField
                                 // (+) / keyboard toggle for the attachment tray.
-                                val attachButton: @Composable (Modifier, Dp, Dp) -> Unit = { modifier, boxSize, idleIconSize ->
+                                val attachButton: @Composable (Modifier, Dp, Dp, CajuzActionPosition) -> Unit = { modifier, boxSize, idleIconSize, position ->
                                     val attachInteraction = remember { MutableInteractionSource() }
                                     Box(
                                         modifier = modifier
                                             .size(boxSize)
                                             .expressivePressScale(attachInteraction, pressedScale = 0.88f)
-                                            .clip(CircleShape)
+                                            .then(cajuzActionSurface(position, tinted = boxSize >= 44.dp))
                                             .clickable(
                                                 interactionSource = attachInteraction,
                                                 indication = null
@@ -4294,13 +4248,13 @@ fun ChatScreen(
                                     }
                                 }
                                 // Camera: tap for a photo, hold for a video.
-                                val cameraButton: @Composable (Modifier) -> Unit = { modifier ->
+                                val cameraButton: @Composable (Modifier, CajuzActionPosition) -> Unit = { modifier, position ->
                                     val camInteraction = remember { MutableInteractionSource() }
                                     Box(
                                         modifier = modifier
-                                            .size(38.dp)
+                                            .size(44.dp)
                                             .expressivePressScale(camInteraction, pressedScale = 0.88f)
-                                            .clip(CircleShape)
+                                            .then(cajuzActionSurface(position))
                                             .combinedClickable(
                                                 interactionSource = camInteraction,
                                                 indication = null,
@@ -4318,21 +4272,17 @@ fun ChatScreen(
                                     }
                                 }
 
-                                // Far left: (+) by default, the camera when swapped, nothing when (+) is inside the field.
-                                when {
-                                    swapCameraAndAttach -> cameraButton(Modifier.padding(bottom = 1.dp))
-                                    !attachInsideField -> attachButton(Modifier.padding(bottom = 1.dp), 38.dp, 28.dp)
-                                }
+                                // A stable leading group keeps attachments reachable even while typing.
+                                CajuzComposerLeadingActions(
+                                    attachInsideField = attachInsideField,
+                                    swap = swapCameraAndAttach,
+                                    attach = { position -> attachButton(Modifier, 44.dp, 26.dp, position) },
+                                    camera = { position -> cameraButton(Modifier, position) }
+                                )
 
                                 // Middle: Smooth Borderless Pill Input (Embedded Quoted Reply + Message + Folded Sticker Icon)
-                                val pillShape = RoundedCornerShape(if (replyTarget != null) 24.dp else 28.dp)
-                                // Nearly solid so messages scrolling behind the bar don't show through the text.
-                                val pillBg = colors.elevatedBar
                                 Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(pillShape)
-                                        .background(pillBg)
+                                    modifier = Modifier.weight(1f).then(cajuzComposerInputSurface(replyTarget != null))
                                 ) {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         // Embedded Quoted Reply Preview inside top of capsule
@@ -4455,7 +4405,7 @@ fun ChatScreen(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .heightIn(min = 40.dp)
+                                                .heightIn(min = 48.dp)
                                                 .padding(start = 14.dp, end = 5.dp, top = 2.dp, bottom = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
@@ -4564,7 +4514,7 @@ fun ChatScreen(
                                                 }
                                             }
                                             if (attachInsideField) {
-                                                attachButton(Modifier, 34.dp, 22.dp)
+                                                attachButton(Modifier, 34.dp, 22.dp, CajuzActionPosition.Single)
                                             }
                                             IconButton(
                                                 enabled = canSendOutbound,
@@ -4620,17 +4570,18 @@ fun ChatScreen(
                                     if (typing) {
                                         val sendInteraction = remember { MutableInteractionSource() }
                                         val sendPressed by sendInteraction.collectIsPressedAsState()
-                                        val sendMorphShape = com.wa.beastclient.ui.components.rememberFabMorphShape(
-                                            active = sendPressed,
-                                            endPolygon = androidx.compose.material3.MaterialShapes.SoftBurst
+                                        val sendMorphRadius by androidx.compose.animation.core.animateDpAsState(
+                                            if (sendPressed) 24.dp else 17.dp,
+                                            animationSpec = androidx.compose.animation.core.spring(), label = "composer.send.corner"
                                         )
+                                        val sendMorphShape = RoundedCornerShape(sendMorphRadius)
                                         Box(
                                             modifier = Modifier
                                                 .padding(bottom = 1.dp)
-                                                .size(38.dp)
+                                                .size(48.dp)
                                                 .expressivePressScale(sendInteraction, pressedScale = 0.88f)
                                                 .clip(sendMorphShape)
-                                                .background(if (canSendOutbound) colors.brightGreen else colors.textSecondary)
+                                                .background(if (canSendOutbound) MaterialTheme.colorScheme.primary else colors.pillInactiveBg)
                                                 .combinedClickable(
                                                     enabled = canSendOutbound,
                                                     interactionSource = sendInteraction,
@@ -4672,8 +4623,8 @@ fun ChatScreen(
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Rounded.Send,
                                                 contentDescription = appString(R.string.chat_sticker_send),
-                                                tint = if (canSendOutbound) colors.brightGreen.contrastingContentColor() else Color.White,
-                                                modifier = Modifier.size(18.dp)
+                                                tint = if (canSendOutbound) MaterialTheme.colorScheme.onPrimary else colors.textSecondary,
+                                                modifier = Modifier.size(22.dp)
                                             )
                                         }
                                     } else {
@@ -4682,17 +4633,13 @@ fun ChatScreen(
                                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                                             modifier = Modifier.padding(bottom = 1.dp)
                                         ) {
-                                            // Next to the mic: the camera by default, (+) when swapped.
-                                            when {
-                                                !swapCameraAndAttach -> cameraButton(Modifier)
-                                                !attachInsideField -> attachButton(Modifier, 38.dp, 28.dp)
-                                            }
                                             val micInteraction = remember { MutableInteractionSource() }
                                             Box(
                                                 modifier = Modifier
-                                                    .size(38.dp)
+                                                    .size(48.dp)
                                                     .expressivePressScale(micInteraction, pressedScale = 0.88f)
-                                                    .clip(CircleShape)
+                                                    .clip(RoundedCornerShape(17.dp))
+                                                    .background(if (canSendOutbound) MaterialTheme.colorScheme.primary else colors.pillInactiveBg)
                                                     .combinedClickable(
                                                         enabled = canSendOutbound,
                                                         interactionSource = micInteraction,
@@ -4724,7 +4671,7 @@ fun ChatScreen(
                                                 Icon(
                                                     imageVector = Icons.Rounded.Mic,
                                                     contentDescription = appString(R.string.chat_record_voice_note),
-                                                    tint = if (canSendOutbound) colors.textPrimary else colors.textSecondary,
+                                                    tint = if (canSendOutbound) MaterialTheme.colorScheme.onPrimary else colors.textSecondary,
                                                     modifier = Modifier.size(24.dp)
                                                 )
                                             }
@@ -4743,10 +4690,10 @@ fun ChatScreen(
                     enter = fadeIn(trayMotion.fastEffectsSpec()) + expandVertically(trayMotion.fastSpatialSpec()),
                     exit = fadeOut(trayMotion.fastEffectsSpec()) + shrinkVertically(trayMotion.fastSpatialSpec())
                 ) {
-                    val sheetBg = if (colors.isDark) Color(0xFF0A0C0E) else colors.appSurface
-                    val tileBg = if (colors.isDark) Color(0xFF161A1D) else Color(0xFFF0F3F6)
-                    val tileBorder = if (colors.isDark) Color(0xFF23282D) else Color(0xFFE1E6EB)
-                    val labelColor = if (colors.isDark) Color(0xFFB8C0C7) else colors.textSecondary
+                    val sheetBg = colors.appSurface
+                    val tileBg = colors.elevatedBar
+                    val tileBorder = colors.divider
+                    val labelColor = colors.textSecondary
 
                     Column(
                         modifier = Modifier
@@ -6803,7 +6750,7 @@ private fun ActionSheetRow(
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MessageBubbleRow(
+internal fun MessageBubbleRow(
     msg: MessageEntity,
     isGroup: Boolean,
     isChannel: Boolean = false,
@@ -9340,7 +9287,7 @@ private fun formatVideoDuration(seconds: Int): String {
     return String.format(Locale.US, "%d:%02d", mins, rem)
 }
 
-private data class SenderDisplayInfo(
+internal data class SenderDisplayInfo(
     val primary: String,
     val secondaryPhone: String = "",
     val keyForColor: String = primary

@@ -1,0 +1,98 @@
+package com.wa.beastclient.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.wa.beastclient.R
+import com.wa.beastclient.ui.components.expressivePressScale
+
+internal enum class CajuzActionPosition { First, Last, Single }
+
+/** Geometry shared by the real call and composer controls; logical corners also work in RTL. */
+internal fun cajuzActionShape(position: CajuzActionPosition) = when (position) {
+    CajuzActionPosition.First -> RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 5.dp, bottomEnd = 5.dp)
+    CajuzActionPosition.Last -> RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, topEnd = 22.dp, bottomEnd = 22.dp)
+    CajuzActionPosition.Single -> RoundedCornerShape(22.dp)
+}
+
+@Composable
+internal fun cajuzActionSurface(position: CajuzActionPosition, tinted: Boolean = true): Modifier {
+    val shape = cajuzActionShape(position)
+    return Modifier.clip(shape).then(if (tinted) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
+}
+
+@Composable
+internal fun CajuzCallActionGroup(onVideo: () -> Unit, onVoice: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        val scheme = MaterialTheme.colorScheme
+        listOf(
+            Triple(Icons.Rounded.Videocam, R.string.chat_video_call, onVideo),
+            Triple(Icons.Rounded.Call, R.string.chat_voice_call, onVoice)
+        ).forEachIndexed { index, (icon, label, action) ->
+            val interaction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier.size(42.dp, 44.dp)
+                    .expressivePressScale(interaction, pressedScale = 0.88f)
+                    .then(cajuzActionSurface(if (index == 0) CajuzActionPosition.First else CajuzActionPosition.Last))
+                    .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = action),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, stringResource(label), tint = scheme.onPrimaryContainer, modifier = Modifier.size(23.dp))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CajuzComposerLeadingActions(
+    attachInsideField: Boolean,
+    swap: Boolean,
+    attach: @Composable (CajuzActionPosition) -> Unit,
+    camera: @Composable (CajuzActionPosition) -> Unit
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        when {
+            attachInsideField -> camera(CajuzActionPosition.Single)
+            swap -> { camera(CajuzActionPosition.First); attach(CajuzActionPosition.Last) }
+            else -> { attach(CajuzActionPosition.First); camera(CajuzActionPosition.Last) }
+        }
+    }
+}
+
+@Composable
+internal fun CajuzComposerRow(content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        content = content
+    )
+}
+
+@Composable
+internal fun cajuzComposerInputSurface(quoted: Boolean = false): Modifier {
+    val colors = com.wa.beastclient.ui.theme.LocalWaColors.current
+    return Modifier.clip(RoundedCornerShape(if (quoted) 24.dp else 28.dp))
+        .background(if (colors.isDark) colors.elevatedBar else colors.incomingBubble)
+}
