@@ -151,7 +151,7 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxSize().testTag("conversation-swipe-body")
                         .swipeHomeSections(true) { step ->
-                            conversationFeedSwipeTarget(page, step)?.let { page = it }
+                            conversationFeedSwipeTarget(page, step, ConversationDestination.Inbox)?.let { page = it }
                         }) { Text(if (page == 0) "Conversas" else "Feed") }
                     Text("Navegação: ${conversationModuleTab(page)}")
                 }
