@@ -42,6 +42,7 @@ class SocialDriveContractTest {
         for(type in listOf("anyone","domain","group"))
             assertNull(SocialDriveContract.parseCircle(folder(),listOf(owner,permission(type,"reader","two"))))
         assertNull(SocialDriveContract.parseCircle(folder(),emptyList()))
+        assertNull(SocialDriveContract.parseCircle(folder(),listOf(owner,permission(role="writer",id="two"))))
         assertNull(SocialDriveContract.parseCircle(folder(),listOf(permission(role="reader"))))
         assertNull(SocialDriveContract.parseCircle(folder().put("trashed",true),listOf(owner)))
         assertNull(SocialDriveContract.parseCircle(folder().put("appProperties",JSONObject()),listOf(owner)))

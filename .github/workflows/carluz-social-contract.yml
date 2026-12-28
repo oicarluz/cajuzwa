@@ -1,9 +1,6 @@
 name: Test Carluz Social foundation
 on:
   workflow_dispatch:
-  push:
-    branches: [feature/social-drive-foundation]
-    paths: ["app/src/**", ".github/workflows/carluz-social-contract.yml"]
 permissions:
   contents: read
 concurrency:

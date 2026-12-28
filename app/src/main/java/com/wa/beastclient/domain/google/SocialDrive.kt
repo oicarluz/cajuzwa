@@ -49,7 +49,7 @@ internal object SocialDriveContract {
         val active = permissions.filterNot { it.optBoolean("deleted") }
         return active.isNotEmpty() && active.count { it.optString("role") == "owner" } == 1 &&
             active.all { it.optString("type") == "user" &&
-                it.optString("role") in setOf("owner","reader","commenter","writer") &&
+                it.optString("role") in setOf("owner","reader","commenter") &&
                 isId(it.optString("id")) }
     }
     fun parseCircle(file: JSONObject, permissions: List<JSONObject>): SocialCircle? {
@@ -161,7 +161,7 @@ internal class SocialDriveTransport(
     /** Only call following explicit user creation; persist this reservation to retry the same ID. */
     suspend fun createCircle(fileId: String, circleId: String, name: String): SocialCircle {
         require(SocialDriveContract.isId(fileId) && SocialDriveContract.isCircleId(circleId) && SocialDriveContract.validName(name))
-        val body = JSONObject().put("id",fileId).put("name",name).put("mimeType",SocialDriveContract.FOLDER)
+        val body = JSONObject().put("id",fileId).put("name",name).put("mimeType",SocialDriveContract.FOLDER).put("writersCanShare",false)
             .put("appProperties",SocialDriveContract.marker(circleId,"circle"))
         request(files,mapOf("fields" to "id"),body,allowConflict=true)
         return openCircle(fileId).also { check(it.circleId == circleId && it.name == name && it.owned) }

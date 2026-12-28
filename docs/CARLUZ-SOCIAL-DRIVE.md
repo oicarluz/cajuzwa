@@ -22,3 +22,5 @@ O módulo se chama Social. Um círculo privado por convite é o primeiro caso de
 
 ## Homologação piloto Android
 - Acesse Feed pela Entrada → ícone Social. Conectar Social solicita apenas drive.file e identidade; o Google subject deve coincidir com o perfil pessoal ou estar explicitamente vinculado no primeiro acesso. Crie um espaço e adicione um arquivo pelo seletor; a confirmação nomeia o espaço e informa que seus convidados poderão ver o arquivo. Upload usa ID reservado, verificação SHA-256 remota e não retenta com ID novo. O limite piloto é 32 MiB, sem upload automático. Lista e aberturas protegidas por ACL e refresh; abertura de arquivo/gerenciar acesso ocorre no Google Drive oficial. Sem dados criados durante CI; convidado, Picker e armazenamento real ainda exigem homologação em contas autorizadas. MVP não permite contribuição de convidados na raiz.
+
+- O piloto valida somente ACLs owner/reader/commenter; se alguém ganhar permissão de editor, a raiz ou arquivo afetado não aparece no Social até a ACL voltar ao modo de leitura. A contribuição isolada por membro virá depois. Nenhum convite real é enviado pelo app nesta versão.

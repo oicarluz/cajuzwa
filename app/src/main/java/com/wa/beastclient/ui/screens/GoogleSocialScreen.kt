@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -186,6 +187,7 @@ internal fun GoogleSocialScreen(account:String,generation:Long,bottom:Dp,onBack:
                 }
             }
         }
+        BackHandler { if(!busy){if(circle!=null){circle=null;assets=emptyList();upload=null}else onBack()} }
         Column(Modifier.fillMaxSize().padding(bottom=bottom).testTag("social-screen")){
             Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick={if(circle!=null){circle=null;assets=emptyList();upload=null}else onBack()},enabled=!busy){

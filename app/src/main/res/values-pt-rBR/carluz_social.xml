@@ -2,7 +2,7 @@
 <resources>
     <string name="carluz_social_title">Social</string>
     <string name="carluz_social_back">Voltar</string>
-    <string name="carluz_social_manage_access">Gerenciar acesso no Google Drive</string>
+    <string name="carluz_social_manage_access">Gerenciar convidados (leitura) no Google Drive</string>
     <string name="carluz_social_refresh">Atualizar</string>
     <string name="carluz_social_create">Criar espaço</string>
     <string name="carluz_social_name">Nome</string>

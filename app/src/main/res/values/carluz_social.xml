@@ -2,7 +2,7 @@
 <resources>
     <string name="carluz_social_title">Social</string>
     <string name="carluz_social_back">Back</string>
-    <string name="carluz_social_manage_access">Manage access in Google Drive</string>
+    <string name="carluz_social_manage_access">Manage read-only guests in Google Drive</string>
     <string name="carluz_social_refresh">Refresh</string>
     <string name="carluz_social_create">Create space</string>
     <string name="carluz_social_name">Name</string>
