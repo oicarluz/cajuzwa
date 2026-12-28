@@ -218,7 +218,7 @@ internal fun SocialProfileContent(posts:List<SocialRevision>,profile:SocialProfi
                                   bottom:Dp,allowed:Boolean,onOpen:(SocialRevision)->Unit,onNew:()->Unit,onEdit:()->Unit,
                                   conflictCount:Int=0,onConflicts:()->Unit={}) {
     val colors=LocalWaColors.current
-    LazyVerticalGrid(columns=GridCells.Fixed(3),modifier=Modifier.fillMaxSize().testTag("social-profile-grid"),
+    LazyVerticalGrid(columns=GridCells.Fixed(3),modifier=Modifier.fillMaxSize().background(LocalWaColors.current.appSurface).testTag("social-profile-grid"),
         contentPadding=PaddingValues(start=4.dp,end=4.dp,bottom=bottom+8.dp),
         horizontalArrangement=Arrangement.spacedBy(3.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
         item(span={GridItemSpan(maxLineSpan)}){
@@ -273,7 +273,7 @@ internal fun SocialPostEditorContent(d:SocialPostDraft,bottom:Dp,busy:Boolean,er
     var discard by remember{mutableStateOf(false)}
     val enabled=!busy&&!d.frozen
     val valid=d.caption.isNotBlank()||d.existing.isNotEmpty()||d.picks.isNotEmpty()
-    Column(Modifier.fillMaxSize().padding(bottom=bottom).testTag("social-composer")){
+    Column(Modifier.fillMaxSize().background(LocalWaColors.current.appSurface).padding(bottom=bottom).testTag("social-composer")){
         SocialHeader(stringResource(if(d.prior==null)R.string.carluz_social_new else R.string.carluz_social_edit),onBack){
             Button(onClick=onPublish,enabled=!busy&&valid,modifier=Modifier.padding(end=8.dp).testTag("social-publish")){
                 Text(stringResource(if(d.frozen)R.string.carluz_social_retry else R.string.carluz_social_publish))
@@ -329,7 +329,7 @@ internal fun SocialPostEditorContent(d:SocialPostDraft,bottom:Dp,busy:Boolean,er
 internal fun SocialPostEditor(state:SocialPostsState,connect:()->Unit,bottom:Dp,onBack:()->Unit,onDone:()->Unit){
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){state.addPicks(it)}
     BackHandler{if(!state.busy)onBack()}
-    if(state.access==null){Column{SocialHeader(stringResource(R.string.carluz_social_new),onBack);SocialConnectNotice(state,connect)};return}
+    if(state.access==null){Column(Modifier.fillMaxSize().background(LocalWaColors.current.appSurface)){SocialHeader(stringResource(R.string.carluz_social_new),onBack);SocialConnectNotice(state,connect)};return}
     val draft=state.draft?:return
     SocialPostEditorContent(draft,bottom,state.busy||state.refreshing,state.error,state::media,onBack,{state.publish(onDone)},{picker.launch(it)},{state.discardDraft();onBack()})
 }
@@ -339,7 +339,7 @@ internal fun SocialProfileEditor(state:SocialPostsState,bottom:Dp,onBack:()->Uni
     val draft=state.profileDraft?:return
     BackHandler{if(!state.busy)onBack()}
     val enabled=!state.busy&&!state.refreshing&&!draft.frozen
-    Column(Modifier.fillMaxSize().padding(bottom=bottom)){
+    Column(Modifier.fillMaxSize().background(LocalWaColors.current.appSurface).padding(bottom=bottom)){
         SocialHeader(stringResource(R.string.carluz_social_edit_profile),onBack){
             Button(onClick={state.saveProfile(onDone)},enabled=!state.busy&&!state.refreshing&&draft.name.isNotBlank()){Text(stringResource(if(draft.frozen)R.string.carluz_social_retry else R.string.carluz_social_save))}
         }
@@ -362,7 +362,7 @@ internal fun SocialProfileScreen(state:SocialPostsState,connect:()->Unit,bottom:
                                  onEdit:()->Unit,onOpen:(SocialRevision)->Unit,allowed:Boolean){
     var showConflicts by remember{mutableStateOf(false)}
     BackHandler{onBack()}
-    Column(Modifier.fillMaxSize()){
+    Column(Modifier.fillMaxSize().background(LocalWaColors.current.appSurface)){
         SocialHeader(stringResource(R.string.carluz_social_profile),onBack){
             if(state.access!=null){
                 IconButton(onClick=state::refreshNow,enabled=!state.refreshing&&!state.busy){Icon(Icons.Rounded.Refresh,stringResource(R.string.carluz_social_refresh))}
@@ -395,7 +395,7 @@ internal fun SocialProfileScreen(state:SocialPostsState,connect:()->Unit,bottom:
 internal fun SocialDetailScreen(post:SocialRevision,state:SocialPostsState,bottom:Dp,onBack:()->Unit,onProfile:()->Unit,
                                 onEdit:()->Unit,onDelete:()->Unit,onDocument:(SocialPostAttachment)->Unit){
     BackHandler{onBack()}
-    Column(Modifier.fillMaxSize()){
+    Column(Modifier.fillMaxSize().background(LocalWaColors.current.appSurface)){
         SocialHeader(stringResource(R.string.carluz_social_publication),onBack)
         LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=bottom)){
             item{CajuzSocialPostCard(post,state.profile?.profile,state::media,true,true,onProfile,{},onEdit,onDelete,onDocument,fit=true)}

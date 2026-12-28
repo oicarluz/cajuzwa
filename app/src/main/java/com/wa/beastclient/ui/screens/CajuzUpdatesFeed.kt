@@ -287,7 +287,7 @@ internal fun CajuzUpdatesFeed(
     val activeKey = candidate.takeIf { autoPlayback }
     val busy = posts.any { it.mediaId() in downloadingIds }
     val downloadKey = downloadCandidate.takeIf { feedActive && downloadConnected && networkAllowed && preferences.autoDownload && !busy }
-    Column(Modifier.fillMaxSize().testTag("carluz-updates-feed")) {
+    Column(Modifier.fillMaxSize().background(colors.appSurface).testTag("carluz-updates-feed")) {
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()
             .testTag("carluz-feed-list"),
             contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 10.dp)) {

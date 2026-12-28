@@ -2,6 +2,7 @@ package com.wa.beastclient.ui.screens
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Color
@@ -48,6 +49,15 @@ class CajuzSocialScreenshotTest(private val dark:Boolean){
         RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
         com.wa.beastclient.core.i18n.AppStrings.init(RuntimeEnvironment.getApplication())
     }
+    private fun captureChecked(name:String){
+        val path="build/outputs/roborazzi/cajuz_social_${name}_${if(dark)"dark" else "light"}.png"
+        composeRule.onRoot().captureRoboImage(path)
+        if(dark){
+            val bitmap=requireNotNull(BitmapFactory.decodeFile(path))
+            val pixel=bitmap.getPixel(bitmap.width-3,bitmap.height-3)
+            assertTrue("Dark $name must not have a light base surface",Color.red(pixel)+Color.green(pixel)+Color.blue(pixel)<360)
+        }
+    }
     private fun photo():Pair<SocialPostAttachment,File>{
         val f=File(RuntimeEnvironment.getApplication().cacheDir,"social_fixture.png")
         val bitmap=Bitmap.createBitmap(300,400,Bitmap.Config.ARGB_8888)
@@ -79,7 +89,7 @@ class CajuzSocialScreenshotTest(private val dark:Boolean){
         assertEquals(bounds[0].top,bounds[1].top);assertEquals(bounds[1].top,bounds[2].top)
         assertTrue(bounds[0].left<bounds[1].left&&bounds[1].left<bounds[2].left)
         composeRule.onNodeWithText("Só você").assertExists()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_social_profile_${if(dark)"dark" else "light"}.png")
+        captureChecked("profile")
         composeRule.onNodeWithTag("social-tile-${posts[0].entityId}").performClick()
         assertEquals(posts[0].entityId,opened)
     }
@@ -102,7 +112,7 @@ class CajuzSocialScreenshotTest(private val dark:Boolean){
         composeRule.onNodeWithTag("feed-social-create").performClick();assertEquals(1,creates)
         composeRule.onNodeWithTag("social-post-${personal.entityId}",useUnmergedTree=true).assertExists()
         composeRule.onNodeWithText("Só você").assertExists()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_social_feed_${if(dark)"dark" else "light"}.png")
+        captureChecked("feed")
         composeRule.onNodeWithTag("social-post-menu-${personal.entityId}").performClick()
         composeRule.onNodeWithText("Editar publicação").performClick()
         assertEquals(1,edits);assertEquals(0,channelOpens)
@@ -137,6 +147,6 @@ class CajuzSocialScreenshotTest(private val dark:Boolean){
         assertEquals("image/*",chosen)
         composeRule.onNodeWithTag("social-publish").performClick()
         assertEquals("Minha memória",saved)
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_social_editor_${if(dark)"dark" else "light"}.png")
+        captureChecked("editor")
     }
 }
