@@ -72,7 +72,7 @@ class CajuzSocialScreenshotTest(private val dark:Boolean){
             }
         }
         val bounds=posts.map{composeRule.onNodeWithTag("social-tile-${it.entityId}",useUnmergedTree=true).getBoundsInRoot()}
-        for(b in bounds)assertTrue(kotlin.math.abs(b.width.value/b.height.value-0.75f)<0.02f)
+        for(b in bounds)assertTrue(kotlin.math.abs((b.right-b.left).value/(b.bottom-b.top).value-0.75f)<0.02f)
         assertEquals(bounds[0].top,bounds[1].top);assertEquals(bounds[1].top,bounds[2].top)
         assertTrue(bounds[0].left<bounds[1].left&&bounds[1].left<bounds[2].left)
         composeRule.onNodeWithText("Só você").assertExists()

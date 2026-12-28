@@ -1,3 +1,4 @@
+import {revision,heads} from './social-post-wire.mjs';
 // Dedicated normal-Drive namespace. Do not use appData or a whole-Drive scope.
 export const SOCIAL_SCOPE='https://www.googleapis.com/auth/drive.file';
 export const MAX_SOCIAL_UPLOAD=32*1024*1024;
@@ -12,18 +13,19 @@ const active=acl=>acl.filter(p=>p.deleted!==true);
 export function privateAcl(acl) {
   return Array.isArray(acl)&&active(acl).length===1&&active(acl).every(p=>p.type==='user'&&p.role==='owner'&&validId(p.id));
 }
-export function marker(circle,kind){assert(validCircle(circle)&&['circle','asset'].includes(kind));return {carluzSocialSchema:'1',carluzSocialCircle:circle,carluzSocialKind:kind};}
+export function marker(circle,kind){assert(validCircle(circle)&&['circle','asset','revision'].includes(kind));return {carluzSocialSchema:'1',carluzSocialCircle:circle,carluzSocialKind:kind};}
 const ownsMarker=(f,circle,kind)=>validCircle(circle)&&f.appProperties?.carluzSocialSchema==='1'&&f.appProperties?.carluzSocialCircle===circle&&f.appProperties?.carluzSocialKind===kind;
 export function parseCircle(f,acl){
   const id=f?.appProperties?.carluzSocialCircle;
   if(!f||!validId(f.id)||!validName(f.name)||f.trashed!==false||f.mimeType!==folder||!ownsMarker(f,id,'circle')||!privateAcl(acl)||f.ownedByMe!==true)return null;
-  return {fileId:f.id,circleId:id,name:f.name,canAdd:f.capabilities?.canAddChildren===true,owned:true};
+  return {fileId:f.id,circleId:id,name:f.name,canAdd:f.capabilities?.canAddChildren===true,owned:true,postRoot:f.appProperties?.carluzSocialRole==='posts'};
 }
 const ids=acl=>new Set(active(acl).map(p=>p.id));
 const sameIds=(a,b)=>a.size===b.size&&[...a].every(id=>b.has(id));
-export function parseAsset(f,circle,acl,audience){
+export function parseAsset(f,circle,acl,audience,kind='asset'){
+  if(!['asset','revision'].includes(kind))return null;
   if(!f||!validId(f.id)||!validName(f.name)||f.trashed!==false||!validMime(f.mimeType)||f.parents?.length!==1||f.parents[0]!==circle.fileId||
-    !ownsMarker(f,circle.circleId,'asset')||!privateAcl(acl)||f.ownedByMe!==true||![...ids(acl)].every(id=>audience.has(id)))return null;
+    !ownsMarker(f,circle.circleId,kind)||!privateAcl(acl)||f.ownedByMe!==true||![...ids(acl)].every(id=>audience.has(id)))return null;
   const size=Number(f.size);
   return {fileId:f.id,name:f.name,mimeType:f.mimeType,size:f.size===undefined||!Number.isSafeInteger(size)||size<0?null:size};
 }
@@ -56,7 +58,7 @@ export function socialStorage(api){
     const f=await metadata(id);assert(f.id===id);
     const row=parseCircle(f,await permissions(id));assert(row);return row;
   }
-  const expectedCircle=async circle=>{assert(circle&&validCircle(circle.circleId));const live=await openCircle(circle.fileId);assert(live.circleId===circle.circleId);return live;};
+  const expectedCircle=async circle=>{assert(circle&&validCircle(circle.circleId));const live=await openCircle(circle.fileId);assert(live.circleId===circle.circleId&&live.postRoot===Boolean(circle.postRoot));return live;};
   async function listCircles(){
     const rows=await pages('/drive/v3/files',{spaces:'drive',q:rootQuery,pageSize:100,fields:'nextPageToken,files(id)',orderBy:'name'},'files');
     const verified=[];
@@ -67,19 +69,19 @@ export function socialStorage(api){
     const result=await api('/drive/v3/files/generateIds',{query:{space:'drive',count:1,type:'files'}});
     const id=result?.ids?.[0];assert(validId(id));return id;
   }
-  async function createCircle({fileId,circleId,name}){
+  async function createCircle({fileId,circleId,name,postRoot=false}){
     assert(validId(fileId)&&validCircle(circleId)&&validName(name));
-    try{await api('/drive/v3/files',{method:'POST',query:{fields:'id'},body:{id:fileId,name,mimeType:folder,writersCanShare:false,appProperties:marker(circleId,'circle')}})}
+    try{await api('/drive/v3/files',{method:'POST',query:{fields:'id'},body:{id:fileId,name,mimeType:folder,writersCanShare:false,appProperties:{...marker(circleId,'circle'),...(postRoot?{carluzSocialRole:'posts'}:{})}}})}
     catch(e){if(e.code!==409)throw e;}
     const result=await openCircle(fileId);
-    assert(result.circleId===circleId&&result.name===name&&result.owned);
+    assert(result.circleId===circleId&&result.name===name&&result.owned&&result.postRoot===postRoot);
     return result;
   }
-  async function checkedAsset(circle,id){
+  async function checkedAsset(circle,id,kind='asset'){
     const live=await expectedCircle(circle),acl=await permissions(live.fileId);assert(privateAcl(acl));
     const audience=ids(acl),f=await metadata(id);
     assert(f.id===id);
-    const item=parseAsset(f,live,await permissions(id),audience);assert(item);
+    const item=parseAsset(f,live,await permissions(id),audience,kind);assert(item);
     const latest=await permissions(live.fileId);assert(privateAcl(latest)&&sameIds(ids(latest),audience));
     return {item,remote:f};
   }
@@ -92,18 +94,79 @@ export function socialStorage(api){
     await expectedCircle(circle);const latest=await permissions(live.fileId);assert(privateAcl(latest)&&sameIds(ids(latest),audience));
     return result;
   }
-  async function uploadAsset({circle,fileId,name,mime,bytes}){
+  async function uploadFile({circle,fileId,name,mime,bytes},kind='asset'){
     assert(validId(fileId)&&validName(name)&&validMime(mime)&&bytes instanceof Uint8Array&&bytes.length>0&&bytes.length<=MAX_SOCIAL_UPLOAD);
     const live=await expectedCircle(circle);assert(live.owned&&live.canAdd);
+    assert(kind==='asset'||kind==='revision'&&live.postRoot&&mime==='application/json'&&bytes.length<=65536);
     const hash=await checksum(bytes);
-    const metadata={id:fileId,name,mimeType:mime,parents:[live.fileId],appProperties:marker(live.circleId,'asset')};
+    const metadata={id:fileId,name,mimeType:mime,parents:[live.fileId],appProperties:marker(live.circleId,kind)};
     const boundary='carluz_'+crypto.randomUUID();
     const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=utf-8\r\n\r\n',JSON.stringify(metadata),'\r\n--'+boundary+'\r\nContent-Type: '+mime+'\r\n\r\n',bytes,'\r\n--'+boundary+'--\r\n'],{type:'multipart/related; boundary='+boundary});
     try{await api('/upload/drive/v3/files',{method:'POST',query:{uploadType:'multipart',fields:'id'},headers:{'Content-Type':body.type},multipart:true,body})}
     catch(e){if(e.code!==409)throw e;}
-    const {item,remote}=await checkedAsset(live,fileId);
+    const {item,remote}=await checkedAsset(live,fileId,kind);
     assert(item.name===name&&item.mimeType===mime&&item.size===bytes.length&&remote.sha256Checksum===hash,'O arquivo remoto não corresponde ao envio.');
     return item;
   }
-  return {listCircles,openCircle,reserve,createCircle,listAssets,uploadAsset,verifyAsset:async(circle,id)=>(await checkedAsset(circle,id)).item};
+  async function postRoots(){
+    const q=rootQuery+" and appProperties has { key='carluzSocialRole' and value='posts' }";
+    const rows=await pages('/drive/v3/files',{q,spaces:'drive',pageSize:100,fields:'nextPageToken,files(id)'},'files');
+    const roots=[];
+    for(const row of rows){const root=await openCircle(row.id);assert(root.postRoot);roots.push(root);}
+    return roots.sort((a,b)=>a.fileId<b.fileId?-1:a.fileId>b.fileId?1:0);
+  }
+  async function verifiedBinary(root,id,kind,limit,expectedSha,expectedSize){
+    assert(root.postRoot);
+    const {item,remote}=await checkedAsset(root,id,kind);
+    const size=item.size,hash=remote.sha256Checksum;
+    assert(Number.isSafeInteger(size)&&size>0&&size<=limit&&/^[a-f0-9]{64}$/.test(hash));
+    if(expectedSha!==undefined)assert(hash===expectedSha);
+    if(expectedSize!==undefined)assert(size===expectedSize);
+    const bytes=await api(folderPath(id),{query:{alt:'media'},rawLimit:limit});
+    assert(bytes instanceof Uint8Array&&bytes.length===size&&await checksum(bytes)===hash);
+    const fresh=await checkedAsset(root,id,kind);
+    assert(JSON.stringify(fresh.item)===JSON.stringify(item)&&fresh.remote.sha256Checksum===hash);
+    return {item,bytes};
+  }
+  async function loadRevisions(roots){
+    const ops=[];
+    for(const root of roots){
+      const live=await expectedCircle(root);assert(live.postRoot);
+      const q="'"+root.fileId+"' in parents and trashed = false and appProperties has { key='carluzSocialSchema' and value='1' } and appProperties has { key='carluzSocialCircle' and value='"+root.circleId+"' } and appProperties has { key='carluzSocialKind' and value='revision' }";
+      const rows=await pages('/drive/v3/files',{spaces:'drive',q,pageSize:100,fields:'nextPageToken,files(id)'},'files');
+      for(const row of rows){
+        const {item,bytes}=await verifiedBinary(root,row.id,'revision',65536);
+        const op=revision(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+        assert(item.name==='rev-'+op.id+'.json'&&item.mimeType==='application/json');ops.push(op);assert(ops.length<=10000);
+      }
+    }
+    heads(ops);return ops;
+  }
+  async function verifyAttachment(a){
+    assert(a&&validId(a.rootId)&&validCircle(a.circleId)&&validId(a.fileId));
+    const root=await openCircle(a.rootId);assert(root.postRoot&&root.circleId===a.circleId);
+    const {item,remote}=await checkedAsset(root,a.fileId);
+    assert(item.name===a.name&&item.mimeType===a.mime&&item.size===a.size&&remote.sha256Checksum===a.sha256);
+    return {item,root};
+  }
+  async function uploadAttachment({root,fileId,name,mime,bytes}){
+    assert(root.postRoot);
+    const item=await uploadFile({circle:root,fileId,name,mime,bytes});
+    return {fileId:item.fileId,rootId:root.fileId,circleId:root.circleId,name:item.name,mime:item.mimeType,size:item.size,sha256:await checksum(bytes)};
+  }
+  async function uploadRevision({root,fileId,op}){
+    assert(root.postRoot);op=revision(op);
+    for(const a of op.post?.attachments||[])await verifyAttachment(a);
+    if(op.profile?.avatar)await verifyAttachment(op.profile.avatar);
+    const bytes=new TextEncoder().encode(JSON.stringify(op));assert(bytes.length<=65536);
+    await uploadFile({circle:root,fileId,name:'rev-'+op.id+'.json',mime:'application/json',bytes},'revision');
+  }
+  async function downloadAttachment(a){
+    const {root}=await verifyAttachment(a);
+    const {item,bytes}=await verifiedBinary(root,a.fileId,'asset',MAX_SOCIAL_UPLOAD,a.sha256,a.size);
+    assert(item.name===a.name&&item.mimeType===a.mime);return bytes;
+  }
+  return {listCircles,openCircle,reserve,createCircle,listAssets,uploadAsset:d=>uploadFile(d),verifyAsset:async(circle,id)=>(await checkedAsset(circle,id)).item,
+    postRoots,createPostRoot:({fileId,circleId})=>createCircle({fileId,circleId,name:'Carluz Social',postRoot:true}),
+    loadRevisions,uploadAttachment,uploadRevision,verifyAttachment,downloadAttachment};
 }

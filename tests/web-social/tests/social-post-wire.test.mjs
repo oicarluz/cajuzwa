@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {revision,newPost,editPost,deletePost,profileRevision,heads,activePosts,mergeTimeline} from '../social-post-wire.mjs';
-const first=revision(JSON.parse(fs.readFileSync(new URL('../../../app/src/test/resources/social_posts_fixture.json',import.meta.url),'utf8')));
+const first=revision(JSON.parse(fs.readFileSync(new URL('./social_posts_fixture.json',import.meta.url),'utf8')));
 const post=first.post;
 test('portable fixture and strict private-only schema',()=>{
  assert.equal(first.post.caption,'Memória de teste');assert.equal(first.post.attachments[0].fileId,'fixture_file');
@@ -27,3 +27,4 @@ test('profile stable and independent',()=>{
  const a=profileRevision(null,{name:'Pessoa',bio:'Memórias'},1000),b=profileRevision(a,{name:'Pessoa',bio:'Atualizada'},2000);
  assert.deepEqual(heads([a,b])[0],[b]);assert.throws(()=>profileRevision(null,{name:'Pessoa',bio:'',avatar:{...post.attachments[0],mime:'video/mp4'}}));
 });
+

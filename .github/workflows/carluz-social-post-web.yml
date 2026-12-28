@@ -1,0 +1,38 @@
+name: Verify Social Web post experience
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/social-private-posts-0.1.143]
+    paths: ["tests/web-social/**", ".github/workflows/carluz-social-post-web.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: carluz-social-post-web-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tests/web-social
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Test private post wire and storage
+        run: node --test tests/social.test.mjs tests/social-post-wire.test.mjs tests/social-post-storage.test.mjs
+      - name: Install isolated test browser
+        run: |
+          npm install --no-save playwright@1.62.1
+          npx playwright install --with-deps chromium
+      - name: Render and exercise personal post workflow
+        run: node tests/social-ui.test.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: social-post-web-fixtures
+          path: /tmp/carluz-social-post-*.png
+          if-no-files-found: warn

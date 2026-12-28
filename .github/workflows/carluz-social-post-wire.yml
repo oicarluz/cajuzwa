@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: '24'
       - name: Shared Web wire and storage fixtures
-        run: node --test tests/web-social/tests/social-post-wire.test.mjs tests/web-social/tests/social.test.mjs
+        run: node --test tests/web-social/tests/social-post-wire.test.mjs tests/web-social/tests/social.test.mjs tests/web-social/tests/social-post-storage.test.mjs
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

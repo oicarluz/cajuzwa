@@ -210,6 +210,9 @@ internal class SocialPostsState(private val context:Context, private val scope:C
     }
     fun publish(onDone:()->Unit){
         val d=draft?:return
+        val tags=d.tags.split(",").map{it.trim()}.filter{it.isNotBlank()}.distinct()
+        if(!SocialPostWire.text(d.caption,SocialPostWire.MAX_CAPTION)||!SocialPostWire.text(d.album,120)||tags.size>SocialPostWire.MAX_TAGS||tags.any{!SocialPostWire.text(it,64)}||
+            d.caption.isBlank()&&d.existing.isEmpty()&&d.picks.isEmpty()){error=true;return}
         write{client->
             val latest=readLatest(client)
             val already=d.revision?.let{op->latest.firstOrNull{it.id==op.id}}
@@ -218,7 +221,7 @@ internal class SocialPostsState(private val context:Context, private val scope:C
                 requireBasis(latest,d.prior)
                 val root=ensureRoot(client,d.root).also{d.root=it}
                 val attachments=d.existing.toList()+d.picks.map{uploadPick(client,root,it)}
-                val data=SocialPostData(d.caption,d.album.trim(),d.tags.split(",").map{it.trim()}.filter{it.isNotBlank()}.distinct(),attachments)
+                val data=SocialPostData(d.caption,d.album.trim(),tags,attachments)
                 val op=d.revision?: (if(d.prior==null)SocialPostWire.newPost(data.caption,data.album,data.tags,data.attachments,System.currentTimeMillis())
                     else SocialPostWire.editPost(d.prior,data,System.currentTimeMillis())).also{d.revision=it}
                 val id=d.reservation?:client.reserveFileId().also{d.reservation=it}
@@ -229,6 +232,7 @@ internal class SocialPostsState(private val context:Context, private val scope:C
     }
     fun saveProfile(onDone:()->Unit){
         val d=profileDraft?:return
+        if(d.name.isBlank()||!SocialPostWire.text(d.name,100)||!SocialPostWire.text(d.bio,300)){error=true;return}
         write{client->
             val latest=readLatest(client)
             val already=d.revision?.let{op->latest.firstOrNull{it.id==op.id}}

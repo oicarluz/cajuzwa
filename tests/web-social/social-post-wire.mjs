@@ -56,3 +56,4 @@ export function editPost(prior,post,now=Date.now()){require(prior.kind==='post'&
 export function deletePost(prior,now=Date.now()){require(prior.kind==='post'&&!prior.deleted);const {post,...rest}=prior;return revision({...rest,id:newId(),parents:[prior.id],modifiedAt:Math.max(prior.modifiedAt,now),deleted:true});}
 export function profileRevision(prior,profile,now=Date.now()){require(!prior||(prior.kind==='profile'&&prior.entityId===PROFILE));return revision({schema:1,id:newId(),entityId:PROFILE,kind:'profile',parents:prior?[prior.id]:[],createdAt:1,modifiedAt:Math.max(prior?.modifiedAt||1,now),deleted:false,profile});}
 export function mergeTimeline(posts,channels){return [...posts.map(post=>({key:'personal:'+post.entityId,timestamp:post.createdAt,kind:'personal',post})),...channels.map(channel=>({...channel,key:'channel:'+channel.key,kind:'channel'}))].sort((a,b)=>b.timestamp-a.timestamp||(a.key<b.key?-1:a.key>b.key?1:0));}
+
