@@ -17,7 +17,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -196,13 +195,6 @@ internal fun GoogleSocialScreen(account:String,generation:Long,bottom:Dp,onBack:
                 Text(circle?.name?:stringResource(R.string.carluz_social_title),Modifier.weight(1f),
                     style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(access!=null){
-                    circle?.takeIf{it.canShare && it.owned}?.let{selected->
-                        IconButton(enabled=!busy,onClick={perform{
-                            val live=transport().openCircle(selected.fileId)
-                            check(live.circleId==selected.circleId && live.canShare && live.owned)
-                            openExternal("https://drive.google.com/drive/folders/${live.fileId}")
-                        }}){Icon(Icons.Rounded.Share,stringResource(R.string.carluz_social_manage_access))}
-                    }
                     IconButton(enabled=!busy,onClick={perform{reload()}}){Icon(Icons.Rounded.Refresh,stringResource(R.string.carluz_social_refresh))}
                     IconButton(enabled=!busy&&(circle==null || circle?.let{it.owned&&it.canAdd}==true),onClick={
                         if(circle==null){name="";newFolder=true}else picker.launch(arrayOf("*/*"))

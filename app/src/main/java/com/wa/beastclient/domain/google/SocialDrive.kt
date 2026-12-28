@@ -47,10 +47,8 @@ internal object SocialDriveContract {
     fun privatePermissions(permissions: List<JSONObject>): Boolean {
         // Missing/partial ACL is not proof of privacy. Ignore deleted permissions only.
         val active = permissions.filterNot { it.optBoolean("deleted") }
-        return active.isNotEmpty() && active.count { it.optString("role") == "owner" } == 1 &&
-            active.all { it.optString("type") == "user" &&
-                it.optString("role") in setOf("owner","reader","commenter") &&
-                isId(it.optString("id")) }
+        return active.size == 1 && active.single().let { it.optString("type") == "user" &&
+            it.optString("role") == "owner" && isId(it.optString("id")) }
     }
     fun parseCircle(file: JSONObject, permissions: List<JSONObject>): SocialCircle? {
         val id = file.optString("id")
@@ -58,11 +56,10 @@ internal object SocialDriveContract {
         val circle = file.optJSONObject("appProperties")?.optString(CIRCLE).orEmpty()
         if (!isId(id) || !validName(name) || file.optBoolean("trashed",true) ||
             file.optString("mimeType") != FOLDER || !ownsMarker(file,circle,"circle") ||
-            !privatePermissions(permissions)) return null
+            !privatePermissions(permissions) || !file.optBoolean("ownedByMe")) return null
         // No write actions from cached ACL. A fresh capabilities check is required.
         val caps = file.optJSONObject("capabilities")
-        return SocialCircle(id,circle,name,caps?.optBoolean("canAddChildren") == true,
-            caps?.optBoolean("canShare") == true,file.optBoolean("ownedByMe"))
+        return SocialCircle(id,circle,name,caps?.optBoolean("canAddChildren") == true,true)
     }
     fun parseAsset(file: JSONObject, circle: SocialCircle, permissions: List<JSONObject>, audience: Set<String>): SocialAsset? {
         val id = file.optString("id")
@@ -72,14 +69,14 @@ internal object SocialDriveContract {
         if (!isId(id) || !validName(name) || file.optBoolean("trashed",true) ||
             !validMime(mime) ||
             parents?.length() != 1 || parents?.optString(0) != circle.fileId ||
-            !ownsMarker(file,circle.circleId,"asset") || !privatePermissions(permissions) ||
+            !ownsMarker(file,circle.circleId,"asset") || !privatePermissions(permissions) || !file.optBoolean("ownedByMe") ||
             !audience.containsAll(permissions.filterNot { it.optBoolean("deleted") }.map { it.optString("id") })) return null
         return SocialAsset(id,name,mime,file.optString("size").toLongOrNull()?.takeIf { it >= 0 })
     }
 }
 
 internal data class SocialCircle(val fileId: String, val circleId: String, val name: String,
-                                 val canAdd: Boolean, val canShare: Boolean, val owned: Boolean)
+                                 val canAdd: Boolean, val owned: Boolean)
 internal data class SocialAsset(val fileId: String, val name: String, val mimeType: String, val size: Long?)
 internal class SocialDriveException(val status: Int) : IllegalStateException("Social Drive unavailable ($status)")
 
@@ -89,7 +86,7 @@ internal class SocialDriveTransport(
     private val guard: suspend (GoogleOwner) -> Boolean,
 ) {
     private val files = listOf("drive","v3","files")
-    private val metaFields = "id,name,mimeType,trashed,parents,size,sha256Checksum,appProperties,ownedByMe,capabilities(canAddChildren,canShare)"
+    private val metaFields = "id,name,mimeType,trashed,parents,size,sha256Checksum,appProperties,ownedByMe,capabilities(canAddChildren)"
     private suspend fun request(path: List<String>, params: Map<String,String> = emptyMap(),
                                 body: JSONObject? = null, allowConflict: Boolean = false, uploadBody: RequestBody? = null): JSONObject? {
         check(guard(access.owner))

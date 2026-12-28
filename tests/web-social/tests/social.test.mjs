@@ -5,26 +5,28 @@ import {socialStorage,validId,validCircle,validName,validMime,marker,privateAcl,
 const circleId='11111111-1111-4111-8111-111111111111';
 const owner={id:'owner1',type:'user',role:'owner'},guest={id:'guest1',type:'user',role:'reader'},stranger={id:'stranger1',type:'user',role:'reader'};
 const root={id:'root1',name:'Social',mimeType:'application/vnd.google-apps.folder',trashed:false,ownedByMe:true,
-  appProperties:marker(circleId,'circle'),capabilities:{canShare:true,canAddChildren:true}};
-const asset={id:'asset1',name:'Foto.jpg',mimeType:'image/jpeg',trashed:false,parents:['root1'],size:'3',
+  appProperties:marker(circleId,'circle'),capabilities:{canAddChildren:true}};
+const asset={id:'asset1',name:'Foto.jpg',mimeType:'image/jpeg',trashed:false,ownedByMe:true,parents:['root1'],size:'3',
   appProperties:marker(circleId,'asset')};
-const row=parseCircle(root,[owner,guest]);
+const row=parseCircle(root,[owner]);
 const err=code=>Object.assign(new Error('Drive mock'),{code});
 const bytes=new TextEncoder().encode('abc');
 test('namespace and ACL: no public, group, missing owner or mismatched folder',()=>{
   assert(validId('root1'));assert(!validId("x' or 1"));assert(validCircle(circleId));assert(!validCircle('root'));
   assert(validName('Fotos e amigos'));assert(!validName('../root'));assert(!validName('a\\b'));
   assert(validMime('application/pdf'));assert(validMime('video/mp4'));assert(!validMime('application/vnd.google-apps.shortcut'));assert(!validMime('image/jpeg\nfoo'));
-  assert(privateAcl([owner,guest]));assert(!privateAcl([]));assert(!privateAcl([guest]));assert(!privateAcl([owner,{...guest,role:'writer'}]));
+  assert(privateAcl([owner]));assert(!privateAcl([owner,guest]));assert(!privateAcl([]));assert(!privateAcl([guest]));assert(!privateAcl([owner,{...guest,role:'writer'}]));
   for(const type of ['group','domain','anyone'])assert(!privateAcl([owner,{type,id:'x',role:'reader'}]));
   assert(!parseCircle({...root,trashed:true},[owner]));
   assert(!parseCircle({...root,appProperties:{carluzSocialKind:'circle'}},[owner]));
-  assert(parseCircle(root,[owner,guest]).owned);
-  assert.equal(parseCircle({...root,ownedByMe:false,capabilities:{}},[owner,guest]).canAdd,false);
+  assert(parseCircle(root,[owner]).owned);
+  assert.equal(parseCircle({...root,ownedByMe:false,capabilities:{}},[owner]),null);
 });
 test('asset must be inside marked circle and have no outside ACL',()=>{
-  const audience=new Set(['owner1','guest1']);
-  assert.equal(parseAsset(asset,row,[owner,guest],audience).fileId,'asset1');
+  const audience=new Set(['owner1']);
+  assert.equal(parseAsset(asset,row,[owner],audience).fileId,'asset1');
+  assert.equal(parseAsset(asset,row,[owner,guest],audience),null);
+  assert.equal(parseAsset({...asset,ownedByMe:false},row,[owner],audience),null);
   assert.equal(parseAsset({...asset,parents:['other']},row,[owner],audience),null);
   assert.equal(parseAsset({...asset,mimeType:'application/vnd.google-apps.shortcut'},row,[owner],audience),null);
   assert.equal(parseAsset(asset,row,[owner,stranger],audience),null);
@@ -38,7 +40,7 @@ test('reservation, checksum, lost response and 409 verify same object rather tha
   const api=async(path,options={})=>{
     const {query={},method,body}=options;
     if(path.endsWith('generateIds'))return {ids:[rooted?'asset1':'root1']};
-    if(path.endsWith('/permissions'))return {permissions:[owner,guest]};
+    if(path.endsWith('/permissions'))return {permissions:[owner]};
     if(path==='/drive/v3/files'&&method==='POST'){
       assert.equal(body.id,'root1');assert.equal(body.mimeType,root.mimeType);assert.equal(body.appProperties.carluzSocialCircle,circleId);
       if(rooted)throw err(409);rooted=true;throw err('network');
@@ -62,24 +64,25 @@ test('reservation, checksum, lost response and 409 verify same object rather tha
   assert.equal((await store.uploadAsset(upload)).fileId,'asset1');
   assert.equal(writes,1);wrongHash=true;await assert.rejects(store.uploadAsset(upload),/não corresponde/);
 });
-test('two fictional identities: invitee reads only, unauthorized omitted, revocation fails closed',async()=>{
-  let caller='guest',revoked=false,publicFile=false,external=false;
+test('two fictional identities: no shared or unauthorized data; revocation fails closed',async()=>{
+  let caller='owner',revoked=false,publicFile=false,external=false,sharedRoot=false;
   const api=async(path,{query={}}={})=>{
     if(path==='/drive/v3/files')return {files:query.q.includes('in parents')?[asset]:[{id:'root1'}]};
     if(caller==='stranger'||revoked)throw err(403);
-    if(path.endsWith('root1/permissions'))return {permissions:[owner,guest]};
-    if(path.endsWith('asset1/permissions'))return {permissions:publicFile?[owner,{type:'anyone',role:'reader',id:'pub'}]:external?[owner,stranger]:[owner,guest]};
+    if(path.endsWith('root1/permissions'))return {permissions:sharedRoot?[owner,guest]:[owner]};
+    if(path.endsWith('asset1/permissions'))return {permissions:publicFile?[owner,{type:'anyone',role:'reader',id:'pub'}]:external?[owner,stranger]:[owner]};
     if(path.endsWith('root1'))return {...root,ownedByMe:caller==='owner',capabilities:caller==='owner'?root.capabilities:{}};
-    if(path.endsWith('asset1'))return asset;
+    if(path.endsWith('asset1'))return {...asset,ownedByMe:caller==='owner'};
     throw Error(path);
   };
   const store=socialStorage(api);
-  const [guestCircle]=await store.listCircles();assert.equal(guestCircle.owned,false);
-  assert.equal((await store.listAssets(guestCircle)).length,1);
-  await assert.rejects(store.verifyManage(guestCircle));
-  publicFile=true;assert.deepEqual(await store.listAssets(guestCircle),[]);publicFile=false;
-  external=true;assert.deepEqual(await store.listAssets(guestCircle),[]);external=false;
-  revoked=true;assert.deepEqual(await store.listCircles(),[]);await assert.rejects(store.listAssets(guestCircle),e=>e.code===403);
+  const [personal]=await store.listCircles();assert.equal(personal.owned,true);
+  assert.equal((await store.listAssets(personal)).length,1);
+  publicFile=true;assert.deepEqual(await store.listAssets(personal),[]);publicFile=false;
+  external=true;assert.deepEqual(await store.listAssets(personal),[]);external=false;
+  sharedRoot=true;assert.deepEqual(await store.listCircles(),[]);await assert.rejects(store.listAssets(personal));sharedRoot=false;
+  caller='guest';assert.deepEqual(await store.listCircles(),[]);caller='owner';
+  revoked=true;assert.deepEqual(await store.listCircles(),[]);await assert.rejects(store.listAssets(personal),e=>e.code===403);
   revoked=false;caller='stranger';assert.deepEqual(await store.listCircles(),[]);
 });
 test('pagination cannot accept repeated tokens or unverified permissions',async()=>{

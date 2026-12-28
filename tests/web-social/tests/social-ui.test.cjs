@@ -8,8 +8,8 @@ const path=require('node:path');
  try{
   await page.addInitScript(()=>{
    const fixture={
-    circles:[{fileId:'root1',circleId:'11111111-1111-4111-8111-111111111111',name:'Memórias',owned:true,canAdd:true,canShare:true},
-      {fileId:'root2',circleId:'22222222-2222-4222-8222-222222222222',name:'Amigos',owned:false,canAdd:false,canShare:false}],
+    circles:[{fileId:'root1',circleId:'11111111-1111-4111-8111-111111111111',name:'Memórias',owned:true,canAdd:true},
+      {fileId:'root2',circleId:'22222222-2222-4222-8222-222222222222',name:'Projetos',owned:true,canAdd:true}],
     assets:[],calls:[],next:0,revoked:false
    };
    window.fixture=fixture;
@@ -21,10 +21,10 @@ const path=require('node:path');
       const args=m.args||{};
       if(m.operation==='list')return {ok:true,value:fixture.revoked?[]:fixture.circles};
       if(m.operation==='reserve')return {ok:true,value:'new_'+ ++fixture.next};
-      if(m.operation==='create'){const entry={fileId:args.fileId,circleId:args.circleId,name:args.name,owned:true,canAdd:true,canShare:true};fixture.circles.push(entry);return {ok:true,value:entry}}
+      if(m.operation==='create'){const entry={fileId:args.fileId,circleId:args.circleId,name:args.name,owned:true,canAdd:true};fixture.circles.push(entry);return {ok:true,value:entry}}
       if(m.operation==='assets')return {ok:true,value:fixture.revoked?[]:fixture.assets};
       if(m.operation==='upload'){const entry={fileId:args.fileId,name:args.name,mimeType:args.mime,size:3};fixture.assets.push(entry);return {ok:true,value:entry}}
-      if(['manage','open','connect'].includes(m.operation))return {ok:true,value:true};
+      if(['open','connect'].includes(m.operation))return {ok:true,value:true};
       return {ok:false,message:'unknown'};
      }}};
   });
@@ -37,6 +37,7 @@ const path=require('node:path');
   });
   await page.goto('https://social.test/google.html#social');
   await page.getByRole('button',{name:'Memórias Meu espaço'}).waitFor();
+  assert.equal(await page.getByRole('button',{name:/gerenciar convidados/i}).count(),0);
   await page.screenshot({path:'/tmp/carluz-social-web-light.png'});
   await page.getByRole('button',{name:'Criar espaço'}).click();
   await page.getByPlaceholder('Nome do espaço').fill('Passeios');

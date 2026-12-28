@@ -25,7 +25,6 @@ export function socialView({root,account}){
     const actions=el('div',undefined,{class:'social-actions'});
     if(connected){
       actions.append(icon('Atualizar',()=>perform(refresh),'↻'));
-      if(circle?.owned&&circle.canShare)actions.append(icon('Gerenciar convidados (leitura) no Google Drive',()=>perform(()=>rpc('manage',{circle})),'↗'));
       if(!circle)actions.append(icon('Criar espaço',newFolder,'＋'));
       else if(circle.owned&&circle.canAdd)actions.append(icon('Adicionar arquivo',()=>fileInput.click(),'＋'));
     }
@@ -46,7 +45,7 @@ export function socialView({root,account}){
         if(!circles.length&&!busy)grid.append(el('p','Nenhum espaço verificado. Crie um para começar.',{class:'social-empty'}));
         for(const item of circles){
           const b=el('button',undefined,{class:'social-folder',type:'button'});
-          b.append(el('span','▰',{class:'social-folder-icon','aria-hidden':'true'}),el('strong',item.name),el('small',item.owned?'Meu espaço':'Convidado'));
+          b.append(el('span','▰',{class:'social-folder-icon','aria-hidden':'true'}),el('strong',item.name),el('small','Meu espaço'));
           b.addEventListener('click',()=>perform(async()=>{const list=await rpc('assets',{circle:item});circle=item;assets=list}));grid.append(b);
         }
       }else{
@@ -105,7 +104,7 @@ export function socialView({root,account}){
     const target=selected(),mime=file.type||'application/octet-stream';
     if(!target||busy||disposed)return;
     if(!validName(file.name)||!validMime(mime)||!file.size||file.size>MAX_SOCIAL_UPLOAD){failed='Selecione um arquivo válido de até 32 MB.';render();return;}
-    if(!await confirmAction('Adicionar '+file.name+' em '+target.name+'? Os convidados do espaço poderão acessar este arquivo.'))return;
+    if(!await confirmAction('Adicionar '+file.name+' em '+target.name+'? Somente você terá acesso a este arquivo no Social.'))return;
     if(disposed||circle?.fileId!==target.fileId)return;
     await perform(async()=>{
       uploadDraft={circle:target,name:file.name,mime,encoded:toBase64(await file.arrayBuffer())};

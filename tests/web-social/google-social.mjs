@@ -1,7 +1,7 @@
 // Dedicated normal-Drive namespace. Do not use appData or a whole-Drive scope.
 export const SOCIAL_SCOPE='https://www.googleapis.com/auth/drive.file';
 export const MAX_SOCIAL_UPLOAD=32*1024*1024;
-const folder='application/vnd.google-apps.folder', fields='id,name,mimeType,trashed,parents,size,sha256Checksum,appProperties,ownedByMe,capabilities(canAddChildren,canShare)';
+const folder='application/vnd.google-apps.folder', fields='id,name,mimeType,trashed,parents,size,sha256Checksum,appProperties,ownedByMe,capabilities(canAddChildren)';
 export const validId=s=>typeof s==='string' && /^[A-Za-z0-9_-]{1,256}$/.test(s);
 export const validCircle=s=>typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(s);
 export const validName=s=>typeof s==='string'&&s.trim().length>0&&s.length<=120&&!/[\u0000-\u001f\u007f-\u009f/\\]/.test(s);
@@ -10,21 +10,20 @@ const fail=message=>{throw Error(message)};
 const assert=(condition,message='Acesso privado não confirmado.')=>{if(!condition)fail(message)};
 const active=acl=>acl.filter(p=>p.deleted!==true);
 export function privateAcl(acl) {
-  return Array.isArray(acl)&&active(acl).length>0&&active(acl).filter(p=>p.role==='owner').length===1&&
-    active(acl).every(p=>p.type==='user'&&['owner','reader','commenter'].includes(p.role)&&validId(p.id));
+  return Array.isArray(acl)&&active(acl).length===1&&active(acl).every(p=>p.type==='user'&&p.role==='owner'&&validId(p.id));
 }
 export function marker(circle,kind){assert(validCircle(circle)&&['circle','asset'].includes(kind));return {carluzSocialSchema:'1',carluzSocialCircle:circle,carluzSocialKind:kind};}
 const ownsMarker=(f,circle,kind)=>validCircle(circle)&&f.appProperties?.carluzSocialSchema==='1'&&f.appProperties?.carluzSocialCircle===circle&&f.appProperties?.carluzSocialKind===kind;
 export function parseCircle(f,acl){
   const id=f?.appProperties?.carluzSocialCircle;
-  if(!f||!validId(f.id)||!validName(f.name)||f.trashed!==false||f.mimeType!==folder||!ownsMarker(f,id,'circle')||!privateAcl(acl))return null;
-  return {fileId:f.id,circleId:id,name:f.name,canAdd:f.capabilities?.canAddChildren===true,canShare:f.capabilities?.canShare===true,owned:f.ownedByMe===true};
+  if(!f||!validId(f.id)||!validName(f.name)||f.trashed!==false||f.mimeType!==folder||!ownsMarker(f,id,'circle')||!privateAcl(acl)||f.ownedByMe!==true)return null;
+  return {fileId:f.id,circleId:id,name:f.name,canAdd:f.capabilities?.canAddChildren===true,owned:true};
 }
 const ids=acl=>new Set(active(acl).map(p=>p.id));
 const sameIds=(a,b)=>a.size===b.size&&[...a].every(id=>b.has(id));
 export function parseAsset(f,circle,acl,audience){
   if(!f||!validId(f.id)||!validName(f.name)||f.trashed!==false||!validMime(f.mimeType)||f.parents?.length!==1||f.parents[0]!==circle.fileId||
-    !ownsMarker(f,circle.circleId,'asset')||!privateAcl(acl)||![...ids(acl)].every(id=>audience.has(id)))return null;
+    !ownsMarker(f,circle.circleId,'asset')||!privateAcl(acl)||f.ownedByMe!==true||![...ids(acl)].every(id=>audience.has(id)))return null;
   const size=Number(f.size);
   return {fileId:f.id,name:f.name,mimeType:f.mimeType,size:f.size===undefined||!Number.isSafeInteger(size)||size<0?null:size};
 }
@@ -106,6 +105,5 @@ export function socialStorage(api){
     assert(item.name===name&&item.mimeType===mime&&item.size===bytes.length&&remote.sha256Checksum===hash,'O arquivo remoto não corresponde ao envio.');
     return item;
   }
-  return {listCircles,openCircle,reserve,createCircle,listAssets,uploadAsset,verifyAsset:async(circle,id)=>(await checkedAsset(circle,id)).item,
-    verifyManage:async circle=>{const live=await expectedCircle(circle);assert(live.owned&&live.canShare);return live}};
+  return {listCircles,openCircle,reserve,createCircle,listAssets,uploadAsset,verifyAsset:async(circle,id)=>(await checkedAsset(circle,id)).item};
 }

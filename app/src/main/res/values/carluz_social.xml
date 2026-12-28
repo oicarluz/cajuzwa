@@ -2,7 +2,6 @@
 <resources>
     <string name="carluz_social_title">Social</string>
     <string name="carluz_social_back">Back</string>
-    <string name="carluz_social_manage_access">Manage read-only guests in Google Drive</string>
     <string name="carluz_social_refresh">Refresh</string>
     <string name="carluz_social_create">Create space</string>
     <string name="carluz_social_name">Name</string>
@@ -15,5 +14,5 @@
     <string name="carluz_social_no_files">No files yet.</string>
     <string name="carluz_social_open">Open</string>
     <string name="carluz_social_retry">Retry</string>
-    <string name="carluz_social_upload_confirm">Upload %1$s to %2$s? All invited members may access this file.</string>
+    <string name="carluz_social_upload_confirm">Upload %1$s to %2$s? Only you can access this file in Social.</string>
 </resources>
