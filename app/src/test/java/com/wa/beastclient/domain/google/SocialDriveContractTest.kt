@@ -9,7 +9,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class SocialDriveContractTest {
     private val id = "11111111-1111-4111-8111-111111111111"
     private fun permission(type:String="user",role:String="owner",id:String="one") =
