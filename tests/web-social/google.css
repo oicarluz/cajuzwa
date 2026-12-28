@@ -1,0 +1,33 @@
+:root{color-scheme:light dark;font:15px system-ui,sans-serif;--bg:light-dark(#f0f3f6,#354250);--card:light-dark(#ffffff,#2d3b49);--border:light-dark(#dbe2e9,#4a5866);--accent:light-dark(#66336e,#deb0e5)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg)}[hidden]{display:none!important}header{display:flex;align-items:center;gap:24px;padding:14px 5vw;background:var(--card);border-bottom:1px solid var(--border);flex-wrap:wrap}nav,.toolbar,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}a{color:var(--accent)}nav [aria-current=page]{font-weight:700;text-decoration-thickness:3px}#account{margin-inline-start:auto}main{max-width:1100px;margin:auto;padding:24px}h1{margin:0 auto 0 0;font-size:1.65rem}#status:empty{display:none}button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--card);padding:8px 12px}button{cursor:pointer}button:disabled{cursor:wait;opacity:.6}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.card,form{padding:15px;border:1px solid var(--border);border-radius:12px;background:var(--card);margin-block:12px}.item{display:block;text-align:left;width:100%;margin-block:6px}.item span{display:block;color:var(--accent);font-size:.87rem}.split{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:16px}label{display:grid;gap:4px;margin-block:8px}textarea{width:100%;min-height:125px}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}fieldset{border:1px solid var(--border);border-radius:8px}fieldset label{display:inline-flex;align-items:center;margin-inline-end:12px}small{display:block}.danger{color:light-dark(#a12f36,#ff9da5)}@media(max-width:680px){.split{grid-template-columns:1fr}main{padding:14px}}
+:root[data-theme="light"]{color-scheme:light}
+:root[data-theme="dark"]{color-scheme:dark}
+:root[data-panel]{--bg:light-dark(#f0f3f6,#354250);--card:light-dark(#ffffff,#2d3b49);--border:light-dark(#dbe2e9,#4a5866);--accent:light-dark(#891436,#ff9ab5);color:light-dark(#172132,#f5f7fb);font-size:13px}
+[data-panel] body>header,[data-panel] #title{display:none}
+[data-panel] main{max-width:none;padding:0 1px 10px}
+[data-panel] .toolbar{justify-content:flex-end;margin-bottom:12px}
+[data-panel] .split{grid-template-columns:1fr}
+dialog{color:inherit;background:var(--card);border:1px solid var(--border);border-radius:12px}
+dialog::backdrop{background:#0005}
+dialog form{border:0;margin:0}
+dialog button+button{margin-inline-start:8px}
+
+/* Social: same palette and page canvas; no new shell or public sharing. */
+[data-service=social] main{max-width:none;padding:16px clamp(14px,2vw,32px)}
+.social-workspace{max-width:1050px;margin:auto}
+.social-head{display:flex;gap:10px;align-items:center;min-height:46px;margin-bottom:16px}
+.social-head h2{font-size:1.45rem;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.social-badge{padding:4px 9px;border-radius:999px;background:color-mix(in srgb,var(--accent) 11%,var(--card));color:var(--accent);font-size:.8rem;font-weight:650}
+.social-actions{margin-inline-start:auto;display:flex;gap:6px}
+.social-head button,.social-file button{min-width:36px;min-height:36px;padding:4px 9px;font-size:1.25rem;border:0;background:var(--card);border-radius:10px}
+.social-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.social-folder{display:flex;min-height:112px;flex-direction:column;text-align:left;align-items:flex-start;gap:6px;padding:16px;border-radius:16px}
+.social-folder-icon{color:var(--accent);font-size:24px;line-height:1.1}
+.social-folder strong,.social-file strong{overflow-wrap:anywhere}
+.social-folder small,.social-file small{opacity:.72}
+.social-file{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--border);padding:10px 14px;border-radius:12px;margin-bottom:6px}
+.social-file>div{flex:1;min-width:0}
+.social-empty{grid-column:1/-1;text-align:center;padding:32px 16px;color:inherit}
+.social-empty p{max-width:360px;margin:12px auto;opacity:.8}
+.social-error{padding:12px;color:light-dark(#a12f36,#ff9da5)}
+.social-workspace progress{width:100%;height:3px;margin-bottom:9px;accent-color:var(--accent)}
