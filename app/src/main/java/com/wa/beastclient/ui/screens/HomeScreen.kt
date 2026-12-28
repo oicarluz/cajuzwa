@@ -7398,11 +7398,9 @@ private fun ToolsVaultTab(
             matchesSearch(SettingsCategory.UPDATES.label, stringResource(R.string.cajuz_profile_upstream), "atualização", "versão", "update", "feedback", "github", "wupp", "version", "about", "log", "diagnostic", "backup", "restore")
             )
         val integrationLinksVisible = !isSwitchingAccount && (selectedCategory == SettingsCategory.ALL || isSearching)
-        val showAgendaLink = integrationLinksVisible &&
-            matchesSearch(SettingsCategory.AGENDA.label, SettingsCategory.AGENDA.subtitle)
         val showIntegrationSettings = integrationLinksVisible && matchesSearch("Google", "Drive", "Calendar", SettingsCategory.GOOGLE.label)
         val showFinanceLink = integrationLinksVisible && matchesSearch(SettingsCategory.FINANCE.label, stringResource(R.string.carluz_finance_banks), stringResource(R.string.carluz_finance_cards), stringResource(R.string.carluz_fin_ledger_categories), stringResource(R.string.carluz_fin_ledger_recurring), stringResource(R.string.carluz_finance_pockets))
-        val hasAnyVisibleSection = showFinanceLink || showIntegrationSettings || showAgendaLink || showAccountSection || showPrivacySection || showCallingSection ||
+        val hasAnyVisibleSection = showFinanceLink || showIntegrationSettings || showAccountSection || showPrivacySection || showCallingSection ||
             showVaultsSection || showMediaSection || showAppearanceSection ||
             showLooksSection || showAlertsSection || showUpdatesSection
 
@@ -7445,12 +7443,6 @@ private fun ToolsVaultTab(
             }
             if (showFinanceLink) item(key = "cajuz_profile_finance") {
                 CajuzProfileCategoryGroup(listOf(SettingsCategory.FINANCE), ::openCategory)
-            }
-            if (showAgendaLink) item(key = "cajuz_profile_integrations") {
-                CajuzProfileIntegrationLinks(
-                    showAgenda = showAgendaLink,
-                    onAgenda = { settingsSearchQuery = ""; openCategory(SettingsCategory.AGENDA) },
-                )
             }
             if (!isSearching && isTabActive && !isSwitchingAccount) {
                 when (selectedCategory) {
