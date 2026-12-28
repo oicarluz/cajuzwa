@@ -1,0 +1,37 @@
+name: Test Social post contract
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/social-private-posts-0.1.143]
+    paths: ["app/src/**", "tests/web-social/**", ".github/workflows/carluz-social-post-wire.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: carluz-social-post-wire-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Shared Web wire and storage fixtures
+        run: node --test tests/web-social/tests/social-post-wire.test.mjs tests/web-social/tests/social.test.mjs
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install SDK
+        run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.1'
+      - name: Verify Android contract and legacy boundaries
+        run: gradle -I .github/cajuzwa-test-diagnostics.gradle :app:testDebugUnitTest --tests '*SocialPostWireTest' --tests '*SocialDriveContractTest' --tests '*DriveSyncTest' --tests '*CajuzUpdatesFeedTest' --tests '*HomeNavCustomizationTest' -PWUPP_VERSION_NAME=0.1.143 -PWUPP_VERSION_CODE=24300
