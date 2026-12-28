@@ -27,7 +27,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.List
-import androidx.compose.material.icons.rounded.FolderShared
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.DropdownMenuItem
+import com.wa.beastclient.domain.google.SocialRevision
 import androidx.compose.material.icons.rounded.AddReaction
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.DropdownMenu
@@ -104,6 +108,23 @@ internal sealed interface FeedPost {
         override val sender get() = chat.jid
     }
 }
+
+internal sealed interface UnifiedFeedRow {
+    val key:String
+    val timestamp:Long
+    data class Channel(val channel:FeedPost.Channel):UnifiedFeedRow {
+        override val key get()=channel.key
+        override val timestamp get()=channel.timestamp
+    }
+    data class Personal(val post:SocialRevision):UnifiedFeedRow {
+        override val key get()="personal:${post.entityId}"
+        override val timestamp get()=post.createdAt
+    }
+}
+internal fun unifiedFeedRows(channels:List<FeedPost.Channel>,personal:List<SocialRevision>):List<UnifiedFeedRow> =
+    (channels.map { UnifiedFeedRow.Channel(it) }+
+        personal.filter{!it.deleted&&it.kind=="post"&&it.post!=null}.map{UnifiedFeedRow.Personal(it)})
+        .distinctBy{it.key}.sortedWith(compareByDescending<UnifiedFeedRow>{it.timestamp}.thenBy{it.key})
 
 internal enum class FeedFilter { ALL, STATUS, CHANNELS }
 
@@ -193,6 +214,12 @@ internal fun CajuzUpdatesFeed(
     storiesStrip: @Composable () -> Unit = {},
     onOpenDirectory: (() -> Unit)? = null,
     onOpenSocial: (() -> Unit)? = null,
+    onCreateSocial:(()->Unit)?=null,
+    onBackToInbox:(()->Unit)?=null,
+    personalPosts:List<SocialRevision> = emptyList(),
+    personalNotice:@Composable ()->Unit = {},
+    personalAvatar:@Composable ()->Unit = { Icon(Icons.Rounded.Person,stringResource(R.string.carluz_social_profile)) },
+    personalCard:@Composable (SocialRevision,Boolean,Boolean,(FeedMediaSlot)->Unit)->Unit = {_,_,_,_->},
     observeMyReaction: (String) -> Flow<String?> = { flowOf(null) },
     onReact: ((FeedPost.Channel, String, (Boolean) -> Unit) -> Unit)? = null,
     reducedMotion: Boolean = false,
@@ -204,22 +231,24 @@ internal fun CajuzUpdatesFeed(
     val visible = remember(posts, hideChannels) {
         if (hideChannels) emptyList() else posts.filterIsInstance<FeedPost.Channel>()
     }
+    val timeline=remember(visible,personalPosts){unifiedFeedRows(visible,personalPosts)}
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     var preferences by remember { mutableStateOf(FeedMediaSettings.read(context)) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showMenu by rememberSaveable{mutableStateOf(false)}
     fun changePreferences(value: FeedMediaPreferences) {
         FeedMediaSettings.write(context, value)
         preferences = value
     }
-    val feedActive = playbackAllowed && resumed && !showSettings
+    val feedActive = playbackAllowed && resumed && !showSettings && !showMenu
     // The user's explicit Feed autoplay setting is independent of conversation smooth mode.
     val autoPlayback = feedActive && preferences.autoplay
     var networkAllowed by remember { mutableStateOf(false) }
     LaunchedEffect(feedActive, preferences, downloadConnected) {
         networkAllowed = false
-        if (feedActive && downloadConnected) {
+        if (feedActive) {
             while (true) {
                 networkAllowed = FeedMediaSettings.networkPermitsDownload(context, preferences)
                 delay(1200L)
@@ -228,7 +257,9 @@ internal fun CajuzUpdatesFeed(
     }
     val density = LocalDensity.current
     val reservedBottomPx = with(density) { bottomPadding.toPx() }
-    val videoKeys = remember(visible) { visible.filter { it.isVideoPost() }.mapTo(mutableSetOf()) { it.key } }
+    val videoKeys = remember(visible,personalPosts) { visible.filter { it.isVideoPost() }.mapTo(mutableSetOf()) { it.key }.apply{
+        addAll(personalPosts.filter{p->p.post?.attachments?.any{it.mime.startsWith("video/")}==true}.map{"personal:${it.entityId}"})
+    } }
     val visualKeys = remember(visible) { visible.filter { it.isVisualPost() }.mapTo(mutableSetOf()) { it.key } }
     val latestVideoKeys by rememberUpdatedState(videoKeys)
     val latestVisualKeys by rememberUpdatedState(visualKeys)
@@ -260,35 +291,43 @@ internal fun CajuzUpdatesFeed(
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()
             .testTag("carluz-feed-list"),
             contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 10.dp)) {
-            item(key = "feed_stories") { storiesStrip() }
-            item(key = "feed_channel_controls") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    if (!hideChannels) Text(stringResource(R.string.nav_channels), color = colors.textPrimary,
-                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    if (onOpenDirectory != null && !hideChannels) IconButton(
-                        onClick = onOpenDirectory, modifier = Modifier.size(44.dp).testTag("feed-channel-directory")
-                    ) { Icon(Icons.Rounded.List, stringResource(R.string.nav_channels), tint = colors.textSecondary) }
-                    if (onOpenSocial != null) IconButton(onClick=onOpenSocial, modifier=Modifier.size(44.dp).testTag("feed-social")) {
-                        Icon(Icons.Rounded.FolderShared,stringResource(R.string.carluz_social_title),tint=colors.textSecondary)
-                    }
-                    IconButton(onClick = { showSettings = true }, modifier = Modifier.size(44.dp).testTag("feed-media-settings")) {
-                        Icon(Icons.Rounded.Settings, stringResource(R.string.carluz_feed_settings), tint = colors.textSecondary)
+            item(key="feed_header") {
+                Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically){
+                    if(onBackToInbox!=null)IconButton(onClick=onBackToInbox){Icon(Icons.AutoMirrored.Rounded.ArrowBack,stringResource(R.string.carluz_social_back))}
+                    Text(stringResource(R.string.carluz_social_feed_title),Modifier.weight(1f).padding(start=8.dp),
+                        color=colors.textPrimary,fontSize=22.sp,fontWeight=FontWeight.Bold)
+                    if(onOpenSocial!=null)IconButton(onClick=onOpenSocial,modifier=Modifier.size(44.dp).testTag("feed-social")){personalAvatar()}
+                    if(onCreateSocial!=null)IconButton(onClick=onCreateSocial,modifier=Modifier.size(44.dp).testTag("feed-social-create")){
+                        Icon(Icons.Rounded.Add,stringResource(R.string.carluz_social_new),tint=colors.textPrimary)}
+                    Box{
+                        IconButton(onClick={showMenu=true},modifier=Modifier.size(44.dp).testTag("feed-more")){
+                            Icon(Icons.Rounded.MoreVert,stringResource(R.string.carluz_social_more),tint=colors.textSecondary)
+                        }
+                        DropdownMenu(expanded=showMenu,onDismissRequest={showMenu=false}){
+                            if(onOpenDirectory!=null&&!hideChannels)DropdownMenuItem(
+                                text={Text(stringResource(R.string.nav_channels))},leadingIcon={Icon(Icons.Rounded.List,null)},
+                                onClick={showMenu=false;onOpenDirectory()},modifier=Modifier.testTag("feed-channel-directory"))
+                            DropdownMenuItem(text={Text(stringResource(R.string.carluz_feed_settings))},leadingIcon={Icon(Icons.Rounded.Settings,null)},
+                                onClick={showMenu=false;showSettings=true},modifier=Modifier.testTag("feed-media-settings"))
+                        }
                     }
                 }
             }
-            if (visible.isEmpty() && !hideChannels) item(key = "feed_empty") {
+            item(key = "feed_stories") { storiesStrip(); personalNotice() }
+            if (timeline.isEmpty() && !hideChannels) item(key = "feed_empty") {
                 Box(Modifier.fillMaxWidth().heightIn(min = 180.dp).padding(20.dp), contentAlignment = Alignment.Center) {
                     if (!ready && !failed) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = colors.accentGreen)
                     else Text(stringResource(if (failed) R.string.carluz_feed_failed else R.string.carluz_feed_empty),
                         color = colors.textSecondary)
                 }
             }
-            items(visible, key = { it.key }) { post ->
-                DisposableEffect(post.key) {
-                    onDispose { slots.remove(post.key) }
-                }
+            items(timeline,key={it.key}){row->
+                DisposableEffect(row.key){onDispose{slots.remove(row.key)}}
+                when(row){
+                    is UnifiedFeedRow.Personal->personalCard(row.post,feedActive&&networkAllowed&&preferences.autoDownload,
+                        activeKey==row.key,{slot->if(slots[slot.key]!=slot)slots[slot.key]=slot})
+                    is UnifiedFeedRow.Channel->{
+                        val post=row.channel
                 val reactionFlow = remember(post.key) { observeMyReaction(post.message.id) }
                 val mine by reactionFlow.collectAsStateWithLifecycle(initialValue = null)
                 FeedPostCard(
@@ -301,6 +340,8 @@ internal fun CajuzUpdatesFeed(
                     onRequestAutoDownload = { onRequestAutoDownload(post) }
                 ) {
                     onOpenChannel(post)
+                }
+                    }
                 }
                 HorizontalDivider(color = colors.divider.copy(alpha = 0.55f))
             }

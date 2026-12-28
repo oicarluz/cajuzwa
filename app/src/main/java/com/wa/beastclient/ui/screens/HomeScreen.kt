@@ -2251,24 +2251,61 @@ fun HomeScreen(
 
 
                             tabIndex == CAJUZ_FEED_TAB_ID -> {
-                                var socialOpen by remember(followUpAccount, pinAccountGeneration) { mutableStateOf(false) }
+                                val socialAccount=followUpAccount.orEmpty()
+                                val socialAccess=rememberSocialPosts(socialAccount,pinAccountGeneration,
+                                    currentTab==CAJUZ_FEED_TAB_ID&&!stealth.offlineMode,isCurrent={
+                                        viewModel.activeAccountId.value==socialAccount &&
+                                            viewModel.accountGeneration.value==pinAccountGeneration &&
+                                            !viewModel.isAppLocked.value&&!viewModel.isSwitchingAccount.value&&!stealth.offlineMode
+                                    })
+                                val socialState=socialAccess.state
+                                val socialScope=rememberCoroutineScope()
+                                var socialPage by remember(socialAccount,pinAccountGeneration){mutableStateOf(SocialPage.FEED)}
+                                var socialReturn by remember(socialAccount,pinAccountGeneration){mutableStateOf(SocialPage.FEED)}
+                                var detailReturn by remember(socialAccount,pinAccountGeneration){mutableStateOf(SocialPage.FEED)}
+                                var socialDetailId by remember(socialAccount,pinAccountGeneration){mutableStateOf<String?>(null)}
+                                fun openSocialPost(post:com.wa.beastclient.domain.google.SocialRevision){
+                                    detailReturn=socialPage;socialDetailId=post.entityId;socialPage=SocialPage.DETAIL
+                                }
+                                fun editSocialPost(post:com.wa.beastclient.domain.google.SocialRevision?=null){
+                                    socialState.openDraft(post);socialReturn=socialPage;socialPage=SocialPage.COMPOSE
+                                }
+                                fun socialDoc(file:com.wa.beastclient.domain.google.SocialPostAttachment){
+                                    socialScope.launch{socialState.media(file)?.let{openSocialDocument(context,it,file.mime)}}
+                                }
+                                val goProfile:()->Unit={socialPage=SocialPage.PROFILE}
+                                val goFeed:()->Unit={socialPage=SocialPage.FEED}
+                                val openProfileEditor:()->Unit={
+                                    socialState.openProfileDraft(context.getString(R.string.carluz_social_profile))
+                                    socialPage=SocialPage.EDIT_PROFILE
+                                }
                                 if (!homeSearchBlocked && (currentTab == CAJUZ_FEED_TAB_ID || pagerState.currentPage == pageIndex || pagerState.targetPage == pageIndex)) Box(
                                     Modifier.fillMaxSize().swipeHomeSections(
-                                        currentTab == CAJUZ_FEED_TAB_ID && !socialOpen && !chatSelectionState.hasAnySelection &&
+                                        currentTab == CAJUZ_FEED_TAB_ID && socialPage==SocialPage.FEED && !chatSelectionState.hasAnySelection &&
                                             feedSelection == null && activeStatusViewer == null && statusComposerInitialMode == null
                                     ) { step ->
                                         if (step == 1 && channelDirectoryOpen) channelDirectoryOpen = false
                                         else conversationFeedSwipeTarget(tabIndex, step, conversationTarget)?.let(onSelectTab)
                                     }
                                 ) {
-                                if (socialOpen && currentTab == CAJUZ_FEED_TAB_ID) {
-                                    BackHandler { socialOpen = false }
-                                    val socialAccount=followUpAccount.orEmpty()
-                                    GoogleSocialScreen(socialAccount, pinAccountGeneration, contentBottomPad,
-                                        onBack={socialOpen=false}, isCurrent={
-                                            viewModel.activeAccountId.value == socialAccount && viewModel.accountGeneration.value == pinAccountGeneration &&
-                                                !viewModel.isAppLocked.value && !viewModel.isSwitchingAccount.value
-                                        })
+                                if(socialPage!=SocialPage.FEED&&currentTab==CAJUZ_FEED_TAB_ID){
+                                    when(socialPage){
+                                        SocialPage.PROFILE->SocialProfileScreen(socialState,socialAccess.connect,contentBottomPad,goFeed,
+                                            {editSocialPost()},openProfileEditor,::openSocialPost,!stealth.offlineMode)
+                                        SocialPage.COMPOSE->SocialPostEditor(socialState,socialAccess.connect,contentBottomPad,
+                                            {socialPage=socialReturn},{socialPage=socialReturn})
+                                        SocialPage.EDIT_PROFILE->if(socialState.access!=null)SocialProfileEditor(socialState,contentBottomPad,
+                                            goProfile,goProfile)else SocialProfileScreen(socialState,socialAccess.connect,contentBottomPad,
+                                            goFeed,{editSocialPost()},openProfileEditor,::openSocialPost,!stealth.offlineMode)
+                                        SocialPage.DETAIL->{
+                                            val post=socialState.posts.firstOrNull{it.entityId==socialDetailId}
+                                            if(post!=null)SocialDetailScreen(post,socialState,contentBottomPad,{socialPage=detailReturn},goProfile,
+                                                {editSocialPost(post)},{socialState.delete(post){socialPage=detailReturn}},::socialDoc)
+                                            else SocialProfileScreen(socialState,socialAccess.connect,contentBottomPad,goFeed,{editSocialPost()},
+                                                openProfileEditor,::openSocialPost,!stealth.offlineMode)
+                                        }
+                                        SocialPage.FEED->Unit
+                                    }
                                 } else if (channelDirectoryOpen && !stealth.hideChannels && currentTab == CAJUZ_FEED_TAB_ID) {
                                     BackHandler(enabled = !chatSelectionState.hasAnySelection) { channelDirectoryOpen = false }
                                     val safeChannels = remember(feedSnapshot, hiddenLockedJids, pinAccountGeneration) {
@@ -2294,7 +2331,15 @@ fun HomeScreen(
                                     playbackAllowed = currentTab == CAJUZ_FEED_TAB_ID && pagerState.settledPage == pageIndex &&
                                         feedSelection == null && activeStatusViewer == null && statusComposerInitialMode == null,
                                     onOpenDirectory = if (stealth.hideChannels) null else ({ channelDirectoryOpen = true }),
-                                    onOpenSocial = if (followUpAccount.orEmpty().isBlank()) null else ({ socialOpen = true }),
+                                    onOpenSocial = if (socialAccount.isBlank()) null else goProfile,
+                                    onCreateSocial = if(socialAccount.isBlank())null else ({editSocialPost()}),
+                                    onBackToInbox={onSelectTab(0)},
+                                    personalPosts=socialState.posts,
+                                    personalNotice={if(socialState.error)CajuzSyncInline(CajuzSyncTone.OFFLINE,Modifier.padding(horizontal=12.dp))},
+                                    personalAvatar={SocialAvatar(socialState.profile?.profile,34.dp,socialState::media,!stealth.offlineMode)},
+                                    personalCard={post,allowed,autoplay,slot->CajuzSocialPostCard(post,socialState.profile?.profile,socialState::media,
+                                        allowed&&!stealth.offlineMode,autoplay,goProfile,{openSocialPost(post)},{editSocialPost(post)},
+                                        {socialState.delete(post)},::socialDoc,slot)},
                                     observeMyReaction = viewModel::observeMyReaction,
                                     onReact = { row, emoji, finished ->
                                         if (currentTab == CAJUZ_FEED_TAB_ID && viewModel.accountGeneration.value == pinAccountGeneration &&
@@ -2352,6 +2397,7 @@ fun HomeScreen(
                                         }
                                     },
                                 )
+                                CajuzSyncNotice(socialState.syncConfirmed,Modifier.align(Alignment.TopCenter).padding(top=10.dp))
                                 }
                             }
 
