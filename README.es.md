@@ -6,7 +6,7 @@
 
 <p align="center">Una aplicación Android independiente y de código abierto que reúne mensajería y organización personal en una experiencia diseñada para el día a día.</p>
 
-<p align="center"><a href="https://github.com/oicarluz/cajuzwa/tree/feature/profile-hide-ical-0.1.144"><strong>Explorar el código en desarrollo</strong></a> · <a href="https://github.com/oicarluz/cajuzwa/releases">Versiones públicas</a> · <a href="https://github.com/oicarluz/cajuzwa/issues">Participar</a></p>
+<p align="center"><a href="https://github.com/oicarluz/cajuzwa/tree/feature/profile-hide-ical-0.1.144">Explorar el código en desarrollo</a> · <a href="https://github.com/oicarluz/cajuzwa/releases/download/v0.1.144/CARLUZ-WA-GOOGLE-PILOT-0.1.144-arm64.apk"><strong>Descargar APK 0.1.144 (previa)</strong></a> · <a href="https://github.com/oicarluz/cajuzwa/releases">Versiones públicas</a> · <a href="https://github.com/oicarluz/cajuzwa/issues">Participar</a></p>
 
 ---
 
@@ -46,7 +46,7 @@ Estas funciones forman parte de la línea de desarrollo. Algunas todavía están
 | Línea | Estado |
 |:--|:--|
 | [Código en desarrollo](https://github.com/oicarluz/cajuzwa/tree/feature/profile-hide-ical-0.1.144) | Candidata Android **0.1.144**, ARM64. [Compilación y pruebas automatizadas](https://github.com/oicarluz/cajuzwa/actions/runs/52276393137) finalizadas. Queda pendiente la validación con dispositivo y cuenta reales. |
-| [Versiones públicas](https://github.com/oicarluz/cajuzwa/releases) | Versiones anteriores; la candidata actual aún no se ha publicado como release. |
+| [Versiones públicas](https://github.com/oicarluz/cajuzwa/releases) | [Pre-release 0.1.144](https://github.com/oicarluz/cajuzwa/releases/tag/v0.1.144) publicada con APK ARM64 firmado y SHA-256. Las versiones anteriores siguen disponibles. |
 | Rama `main` | Base histórica inicial y documentación del proyecto. El desarrollo reciente está en la rama indicada arriba. |
 
 Carluz WA está en **desarrollo activo**. El objetivo es evolucionar con estabilidad, no acumular funciones sin probar.

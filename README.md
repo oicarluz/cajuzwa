@@ -6,7 +6,7 @@
 
 <p align="center">Um aplicativo Android independente, de código aberto, que une mensagens e organização pessoal em uma experiência visual pensada para o dia a dia.</p>
 
-<p align="center"><a href="https://github.com/oicarluz/cajuzwa/tree/feature/profile-hide-ical-0.1.144"><strong>Conhecer o código em desenvolvimento</strong></a> · <a href="https://github.com/oicarluz/cajuzwa/releases">Versões públicas</a> · <a href="https://github.com/oicarluz/cajuzwa/issues">Participar do projeto</a></p>
+<p align="center"><a href="https://github.com/oicarluz/cajuzwa/tree/feature/profile-hide-ical-0.1.144">Conhecer o código em desenvolvimento</a> · <a href="https://github.com/oicarluz/cajuzwa/releases/download/v0.1.144/CARLUZ-WA-GOOGLE-PILOT-0.1.144-arm64.apk"><strong>Baixar APK 0.1.144 (prévia)</strong></a> · <a href="https://github.com/oicarluz/cajuzwa/releases">Versões públicas</a> · <a href="https://github.com/oicarluz/cajuzwa/issues">Participar do projeto</a></p>
 
 ---
 
@@ -46,7 +46,7 @@ As funções acima integram a linha de desenvolvimento. Algumas ainda estão em 
 | Linha | Situação |
 |:--|:--|
 | [Código em desenvolvimento](https://github.com/oicarluz/cajuzwa/tree/feature/profile-hide-ical-0.1.144) | Candidata Android **0.1.144**, ARM64. [Compilação e testes automatizados](https://github.com/oicarluz/cajuzwa/actions/runs/52276393137) concluídos. Homologação em aparelho e conta real ainda necessária. |
-| [Releases públicas](https://github.com/oicarluz/cajuzwa/releases) | Versões anteriores; a candidata atual ainda não foi publicada como release. |
+| [Releases públicas](https://github.com/oicarluz/cajuzwa/releases) | [Pré-release 0.1.144](https://github.com/oicarluz/cajuzwa/releases/tag/v0.1.144) publicada com APK ARM64 assinado e SHA-256. Versões anteriores continuam disponíveis. |
 | Branch `main` | Base histórica inicial e documentação do projeto. O desenvolvimento recente está na branch indicada acima. |
 
 O Carluz WA está em **desenvolvimento ativo**. O objetivo é evoluir com estabilidade, não acumular recursos sem teste.

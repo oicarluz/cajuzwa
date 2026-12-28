@@ -6,7 +6,7 @@
 
 <p align="center">An independent, open-source Android app bringing together messaging and personal organization in a thoughtful everyday experience.</p>
 
-<p align="center"><a href="https://github.com/oicarluz/cajuzwa/tree/feature/profile-hide-ical-0.1.144"><strong>Explore the development source</strong></a> · <a href="https://github.com/oicarluz/cajuzwa/releases">Public releases</a> · <a href="https://github.com/oicarluz/cajuzwa/issues">Get involved</a></p>
+<p align="center"><a href="https://github.com/oicarluz/cajuzwa/tree/feature/profile-hide-ical-0.1.144">Explore the development source</a> · <a href="https://github.com/oicarluz/cajuzwa/releases/download/v0.1.144/CARLUZ-WA-GOOGLE-PILOT-0.1.144-arm64.apk"><strong>Download APK 0.1.144 (preview)</strong></a> · <a href="https://github.com/oicarluz/cajuzwa/releases">Public releases</a> · <a href="https://github.com/oicarluz/cajuzwa/issues">Get involved</a></p>
 
 ---
 
@@ -46,7 +46,7 @@ These features are part of the development line. Some are still undergoing valid
 | Development line | Status |
 |:--|:--|
 | [Development source](https://github.com/oicarluz/cajuzwa/tree/feature/profile-hide-ical-0.1.144) | Android **0.1.144** candidate, ARM64. [Build and automated tests](https://github.com/oicarluz/cajuzwa/actions/runs/52276393137) completed. Real-device and account validation is still needed. |
-| [Public releases](https://github.com/oicarluz/cajuzwa/releases) | Earlier versions; the current candidate has not been published as a release. |
+| [Public releases](https://github.com/oicarluz/cajuzwa/releases) | [0.1.144 pre-release](https://github.com/oicarluz/cajuzwa/releases/tag/v0.1.144) published with signed ARM64 APK and SHA-256. Earlier versions remain available. |
 | `main` branch | Original historical baseline and project documentation. Recent development is on the branch linked above. |
 
 Carluz WA is in **active development**. The aim is to improve stability, rather than accumulate untested features.
