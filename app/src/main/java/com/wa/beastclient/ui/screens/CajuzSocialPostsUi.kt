@@ -68,13 +68,34 @@ import java.io.File
 
 internal const val SOCIAL_GRID_RATIO = 3f/4f
 internal enum class SocialPage { FEED, PROFILE, COMPOSE, DETAIL, EDIT_PROFILE }
+internal val LocalSocialMediaState=staticCompositionLocalOf<SocialPostsState?>{null}
+internal val LocalSocialMediaOnline=staticCompositionLocalOf{true}
+
+@Composable
+internal fun rememberVerifiedSocialMedia(attachment:SocialPostAttachment?,allowed:Boolean,
+                                        load:suspend(SocialPostAttachment)->File?):File? {
+    val state=LocalSocialMediaState.current
+    val enabled=allowed&&LocalSocialMediaOnline.current&&(state==null||state.access!=null)
+    DisposableEffect(state,attachment,enabled){
+        if(enabled&&attachment!=null)state?.watchMedia(attachment)
+        onDispose{if(enabled&&attachment!=null)state?.unwatchMedia(attachment)}
+    }
+    val permitted=enabled&&(attachment==null||state?.mediaAllowed(attachment)!=false)
+    // Key the retained value itself so revoked/hidden bytes disappear immediately, not on a later render.
+    return key(state,attachment,permitted){
+        val file by produceState<File?>(null){
+            value=if(permitted&&attachment!=null)load(attachment)else null
+        }
+        file
+    }
+}
 
 @Composable
 internal fun SocialAvatar(profile:SocialProfileData?,size:Dp,load:suspend(SocialPostAttachment)->File?,
                           allowed:Boolean=true) {
     val fallback=stringResource(R.string.carluz_social_profile)
     val photo=profile?.avatar
-    val file by produceState<File?>(null,photo,allowed){value=if(photo!=null&&allowed)load(photo)else null}
+    val file=rememberVerifiedSocialMedia(photo,allowed,load)
     val name=profile?.name?:fallback
     Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),contentAlignment=Alignment.Center){
         if(file!=null)AsyncImage(model=file,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
@@ -100,7 +121,7 @@ internal fun SocialMediaTile(attachment:SocialPostAttachment,load:suspend(Social
                              onClick:(()->Unit)?=null) {
     val video=attachment.mime.startsWith("video/")
     val image=attachment.mime.startsWith("image/")
-    val file by produceState<File?>(null,attachment,allowed){value=if(allowed)load(attachment)else null}
+    val file=rememberVerifiedSocialMedia(attachment,allowed,load)
     var muted by remember(attachment,autoplay){mutableStateOf(true)}
     var failed by remember(attachment,file){mutableStateOf(false)}
     val colors=LocalWaColors.current
@@ -116,7 +137,7 @@ internal fun SocialMediaTile(attachment:SocialPostAttachment,load:suspend(Social
                     Icon(if(muted)Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,stringResource(if(muted)R.string.carluz_feed_sound_on else R.string.carluz_feed_sound_off),tint=Color.White)
                 }
             }else{
-                SocialVideoThumbnail(file,Modifier.fillMaxSize())
+                if(file!=null)key(file){SocialVideoThumbnail(file,Modifier.fillMaxSize())}
                 Icon(Icons.Rounded.PlayCircleOutline,stringResource(R.string.carluz_feed_open_video),Modifier.size(40.dp),tint=Color.White)
             }
         }else if(!image){

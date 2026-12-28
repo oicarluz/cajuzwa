@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.Text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -103,6 +106,22 @@ class CajuzSocialScreenshotTest(private val dark:Boolean){
         composeRule.onNodeWithTag("social-post-menu-${personal.entityId}").performClick()
         composeRule.onNodeWithText("Editar publicação").performClick()
         assertEquals(1,edits);assertEquals(0,channelOpens)
+    }
+    @Test fun hidingMediaClearsRetainedBitmapState(){
+        init();val(a,file)=photo()
+        val online=mutableStateOf(true)
+        composeRule.setContent{
+            CompositionLocalProvider(LocalSocialMediaOnline provides online.value){
+                val loaded=rememberVerifiedSocialMedia(a,true){file}
+                Text(if(loaded!=null)"media-visible" else "media-hidden")
+            }
+        }
+        composeRule.onNodeWithText("media-visible").assertExists()
+        composeRule.runOnIdle{online.value=false}
+        composeRule.onNodeWithText("media-hidden").assertExists()
+        composeRule.onNodeWithText("media-visible").assertDoesNotExist()
+        composeRule.runOnIdle{online.value=true}
+        composeRule.onNodeWithText("media-visible").assertExists()
     }
     @Test fun composerAllowsTextAndRealMediaControls(){
         init();val(a,file)=photo()

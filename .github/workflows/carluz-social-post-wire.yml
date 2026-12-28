@@ -1,9 +1,6 @@
 name: Test Social post contract
 on:
   workflow_dispatch:
-  push:
-    branches: [feature/social-private-posts-0.1.143]
-    paths: ["app/src/**", "tests/web-social/**", ".github/workflows/carluz-social-post-wire.yml"]
 permissions:
   contents: read
 concurrency:

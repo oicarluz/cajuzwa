@@ -77,6 +77,33 @@ internal class SocialPostsState(private val context:Context, private val scope:C
     private var deletePending:PendingSocialRevision?=null
     private var conflictPending:PendingSocialRevision?=null
     private val mediaLimit=Semaphore(2)
+    // Only composed media need ongoing ACL revalidation. A cached file alone is never authority.
+    private val visibleMedia=mutableMapOf<SocialPostAttachment,Int>()
+    private val invalidMedia=mutableStateMapOf<SocialPostAttachment,Boolean>()
+    fun watchMedia(a:SocialPostAttachment){visibleMedia[a]=(visibleMedia[a]?:0)+1}
+    fun unwatchMedia(a:SocialPostAttachment){
+        val count=visibleMedia[a]?:return
+        if(count<=1){visibleMedia.remove(a);invalidMedia.remove(a)}else visibleMedia[a]=count-1
+    }
+    fun mediaAllowed(a:SocialPostAttachment):Boolean = invalidMedia[a]!=true
+    private fun mediaFile(a:SocialPostAttachment):File=File(dir,a.fileId+"_"+a.sha256+when{
+        a.mime.startsWith("video/")->".mp4"
+        a.mime.startsWith("image/")->".img"
+        else->".bin"
+    })
+    private fun revokeMedia(a:SocialPostAttachment){
+        if(a in visibleMedia)invalidMedia[a]=true
+        mediaFile(a).delete()
+    }
+    private suspend fun revalidateVisibleMedia(client:SocialDriveTransport){
+        for(a in visibleMedia.keys.toList()){
+            try{
+                mediaLimit.withPermit{client.verifyAttachment(a)}
+                if(a in visibleMedia)invalidMedia.remove(a)
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){revokeMedia(a)}
+        }
+    }
     private val dir=File(context.cacheDir,"carluz_social_session_"+UUID.randomUUID().toString()).apply{mkdirs()}
     private var disposed=false
 
@@ -86,6 +113,7 @@ internal class SocialPostsState(private val context:Context, private val scope:C
     private fun handle(e:Exception){
         error=true
         clearRows()
+        visibleMedia.keys.toList().forEach(::revokeMedia)
         if(!current() || e is GoogleIdentityException || e is SocialDriveException && e.status==401){
             access=null
             if(!current()){draft=null;profileDraft=null;rootReservation=null}
@@ -111,6 +139,7 @@ internal class SocialPostsState(private val context:Context, private val scope:C
             val ops=client.loadRevisions(nextRoots)
             check(guard(requireNotNull(access).owner))
             roots=nextRoots;applyRows(ops)
+            revalidateVisibleMedia(client)
         }catch(e:CancellationException){throw e}
         catch(e:Exception){handle(e)}
         finally{refreshing=false}
@@ -288,12 +317,8 @@ internal class SocialPostsState(private val context:Context, private val scope:C
         val verified=access?:return@withPermit null
         if(!guard(verified.owner))return@withPermit null
         val client=SocialDriveTransport(verified,::guard)
-        val suffix=when{
-            a.mime.startsWith("video/")->".mp4"
-            a.mime.startsWith("image/")->".img"
-            else->".bin"
-        }
-        val file=File(dir,a.fileId+"_"+a.sha256+suffix)
+        if(!mediaAllowed(a))return@withPermit null
+        val file=mediaFile(a)
         try{
             if(file.isFile && file.length()==a.size){
                 client.verifyAttachment(a)
@@ -311,11 +336,11 @@ internal class SocialPostsState(private val context:Context, private val scope:C
             }
             file.takeIf{it.isFile&&guard(verified.owner)}
         }catch(e:CancellationException){throw e}
-        catch(_:Exception){file.delete();null}
+        catch(_:Exception){revokeMedia(a);null}
     }
     fun dispose(){
         disposed=true;clearRows();access=null;draft=null;profileDraft=null
-        dir.deleteRecursively()
+        visibleMedia.clear();invalidMedia.clear();dir.deleteRecursively()
     }
 }
 

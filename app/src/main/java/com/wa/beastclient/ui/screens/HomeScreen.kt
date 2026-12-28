@@ -2288,6 +2288,7 @@ fun HomeScreen(
                                         else conversationFeedSwipeTarget(tabIndex, step, conversationTarget)?.let(onSelectTab)
                                     }
                                 ) {
+                                CompositionLocalProvider(LocalSocialMediaState provides socialState,LocalSocialMediaOnline provides !stealth.offlineMode) {
                                 if(socialPage!=SocialPage.FEED&&currentTab==CAJUZ_FEED_TAB_ID){
                                     when(socialPage){
                                         SocialPage.PROFILE->SocialProfileScreen(socialState,socialAccess.connect,contentBottomPad,goFeed,
@@ -2397,6 +2398,7 @@ fun HomeScreen(
                                         }
                                     },
                                 )
+                                }
                                 CajuzSyncNotice(socialState.syncConfirmed,Modifier.align(Alignment.TopCenter).padding(top=10.dp))
                                 }
                             }
