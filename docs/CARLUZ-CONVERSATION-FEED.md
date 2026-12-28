@@ -5,3 +5,7 @@
 - Chamadas mantém histórico, filtros, busca e configuração; não tem faixa de status.
 - Preferências de download, autoplay e dados móveis de 0.1.138 são mantidas. Reprodução/download automático no Feed só quando página ativa e assentada; permissão, estado da conexão e bloqueio de conta permanecem. Nenhuma alteração no motor, sessão ou sincronização do Drive.
 - Testes: ordem/navigation antiga, swipe bidirecional, cards de canal sem repetição do status, faixa de stories, abertura e alternância de configuração. Testes físicos, mídia da conta real e links do WhatsApp permanecem para homologação.
+
+## Regra vigente desde WA 0.1.141
+
+O Feed fica à esquerda de Conversas, sem aba inferior. Na Entrada, deslize da esquerda para a direita dentro da lista (não na borda do sistema); faça o gesto inverso ou use Voltar para retornar. Em Todas, Grupos, Comunidades e etiquetas, o gesto não abre o Feed. Status em stories no topo, canais cronológicos abaixo. Esta regra substitui a direção descrita para 0.1.139.
