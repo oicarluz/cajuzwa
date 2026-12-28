@@ -59,6 +59,7 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
             mediaWidth = 1080, mediaHeight = 1080), channel)
         val opened = mutableListOf<String>()
         var directoryOpens = 0
+        var socialOpens = 0
         composeRule.setContent {
             WuppTheme(themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
                 assetManager = LocalContext.current.assets) {
@@ -70,7 +71,7 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
                             CajuzFeedStatusStrip(listOf(story.status), emptyList(), emptyList(), emptySet(),
                                 emptyMap(), "me", false, onOpen = { opened += "status:${it.id}" }, onAdd = {})
                         },
-                        onOpenDirectory = { directoryOpens++ }, onOpenChannel = { opened += it.key })
+                        onOpenDirectory = { directoryOpens++ }, onOpenSocial = { socialOpens++ }, onOpenChannel = { opened += it.key })
                 }
             }
         }
@@ -83,6 +84,8 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_feed_${if (dark) "dark" else "light"}.png")
         composeRule.onNodeWithTag("feed-channel-directory").performClick()
         assertEquals(1, directoryOpens)
+        composeRule.onNodeWithTag("feed-social").performClick()
+        assertEquals(1, socialOpens)
         composeRule.onNodeWithTag("feed-media-settings").performClick()
         composeRule.onNodeWithText("Mídias do Feed").assertExists()
         composeRule.onNodeWithText("Baixar mídias automaticamente").assertExists()

@@ -30,6 +30,11 @@ class SocialDriveContractTest {
         assertFalse(SocialDriveContract.isId("x' or 'y"))
         assertFalse(SocialDriveContract.validName("../Shared"))
         assertTrue(SocialDriveContract.validName("Viagens e amigos"))
+        assertTrue(SocialDriveContract.validMime("application/pdf"))
+        assertTrue(SocialDriveContract.validMime("image/jpeg"))
+        assertFalse(SocialDriveContract.validMime(SocialDriveContract.SHORTCUT))
+        assertFalse(SocialDriveContract.validMime("image/jpeg\nfoo"))
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","abc".toByteArray().let(SocialDriveContract::checksum))
     }
     @Test fun rootRequiresPrivateCompleteAclAndExactMarker() {
         val owner=permission()

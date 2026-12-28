@@ -1,5 +1,5 @@
 # Carluz Social — contrato de armazenamento e evolução v1
-Status: fundação técnica, sem publicação no Feed, convites reais ou migração de dados. O WA 0.1.141 e Web 0.17.52 continuam sendo as versões entregues.
+Status: piloto de armazenamento Android em teste (criação, lista e envio até 32 MB; gestão de acesso e abertura de arquivo no Drive). Sem publicação no Feed, convites reais ou migração. O Web deve seguir o mesmo contrato. O WA 0.1.141 e Web 0.17.52 continuam sendo as versões entregues.
  
 ## Produto
 O módulo se chama Social. Um círculo privado por convite é o primeiro caso de uso, sem categoria especial nem nome Família. O modelo comporta múltiplos círculos e futuros perfis. Na primeira entrega funcional, ambos os clientes precisam criar/selecionar um espaço e listar/adicionar arquivos reais do próprio espaço, com identidade verificada. Não fazer uma tela de demonstração parecer sincronização real.
@@ -19,3 +19,6 @@ O módulo se chama Social. Um círculo privado por convite é o primeiro caso de
 3. Convites de leitura e contribuição isolada por membro, seleção autorizada e confirmação de compartilhamento; não incluir telefone/WhatsApp no compartilhamento.
 4. Perfil/grade de mídia, publicações explícitas, feed cronológico com canais e stories; reações/comentários, bloqueio/revogação. Acesso exclusivamente convidado enquanto não houver decisão diferente.
 5. Homologação Android assinado e Edge/Chrome, teste de conta não convidada, erro 401/403, conta trocada, revogação, duplicidade, uploads interrompidos e limite. Registrar WA e Web somente quando verificados.
+
+## Homologação piloto Android
+- Acesse Feed pela Entrada → ícone Social. Conectar Social solicita apenas drive.file e identidade; o Google subject deve coincidir com o perfil pessoal ou estar explicitamente vinculado no primeiro acesso. Crie um espaço e adicione um arquivo pelo seletor; a confirmação nomeia o espaço e informa que seus convidados poderão ver o arquivo. Upload usa ID reservado, verificação SHA-256 remota e não retenta com ID novo. O limite piloto é 32 MiB, sem upload automático. Lista e aberturas protegidas por ACL e refresh; abertura de arquivo/gerenciar acesso ocorre no Google Drive oficial. Sem dados criados durante CI; convidado, Picker e armazenamento real ainda exigem homologação em contas autorizadas. MVP não permite contribuição de convidados na raiz.

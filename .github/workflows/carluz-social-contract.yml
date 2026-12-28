@@ -33,4 +33,4 @@ jobs:
         run: |
           python3 tools/check_personal_app.py
           python3 tools/check_ptbr.py
-          gradle -I .github/cajuzwa-test-diagnostics.gradle :app:testDebugUnitTest --tests '*SocialDriveContractTest' --tests '*DriveSyncTest' --tests '*HomeNavCustomizationTest' --tests '*CajuzUpdatesFeedTest' -PWUPP_VERSION_NAME=0.1.141 -PWUPP_VERSION_CODE=24100
+          gradle -I .github/cajuzwa-test-diagnostics.gradle :app:testDebugUnitTest --tests '*SocialDriveContractTest' --tests '*DriveSyncTest' --tests '*HomeNavCustomizationTest' --tests '*CajuzUpdatesFeedTest' --tests '*CajuzFeedScreenshotTest' -PWUPP_VERSION_NAME=0.1.141 -PWUPP_VERSION_CODE=24100

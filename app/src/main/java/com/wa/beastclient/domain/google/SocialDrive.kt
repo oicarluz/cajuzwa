@@ -6,6 +6,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.MultipartBody
+import java.security.MessageDigest
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,6 +19,7 @@ import java.util.concurrent.TimeUnit
 internal object SocialDriveContract {
     const val SCOPE = "https://www.googleapis.com/auth/drive.file"
     const val FOLDER = "application/vnd.google-apps.folder"
+    const val MAX_UPLOAD = 32 * 1024 * 1024
     const val SHORTCUT = "application/vnd.google-apps.shortcut"
     const val SCHEMA = "carluzSocialSchema"
     const val CIRCLE = "carluzSocialCircle"
@@ -32,6 +36,9 @@ internal object SocialDriveContract {
         require(isCircleId(circle) && kind in setOf("circle","asset"))
         return JSONObject().put(SCHEMA,"1").put(CIRCLE,circle).put(KIND,kind)
     }
+    fun validMime(value: String) = value.length in 3..127 && Regex("^[A-Za-z0-9][A-Za-z0-9_.+-]*/[A-Za-z0-9][A-Za-z0-9_.+-]*$").matches(value) &&
+        !value.startsWith("application/vnd.google-apps.")
+    fun checksum(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     fun ownsMarker(file: JSONObject, circle: String, kind: String): Boolean {
         val props = file.optJSONObject("appProperties") ?: return false
         return isCircleId(circle) && props.optString(SCHEMA) == "1" &&
@@ -63,7 +70,7 @@ internal object SocialDriveContract {
         val mime = file.optString("mimeType")
         val parents = file.optJSONArray("parents")
         if (!isId(id) || !validName(name) || file.optBoolean("trashed",true) ||
-            mime.isBlank() || mime == FOLDER || mime == SHORTCUT ||
+            !validMime(mime) ||
             parents?.length() != 1 || parents?.optString(0) != circle.fileId ||
             !ownsMarker(file,circle.circleId,"asset") || !privatePermissions(permissions) ||
             !audience.containsAll(permissions.filterNot { it.optBoolean("deleted") }.map { it.optString("id") })) return null
@@ -82,9 +89,9 @@ internal class SocialDriveTransport(
     private val guard: suspend (GoogleOwner) -> Boolean,
 ) {
     private val files = listOf("drive","v3","files")
-    private val metaFields = "id,name,mimeType,trashed,parents,size,appProperties,ownedByMe,capabilities(canAddChildren,canShare)"
+    private val metaFields = "id,name,mimeType,trashed,parents,size,sha256Checksum,appProperties,ownedByMe,capabilities(canAddChildren,canShare)"
     private suspend fun request(path: List<String>, params: Map<String,String> = emptyMap(),
-                                body: JSONObject? = null, allowConflict: Boolean = false): JSONObject? {
+                                body: JSONObject? = null, allowConflict: Boolean = false, uploadBody: RequestBody? = null): JSONObject? {
         check(guard(access.owner))
         val result = withContext(Dispatchers.IO) {
             val url = "https://www.googleapis.com/".toHttpUrl().newBuilder().apply {
@@ -92,7 +99,8 @@ internal class SocialDriveTransport(
                 params.forEach { (key,value) -> addQueryParameter(key,value) }
             }.build()
             val req = Request.Builder().url(url).header("Authorization","Bearer ${access.token}").apply {
-                if (body != null) post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                if (uploadBody != null) post(uploadBody)
+                else if (body != null) post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             }.build()
             http.newCall(req).execute().use { res ->
                 if (allowConflict && res.code == 409) return@withContext null
@@ -177,6 +185,43 @@ internal class SocialDriveTransport(
                 latest.filterNot { it.optBoolean("deleted") }.map { it.optString("id") }.toSet() == audience)
         }
     }
+    private suspend fun checkedAsset(circle: SocialCircle, fileId:String): Pair<SocialAsset,JSONObject> {
+        val live = openCircle(circle.fileId)
+        check(live.circleId == circle.circleId)
+        val acl = permissions(live.fileId)
+        check(SocialDriveContract.privatePermissions(acl))
+        val audience = acl.filterNot { it.optBoolean("deleted") }.map { it.optString("id") }.toSet()
+        val data = metadata(fileId)
+        check(data.optString("id") == fileId)
+        val asset = requireNotNull(SocialDriveContract.parseAsset(data,live,permissions(fileId),audience))
+        val latest = permissions(live.fileId)
+        check(SocialDriveContract.privatePermissions(latest) &&
+            latest.filterNot { it.optBoolean("deleted") }.map { it.optString("id") }.toSet() == audience)
+        return asset to data
+    }
+
+    suspend fun verifyAsset(circle: SocialCircle, fileId:String): SocialAsset = checkedAsset(circle,fileId).first
+
+    /** Caller retains the reservation + same bytes on failure. Never create a fresh ID as a retry. */
+    suspend fun uploadAsset(circle: SocialCircle, fileId: String, name: String, mime: String, bytes: ByteArray): SocialAsset {
+        require(SocialDriveContract.isId(fileId) && SocialDriveContract.validName(name) &&
+            SocialDriveContract.validMime(mime) && bytes.size in 1..SocialDriveContract.MAX_UPLOAD)
+        val live = openCircle(circle.fileId)
+        check(live.circleId == circle.circleId && live.canAdd && live.owned)
+        val metadata = JSONObject().put("id",fileId).put("name",name).put("mimeType",mime)
+            .put("parents",JSONArray(listOf(live.fileId)))
+            .put("appProperties",SocialDriveContract.marker(live.circleId,"asset"))
+        val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
+            .addPart(metadata.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .addPart(bytes.toRequestBody(mime.toMediaType())).build()
+        request(listOf("upload")+files, mapOf("uploadType" to "multipart","fields" to "id"),
+            allowConflict=true, uploadBody=body)
+        val (asset,remote) = checkedAsset(live,fileId)
+        check(asset.name == name && asset.mimeType == mime && asset.size == bytes.size.toLong() &&
+            remote.optString("sha256Checksum") == SocialDriveContract.checksum(bytes))
+        return asset
+    }
+
     private companion object {
         const val MAX_RESPONSE = 1_048_576L
         val http = OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS)

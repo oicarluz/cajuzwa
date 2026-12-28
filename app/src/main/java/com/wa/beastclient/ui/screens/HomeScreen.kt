@@ -2251,16 +2251,25 @@ fun HomeScreen(
 
 
                             tabIndex == CAJUZ_FEED_TAB_ID -> {
+                                var socialOpen by remember(followUpAccount, pinAccountGeneration) { mutableStateOf(false) }
                                 if (!homeSearchBlocked && (currentTab == CAJUZ_FEED_TAB_ID || pagerState.currentPage == pageIndex || pagerState.targetPage == pageIndex)) Box(
                                     Modifier.fillMaxSize().swipeHomeSections(
-                                        currentTab == CAJUZ_FEED_TAB_ID && !chatSelectionState.hasAnySelection &&
+                                        currentTab == CAJUZ_FEED_TAB_ID && !socialOpen && !chatSelectionState.hasAnySelection &&
                                             feedSelection == null && activeStatusViewer == null && statusComposerInitialMode == null
                                     ) { step ->
                                         if (step == 1 && channelDirectoryOpen) channelDirectoryOpen = false
                                         else conversationFeedSwipeTarget(tabIndex, step, conversationTarget)?.let(onSelectTab)
                                     }
                                 ) {
-                                if (channelDirectoryOpen && !stealth.hideChannels && currentTab == CAJUZ_FEED_TAB_ID) {
+                                if (socialOpen && currentTab == CAJUZ_FEED_TAB_ID) {
+                                    BackHandler { socialOpen = false }
+                                    val socialAccount=followUpAccount.orEmpty()
+                                    GoogleSocialScreen(socialAccount, pinAccountGeneration, contentBottomPad,
+                                        onBack={socialOpen=false}, isCurrent={
+                                            viewModel.activeAccountId.value == socialAccount && viewModel.accountGeneration.value == pinAccountGeneration &&
+                                                !viewModel.isAppLocked.value && !viewModel.isSwitchingAccount.value
+                                        })
+                                } else if (channelDirectoryOpen && !stealth.hideChannels && currentTab == CAJUZ_FEED_TAB_ID) {
                                     BackHandler(enabled = !chatSelectionState.hasAnySelection) { channelDirectoryOpen = false }
                                     val safeChannels = remember(feedSnapshot, hiddenLockedJids, pinAccountGeneration) {
                                         val source = feedSnapshot.chats.takeIf { feedSnapshot.ready && feedSnapshot.generation == pinAccountGeneration }.orEmpty()
@@ -2285,6 +2294,7 @@ fun HomeScreen(
                                     playbackAllowed = currentTab == CAJUZ_FEED_TAB_ID && pagerState.settledPage == pageIndex &&
                                         feedSelection == null && activeStatusViewer == null && statusComposerInitialMode == null,
                                     onOpenDirectory = if (stealth.hideChannels) null else ({ channelDirectoryOpen = true }),
+                                    onOpenSocial = if (followUpAccount.orEmpty().isBlank()) null else ({ socialOpen = true }),
                                     observeMyReaction = viewModel::observeMyReaction,
                                     onReact = { row, emoji, finished ->
                                         if (currentTab == CAJUZ_FEED_TAB_ID && viewModel.accountGeneration.value == pinAccountGeneration &&
