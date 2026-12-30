@@ -6,6 +6,7 @@
 - Keep the profile card as the single editor entry point and reject stale notifications from other sessions.
 - Include consistent date picker, installment stepper, and short operation feedback changes from 0.1.153.
 - Manage each workspace's stages in Settings and edit Kanban tasks in a full-screen form.
+- Let Finance content scroll underneath the floating action button, keeping clearance after the final row.
 
 ## [0.1.153] - 2026-12-30
 

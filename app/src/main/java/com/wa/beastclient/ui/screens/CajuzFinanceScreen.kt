@@ -411,13 +411,10 @@ internal fun FinancePersonalPane(
             .swipeHomeSections(!managementOnly&&editor==null&&ledgerEditor==null&&categoryEditor==null&&launchEditor==null){step->
                 financeTabs.getOrNull(financeTabs.indexOf(activeTab)+step)?.let(::selectTab)
             }){
-            // Keep a real, separate action lane above navigation, rather than painting the FAB
-            // over the scroll viewport. Every item remains fully visible, including the last row.
+            // Scroll across the whole viewport; reserve the FAB and navigation only in the
+            // scrollable end padding, so the rows never end at an opaque fixed strip.
             val actionLane = !managementOnly || management != FinanceManagementSection.ARCHIVED
-            LazyColumn(state=listState,modifier=Modifier.fillMaxSize()
-                .padding(bottom=financeListBottomInset(bottom,actionLane)).clipToBounds().then(bodyMotion),
-                contentPadding=PaddingValues(start=16.dp,top=8.dp,end=16.dp,bottom=8.dp),
-                verticalArrangement=Arrangement.spacedBy(8.dp)){
+            FinanceScrollableBody(listState,bottom,actionLane,Modifier.fillMaxSize().clipToBounds().then(bodyMotion)){
                 if(!online)item{CajuzSyncInline(CajuzSyncTone.OFFLINE)}
                 else if(busy||loaded==null&&!error)item{CajuzSyncInline(CajuzSyncTone.WORKING)}
                 else if(pending)item{CajuzSyncInline(CajuzSyncTone.PENDING)}
@@ -1043,6 +1040,16 @@ private fun FinanceInstallmentPreview(portions:List<Long>,currency:NumberFormat,
 
 internal fun financeListBottomInset(bottom: Dp, hasFab: Boolean): Dp =
     bottom + if(hasFab) 80.dp else 0.dp
+
+@Composable
+internal fun FinanceScrollableBody(
+    state:androidx.compose.foundation.lazy.LazyListState,bottom:Dp,hasFab:Boolean,
+    modifier:Modifier=Modifier,content:androidx.compose.foundation.lazy.LazyListScope.()->Unit,
+){
+    LazyColumn(state=state,modifier=modifier.testTag("finance-scroll-body"),
+        contentPadding=PaddingValues(start=16.dp,top=8.dp,end=16.dp,bottom=financeListBottomInset(bottom,hasFab)+8.dp),
+        verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+}
 
 @Composable
 internal fun FinanceLaunchFab(enabled:Boolean,onClick:()->Unit){
