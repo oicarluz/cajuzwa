@@ -31,8 +31,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -180,17 +179,8 @@ private fun CajuzAgendaContent(
     var googleWritable by remember(accountScope, accountGeneration) { mutableStateOf(false) }
     var creatingEvent by remember(accountScope, accountGeneration) { mutableStateOf(false) }
     val defaultCalendar = stringResource(R.string.cajuz_ical_legacy_name)
-    val calendarChoices = remember(googleEvents) { googleEvents.associate { it.calendarId to it.calendarName } }
-    var chosenCalendar by remember { mutableStateOf<String?>(null) }
-    val calendarFilter = chosenCalendar?.takeIf { calendarChoices.size > 1 && it in calendarChoices }
-    var calendarMenuOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(isActive, chosenCalendar, calendarChoices, googleLoading) {
-        if (!isActive) calendarMenuOpen = false
-        if (isActive && !googleLoading && chosenCalendar?.let { it !in calendarChoices } == true) chosenCalendar = null
-    }
-    val entries = remember(googleEvents, calendarFilter) {
-        googleEvents.filter { calendarFilter == null || it.calendarId == calendarFilter }
-            .sortedWith(compareBy({ it.start }, { it.title }, { it.id }))
+    val entries = remember(googleEvents) {
+        googleEvents.sortedWith(compareBy({ it.start }, { it.title }, { it.calendarId }, { it.id }))
     }
     val nextToday = remember(entries, now) { nextCalendarEventToday(entries, now) }
     val sourceTints = remember(googleEvents, colors.isDark) {
@@ -288,30 +278,6 @@ private fun CajuzAgendaContent(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding + 84.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (calendarChoices.size > 1) item(key = "agenda-calendar-filter") {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        if (calendarChoices.size > 1) Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                            val allLabel = stringResource(R.string.cajuz_calendar_filter_all)
-                            TextButton(onClick = { calendarMenuOpen = true },
-                                modifier = Modifier.testTag("agenda-calendar-filter")) {
-                                Text(calendarFilter?.let(calendarChoices::get) ?: allLabel, fontSize = WuppTextSize.BodySmall,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            DropdownMenu(expanded = calendarMenuOpen, onDismissRequest = { calendarMenuOpen = false }) {
-                                DropdownMenuItem(text = { Text(allLabel) }, modifier = Modifier.testTag("agenda-calendar-all"),
-                                    onClick = { chosenCalendar = null; calendarMenuOpen = false })
-                                calendarChoices.forEach { (id, name) ->
-                                    DropdownMenuItem(
-                                        text = { Text(name, fontWeight = if (calendarFilter == id) FontWeight.Bold else FontWeight.Normal) },
-                                        leadingIcon = { CalendarDot(sourceTints[id] ?: colors.accentGreen) },
-                                        modifier = Modifier.testTag("agenda-calendar-choice-$id"),
-                                        onClick = { chosenCalendar = id; calendarMenuOpen = false },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
                 if (section == AgendaSection.CALENDAR && nextToday != null) item(key = "cajuz-ical-next-today") {
                     Card(onClick = { detail = nextToday },
                         modifier = Modifier.fillMaxWidth().testTag("cajuz-ical-next-today")) {
@@ -332,6 +298,9 @@ private fun CajuzAgendaContent(
                     AgendaMonth(month, selectedDay, today, entries, locale, sourceTints, onMonth = {
                         browsingDay = if (YearMonth.from(today) == it) null else it.atDay(1).toString()
                     }, onDay = { day -> browsingDay = day.takeUnless { it == today }?.toString() })
+                    AgendaFiveDays(selectedDay, today, locale, onDay = { day ->
+                        browsingDay = day.takeUnless { it == today }?.toString()
+                    })
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(dayFormat.format(selectedDay), Modifier.weight(1f).padding(top = 8.dp),
                             color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
@@ -344,7 +313,7 @@ private fun CajuzAgendaContent(
                 if (!googleLoading && googleLoaded && visible.isEmpty()) item {
                     Text(stringResource(R.string.cajuz_agenda_empty), color = colors.textSecondary)
                 }
-                items(visible, key = { it.id }) { event ->
+                items(visible, key = { agendaEventKey(it) }) { event ->
                     Card(modifier = Modifier.fillMaxWidth(), onClick = { detail = event }) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(event.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) }, fontWeight = FontWeight.SemiBold)
@@ -430,6 +399,36 @@ internal fun AgendaChip(label: String, selected: Boolean, reducedMotion: Boolean
         Text(label, color = if (selected) colors.pillActiveText else if (enabled) colors.textPrimary else colors.textSecondary.copy(alpha = .55f),
             fontSize = WuppTextSize.BodySmall, maxLines = 1,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+    }
+}
+
+internal fun agendaEventKey(event: CajuzCalendarEvent): String = "${event.calendarId.length}:${event.calendarId}${event.id}"
+
+internal fun agendaFiveDayWindow(selected: LocalDate): List<LocalDate> = (-2L..2L).map(selected::plusDays)
+
+@Composable
+internal fun AgendaFiveDays(selected: LocalDate, today: LocalDate, locale: Locale, onDay: (LocalDate) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val fullDate = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale) }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).testTag("agenda-five-days").selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        agendaFiveDayWindow(selected).forEach { day ->
+            val active = day == selected
+            val shape = RoundedCornerShape(16.dp)
+            val fill = if (active) scheme.secondaryContainer else scheme.surfaceContainer
+            val foreground = if (active) scheme.onSecondaryContainer else scheme.onSurface
+            Column(Modifier.weight(1f).heightIn(min = 58.dp).clip(shape).background(fill)
+                .then(if (day == today && !active) Modifier.border(1.dp, scheme.primary, shape) else Modifier)
+                .selectable(active, role = Role.Button, onClick = { onDay(day) })
+                .testTag("agenda-five-day-$day").semantics { contentDescription = fullDate.format(day) }
+                .padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Text(day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).trimEnd('.'),
+                    color = foreground, fontSize = WuppTextSize.Label, maxLines = 1)
+                Text(day.dayOfMonth.toString(), color = foreground,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, fontSize = WuppTextSize.BodyLarge)
+            }
+        }
     }
 }
 

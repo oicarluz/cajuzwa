@@ -17,8 +17,7 @@ internal class GoogleCalendarApi {
     private val root = "https://www.googleapis.com/calendar/v3/".toHttpUrl()
 
     suspend fun calendars(access: VerifiedGoogleAccess): List<JSONObject> =
-        listPages(access, listOf("users", "me", "calendarList"), mapOf("minAccessRole" to "owner", "maxResults" to "250"))
-            .filter { it.optString("accessRole") == "owner" }
+        listPages(access, listOf("users", "me", "calendarList"), mapOf("minAccessRole" to "reader", "maxResults" to "250"))
 
     suspend fun occurrences(access: VerifiedGoogleAccess, calendar: String, from: Instant, until: Instant): List<JSONObject> {
         require(until > from)

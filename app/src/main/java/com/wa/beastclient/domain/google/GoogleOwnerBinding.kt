@@ -65,7 +65,6 @@ internal class GoogleOwnerBinding(context: Context, profile: String) {
                 val payload = readPayload() ?: JSONObject()
                 val prior = payload.optString("sub")
                 if (prior.isNotBlank() && prior != verified.owner.subject) throw IOException("Google account mismatch")
-                if (module == GoogleModule.CALENDAR) require(calendar != null)
                 val list = payload.optJSONArray("modules")
                 val modules = (0 until (list?.length() ?: 0)).mapNotNull { list?.optString(it) }.toSet() + module.name
                 payload.put("sub", verified.owner.subject).put("email", verified.owner.email)

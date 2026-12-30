@@ -1,6 +1,12 @@
 package com.wa.beastclient.ui.screens
 
 import android.app.Application
+import androidx.compose.runtime.*
+import java.time.LocalDate
+import java.util.Locale
+import com.wa.beastclient.domain.agenda.CajuzCalendarEvent
+import com.wa.beastclient.domain.google.*
+import kotlinx.coroutines.test.runTest
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -43,5 +49,42 @@ class GoogleOnlyAgendaTest {
         assertEquals(listOf(event), inboxCalendarEvents(listOf(event), day))
         assertTrue(inboxCalendarEvents(listOf(event), day.plusHours(2)).isEmpty())
         assertTrue(inboxCalendarEvents(listOf(event), day.plusDays(1)).isEmpty())
+    }
+
+    @Test fun fiveDayStripSelectsAcrossMonth() {
+        val today = LocalDate.of(2026, 12, 31)
+        var selected by mutableStateOf(today)
+        ui.setContent { AgendaFiveDays(selected, today, Locale.forLanguageTag("pt-BR")) { selected = it } }
+        ui.onNodeWithTag("agenda-five-day-2026-12-31").assertIsSelected()
+        ui.onNodeWithTag("agenda-five-day-2027-01-01").performClick()
+        ui.onNodeWithTag("agenda-five-day-2027-01-01").assertIsSelected()
+        ui.runOnIdle { assertEquals(LocalDate.of(2027, 1, 1), selected) }
+        assertEquals((29..31).map { LocalDate.of(2026, 12, it) } +
+            listOf(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 2)), agendaFiveDayWindow(today))
+    }
+
+    @Test fun allReadableCalendarsRetainSourceAndHandleOneFailure() = runTest {
+        fun source(id: String, role: String, primary: Boolean = false) =
+            JSONObject().put("id", id).put("summary", id).put("accessRole", role).put("primary", primary)
+        val calendars = readableGoogleCalendars(listOf(
+            source("personal", "owner", true), source("work", "owner"), source("holidays", "reader"),
+            source("unreadable", "freeBusyReader"), source("hidden", "owner").put("hidden", true),
+            source("work", "owner")
+        ))
+        assertEquals(listOf("personal", "work", "holidays"), calendars.map { it.id })
+        assertEquals("personal", newEventDestination(calendars)?.id)
+        assertFalse(calendars.last().owned)
+        assertNull(newEventDestination(calendars.filterNot { it.primary }.plus(GoogleCalendarSource("other", "other", true, false))))
+        val raw = JSONObject("""{"id":"same-event","summary":"Compromisso","start":{"dateTime":"2026-12-30T10:00:00Z"}}""")
+        val reads = loadGoogleCalendarCollection(calendars) { calendar ->
+            if (calendar.id == "holidays") throw java.io.IOException("fixture partial failure")
+            listOf(raw)
+        }
+        assertEquals(1, reads.count { it.failed })
+        val events = reads.flatMap { read -> read.rows.orEmpty().mapNotNull { googleOccurrence(it, ZoneOffset.UTC, read.source.pair) } }
+        assertEquals(listOf("google:personal", "google:work"), events.map { it.calendarId })
+        assertEquals(2, events.map(::agendaEventKey).distinct().size)
+        assertEquals(2, reads.take(2).map { it.etagKey("same-event") }.distinct().size)
+        assertEquals(2, inboxCalendarEvents(events, LocalDateTime.of(2026,12,30,9,0)).size)
     }
 }

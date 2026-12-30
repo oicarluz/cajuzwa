@@ -3,9 +3,6 @@ package com.wa.beastclient.ui.screens
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.result.IntentSenderRequest
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -19,7 +16,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.agenda.CajuzCalendarEvent
 import com.wa.beastclient.domain.google.*
@@ -27,6 +23,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.YearMonth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -56,22 +53,24 @@ internal fun GoogleCalendarControl(
     val api = remember { GoogleCalendarApi() }
     val coroutine = rememberCoroutineScope()
     val binding = remember(context, profile) { GoogleOwnerBinding(context, profile) }
-    var calendars by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
-    var calendar by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var loading by remember { mutableStateOf(false) }
+    var sources by remember(binding) { mutableStateOf<List<GoogleCalendarSource>>(emptyList()) }
+    var owner by remember(binding) { mutableStateOf<GoogleOwner?>(null) }
     var error by remember { mutableStateOf(false) }
     var changed by remember { mutableIntStateOf(0) }
     var mutationBusy by remember { mutableStateOf(false) }
-    var etags by remember { mutableStateOf(emptyMap<String, String>()) }
-    suspend fun session(): VerifiedGoogleAccess {
+    var etags by remember(binding) { mutableStateOf(emptyMap<Pair<String, String>, String>()) }
+    suspend fun session(expected: GoogleOwner): VerifiedGoogleAccess {
         val config = binding.settings() ?: throw java.io.IOException("Google account not connected")
-        if (GoogleModule.CALENDAR !in config.modules || config.calendar != calendar) throw java.io.IOException("Calendar not configured")
-        val current = config.owner
-        return auth.verified(auth.request(GoogleModule.CALENDAR, current), current)
+        if (GoogleModule.CALENDAR !in config.modules || config.owner.subject != expected.subject)
+            throw java.io.IOException("Google account mismatch")
+        val result = auth.request(GoogleModule.CALENDAR, expected)
+        if (result.hasResolution()) throw java.io.IOException("Google Calendar authorization required")
+        return auth.verified(result, expected)
     }
-    // Read binding and occurrences in a single cancellable refresh. An empty result is
-    // still a successful response, while a missing source is not a success on its own.
-    LaunchedEffect(binding, show, selectedDay, today, zone, refresh, changed) {
+    val month = YearMonth.from(selectedDay)
+    // Fetch the entire visible month with a small buffer for the adjacent-day selector.
+    // Day taps within this month only change local selection.
+    LaunchedEffect(binding, show, month, zone, refresh, changed) {
         if (!show) {
             onLoading(false)
             return@LaunchedEffect
@@ -80,64 +79,85 @@ internal fun GoogleCalendarControl(
         onLoading(true)
         error = false
         try {
-            val config = binding.settings()
-            val selected = config?.takeIf { GoogleModule.CALENDAR in it.modules }?.calendar
-            if (calendar != selected) {
-                calendar = selected
+            val config = binding.settings()?.takeIf { GoogleModule.CALENDAR in it.modules }
+            if (owner?.subject != config?.owner?.subject || config == null) {
+                sources = emptyList()
                 etags = emptyMap()
                 onEvents(emptyList())
             }
-            val chosen = selected
-            if (chosen == null) {
+            owner = config?.owner
+            if (config == null) {
                 onRefreshResult(nonce, AgendaSyncResult.NO_SOURCE)
                 return@LaunchedEffect
             }
-            val verified = session()
-            val begin = minOf(today, selectedDay.withDayOfMonth(1)).atStartOfDay(zone).toInstant()
-            val end = maxOf(today.plusDays(30), selectedDay.withDayOfMonth(1).plusMonths(1)).atStartOfDay(zone).toInstant()
-            val rows = api.occurrences(verified, chosen.first, begin, end)
-            etags = rows.mapNotNull {
-                val id = it.optString("id").takeIf(String::isNotBlank) ?: return@mapNotNull null
-                val tag = it.optString("etag").takeIf(String::isNotBlank) ?: return@mapNotNull null
-                id to tag
+            val verified = session(config.owner)
+            val begin = month.atDay(1).minusDays(2).atStartOfDay(zone).toInstant()
+            val end = month.plusMonths(1).atDay(1).plusDays(2).atStartOfDay(zone).toInstant()
+            val reads = api.collection(verified, begin, end)
+            val actual = binding.settings()
+            if (actual == null || actual.owner.subject != config.owner.subject || GoogleModule.CALENDAR !in actual.modules)
+                throw java.io.IOException("Google account changed")
+            // Never reuse stale rows or mutation tokens from calendars which failed or were removed.
+            sources = reads.map { it.source }
+            etags = reads.flatMap { read ->
+                read.rows.orEmpty().mapNotNull {
+                    val id = it.optString("id").takeIf(String::isNotBlank) ?: return@mapNotNull null
+                    val tag = it.optString("etag").takeIf(String::isNotBlank) ?: return@mapNotNull null
+                    read.etagKey(id) to tag
+                }
             }.toMap()
-            onEvents(rows.mapNotNull { googleOccurrence(it, zone, chosen) })
-            onRefreshResult(nonce, AgendaSyncResult.SUCCESS)
+            onEvents(reads.flatMap { read ->
+                read.rows.orEmpty().mapNotNull { googleOccurrence(it, zone, read.source.pair) }
+            }.distinctBy { it.calendarId to it.id })
+            error = reads.any { it.failed }
+            onRefreshResult(nonce, when {
+                error -> AgendaSyncResult.FAILURE
+                reads.isEmpty() -> AgendaSyncResult.NO_SOURCE
+                else -> AgendaSyncResult.SUCCESS
+            })
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            if (e !is GoogleApiError || e.status in listOf(401, 403, 404, 410)) onEvents(emptyList())
+        } catch (_: Exception) {
+            sources = emptyList()
+            etags = emptyMap()
+            onEvents(emptyList())
             error = true
             onRefreshResult(nonce, AgendaSyncResult.FAILURE)
         } finally {
             onLoading(false)
         }
     }
-    LaunchedEffect(calendar, show) { onReady(show && calendar != null) }
+    LaunchedEffect(owner, show) { onReady(show && owner != null) }
     if (!show) return
     Row {
-    if (calendar == null || error) TextButton(onClick = onOpenGoogleSettings) {
-        Text(stringResource(R.string.cajuz_google_integrations))
+        if (owner == null || error) TextButton(onClick = onOpenGoogleSettings) {
+            Text(stringResource(R.string.cajuz_google_integrations))
+        }
     }
-    }
-    val currentCalendar = calendar
-    if (currentCalendar != null && (creating || edit?.calendarId == "google:${currentCalendar.first}")) {
-        val record = if (creating) null else edit
-        key(currentCalendar.first, record?.id) {
+    val currentCalendar = if (creating) newEventDestination(sources)
+        else sources.firstOrNull { it.reference == edit?.calendarId }
+    val record = if (creating) null else edit
+    val currentOwner = owner
+    if (currentCalendar != null && currentOwner != null && (creating || record != null) && currentCalendar.owned) {
+        key(currentCalendar.id, record?.id) {
             GoogleCalendarEditor(record, selectedDay, zone, mutationBusy,
                 close = { setCreating(false); closeEdit() },
                 commit = { draftId, fields, delete ->
-                    val tag = record?.id?.let(etags::get)
+                    val tag = record?.let { etags[it.calendarId to it.id] }
                     if (record != null && tag == null) {
                         error = true
                     } else {
                         mutationBusy = true
                         coroutine.launch {
                             try {
-                                val verified = session()
-                                if (delete && record != null) api.delete(verified, currentCalendar.first, record.id, requireNotNull(tag))
-                                else if (record != null) api.update(verified, currentCalendar.first, record.id, requireNotNull(tag), fields)
-                                else api.create(verified, currentCalendar.first, draftId, fields)
+                                val verified = session(currentOwner)
+                                // Re-check the calendar's current ownership, never route by the event ID alone.
+                                val source = readableGoogleCalendars(api.calendars(verified))
+                                    .firstOrNull { it.id == currentCalendar.id && it.owned }
+                                    ?: throw java.io.IOException("Calendar no longer writable")
+                                if (delete && record != null) api.delete(verified, source.id, record.id, requireNotNull(tag))
+                                else if (record != null) api.update(verified, source.id, record.id, requireNotNull(tag), fields)
+                                else api.create(verified, source.id, draftId, fields)
                                 setCreating(false); closeEdit(); changed++
                             } catch (e: CancellationException) { throw e }
                             catch (_: Exception) { error = true; setCreating(false); closeEdit(); changed++ }
@@ -147,9 +167,15 @@ internal fun GoogleCalendarControl(
                 }
             )
         }
+    } else if (record != null && !creating) {
+        CajuzCalendarEventDialog(record, inboxCalendarTint(record, com.wa.beastclient.ui.theme.LocalWaColors.current.isDark), closeEdit)
+    } else if (creating) {
+        LaunchedEffect(creating) {
+            setCreating(false)
+            onOpenGoogleSettings()
+        }
     }
     if (error) Text(stringResource(R.string.carluz_google_calendar_error))
-
 }
 
 @Composable

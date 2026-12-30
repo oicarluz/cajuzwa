@@ -41,6 +41,7 @@ import com.wa.beastclient.domain.google.GoogleAccess
 import com.wa.beastclient.domain.google.GoogleCalendarApi
 import com.wa.beastclient.domain.google.GoogleModule
 import com.wa.beastclient.domain.google.GoogleOwnerBinding
+import com.wa.beastclient.domain.google.collection
 import com.wa.beastclient.domain.agenda.inboxCalendarEvents
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTextSize
@@ -74,21 +75,21 @@ internal fun rememberInboxCalendarEvents(
             delay(Duration.between(now, value.plusDays(1).atStartOfDay()).toMillis().coerceIn(1L, 60_000L))
         }
     }
-    // No iCal source or interactive consent in the inbox. Fetch the selected Google calendar
+    // No iCal source or interactive consent in the inbox. Fetch all readable Google calendars
     // on entry, manual refresh, foreground return or midnight. Never expose a different owner.
     LaunchedEffect(active, foreground, binding, auth, zone, day, refresh) {
         entries = emptyList()
         if (!active || !foreground || binding == null || auth == null) return@LaunchedEffect
         try {
             val config = binding.settings() ?: return@LaunchedEffect
-            val calendar = config.calendar?.takeIf { GoogleModule.CALENDAR in config.modules } ?: return@LaunchedEffect
+            if (GoogleModule.CALENDAR !in config.modules) return@LaunchedEffect
             val result = auth.request(GoogleModule.CALENDAR, config.owner)
             if (result.hasResolution()) return@LaunchedEffect
             val access = auth.verified(result, config.owner)
-            val rows = api.occurrences(access, calendar.first, day.atStartOfDay(zone).toInstant(), day.plusDays(1).atStartOfDay(zone).toInstant())
+            val reads = api.collection(access, day.atStartOfDay(zone).toInstant(), day.plusDays(1).atStartOfDay(zone).toInstant())
             val actual = binding.settings()
-            if (actual != null && actual.owner.subject == config.owner.subject && actual.calendar == calendar && GoogleModule.CALENDAR in actual.modules)
-                entries = rows.mapNotNull { googleOccurrence(it, zone, calendar) }
+            if (actual != null && actual.owner.subject == config.owner.subject && GoogleModule.CALENDAR in actual.modules)
+                entries = reads.flatMap { read -> read.rows.orEmpty().mapNotNull { googleOccurrence(it, zone, read.source.pair) } }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
