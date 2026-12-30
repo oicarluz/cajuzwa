@@ -1,5 +1,8 @@
 package com.wa.beastclient.ui.screens
 
+import com.wa.beastclient.ui.components.CajuzFab
+import com.wa.beastclient.ui.components.cajuzFabInset
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -34,6 +37,7 @@ private data class DriveEdit(
     val basis: List<DriveOp> = emptyList(),
     val noteStyle: DriveNoteStyle = DriveNoteStyle(),
     val local: CajuzNote? = null,
+    val workspaceId: String? = null,
 )
 private fun DriveOp.field(key: String) = data?.get(key) as? String ?: ""
 private fun drivePosition(op: DriveOp) = (op.data?.get("position") as? Number)?.toDouble() ?: 0.0
@@ -49,6 +53,9 @@ internal fun GoogleDrivePane(
     online: Boolean = true,
     onRenewAuthorization: () -> Unit = {},
     isCurrent: suspend (GoogleOwner) -> Boolean,
+    workspaces: CajuzWorkspaceFilterState? = null,
+    manageWorkspaces: Boolean = false,
+    onManageWorkspaces: () -> Unit = onConnect,
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -59,8 +66,8 @@ internal fun GoogleDrivePane(
     var error by remember(journal) { mutableStateOf(false) }
     var busy by remember(journal) { mutableStateOf(false) }
     var syncNotice by remember(journal){mutableIntStateOf(0)}
-    var board by remember(journal) { mutableStateOf<String?>(null) }
-    var query by remember(journal) { mutableStateOf("") }
+    val localFilters=remember(journal){CajuzWorkspaceFilterState()}
+    val filters=workspaces?:localFilters
     var edit by remember(journal) { mutableStateOf<DriveEdit?>(null) }
     var deletion by remember(journal) { mutableStateOf<DriveEdit?>(null) }
     var legacyNotes by remember(journal) { mutableStateOf(emptyList<CajuzNote>()) }
@@ -122,17 +129,27 @@ internal fun GoogleDrivePane(
     val heads = remember(records) { records?.let { driveHeads(it.map(DriveRecord::op)) }.orEmpty() }
     val active = heads.mapNotNull { versions -> versions.singleOrNull()?.takeUnless { it.deleted } }
     val boards = active.filter { it.kind == "board" }.sortedBy { it.field("title") }
-    val selectedBoard = boards.firstOrNull { it.entityId == board } ?: boards.firstOrNull()
-    val columns = active.filter { it.kind == "column" && it.field("boardId") == selectedBoard?.entityId }
-        .sortedWith(compareBy(::drivePosition, DriveOp::entityId))
-    val allCards = active.filter { it.kind == "card" && it.field("boardId") == selectedBoard?.entityId }
+    LaunchedEffect(owner.subject,boards,records!=null) {
+        if(currentAccount(owner)) {
+            filters.bind(owner.subject)
+            if(records!=null)filters.publish(owner.subject,boards)
+        }
+    }
+    val selectedBoard=boards.firstOrNull{it.entityId==filters.selectedId}
+    val boardIds=boards.map{it.entityId}.toSet()
+    val columns=active.filter{it.kind=="column"&&it.field("boardId") in boardIds}.sortedWith(compareBy(::drivePosition,DriveOp::entityId))
+    val allCards=active.filter{it.kind=="card"&&it.field("boardId") in boardIds}
+    val operations=remember(records){records.orEmpty().map(DriveRecord::op)}
+    val workspaceIndex=remember(operations){NoteWorkspaceIndex(operations)}
+    val noteWorkspaceIds=remember(active,workspaceIndex){active.filter{it.kind=="note"}.associate{it.entityId to workspaceIndex.resolve(it).workspaceId}}
+    val boardTitles=boards.associate{it.entityId to it.field("title")}
     val defaultColumns = listOf(
         stringResource(R.string.carluz_kanban_todo),
         stringResource(R.string.carluz_kanban_doing),
         stringResource(R.string.carluz_kanban_done),
     )
     val activeNotes = active.filter { it.kind == "note" }.sortedBy { it.field("title") }
-    val disputes = heads.filter { it.size > 1 && if (notes) it.first().kind == "note" else it.first().kind != "note" }
+    val disputes = heads.filter { it.size > 1 && if (manageWorkspaces) it.first().kind in setOf("board", "column") else if (notes) it.first().kind == "note" else it.first().kind in setOf("board", "column", "card") }
     val visibleLegacy = remember(legacyNotes, records) {
         val known = records.orEmpty().map { it.op.entityId }.toSet()
         legacyNotesNotInDrive(legacyNotes, known).associateBy { it.id }
@@ -145,12 +162,12 @@ internal fun GoogleDrivePane(
     fun canRemove(draft: DriveEdit): Boolean {
         val id = draft.basis.firstOrNull()?.entityId ?: return draft.local != null
         return when (draft.kind) {
-            "board" -> heads.flatten().none { !it.deleted && it.field("boardId") == id }
+            "board" -> heads.flatten().none { !it.deleted && it.field("boardId") == id } && !workspaceIndex.referencesWorkspace(id,heads.flatten())
             "column" -> heads.flatten().none { !it.deleted && it.field("columnId") == id }
             else -> true
         }
     }
-    fun commit(draft: DriveEdit, data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null) {
+    fun commit(draft: DriveEdit, data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null, noteWorkspace: String? = null) {
         scope.launch {
             if (busy) return@launch
             busy = true
@@ -169,8 +186,10 @@ internal fun GoogleDrivePane(
                     return@launch
                 }
                 val op = draft.basis.firstOrNull()?.let { base ->
-                    DriveOp.create(draft.kind, base.entityId, draft.basis.map(DriveOp::opId), data, noteStyle)
-                } ?: DriveOp.create(draft.kind, data = data, noteStyle = noteStyle)
+                    DriveOp.create(draft.kind, base.entityId, draft.basis.map(DriveOp::opId), data, noteStyle,
+                        noteWorkspace = noteWorkspace.takeIf { data != null && draft.kind == "note" })
+                } ?: DriveOp.create(draft.kind, data = data, noteStyle = noteStyle,
+                    noteWorkspace = noteWorkspace.takeIf { data != null && draft.kind == "note" })
                 withContext(Dispatchers.IO) {
                     guard()
                     // Keep the journal wire contract: boards, columns and cards are independent operations.
@@ -185,7 +204,7 @@ internal fun GoogleDrivePane(
                     }
                     guard()
                 }
-                if (draft.kind == "board" && data != null) board = op.entityId
+                if(draft.kind=="board"&&data==null&&filters.selectedId==op.entityId)filters.select(null)
                 edit = null
                 deletion = null
                 conflict = null
@@ -197,7 +216,8 @@ internal fun GoogleDrivePane(
             finally { busy = false }
         }
     }
-    fun draftFor(op: DriveOp) = DriveEdit(op.kind, op.data.orEmpty(), listOf(op), op.noteStyle ?: DriveNoteStyle())
+    fun draftFor(op: DriveOp) = DriveEdit(op.kind, op.data.orEmpty(), listOf(op), op.noteStyle ?: DriveNoteStyle(),
+        workspaceId=if(op.kind=="note")workspaceIndex.resolve(op).workspaceId else null)
     fun noteDraft(id: String): DriveEdit = visibleLegacy[id]?.let {
         DriveEdit("note", mapOf("title" to it.title, "body" to it.body),
             noteStyle = DriveNoteStyle(tone = it.tone, pinned = it.pinned), local = it)
@@ -213,22 +233,31 @@ internal fun GoogleDrivePane(
 
     Box(Modifier.fillMaxSize()) {
         CajuzPullRefreshBox(busy, !busy, refreshFromScreen, Modifier.fillMaxSize()) {
-            if (notes) {
+            if (manageWorkspaces) {
+                Column(Modifier.fillMaxSize().padding(bottom=bottomPadding+8.dp)) {
+                    if (!online || busy || pending) CajuzSyncInline(if(!online)CajuzSyncTone.OFFLINE else if(busy)CajuzSyncTone.WORKING else CajuzSyncTone.PENDING, Modifier.padding(horizontal=16.dp))
+                    if(error || (online && verified == null)) TextButton(onClick=refreshFromScreen,enabled=!busy) { Text(stringResource(R.string.carluz_drive_connect)) }
+                    disputes.forEach { versions -> TextButton(onClick={conflict=versions},enabled=!busy) { Text(stringResource(R.string.carluz_drive_conflict)+" · "+versions.first().field("title")) } }
+                    CajuzWorkspaceManagement(boards,records!=null,busy,
+                        onNew={edit=DriveEdit("board",mapOf("title" to ""))},onEdit=::revise,modifier=Modifier.weight(1f))
+                }
+            } else if (notes) {
                 CajuzNotesWall(
-                    notes = activeNotes.map { op ->
+                    notes = activeNotes.filter { selectedBoard==null || noteWorkspaceIds[it.entityId]==selectedBoard.entityId }.map { op ->
                         val status = when {
                             !online -> NoteDriveStatus.OFFLINE
                             verified == null || (error && op.entityId in pendingNotes) -> NoteDriveStatus.STALLED
                             op.entityId in pendingNotes -> NoteDriveStatus.PENDING
                             else -> NoteDriveStatus.CONFIRMED
                         }
-                        CajuzWallNote(op.entityId, op.field("title"), op.field("body"), op.noteStyle ?: DriveNoteStyle(), status)
-                    } + visibleLegacy.values.map { note ->
+                        CajuzWallNote(op.entityId, op.field("title"), op.field("body"), op.noteStyle ?: DriveNoteStyle(), status,
+                            workspaceTitle=if(workspaceIndex.resolve(op).ambiguous) stringResource(R.string.carluz_workspace_conflict) else boardTitles[noteWorkspaceIds[op.entityId]])
+                    } + visibleLegacy.values.filter { selectedBoard==null }.map { note ->
                         CajuzWallNote(note.id, note.title, note.body, DriveNoteStyle(tone = note.tone, pinned = note.pinned),
                             if (online) NoteDriveStatus.PENDING else NoteDriveStatus.OFFLINE)
                     },
                     bottom = bottomPadding, ready = records != null, busy = busy,
-                    onNew = { checklist -> edit = DriveEdit("note", mapOf("title" to "", "body" to if (checklist) "- [ ] " else "")) },
+                    onNew = { checklist -> edit = DriveEdit("note", mapOf("title" to "", "body" to if (checklist) "- [ ] " else ""), workspaceId=selectedBoard?.entityId) },
                     onOpen = { edit = noteDraft(it.id) },
                     onPin = {
                         val draft = noteDraft(it.id)
@@ -278,34 +307,39 @@ internal fun GoogleDrivePane(
                             }
                         }
                     }
-                    CajuzKanbanBoardContent(
-                        boards = boards, selectedBoard = selectedBoard, columns = columns, allCards = allCards,
-                        query = query, onQueryChange = { query = it }, ready = records != null, busy = busy,
-                        onSelectBoard = { entry -> board = entry.entityId; query = "" },
-                        onNewBoard = { edit = DriveEdit("board", mapOf("title" to "")) },
-                        onEditBoard = ::revise,
-                        onNewColumn = {
+                    CajuzKanbanWorkspaceContent(
+                        boards=boards,selectedBoard=selectedBoard,columns=columns,allCards=allCards,
+                        ready=records!=null,busy=busy,onManage=onManageWorkspaces,
+                        onNewColumn={
                             selectedBoard?.let { selected ->
-                                edit = DriveEdit("column", mapOf("boardId" to selected.entityId, "title" to "",
-                                    "position" to ((columns.maxOfOrNull(::drivePosition) ?: 0.0) + 1024)))
+                                edit=DriveEdit("column",mapOf("boardId" to selected.entityId,"title" to "",
+                                    "position" to ((columns.filter{it.field("boardId")==selected.entityId}.maxOfOrNull(::drivePosition)?:0.0)+1024)))
                             }
                         },
-                        onEditColumn = ::revise,
-                        onNewCard = { column ->
-                            val cards = allCards.filter { it.field("columnId") == column.entityId }
-                            edit = DriveEdit("card", mapOf("boardId" to column.field("boardId"),
-                                "columnId" to column.entityId, "title" to "", "body" to "",
-                                "position" to ((cards.maxOfOrNull(::drivePosition) ?: 0.0) + 1024)))
+                        onEditColumn=::revise,onEditCard=::revise,
+                        onMoveCard={card,target->
+                            if(card.field("boardId")==target.field("boardId")) {
+                                val position=(allCards.filter{it.field("columnId")==target.entityId}.maxOfOrNull(::drivePosition)?:0.0)+1024
+                                val draft=draftFor(card)
+                                commit(draft,draft.data+mapOf("columnId" to target.entityId,"position" to position))
+                            }
                         },
-                        onEditCard = ::revise,
-                        onMoveCard = { card, target ->
-                            val position = (allCards.filter { it.field("columnId") == target.entityId }.maxOfOrNull(::drivePosition) ?: 0.0) + 1024
-                            val draft = draftFor(card)
-                            commit(draft, draft.data + mapOf("columnId" to target.entityId, "position" to position))
-                        },
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier=Modifier.weight(1f).fillMaxWidth(),
                     )
                 }
+            }
+        }
+        if (!notes && !manageWorkspaces && records != null) {
+            CajuzFab(onClick={
+                if(boards.isEmpty())onManageWorkspaces()
+                else {
+                    val boardId=selectedBoard?.entityId ?: boards.singleOrNull()?.entityId.orEmpty()
+                    val first=columns.firstOrNull{it.field("boardId")==boardId}
+                    edit=DriveEdit("card",mapOf("boardId" to boardId,"columnId" to first?.entityId.orEmpty(),
+                        "title" to "","body" to "","position" to 0.0))
+                }
+            },modifier=Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottomPadding).testTag("kanban-new-task-fab")) {
+                Icon(Icons.Rounded.Add,stringResource(R.string.carluz_workspace_add_task))
             }
         }
         CajuzSyncNotice(syncNotice,Modifier.align(Alignment.TopCenter).padding(top=4.dp))
@@ -318,6 +352,11 @@ internal fun GoogleDrivePane(
             var style by remember { mutableStateOf(draft.noteStyle) }
             val isNote = draft.kind == "note"
             var column by remember { mutableStateOf(draft.data["columnId"] as? String ?: "") }
+            var taskBoard by remember { mutableStateOf(draft.data["boardId"] as? String ?: "") }
+            var noteWorkspace by remember { mutableStateOf(draft.workspaceId) }
+            var workspaceTouched by remember {mutableStateOf(false)}
+            val taskColumns=columns.filter{it.field("boardId")==taskBoard}
+            val validTask=draft.kind!="card" || (taskBoard in boardIds && taskColumns.any{it.entityId==column})
             val canDelete = (draft.local != null || draft.basis.size == 1 || draft.basis.any { it.deleted }) && canRemove(draft)
             val noteEditor = draft.kind == "note"
             if (noteEditor) CajuzCompactNoteEditor(
@@ -327,14 +366,19 @@ internal fun GoogleDrivePane(
                     if (!busy) {
                         val clean = cleanNoteBody(body)
                         val changed = title != draft.data["title"] ||
-                            clean != cleanNoteBody(draft.data["body"] as? String ?: "") || style != draft.noteStyle
+                            clean != cleanNoteBody(draft.data["body"] as? String ?: "") || style != draft.noteStyle || workspaceTouched
                         if ((title.isNotBlank() || clean.isNotBlank()) && (changed || draft.basis.size > 1)) {
-                            commit(draft, mapOf("title" to title, "body" to clean), style)
+                            commit(draft, mapOf("title" to title, "body" to clean), style,
+                                if(draft.local==null && (draft.basis.isEmpty() || workspaceTouched)) noteWorkspace.orEmpty() else null)
                         } else edit = null
                     }
                 },
                 onDelete = if (canDelete) ({ deletion = draft; edit = null }) else null,
                 error = error,
+                workspaceControl = if(draft.local == null) ({
+                    CajuzWorkspaceChoice(boards,noteWorkspace,true,!busy,{noteWorkspace=it;workspaceTouched=true},
+                        Modifier.fillMaxWidth().testTag("note-workspace-control"))
+                }) else null,
             ) else CajuzDriveEditor(noteEditor, onDismissRequest = { if (!busy) edit = null },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -374,9 +418,14 @@ internal fun GoogleDrivePane(
                                 }
                             }
                         }
-                        if (draft.kind == "card" && columns.isNotEmpty()) {
-                            CajuzKanbanEntitySelector(columns, column, { column = it.entityId },
-                                modifier = Modifier.fillMaxWidth(), enabled = !busy)
+                        if(draft.kind=="card") {
+                            CajuzWorkspaceChoice(boards,taskBoard.takeIf{it.isNotBlank()},false,!busy,{id->
+                                taskBoard=id.orEmpty()
+                                column=columns.firstOrNull{it.field("boardId")==taskBoard}?.entityId.orEmpty()
+                            },Modifier.fillMaxWidth())
+                            if(taskColumns.isNotEmpty()) CajuzKanbanEntitySelector(taskColumns,column,{column=it.entityId},
+                                modifier=Modifier.fillMaxWidth(),enabled=!busy)
+                            else if(taskBoard.isNotBlank()) Text(stringResource(R.string.carluz_workspace_no_columns),style=MaterialTheme.typography.bodySmall)
                         }
                         if (canDelete) TextButton(onClick = { deletion = draft; edit = null }, enabled = !busy) {
                             Text(stringResource(R.string.carluz_drive_delete))
@@ -390,12 +439,15 @@ internal fun GoogleDrivePane(
                         val data = draft.data.toMutableMap()
                         data["title"] = title
                         if ("body" in data) data["body"] = if (isNote) cleanNoteBody(body) else body
-                        if (draft.kind == "card" && column != draft.data["columnId"]) {
-                            data["columnId"] = column
-                            data["position"] = (allCards.filter { it.field("columnId") == column }.maxOfOrNull(::drivePosition) ?: 0.0) + 1024
+                        if(draft.kind=="card") {
+                            if(!validTask)return@TextButton
+                            data["boardId"]=taskBoard
+                            data["columnId"]=column
+                            if(draft.basis.isEmpty() || taskBoard != draft.data["boardId"] || column != draft.data["columnId"])
+                                data["position"]=(allCards.filter{it.field("columnId")==column}.maxOfOrNull(::drivePosition)?:0.0)+1024
                         }
                         commit(draft, data, style.takeIf { isNote })
-                    }, enabled = !busy && (title.isNotBlank() || (if (isNote) cleanNoteBody(body) else body).isNotBlank())) { Text(stringResource(R.string.carluz_drive_save)) }
+                    }, enabled = !busy && validTask && (title.isNotBlank() || (if (isNote) cleanNoteBody(body) else body).isNotBlank())) { Text(stringResource(R.string.carluz_drive_save)) }
                 },
                 dismissButton = { TextButton(onClick = { edit = null }, enabled = !busy) { Text(stringResource(R.string.common_cancel)) } })
         }
@@ -414,7 +466,8 @@ internal fun GoogleDrivePane(
                     versions.forEach { selected ->
                         TextButton(onClick = {
                             conflict = null
-                            val draft = DriveEdit(selected.kind, selected.data.orEmpty(), versions, selected.noteStyle ?: DriveNoteStyle())
+                            val draft = DriveEdit(selected.kind, selected.data.orEmpty(), versions, selected.noteStyle ?: DriveNoteStyle(),
+                                workspaceId=if(selected.kind=="note")workspaceIndex.resolve(selected).workspaceId else null)
                             if (selected.deleted) deletion = draft else edit = draft
                         }) {
                             if (selected.deleted) Text(stringResource(R.string.carluz_drive_delete))

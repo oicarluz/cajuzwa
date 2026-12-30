@@ -14,6 +14,8 @@ internal data class DriveNoteStyle(val pinned: Boolean = false, val tone: String
 internal class DriveOp private constructor(
     val opId: String, val entityId: String, val kind: String, val parents: List<String>,
     val deleted: Boolean, val data: Map<String, Any>?, private val extras: String, val noteStyle: DriveNoteStyle?,
+    /** null = legacy/implicit inheritance; empty = explicitly untagged; UUID = board/workspace ID. */
+    val noteWorkspace: String?,
 ) {
     fun json(): JSONObject = JSONObject(extras).apply {
         put("schema", 1).put("opId", opId).put("entityId", entityId).put("kind", kind)
@@ -146,6 +148,11 @@ internal class DriveOp private constructor(
                 good(tone in DriveNoteStyle.tones)
                 DriveNoteStyle(pinned, tone)
             } else null
+            val noteWorkspace = if (raw.has("noteWorkspace")) {
+                good(kind == "note" && !deleted)
+                val value = raw.opt("noteWorkspace") as? String ?: throw DriveIntegrityException()
+                if (value.isEmpty()) value else requireId(value)
+            } else null
             if (kind == "tripDetails" && payload != null) requireTripDetails(payload)
             if (kind in financeLedgerKinds && payload != null) requireFinanceLedger(kind,payload)
             if (raw.has("financeCategory")) good(kind=="financeWalletEntry" && !deleted && (raw.opt("financeCategory") as? String)?.let(::validFinanceCategory)==true)
@@ -154,17 +161,18 @@ internal class DriveOp private constructor(
             if (raw.has("financeGoal")) good(kind=="financePocket" && !deleted && (raw.opt("financeGoal") as? String)?.matches(Regex("(0|[1-9][0-9]{0,10})"))==true)
             val metadata = JSONObject()
             raw.keys().asSequence().filterNot(keys::contains).forEach { metadata.put(it, raw.get(it)) }
-            return DriveOp(opId, entityId, kind, parents, deleted, payload, extrasCanonical(metadata), style)
+            return DriveOp(opId, entityId, kind, parents, deleted, payload, extrasCanonical(metadata), style, noteWorkspace)
         }
 
         fun create(kind: String, entityId: String = UUID.randomUUID().toString(), parents: List<String> = emptyList(),
-                   data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null, financeCategory: String? = null, financeArchived: Boolean? = null, financeGoal: String? = null, financeBrand: String? = null, financeTags: List<String>? = null): DriveOp = read(JSONObject()
+                   data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null, financeCategory: String? = null, financeArchived: Boolean? = null, financeGoal: String? = null, financeBrand: String? = null, financeTags: List<String>? = null, noteWorkspace: String? = null): DriveOp = read(JSONObject()
             .put("schema", 1).put("opId", UUID.randomUUID().toString()).put("entityId", entityId)
             .put("kind", kind).put("parents", JSONArray(parents)).put("deleted", data == null)
             .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, if ((kind == "tripStops" && key == "stops") || (kind == "tripTiming" && key == "legs") || (kind == "tripAgenda" && key == "items") || (kind == "tripDetails" && key in setOf("transports", "hotels"))) JSONArray(value as List<*>) else value) } } } ?: JSONObject.NULL)
             .apply {
                 if (data != null && noteStyle != null) put("noteStyle",
                     JSONObject().put("pinned", noteStyle.pinned).put("tone", noteStyle.tone))
+                if (noteWorkspace != null) put("noteWorkspace", noteWorkspace)
                 if (financeCategory != null) put("financeCategory", financeCategory)
                 if (financeArchived != null) put("financeArchived", financeArchived)
                 if (financeGoal != null) put("financeGoal", financeGoal)

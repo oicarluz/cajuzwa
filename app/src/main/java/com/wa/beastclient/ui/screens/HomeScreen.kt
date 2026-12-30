@@ -175,6 +175,7 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
@@ -853,6 +854,7 @@ fun HomeScreen(
     val hostActivity = remember(context) { context.findFragmentActivity() }
     val pinAccountGeneration by viewModel.accountGeneration.collectAsStateWithLifecycle()
     val financeMonth = remember(followUpAccount, pinAccountGeneration) { mutableStateOf(YearMonth.now()) }
+    val workspaceFilters=remember(followUpAccount,pinAccountGeneration){CajuzWorkspaceFilterState()}
     val switchingProfileAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
     val profileNavJid = bridgeStatus.ownJid.takeIf { !switchingProfileAccount && it.isNotBlank() }
     val profileNavAvatar = remember(profileNavJid, allChats, pinAccountGeneration) {
@@ -1718,6 +1720,9 @@ fun HomeScreen(
                                 if ((titleTab == 0 || (titleTab == 4 && !stealth.separateGroupsAndChats)) && homeSearchTab == null) {
                                     CajuzConversationOverflow(conversationActions)
                                 }
+                                if (titleTab==CAJUZ_NOTES_TAB_ID || (titleTab==CAJUZ_AGENDA_TAB_ID && workspaceFilters.kanbanActive)) {
+                                    CajuzWorkspaceFilterButton(workspaceFilters) { openIntegrationProfile(SettingsCategory.WORKSPACES) }
+                                }
                                 if (titleTab != CAJUZ_PROFILE_TAB_ID) {
                                     val profileLabel = stringResource(R.string.cajuz_nav_profile)
                                     IconButton(
@@ -1879,6 +1884,7 @@ fun HomeScreen(
                 openAgendaProfileNonce = openAgendaProfileNonce,
                 agendaProfileTarget = agendaProfileTarget,
                 financeProfileTarget = financeProfileTarget,
+                workspaceFilters=workspaceFilters,
                 highlightTelegramInSettings = highlightTelegramInSettings,
                 onTelegramHighlightConsumed = onTelegramSettingsHighlightConsumed,
                 onOpenLinkedDevices = { showPairingDialog = true },
@@ -2378,12 +2384,16 @@ fun HomeScreen(
                                 onOpenProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                                 onOpenTaskProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                                 onOpenGoogleProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
+                                workspaces=workspaceFilters,
+                                onManageWorkspaces={openIntegrationProfile(SettingsCategory.WORKSPACES)},
                             )
 
                             tabIndex == CAJUZ_NOTES_TAB_ID -> {
                                 if (currentTab == CAJUZ_NOTES_TAB_ID) CajuzNotesPane(
                                     followUpAccount.orEmpty(), pinAccountGeneration, contentBottomPad,
                                     onOpenProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
+                                    workspaces=workspaceFilters,
+                                    onManageWorkspaces={openIntegrationProfile(SettingsCategory.WORKSPACES)},
                                 )
                             }
 
@@ -7060,7 +7070,8 @@ private enum class SettingsCategory(
     UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4)),
     AGENDA(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.Settings), // saved-state compatibility only
     GOOGLE(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.Settings),
-    FINANCE(R.string.carluz_finance, R.string.carluz_finance, Icons.Rounded.AccountBalanceWallet);
+    FINANCE(R.string.carluz_finance, R.string.carluz_finance, Icons.Rounded.AccountBalanceWallet),
+    WORKSPACES(R.string.carluz_workspace_manage,R.string.carluz_workspace_manage,Icons.Rounded.Folder);
 
     val label: String get() = appString(labelRes)
 
@@ -7138,6 +7149,7 @@ private fun ToolsVaultTab(
     openAgendaProfileNonce: Int = 0,
     agendaProfileTarget: SettingsCategory = SettingsCategory.GOOGLE,
     financeProfileTarget: FinanceManagementSection = FinanceManagementSection.BANKS,
+    workspaceFilters:CajuzWorkspaceFilterState,
     highlightTelegramInSettings: Boolean = false,
     onTelegramHighlightConsumed: () -> Unit = {},
     onOpenLinkedDevices: () -> Unit = {},
@@ -7177,6 +7189,9 @@ private fun ToolsVaultTab(
 
     LaunchedEffect(selectedCategory) {
         if (selectedCategory == SettingsCategory.AGENDA) selectedCategory = SettingsCategory.GOOGLE
+    }
+    LaunchedEffect(isTabActive,selectedCategory) {
+        if(isTabActive&&selectedCategory==SettingsCategory.GOOGLE)workspaceFilters.bind(null)
     }
 
     // Switching category swaps almost every item in the list. A plain scrollToItem() can run
@@ -7443,13 +7458,19 @@ private fun ToolsVaultTab(
         val integrationLinksVisible = !isSwitchingAccount && (selectedCategory == SettingsCategory.ALL || isSearching)
         val showIntegrationSettings = integrationLinksVisible && matchesSearch("Google", "Drive", "Calendar", SettingsCategory.GOOGLE.label)
         val showFinanceLink = integrationLinksVisible && matchesSearch(SettingsCategory.FINANCE.label, stringResource(R.string.carluz_finance_banks), stringResource(R.string.carluz_finance_cards), stringResource(R.string.carluz_fin_ledger_categories), stringResource(R.string.carluz_fin_ledger_recurring), stringResource(R.string.carluz_finance_pockets))
-        val hasAnyVisibleSection = showFinanceLink || showIntegrationSettings || showAccountSection || showPrivacySection || showCallingSection ||
+        val showWorkspaceLink=integrationLinksVisible && matchesSearch(SettingsCategory.WORKSPACES.label,"workspace","Kanban","Notas")
+        val hasAnyVisibleSection = showWorkspaceLink || showFinanceLink || showIntegrationSettings || showAccountSection || showPrivacySection || showCallingSection ||
             showVaultsSection || showMediaSection || showAppearanceSection ||
             showLooksSection || showAlertsSection || showUpdatesSection
 
         if (!isSearching && selectedCategory == SettingsCategory.FINANCE && isTabActive && !isSwitchingAccount) {
             val managementMonth = remember(activeAccountId, agendaAccountGeneration) { mutableStateOf(YearMonth.now()) }
             CajuzFinanceScreen(activeAccountId.orEmpty(), agendaAccountGeneration, bottomPadding, managementMonth, managementOnly = true, managementStart = financeManagementStart) { openCategory(SettingsCategory.GOOGLE) }
+        } else if(!isSearching && selectedCategory==SettingsCategory.WORKSPACES && isTabActive && !isSwitchingAccount) {
+            GoogleDriveEntry(activeAccountId.orEmpty(),agendaAccountGeneration,notes=false,bottom=bottomPadding,
+                onOpenSettings={openCategory(SettingsCategory.GOOGLE)},workspaces=workspaceFilters,manageWorkspaces=true) {
+                Text(stringResource(R.string.carluz_workspace_empty),Modifier.padding(16.dp))
+            }
         } else LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -7486,6 +7507,9 @@ private fun ToolsVaultTab(
             }
             if (showFinanceLink) item(key = "cajuz_profile_finance") {
                 CajuzProfileCategoryGroup(listOf(SettingsCategory.FINANCE), ::openCategory)
+            }
+            if(showWorkspaceLink)item(key="cajuz_profile_workspaces") {
+                CajuzProfileCategoryGroup(listOf(SettingsCategory.WORKSPACES),::openCategory)
             }
             if (!isSearching && isTabActive && !isSwitchingAccount) {
                 when (selectedCategory) {

@@ -23,10 +23,12 @@ import java.time.YearMonth
 internal fun GoogleDriveEntry(
     account: String, generation: Long, notes: Boolean, bottom: Dp,
     onOpenSettings: () -> Unit = {}, finance: Boolean = false,
-    financeMonth: MutableState<YearMonth>? = null, financeManagement:Boolean = false, financeManagementStart:FinanceManagementSection = FinanceManagementSection.BANKS, onFinanceManage:(FinanceManagementSection)->Unit = {}, legacy: @Composable () -> Unit,
+    financeMonth: MutableState<YearMonth>? = null, financeManagement:Boolean = false, financeManagementStart:FinanceManagementSection = FinanceManagementSection.BANKS, onFinanceManage:(FinanceManagementSection)->Unit = {},
+    workspaces:CajuzWorkspaceFilterState?=null,manageWorkspaces:Boolean=false,onManageWorkspaces:()->Unit=onOpenSettings,
+    legacy: @Composable () -> Unit,
 ) {
     if (account.isBlank()) { legacy(); return }
-    key(account, generation, notes, finance, financeManagement) {
+    key(account, generation, notes, finance, financeManagement,manageWorkspaces) {
         val context = LocalContext.current
         val activity = context.googleActivity()
         val binding = remember(context, account) { GoogleOwnerBinding(context, account) }
@@ -65,6 +67,9 @@ internal fun GoogleDriveEntry(
             }
         }
         val selected = config
+        LaunchedEffect(ready,selected) {
+            if(ready)workspaces?.bind(selected?.takeIf{GoogleModule.DRIVE in it.modules}?.owner?.subject)
+        }
         Column(Modifier.fillMaxSize()) {
             if (!ready) CajuzSyncInline(CajuzSyncTone.WORKING)
             else if (selected != null && GoogleModule.DRIVE in selected.modules) {
@@ -78,7 +83,7 @@ internal fun GoogleDriveEntry(
                         finance -> FinancePersonalPane(account, selected.owner, bottom, token, online,
                             onOpenSettings, isCurrent, requireNotNull(financeMonth), financeManagement, financeManagementStart, onFinanceManage)
                         else -> GoogleDrivePane(account, selected.owner, notes, bottom, onOpenSettings,
-                            token, online, { renewal++ }, isCurrent)
+                            token, online, { renewal++ }, isCurrent,workspaces,manageWorkspaces,onManageWorkspaces)
                     }
                 }
             } else {

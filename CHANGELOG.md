@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.152] - 2026-12-30
+
+- Reuse existing Kanban boards as shared Notes and Kanban workspaces.
+- Move workspace management to profile settings; filter beside the profile and create tasks through one FAB.
+- Show all workspaces together, preserve task and column identities, and inherit note tags across legacy revisions.
+
 ## [0.1.151] - 2026-12-30
 
 - Compact Finance overview selectors and bank identity, preserving calculation and synchronization rules.

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_workspace_manage">Espaços de trabalho</string>
+    <string name="carluz_workspace_empty">Nenhum espaço de trabalho. Crie um nos ajustes.</string>
+    <string name="carluz_workspace_all">Todos</string>
+    <string name="carluz_workspace_add_task">Nova tarefa</string>
+    <string name="carluz_workspace_filter">Filtrar espaço: %1$s</string>
+    <string name="carluz_workspace_none">Sem tag</string>
+    <string name="carluz_workspace_choose">Selecionar espaço</string>
+    <string name="carluz_workspace_new">Novo espaço de trabalho</string>
+    <string name="carluz_workspace_no_columns">Este espaço ainda não tem etapas.</string>
+    <string name="carluz_workspace_conflict">Tag em conflito</string>
+</resources>

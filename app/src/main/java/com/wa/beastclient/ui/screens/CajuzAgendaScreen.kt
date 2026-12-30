@@ -118,11 +118,12 @@ internal fun CajuzAgendaScreen(
     onOpenTaskProfile: () -> Unit = onOpenProfile,
     onOpenGoogleProfile: () -> Unit = onOpenProfile,
     nowOverride: LocalDateTime? = null,
+    workspaces:CajuzWorkspaceFilterState?=null,onManageWorkspaces:()->Unit=onOpenTaskProfile,
 ) {
     if (accountScope.isBlank()) return
     key(accountScope, accountGeneration) {
         CajuzAgendaContent(bottomPadding, isActive, today, accountScope, accountGeneration,
-            onOpenTaskProfile, onOpenGoogleProfile, nowOverride, reducedMotion)
+            onOpenTaskProfile, onOpenGoogleProfile, nowOverride, reducedMotion,workspaces,onManageWorkspaces)
     }
 }
 
@@ -131,11 +132,15 @@ private fun CajuzAgendaContent(
     bottomPadding: Dp, isActive: Boolean, fixedDay: LocalDate?,
     accountScope: String, accountGeneration: Long, onOpenTaskProfile: () -> Unit, onOpenGoogleProfile: () -> Unit, nowOverride: LocalDateTime?,
     reducedMotion: Boolean,
+    workspaces:CajuzWorkspaceFilterState?,onManageWorkspaces:()->Unit,
 ) {
     val colors = LocalWaColors.current
     val zone = ZoneId.systemDefault()
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     var section by remember { mutableStateOf(AgendaSection.CALENDAR) }
+    LaunchedEffect(isActive,section,workspaces) {
+        if(isActive)workspaces?.kanbanActive=section==AgendaSection.TASKS
+    }
     val visibleClock = isActive && section < AgendaSection.TASKS
     val now by produceState(nowOverride ?: LocalDateTime.now(zone), visibleClock, zone, nowOverride) {
         if (nowOverride != null) value = nowOverride
@@ -237,7 +242,8 @@ private fun CajuzAgendaContent(
             if (section == AgendaSection.TASKS) {
                 Box(Modifier.fillMaxSize().then(bodyMotion)) {
                     CajuzPersonalKanbanPane(accountScope = accountScope, accountGeneration = accountGeneration,
-                        isActive = isActive, bottomPadding = bottomPadding, onOpenProfile = onOpenTaskProfile, onOpenGoogleProfile = onOpenGoogleProfile)
+                        isActive = isActive, bottomPadding = bottomPadding, onOpenProfile = onOpenTaskProfile, onOpenGoogleProfile = onOpenGoogleProfile,
+                        workspaces=workspaces,onManageWorkspaces=onManageWorkspaces)
                 }
                 return@Box
             }

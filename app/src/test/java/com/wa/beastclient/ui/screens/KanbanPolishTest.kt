@@ -39,7 +39,7 @@ class KanbanPolishTest(private val dark: Boolean, private val largeFont: Boolean
 
     private val modeName get() = if (largeFont) "large_font" else if (dark) "dark" else "light"
 
-    @Test fun actualBoardUsesExpressiveHeaderAndPreservesActions() {
+    @Test fun workspacesShareStagesButPreserveIdentityAndActions() {
         RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
         AppStrings.init(RuntimeEnvironment.getApplication())
         if (largeFont) RuntimeEnvironment.setFontScale(1.3f)
@@ -47,18 +47,31 @@ class KanbanPolishTest(private val dark: Boolean, private val largeFont: Boolean
         val secondBoard = DriveOp.create("board", data = mapOf("title" to "Pessoal"))
         val todo = DriveOp.create("column", data = mapOf("boardId" to board.entityId, "title" to "A fazer", "position" to 1024.0))
         val doing = DriveOp.create("column", data = mapOf("boardId" to board.entityId, "title" to "Em andamento", "position" to 2048.0))
+        val personalTodo = DriveOp.create("column", data = mapOf("boardId" to secondBoard.entityId, "title" to " a  FAZER ", "position" to 1024.0))
+        val personalReview = DriveOp.create("column", data = mapOf("boardId" to secondBoard.entityId, "title" to "Revisão", "position" to 2048.0))
+        val duplicateTodo = DriveOp.create("column", data = mapOf("boardId" to board.entityId, "title" to "A fazer", "position" to 3072.0))
         val first = DriveOp.create("card", data = mapOf("boardId" to board.entityId, "columnId" to todo.entityId,
             "title" to "Planejar reunião", "body" to "Organizar as próximas entregas.", "position" to 1024.0))
-        val second = DriveOp.create("card", data = mapOf("boardId" to board.entityId, "columnId" to todo.entityId,
-            "title" to "Revisar agenda", "body" to "Conferir calendário", "position" to 2048.0))
-        var query by mutableStateOf("")
-        var selected by mutableStateOf(board)
-        var newBoard = 0
+        val second = DriveOp.create("card", data = mapOf("boardId" to secondBoard.entityId, "columnId" to personalTodo.entityId,
+            "title" to "Revisar agenda", "body" to "Conferir calendário", "position" to 1024.0))
+        val allBoards = listOf(board, secondBoard)
+        val allColumns = listOf(todo, doing, personalTodo, personalReview)
+        val cards = listOf(first, second)
+        val combined = projectKanbanWorkspace(allBoards, null, allColumns + duplicateTodo, cards)
+        assertEquals(listOf(todo.entityId, personalTodo.entityId), combined.first().members.map { it.entityId })
+        assertEquals(listOf(first.entityId, second.entityId), combined.first().cards.map { it.entityId })
+        // A repeated same-name stage in one board keeps its own identity.
+        assertEquals(listOf(duplicateTodo.entityId), combined.last().members.map { it.entityId })
+        assertEquals(listOf(todo.entityId, doing.entityId, duplicateTodo.entityId),
+            projectKanbanWorkspace(allBoards, board, allColumns + duplicateTodo, cards).map { it.key })
+        assertEquals(listOf(first.entityId), projectKanbanWorkspace(allBoards, board, allColumns, cards).flatMap { it.cards }.map { it.entityId })
+
+        var selected: DriveOp? by mutableStateOf(null)
+        var activeBoards by mutableStateOf(allBoards)
         var newColumn = 0
-        var editBoard: String? = null
         var editColumn: String? = null
         var editCard: String? = null
-        var addedCard: String? = null
+        var manage = 0
         var moved: Pair<String, String>? = null
         composeRule.setContent {
             WuppTheme(
@@ -69,15 +82,12 @@ class KanbanPolishTest(private val dark: Boolean, private val largeFont: Boolean
                 assetManager = LocalContext.current.assets,
             ) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(vertical = 8.dp)) {
-                    CajuzKanbanBoardContent(
-                        boards = listOf(board, secondBoard), selectedBoard = selected,
-                        columns = if (selected == board) listOf(todo, doing) else emptyList(),
-                        allCards = if (selected == board) listOf(first, second) else emptyList(),
-                        query = query, onQueryChange = { query = it }, ready = true, busy = false,
-                        onSelectBoard = { selected = it; query = "" },
-                        onNewBoard = { newBoard++ }, onEditBoard = { editBoard = it.entityId },
-                        onNewColumn = { newColumn++ }, onEditColumn = { editColumn = it.entityId },
-                        onNewCard = { addedCard = it.entityId }, onEditCard = { editCard = it.entityId },
+                    CajuzKanbanWorkspaceContent(
+                        boards = activeBoards, selectedBoard = selected,
+                        columns = allColumns, allCards = cards,
+                        ready = true, busy = false,
+                        onManage = { manage++ }, onNewColumn = { newColumn++ },
+                        onEditColumn = { editColumn = it.entityId }, onEditCard = { editCard = it.entityId },
                         onMoveCard = { card, target -> moved = card.entityId to target.entityId },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -85,34 +95,44 @@ class KanbanPolishTest(private val dark: Boolean, private val largeFont: Boolean
             }
         }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_kanban_board_$modeName.png")
-        composeRule.onAllNodesWithText("Projetos").assertCountEquals(1)
-        composeRule.onNodeWithTag("kanban-selector-${board.entityId}").assertIsSelected()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_kanban_workspace_all_$modeName.png")
+        composeRule.onNodeWithTag("kanban-search").assertDoesNotExist()
+        composeRule.onNodeWithTag("kanban-board-selector").assertDoesNotExist()
+        composeRule.onNodeWithTag("kanban-new-card-${todo.entityId}").assertDoesNotExist()
+        composeRule.onNodeWithTag("kanban-column-menu-${todo.entityId}").assertDoesNotExist()
         composeRule.onNodeWithTag("kanban-card-${first.entityId}").assertIsDisplayed()
-        composeRule.onNodeWithTag("kanban-new-board").performClick()
-        composeRule.onNodeWithTag("kanban-new-column").performClick()
-        composeRule.onNodeWithTag("kanban-edit-board").performClick()
-        composeRule.onNodeWithTag("kanban-edit-column-${todo.entityId}").performClick()
-        composeRule.onNodeWithTag("kanban-new-card-${todo.entityId}").performClick()
+        composeRule.onNodeWithTag("kanban-card-${second.entityId}").assertIsDisplayed()
+        composeRule.onNodeWithTag("kanban-card-workspace-${first.entityId}", useUnmergedTree = true).assertTextEquals("Projetos").assertIsDisplayed()
+        composeRule.onNodeWithTag("kanban-card-workspace-${second.entityId}", useUnmergedTree = true).assertTextEquals("Pessoal").assertIsDisplayed()
         composeRule.onNodeWithTag("kanban-card-${first.entityId}").performClick()
-        composeRule.onNodeWithTag("kanban-card-prev-${first.entityId}").assertIsNotEnabled()
+        composeRule.onNodeWithTag("kanban-card-prev-${first.entityId}").assertDoesNotExist()
         composeRule.onNodeWithTag("kanban-card-next-${first.entityId}").performClick()
         composeRule.runOnIdle {
-            assertEquals(1, newBoard)
-            assertEquals(1, newColumn)
-            assertEquals(board.entityId, editBoard)
-            assertEquals(todo.entityId, editColumn)
-            assertEquals(todo.entityId, addedCard)
             assertEquals(first.entityId, editCard)
             assertEquals(first.entityId to doing.entityId, moved)
         }
-        composeRule.onNode(hasSetTextAction()).performTextReplacement("Conferir")
+        composeRule.onNodeWithTag("kanban-card-next-${second.entityId}").performClick()
+        composeRule.runOnIdle { assertEquals(second.entityId to personalReview.entityId, moved) }
+
+        composeRule.runOnIdle { selected = board }
+        composeRule.onNodeWithTag("kanban-card-${second.entityId}").assertDoesNotExist()
+        composeRule.onNodeWithTag("kanban-card-workspace-${first.entityId}", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("kanban-card-${first.entityId}").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_kanban_workspace_selected_$modeName.png")
+        composeRule.onNodeWithTag("kanban-column-menu-${todo.entityId}").performClick()
+        composeRule.onNodeWithTag("kanban-edit-column-${todo.entityId}").performClick()
+        composeRule.onNodeWithTag("kanban-column-menu-${todo.entityId}").performClick()
+        composeRule.onNodeWithTag("kanban-new-column").performClick()
+        composeRule.runOnIdle {
+            assertEquals(todo.entityId, editColumn)
+            assertEquals(1, newColumn)
+        }
+
+        composeRule.runOnIdle { selected = secondBoard }
         composeRule.onNodeWithTag("kanban-card-${first.entityId}").assertDoesNotExist()
         composeRule.onNodeWithTag("kanban-card-${second.entityId}").assertIsDisplayed()
-        composeRule.onNode(hasSetTextAction()).performTextReplacement("")
-        composeRule.onNodeWithTag("kanban-card-${first.entityId}").assertExists()
-        composeRule.onNodeWithTag("kanban-selector-${secondBoard.entityId}").performClick()
-        composeRule.onNodeWithTag("kanban-selector-${secondBoard.entityId}").assertIsSelected()
-        composeRule.onNodeWithTag("kanban-card-${first.entityId}").assertDoesNotExist()
+        composeRule.runOnIdle { selected = null; activeBoards = emptyList() }
+        composeRule.onNodeWithTag("kanban-manage").performClick()
+        composeRule.runOnIdle { assertEquals(1, manage) }
     }
 }

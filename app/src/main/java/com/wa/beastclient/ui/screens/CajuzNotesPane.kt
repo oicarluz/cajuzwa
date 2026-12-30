@@ -21,8 +21,9 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun CajuzNotesPane(account: String, generation: Long, bottomPadding: Dp, onOpenProfile: () -> Unit,
-    onOpenGoogleProfile: () -> Unit = onOpenProfile) {
-    GoogleDriveEntry(account, generation, notes = true, bottom = bottomPadding, onOpenSettings = onOpenGoogleProfile) {
+    onOpenGoogleProfile: () -> Unit = onOpenProfile,workspaces:CajuzWorkspaceFilterState?=null,
+    onManageWorkspaces:()->Unit=onOpenGoogleProfile) {
+    GoogleDriveEntry(account, generation, notes = true, bottom = bottomPadding, onOpenSettings = onOpenGoogleProfile,workspaces=workspaces,onManageWorkspaces=onManageWorkspaces) {
         CajuzLocalNotesPane(account, generation, bottomPadding)
     }
 }

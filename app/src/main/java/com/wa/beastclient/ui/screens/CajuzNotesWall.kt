@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,6 +103,7 @@ internal data class CajuzWallNote(
     val body: String,
     val style: DriveNoteStyle = DriveNoteStyle(),
     val driveStatus: NoteDriveStatus = NoteDriveStatus.LOCAL,
+    val workspaceTitle: String? = null,
 )
 
 internal val cajuzNoteShape = RoundedCornerShape(24.dp)
@@ -149,7 +151,7 @@ internal fun CajuzNotesWall(
     var list by rememberSaveable { mutableStateOf(false) }
     val searchKey = query.trim().noteSearchKey()
     val results = remember(notes, searchKey) {
-        notes.filter { searchKey in (it.title + " " + it.body).noteSearchKey() }
+        notes.filter { searchKey in (it.title + " " + it.body + " " + it.workspaceTitle.orEmpty()).noteSearchKey() }
     }
     val pinned = results.filter { it.style.pinned }
     val others = results.filterNot { it.style.pinned }
@@ -186,6 +188,18 @@ internal fun CajuzNotesWall(
                     }
                 }
                 CajuzNotePreview(note.body, if (!busy && onToggle != null) ({ newBody -> onToggle(note, newBody) }) else null)
+                note.workspaceTitle?.takeIf { it.isNotBlank() }?.let { title ->
+                    Spacer(Modifier.height(6.dp))
+                    Surface(
+                        modifier = Modifier.testTag("note-workspace-${note.id}"),
+                        shape = RoundedCornerShape(8.dp), color = colors.secondaryContainer,
+                        contentColor = colors.onSecondaryContainer,
+                    ) {
+                        Text(title, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }
@@ -296,6 +310,7 @@ internal fun CajuzCompactNoteEditor(
     onTitle: (String) -> Unit, onBody: (String) -> Unit, onStyle: (DriveNoteStyle) -> Unit,
     onBack: () -> Unit, onDelete: (() -> Unit)?,
     error: Boolean = false,
+    workspaceControl: (@Composable () -> Unit)? = null,
 ) {
     val checklist = noteIsChecklist(body)
     var palette by rememberSaveable { mutableStateOf(false) }
@@ -319,6 +334,9 @@ internal fun CajuzCompactNoteEditor(
                     .padding(horizontal = 4.dp, vertical = 12.dp)) {
                     NotePlainField(title, { onTitle(it.take(maxTitle)) }, stringResource(R.string.cajuz_notes_title),
                         Modifier.fillMaxWidth(), !busy, title = true)
+                    workspaceControl?.let { control ->
+                        Box(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp)) { control() }
+                    }
                     Spacer(Modifier.height(6.dp))
                     CajuzNoteBodyField(body, onBody, maxBody, !busy)
                     if (error) Text(stringResource(R.string.cajuz_notes_problem), color = colors.error)

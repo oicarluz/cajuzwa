@@ -26,8 +26,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.google.DriveOp
-import com.wa.beastclient.ui.components.CajuzExpressiveSearchField
 import kotlinx.coroutines.flow.first
+import java.text.Normalizer
+import java.util.Locale
 
 private fun DriveOp.kanbanField(key: String): String = data?.get(key) as? String ?: ""
 private fun DriveOp.kanbanPosition(): Double = (data?.get("position") as? Number)?.toDouble() ?: 0.0
@@ -74,122 +75,149 @@ internal fun CajuzKanbanEntitySelector(
     }
 }
 
+/** A merged stage is only a presentation: all task and column IDs stay unmodified. */
+internal data class CajuzKanbanStage(
+    val key: String,
+    val title: String,
+    val members: List<DriveOp>,
+    val cards: List<DriveOp>,
+)
+
+private fun normalizedKanbanStageTitle(title: String): String =
+    Normalizer.normalize(title.trim(), Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "")
+        .replace(Regex("\\s+"), " ")
+        .lowercase(Locale.ROOT)
+
 /**
- * Presentation only. The Drive pane owns all edit, selection, ordering, and mutation callbacks.
- * Keep menus and the add-card action outside the scrolling card contents.
+ * Match stages by normalized name in All, but never collapse duplicate same-name stages
+ * within one board. Occurrence number within that board disambiguates them.
+ * Ordering is stable by stage position, board order and real entity ID.
  */
-@Composable
-internal fun CajuzKanbanBoardContent(
+internal fun projectKanbanWorkspace(
     boards: List<DriveOp>,
     selectedBoard: DriveOp?,
     columns: List<DriveOp>,
     allCards: List<DriveOp>,
-    query: String,
-    onQueryChange: (String) -> Unit,
+): List<CajuzKanbanStage> {
+    val boardOrder = boards.mapIndexed { index, board -> board.entityId to index }.toMap()
+    val activeColumns = columns.filter { col ->
+        col.kanbanField("boardId") in boardOrder &&
+            (selectedBoard == null || col.kanbanField("boardId") == selectedBoard.entityId)
+    }.sortedWith(compareBy(DriveOp::kanbanPosition, { boardOrder[it.kanbanField("boardId")] ?: Int.MAX_VALUE }, DriveOp::entityId))
+    val cardsByColumn = allCards.groupBy { it.kanbanField("columnId") }
+    val occurrences = mutableMapOf<Pair<String, String>, Int>()
+    val groups = linkedMapOf<Pair<String, Int>, MutableList<DriveOp>>()
+    activeColumns.forEach { column ->
+        val normalized = normalizedKanbanStageTitle(column.kanbanField("title"))
+        val counter = column.kanbanField("boardId") to normalized
+        val occurrence = occurrences[counter] ?: 0
+        occurrences[counter] = occurrence + 1
+        val key = if (selectedBoard == null) normalized to occurrence else column.entityId to 0
+        groups.getOrPut(key) { mutableListOf() }.add(column)
+    }
+    return groups.values.map { memberColumns ->
+        val representative = memberColumns.first()
+        val cards = memberColumns.flatMap { col ->
+            cardsByColumn[col.entityId].orEmpty()
+                .filter { it.kanbanField("boardId") == col.kanbanField("boardId") }
+                .sortedWith(compareBy(DriveOp::kanbanPosition, DriveOp::entityId))
+        }
+        CajuzKanbanStage(representative.entityId, representative.kanbanField("title").trim(), memberColumns, cards)
+    }
+}
+
+/**
+ * The Drive pane owns creation, filtering, mutation, and the single screen FAB.
+ * All may visually merge equivalent stages; each card still navigates its own board.
+ */
+@Composable
+internal fun CajuzKanbanWorkspaceContent(
+    boards: List<DriveOp>,
+    selectedBoard: DriveOp?,
+    columns: List<DriveOp>,
+    allCards: List<DriveOp>,
     ready: Boolean,
     busy: Boolean,
-    onSelectBoard: (DriveOp) -> Unit,
-    onNewBoard: () -> Unit,
-    onEditBoard: (DriveOp) -> Unit,
+    onManage: () -> Unit,
     onNewColumn: () -> Unit,
     onEditColumn: (DriveOp) -> Unit,
-    onNewCard: (DriveOp) -> Unit,
     onEditCard: (DriveOp) -> Unit,
     onMoveCard: (DriveOp, DriveOp) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.testTag("kanban-board-content"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (selectedBoard == null) {
-            Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.carluz_kanban_empty), style = MaterialTheme.typography.titleMedium)
-                Button(onClick = onNewBoard, enabled = !busy && ready, modifier = Modifier.testTag("kanban-new-board")) {
+    val stages = remember(boards, selectedBoard, columns, allCards) {
+        projectKanbanWorkspace(boards, selectedBoard, columns, allCards)
+    }
+    val boardTitles = remember(boards) { boards.associate { it.entityId to it.kanbanField("title") } }
+    val columnsByBoard = remember(columns) {
+        columns.groupBy { it.kanbanField("boardId") }
+            .mapValues { (_, entries) -> entries.sortedWith(compareBy(DriveOp::kanbanPosition, DriveOp::entityId)) }
+    }
+    Column(modifier.testTag("kanban-board-content")) {
+        if (stages.isEmpty()) {
+            if (ready) Column(
+                Modifier.fillMaxWidth().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (boards.isEmpty()) Text(
+                    stringResource(R.string.carluz_workspace_empty), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FilledTonalButton(
+                    onClick = if (selectedBoard != null) onNewColumn else onManage,
+                    enabled = !busy,
+                    modifier = Modifier.testTag(if (selectedBoard != null) "kanban-new-column" else "kanban-manage"),
+                ) {
                     Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.carluz_drive_new_board))
+                    Text(stringResource(if (selectedBoard != null) R.string.carluz_drive_new_column else R.string.carluz_workspace_manage))
                 }
             }
         } else {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                CajuzKanbanEntitySelector(
-                    entries = boards, selectedId = selectedBoard.entityId, onSelect = onSelectBoard,
-                    modifier = Modifier.weight(1f).testTag("kanban-board-selector"),
-                )
-                FilledTonalIconButton(onClick = onNewBoard, enabled = !busy && ready,
-                    modifier = Modifier.size(48.dp).testTag("kanban-new-board")) {
-                    Icon(Icons.Rounded.Add, stringResource(R.string.carluz_drive_new_board))
-                }
-            }
-            // The selected board already supplies its name. Keep the two controls next to search.
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                CajuzExpressiveSearchField(
-                    value = query, onValueChange = onQueryChange,
-                    placeholder = stringResource(R.string.carluz_kanban_search),
-                    modifier = Modifier.weight(1f).testTag("kanban-search"),
-                )
-                IconButton(onClick = onNewColumn, enabled = !busy,
-                    modifier = Modifier.size(48.dp).testTag("kanban-new-column")) {
-                    Icon(Icons.Rounded.PlaylistAdd, stringResource(R.string.carluz_drive_new_column))
-                }
-                IconButton(onClick = { onEditBoard(selectedBoard) }, enabled = !busy,
-                    modifier = Modifier.size(48.dp).testTag("kanban-edit-board")) {
-                    Icon(Icons.Rounded.MoreVert, stringResource(R.string.carluz_drive_edit_board))
-                }
-            }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val columnWidth = (maxWidth - 50.dp).coerceIn(180.dp, 318.dp)
-                LazyRow(Modifier.fillMaxSize().testTag("kanban-columns"), contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(columns, key = { it.entityId }) { column ->
-                        val index = columns.indexOf(column)
-                        val cards = allCards.filter { it.kanbanField("columnId") == column.entityId }
-                            .sortedWith(compareBy(DriveOp::kanbanPosition, DriveOp::entityId))
-                        val visibleCards = cards.filter { query.isBlank() ||
-                            it.kanbanField("title").contains(query.trim(), true) ||
-                            it.kanbanField("body").contains(query.trim(), true) }
-                        Surface(
-                            Modifier.width(columnWidth).fillMaxHeight().testTag("kanban-column-${column.entityId}"),
-                            shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(column.kanbanField("title"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                                        Text(cards.size.toString(), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelMedium)
-                                    }
-                                    IconButton(onClick = { onEditColumn(column) }, enabled = !busy,
-                                        modifier = Modifier.size(48.dp).testTag("kanban-edit-column-${column.entityId}")) {
-                                        Icon(Icons.Rounded.MoreVert, stringResource(R.string.carluz_drive_edit))
-                                    }
-                                }
-                                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    contentPadding = PaddingValues(bottom = 4.dp)) {
-                                    items(visibleCards, key = { it.entityId }) { card ->
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val columnWidth = (maxWidth * 0.72f).coerceIn(200.dp, 294.dp)
+                // Reset the horizontal scroll when switching between All and one workspace.
+                key(selectedBoard?.entityId) {
+                    LazyRow(
+                        Modifier.fillMaxSize().testTag("kanban-columns"),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(stages, key = { it.key }) { stage ->
+                            Column(
+                                Modifier.width(columnWidth).fillMaxHeight().testTag("kanban-column-${stage.key}"),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                CajuzKanbanStageHeader(
+                                    stage = stage, editable = selectedBoard != null && stage.members.size == 1,
+                                    busy = busy, onEditColumn = onEditColumn, onNewColumn = onNewColumn,
+                                )
+                                LazyColumn(
+                                    Modifier.weight(1f).fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentPadding = PaddingValues(bottom = 88.dp),
+                                ) {
+                                    items(stage.cards, key = { it.entityId }) { card ->
+                                        val ownColumns = columnsByBoard[card.kanbanField("boardId")].orEmpty()
+                                        val ownIndex = ownColumns.indexOfFirst { it.entityId == card.kanbanField("columnId") }
                                         CajuzKanbanCard(
-                                            card = card, busy = busy, compactWidth = columnWidth < 260.dp,
-                                            previous = columns.getOrNull(index - 1),
-                                            next = columns.getOrNull(index + 1),
+                                            card = card, busy = busy,
+                                            workspaceTitle = if (selectedBoard == null) boardTitles[card.kanbanField("boardId")] else null,
+                                            previous = ownColumns.getOrNull(ownIndex - 1).takeIf { ownIndex >= 0 },
+                                            next = ownColumns.getOrNull(ownIndex + 1).takeIf { ownIndex >= 0 },
                                             onEdit = { onEditCard(card) },
                                             onMove = { target -> onMoveCard(card, target) },
                                         )
                                     }
-                                    if (visibleCards.isEmpty()) item {
-                                        Text(stringResource(if (query.isBlank()) R.string.carluz_kanban_no_cards else R.string.carluz_kanban_no_match),
-                                            Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.bodySmall)
+                                    if (stage.cards.isEmpty()) item {
+                                        Text(
+                                            stringResource(R.string.carluz_kanban_no_cards),
+                                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
                                     }
-                                }
-                                FilledTonalButton(
-                                    onClick = { onNewCard(column) }, enabled = !busy,
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("kanban-new-card-${column.entityId}"),
-                                ) {
-                                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.carluz_drive_new_card))
                                 }
                             }
                         }
@@ -201,52 +229,104 @@ internal fun CajuzKanbanBoardContent(
 }
 
 @Composable
+private fun CajuzKanbanStageHeader(
+    stage: CajuzKanbanStage,
+    editable: Boolean,
+    busy: Boolean,
+    onEditColumn: (DriveOp) -> Unit,
+    onNewColumn: () -> Unit,
+) {
+    var menu by remember(stage.key) { mutableStateOf(false) }
+    LaunchedEffect(editable, busy) { if (!editable || busy) menu = false }
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = colors.surfaceContainerHigh,
+        contentColor = colors.onSurface,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 14.dp, end = if (editable) 4.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(stage.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Surface(shape = CircleShape, color = colors.surfaceContainerLowest, contentColor = colors.onSurface) {
+                Text(stage.cards.size.toString(), Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelMedium)
+            }
+            if (editable) Box {
+                IconButton(onClick = { menu = true }, enabled = !busy,
+                    modifier = Modifier.size(48.dp).testTag("kanban-column-menu-${stage.key}")) {
+                    Icon(Icons.Rounded.MoreVert, stringResource(R.string.carluz_drive_edit))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.carluz_drive_edit)) },
+                        onClick = { menu = false; onEditColumn(stage.members.single()) },
+                        modifier = Modifier.testTag("kanban-edit-column-${stage.key}"),
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.carluz_drive_new_column)) },
+                        leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null) },
+                        onClick = { menu = false; onNewColumn() },
+                        modifier = Modifier.testTag("kanban-new-column"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CajuzKanbanCard(
     card: DriveOp,
     busy: Boolean,
-    compactWidth: Boolean,
+    workspaceTitle: String?,
     previous: DriveOp?,
     next: DriveOp?,
     onEdit: () -> Unit,
     onMove: (DriveOp) -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     Card(
-        onClick = onEdit, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("kanban-card-${card.entityId}"),
+        onClick = onEdit, enabled = !busy,
+        modifier = Modifier.fillMaxWidth().testTag("kanban-card-${card.entityId}"),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer, contentColor = colors.onSurface),
     ) {
-        val cardText: @Composable (Modifier) -> Unit = { modifier ->
-            Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(card.kanbanField("title").ifBlank { card.kanbanField("body") }, style = MaterialTheme.typography.titleSmall,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis)
-                if (card.kanbanField("body").isNotBlank() && card.kanbanField("title").isNotBlank()) {
-                    Text(card.kanbanField("body"), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(card.kanbanField("title").ifBlank { card.kanbanField("body") },
+                style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (card.kanbanField("body").isNotBlank() && card.kanbanField("title").isNotBlank()) {
+                Text(card.kanbanField("body"), style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
-        }
-        val moves: @Composable () -> Unit = {
-            Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { previous?.let(onMove) }, enabled = !busy && previous != null,
-                    modifier = Modifier.size(48.dp).testTag("kanban-card-prev-${card.entityId}")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.carluz_kanban_move_previous))
+            if (!workspaceTitle.isNullOrBlank() || previous != null || next != null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        if (!workspaceTitle.isNullOrBlank()) Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer,
+                        ) {
+                            Text(workspaceTitle, Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                .testTag("kanban-card-workspace-${card.entityId}"),
+                                style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (previous != null) IconButton(
+                        onClick = { onMove(previous) }, enabled = !busy,
+                        modifier = Modifier.size(48.dp).testTag("kanban-card-prev-${card.entityId}"),
+                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.carluz_kanban_move_previous)) }
+                    if (next != null) IconButton(
+                        onClick = { onMove(next) }, enabled = !busy,
+                        modifier = Modifier.size(48.dp).testTag("kanban-card-next-${card.entityId}"),
+                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.carluz_kanban_move_next)) }
                 }
-                IconButton(onClick = { next?.let(onMove) }, enabled = !busy && next != null,
-                    modifier = Modifier.size(48.dp).testTag("kanban-card-next-${card.entityId}")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.carluz_kanban_move_next))
-                }
-            }
-        }
-        if (compactWidth) {
-            Column(Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, end = 4.dp, bottom = 4.dp)) {
-                cardText(Modifier.fillMaxWidth().padding(end = 8.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { moves() }
-            }
-        } else {
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                cardText(Modifier.weight(1f))
-                moves()
             }
         }
     }
