@@ -1,6 +1,9 @@
 package com.wa.beastclient.core.service
 
 import android.app.Application
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -131,6 +134,26 @@ class MessageOutboxTest {
             val gap = backlogGapMs(random)
             assertTrue("gap $gap", gap in 400L..899L)
         }
+    }
+
+    @Test
+    fun retryCanScheduleNextRetryFromItsOwnCallback() = runTest {
+        val timer = OutboxRetryTimer(this)
+        var attempts = 1
+        timer.schedule(5_000L) {
+            attempts++
+            timer.schedule(15_000L) { attempts++ }
+        }
+        timer.schedule(5_000L) { error("duplicate timer") }
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertEquals(2, attempts)
+        advanceTimeBy(14_999L)
+        runCurrent()
+        assertEquals(2, attempts)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(3, attempts)
     }
 
     @Test

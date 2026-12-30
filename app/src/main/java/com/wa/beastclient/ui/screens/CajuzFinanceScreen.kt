@@ -30,6 +30,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -921,6 +924,9 @@ internal fun financeLaunchTargets(mode:FinanceLaunchMode,view:FinanceLedgerView,
         FinanceLaunchMode.CREDIT->it.kind=="financeCard"
         FinanceLaunchMode.TRANSFER->it.kind in setOf("financeBank","financePocket")
     }}
+internal fun financeInitialPaymentTarget(requested:String,eligible:List<FinanceItem>):String =
+    if(requested.isNotEmpty()) requested.takeIf{ id->eligible.any{it.id==id} }.orEmpty()
+    else eligible.singleOrNull()?.id.orEmpty()
 internal fun financeLaunchInstallmentAmounts(cents:Long,count:Int):List<Long> =
     if(count in 2..120&&cents>=count) List(count){i->cents/count+(if(i<cents%count)1L else 0L)} else emptyList()
 
@@ -942,8 +948,8 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
     val banks=financeLaunchTargets(FinanceLaunchMode.PIX,view,base)
     val cards=financeLaunchTargets(FinanceLaunchMode.CREDIT,view,base)
     val cash=financeLaunchTargets(FinanceLaunchMode.TRANSFER,view,base)
-    var bankId by rememberSaveable{mutableStateOf(request.cashTarget.takeIf{v->banks.any{it.id==v}}.orEmpty())}
-    var cardId by rememberSaveable{mutableStateOf(request.cardTarget.takeIf{v->cards.any{it.id==v}}.orEmpty())}
+    var bankId by rememberSaveable{mutableStateOf(financeInitialPaymentTarget(request.cashTarget,banks))}
+    var cardId by rememberSaveable{mutableStateOf(financeInitialPaymentTarget(request.cardTarget,cards))}
     var from by rememberSaveable{mutableStateOf(request.cashTarget.takeIf{v->cash.any{it.id==v}}.orEmpty())}
     var to by rememberSaveable{mutableStateOf("")}
     var value by rememberSaveable{mutableStateOf("")}
@@ -955,6 +961,8 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
     var count by rememberSaveable{mutableStateOf("2")}
     var category by rememberSaveable{mutableStateOf(request.category)}
     var tags by rememberSaveable{mutableStateOf("")}
+    val amountFocus = remember { FocusRequester() }
+    var initialFocusHandled by rememberSaveable { mutableStateOf(false) }
     val transfer=mode==FinanceLaunchMode.TRANSFER
     val credit=mode==FinanceLaunchMode.CREDIT
     val split=credit&&installment&&!creditRefund
@@ -984,10 +992,20 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement=Arrangement.spacedBy(8.dp)){
                     OutlinedTextField(value,{value=it.take(24)},enabled=!busy,singleLine=true,
-                        modifier=Modifier.fillMaxWidth().testTag("finance-launch-amount"),
+                        modifier=Modifier.fillMaxWidth().focusRequester(amountFocus).testTag("finance-launch-amount"),
                         textStyle=MaterialTheme.typography.headlineMedium,
                         label={Text(stringResource(if(split)R.string.carluz_fin_ledger_total else R.string.carluz_finance_amount))},
                         isError=value.isNotBlank()&&cents==null,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
+                    val keyboard = LocalSoftwareKeyboardController.current
+                    LaunchedEffect(Unit) {
+                        if (!initialFocusHandled) {
+                            initialFocusHandled = true
+                            if (!busy && !blocked && value.isEmpty()) {
+                                amountFocus.requestFocus()
+                                keyboard?.show()
+                            }
+                        }
+                    }
                     if(transfer){
                         FinanceAccountPicker(R.string.carluz_fin_ledger_from,from,cash,banks,base){from=it;if(to==it)to=""}
                         FinanceAccountPicker(R.string.carluz_fin_ledger_to,to,cash.filter{it.id!=from},banks,base){to=it}

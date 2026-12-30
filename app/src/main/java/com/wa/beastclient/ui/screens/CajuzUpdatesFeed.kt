@@ -27,7 +27,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.List
-import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.AddReaction
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.DropdownMenu
@@ -192,7 +191,6 @@ internal fun CajuzUpdatesFeed(
     playbackAllowed: Boolean = true,
     storiesStrip: @Composable () -> Unit = {},
     onOpenDirectory: (() -> Unit)? = null,
-    onOpenSocial: (() -> Unit)? = null,
     observeMyReaction: (String) -> Flow<String?> = { flowOf(null) },
     onReact: ((FeedPost.Channel, String, (Boolean) -> Unit) -> Unit)? = null,
     reducedMotion: Boolean = false,
@@ -270,9 +268,6 @@ internal fun CajuzUpdatesFeed(
                     if (onOpenDirectory != null && !hideChannels) IconButton(
                         onClick = onOpenDirectory, modifier = Modifier.size(44.dp).testTag("feed-channel-directory")
                     ) { Icon(Icons.Rounded.List, stringResource(R.string.nav_channels), tint = colors.textSecondary) }
-                    if (onOpenSocial != null) IconButton(onClick=onOpenSocial, modifier=Modifier.size(44.dp).testTag("feed-social")) {
-                        Icon(Icons.Rounded.FolderShared,stringResource(R.string.carluz_social_title),tint=colors.textSecondary)
-                    }
                     IconButton(onClick = { showSettings = true }, modifier = Modifier.size(44.dp).testTag("feed-media-settings")) {
                         Icon(Icons.Rounded.Settings, stringResource(R.string.carluz_feed_settings), tint = colors.textSecondary)
                     }

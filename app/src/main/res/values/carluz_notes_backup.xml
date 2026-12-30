@@ -1,0 +1,7 @@
+<resources>
+    <string name="carluz_notes_backup">Backup no Drive</string>
+    <string name="carluz_notes_backup_explain">Salvar uma cópia legível das notas disponíveis neste aparelho em Meu Drive da conta vinculada? A cópia inclui versões pendentes ou concorrentes e não substitui a sincronização.</string>
+    <string name="carluz_notes_backup_saved">Cópia confirmada em Meu Drive. Confira o arquivo Carluz-Anotacoes.</string>
+    <string name="carluz_notes_backup_failed">Não foi possível confirmar a cópia. Confira o Drive antes de repetir. Suas notas não foram alteradas.</string>
+    <string name="carluz_notes_backup_empty">Não há notas para copiar.</string>
+</resources>

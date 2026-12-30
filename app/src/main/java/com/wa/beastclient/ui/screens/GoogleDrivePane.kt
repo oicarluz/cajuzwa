@@ -275,6 +275,20 @@ internal fun GoogleDrivePane(
                         commit(draft, draft.data + ("body" to body), item.style)
                     },
                 ) {
+                    item("note-backup", span = StaggeredGridItemSpan.FullLine) {
+                        NotesVisibleBackupButton(
+                            enabled = online && records != null && !busy && edit == null && deletion == null && conflict == null,
+                            owner = owner,
+                            ownerGuard = { currentAccount(owner) },
+                            snapshot = {
+                                val cloud = heads.flatten().filter { it.kind == "note" && !it.deleted }.map {
+                                    BackupNote(it.entityId, it.opId, it.field("title"), it.field("body"))
+                                }
+                                val local = visibleLegacy.values.map { BackupNote(it.id, "local", it.title, it.body) }
+                                cloud + local
+                            },
+                        )
+                    }
                 if (!online || busy || pending) item("note-loading", span = StaggeredGridItemSpan.FullLine) {
                         CajuzSyncInline(if(!online)CajuzSyncTone.OFFLINE else if(busy)CajuzSyncTone.WORKING else CajuzSyncTone.PENDING)
                     }

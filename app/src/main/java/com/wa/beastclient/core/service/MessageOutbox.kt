@@ -10,6 +10,7 @@ import com.wa.beastclient.data.db.WaUiDatabase
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.bridge.whatsbridge.Whatsbridge
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -232,7 +233,7 @@ object MessageOutbox {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val flushLock = Mutex()
-    @Volatile private var retryJob: Job? = null
+    private val retryTimer = OutboxRetryTimer(scope)
 
     /** A WhatsApp-format id made on the phone; works offline. */
     fun newMessageId(): String =
@@ -364,11 +365,11 @@ object MessageOutbox {
                     is SendFailure.Rejected -> {
                         val reason = error.message.orEmpty().take(300)
                         dao.updateOutboxAttempt(row.messageId, outcome.attempts, reason)
-                        blockedChats += row.chatJid
                         if (outcome.giveUp) {
                             AppLogManager.log("WARN", TAG, "message ${row.messageId} not sent after ${outcome.attempts} tries: $reason")
                             dao.markUnsent(row.messageId, OutboxStatus.FAILED)
                         } else {
+                            blockedChats += row.chatJid
                             val wait = retryDelayMs(outcome.attempts)
                             retryAfterMs = if (retryAfterMs == 0L) wait else minOf(retryAfterMs, wait)
                         }
@@ -380,11 +381,7 @@ object MessageOutbox {
     }
 
     private fun scheduleRetry(context: Context, delayMs: Long) {
-        if (retryJob?.isActive == true) return
-        retryJob = scope.launch {
-            delay(delayMs)
-            flush(context)
-        }
+        retryTimer.schedule(delayMs) { flush(context) }
     }
 
     /** The bridge call for one queued message, under its own id. Throws when it didn't go out. */
@@ -497,3 +494,21 @@ internal fun retryDelayMs(attempts: Int): Long = if (attempts <= 1) 5_000L else 
 
 /** Gap between messages when a backlog goes out, so it isn't one burst. */
 internal fun backlogGapMs(random: Random): Long = 400L + random.nextLong(500L)
+
+
+/** One pending retry timer; its callback can schedule the next retry using the same policy. */
+internal class OutboxRetryTimer(private val scope: CoroutineScope) {
+    private var retryJob: Job? = null
+
+    @Synchronized
+    fun schedule(delayMs: Long, action: suspend () -> Unit) {
+        if (retryJob?.isActive == true) return
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            delay(delayMs)
+            synchronized(this@OutboxRetryTimer) { retryJob = null }
+            action()
+        }
+        retryJob = job
+        job.start()
+    }
+}
