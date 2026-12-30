@@ -3,17 +3,30 @@ package com.wa.beastclient.ui.screens
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Notes
+import androidx.compose.material3.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.wa.beastclient.R
@@ -21,6 +34,11 @@ import com.wa.beastclient.domain.agenda.CajuzCalendarEvent
 import com.wa.beastclient.domain.google.*
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.YearMonth
@@ -178,70 +196,221 @@ internal fun GoogleCalendarControl(
     if (error) Text(stringResource(R.string.carluz_google_calendar_error))
 }
 
+/** Keep dates as calendar days and times as local clock values; the picker millis are UTC. */
+internal data class AgendaEventSchedule(
+    val allDay: Boolean, val startDate: LocalDate, val endDate: LocalDate,
+    val startTime: LocalTime = LocalTime.of(9, 0), val endTime: LocalTime = LocalTime.of(10, 0),
+) {
+    fun valid(zone: ZoneId): Boolean {
+        if (allDay) return endDate >= startDate
+        val start = startDate.atTime(startTime)
+        val end = endDate.atTime(endTime)
+        return end > start && zone.rules.getValidOffsets(start).size == 1 &&
+            zone.rules.getValidOffsets(end).size == 1
+    }
+    fun payload(zone: ZoneId): Pair<JSONObject, JSONObject> {
+        require(valid(zone))
+        fun boundary(date: LocalDate, time: LocalTime, isEnd: Boolean): JSONObject =
+            if (allDay) JSONObject().put("date", date.plusDays(if (isEnd) 1 else 0).toString())
+            else JSONObject().put("dateTime", date.atTime(time).atZone(zone).toOffsetDateTime().toString())
+                .put("timeZone", zone.id)
+        return boundary(startDate, startTime, false) to boundary(endDate, endTime, true)
+    }
+}
+
+internal fun agendaPickerMillis(day: LocalDate): Long = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+internal fun agendaPickerDate(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+private val agendaTimeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("pt-BR"))
+internal fun agendaTimeLabel(time: LocalTime): String = time.format(agendaTimeFormat)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GoogleCalendarEditor(
+internal fun GoogleCalendarEditor(
     event: CajuzCalendarEvent?, day: LocalDate, zone: ZoneId, busy: Boolean,
     close: () -> Unit, commit: (String, JSONObject, Boolean) -> Unit,
 ) {
-    val id = remember { java.util.UUID.randomUUID().toString().replace("-", "") }
-    var title by remember { mutableStateOf(event?.title.orEmpty()) }
-    var location by remember { mutableStateOf(event?.location.orEmpty()) }
-    var description by remember { mutableStateOf(event?.description.orEmpty()) }
-    var allDay by remember { mutableStateOf(true) }
-    var from by remember { mutableStateOf(day.toString()) }
-    var until by remember { mutableStateOf(day.toString()) }
-    var deletion by remember { mutableStateOf(false) }
-    fun parse(value: String): LocalDateTime? = runCatching {
-        if (allDay) LocalDate.parse(value).atStartOfDay()
-        else LocalDateTime.parse(value.replace(' ', 'T'))
-    }.getOrNull()
-    val start = parse(from)
-    val end = parse(until)
-    val valid = title.isNotBlank() && (event != null || start != null && end != null &&
-        (allDay && end >= start || !allDay && end > start &&
-            zone.rules.getValidOffsets(start).size == 1 && zone.rules.getValidOffsets(end).size == 1))
-    AlertDialog(onDismissRequest = { if (!busy) close() },
-        title = { Text(stringResource(if (deletion) R.string.carluz_google_event_delete_confirm
-            else if (event == null) R.string.carluz_google_event_new else R.string.carluz_google_event_edit)) },
-        text = {
-            if (deletion) Text(event?.title.orEmpty())
-            else Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(title, { title = it.take(300) }, enabled = !busy,
-                    label = { Text(stringResource(R.string.carluz_google_event_title)) })
-                OutlinedTextField(location, { location = it.take(1000) }, enabled = !busy,
-                    label = { Text(stringResource(R.string.carluz_google_event_location)) })
-                OutlinedTextField(description, { description = it.take(10000) }, enabled = !busy,
-                    label = { Text(stringResource(R.string.carluz_google_event_description)) })
-                if (event == null) {
-                    Row { Checkbox(allDay, { allDay = it; from = if (it) day.toString() else "${day}T09:00"; until = if (it) day.toString() else "${day}T10:00" }, enabled = !busy)
-                        Text(stringResource(R.string.carluz_google_event_all_day)) }
-                    OutlinedTextField(from, { from = it.take(16) }, enabled = !busy,
-                        label = { Text(stringResource(R.string.carluz_google_event_start)) })
-                    OutlinedTextField(until, { until = it.take(16) }, enabled = !busy,
-                        label = { Text(stringResource(R.string.carluz_google_event_end)) })
-                    Text(if (allDay) "AAAA-MM-DD" else "AAAA-MM-DDTHH:MM")
-                } else {
-                    Text(stringResource(R.string.carluz_google_event_existing_hint))
-                    TextButton(onClick = { deletion = true }, enabled = !busy) {
-                        Text(stringResource(R.string.carluz_google_event_delete))
+    val id = rememberSaveable { java.util.UUID.randomUUID().toString().replace("-", "") }
+    var title by rememberSaveable { mutableStateOf(event?.title.orEmpty()) }
+    var location by rememberSaveable { mutableStateOf(event?.location.orEmpty()) }
+    var description by rememberSaveable { mutableStateOf(event?.description.orEmpty()) }
+    var allDay by rememberSaveable { mutableStateOf(true) }
+    var startDate by rememberSaveable { mutableStateOf(day.toString()) }
+    var endDate by rememberSaveable { mutableStateOf(day.toString()) }
+    var startTime by rememberSaveable { mutableStateOf("09:00") }
+    var endTime by rememberSaveable { mutableStateOf("10:00") }
+    var deletion by rememberSaveable { mutableStateOf(false) }
+    var picker by rememberSaveable { mutableStateOf<String?>(null) }
+    val schedule = AgendaEventSchedule(allDay, LocalDate.parse(startDate), LocalDate.parse(endDate),
+        LocalTime.parse(startTime), LocalTime.parse(endTime))
+    val valid = title.isNotBlank() && (event != null || schedule.valid(zone))
+    val colors = MaterialTheme.colorScheme
+    val originalTitle = stringResource(if (event == null) R.string.carluz_google_event_new else R.string.carluz_google_event_edit)
+    val canEdit = !busy
+    fun save(delete: Boolean = false) {
+        if (busy || (!delete && !valid)) return
+        val payload = JSONObject().put("summary", title.trim()).put("location", location).put("description", description)
+        if (event == null) {
+            val (start, end) = schedule.payload(zone)
+            payload.put("start", start).put("end", end)
+        }
+        commit(id, payload, delete)
+    }
+
+    // Same editor structure and theme as Notas; explicit save avoids creating events
+    // simply by pressing Back. Existing occurrences retain their original date/time.
+    Dialog(onDismissRequest = { if (canEdit) close() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize().testTag("agenda-event-editor"), color = colors.surface, contentColor = colors.onSurface) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = close, enabled = canEdit) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.carluz_google_event_cancel))
+                    }
+                    Text(originalTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    IconButton(onClick = { save() }, enabled = canEdit && valid,
+                        modifier = Modifier.testTag("agenda-event-save")) {
+                        Icon(Icons.Rounded.Check, stringResource(R.string.carluz_google_event_save),
+                            tint = if (canEdit && valid) colors.primary else colors.onSurface.copy(alpha = .38f))
+                    }
+                }
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 4.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NotePlainField(title, { title = it.take(300) }, stringResource(R.string.carluz_google_event_title),
+                        Modifier.fillMaxWidth().testTag("agenda-event-title"), canEdit, title = true)
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = .5f))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Rounded.LocationOn, null, tint = colors.onSurfaceVariant)
+                        NotePlainField(location, { location = it.take(1000) }, stringResource(R.string.carluz_google_event_location),
+                            Modifier.weight(1f).testTag("agenda-event-location"), canEdit)
+                    }
+                    if (event == null) {
+                        Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Rounded.DateRange, null, tint = colors.onSurfaceVariant)
+                                    val allDayLabel = stringResource(R.string.carluz_google_event_all_day)
+                                    Text(allDayLabel, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                    Switch(checked = allDay, onCheckedChange = { allDay = it }, enabled = canEdit,
+                                        modifier = Modifier.testTag("agenda-event-all-day").semantics { contentDescription = allDayLabel })
+                                }
+                                AgendaEventBoundary(R.string.carluz_google_event_start, schedule.startDate, schedule.startTime,
+                                    allDay, canEdit, "start", onDate = { picker = "start-date" }, onTime = { picker = "start-time" })
+                                AgendaEventBoundary(R.string.carluz_google_event_end, schedule.endDate, schedule.endTime,
+                                    allDay, canEdit, "end", onDate = { picker = "end-date" }, onTime = { picker = "end-time" })
+                                if (!schedule.valid(zone)) Text(stringResource(R.string.carluz_google_event_invalid_period),
+                                    color = colors.error, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    } else {
+                        // Existing event dates stay read-only to preserve recurrence and the original Google occurrence.
+                        Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val startLabel = if (event.allDay) brazilianDateLabel(event.start.toLocalDate().toString())
+                                    else brazilianLocalDateTimeLabel(event.start.toString())
+                                Text(startLabel, style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.carluz_google_event_existing_hint),
+                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Rounded.Notes, null, tint = colors.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+                        NotePlainField(description, { description = it.take(10000) },
+                            stringResource(R.string.carluz_google_event_description),
+                            Modifier.weight(1f).heightIn(min = 100.dp).testTag("agenda-event-description"), canEdit)
+                    }
+                    if (busy) CajuzSyncInline(CajuzSyncTone.WORKING)
+                }
+                if (event != null) Row(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { deletion = true }, enabled = canEdit) {
+                        Icon(Icons.Rounded.Delete, stringResource(R.string.carluz_google_event_delete), tint = colors.error)
                     }
                 }
             }
-        },
-        dismissButton = { TextButton(onClick = { if (deletion) deletion = false else close() }, enabled = !busy) {
-            Text(stringResource(R.string.carluz_google_event_cancel))
-        } },
-        confirmButton = { TextButton(enabled = !busy && (valid || deletion), onClick = {
-            val payload = JSONObject().put("summary", title.trim()).put("location", location).put("description", description)
-            if (event == null) {
-                fun time(value: LocalDateTime, inclusiveEnd: Boolean): JSONObject =
-                    if (allDay) JSONObject().put("date", value.toLocalDate().plusDays(if (inclusiveEnd) 1 else 0).toString())
-                    else JSONObject().put("dateTime", value.atZone(zone).toOffsetDateTime().toString()).put("timeZone", zone.id)
-                payload.put("start", time(requireNotNull(start), false)).put("end", time(requireNotNull(end), true))
+        }
+    }
+    if (deletion && event != null) AlertDialog(onDismissRequest = { if (canEdit) deletion = false },
+        title = { Text(stringResource(R.string.carluz_google_event_delete_confirm)) },
+        text = { Text(event.title) },
+        dismissButton = { TextButton(onClick = { deletion = false }, enabled = canEdit) {
+            Text(stringResource(R.string.carluz_google_event_cancel)) } },
+        confirmButton = { TextButton(onClick = { save(delete = true) }, enabled = canEdit) {
+            Text(stringResource(R.string.carluz_google_event_delete), color = colors.error) } })
+
+    val selection = picker
+    if (selection != null && event == null) key(selection) {
+        val isStart = selection.startsWith("start")
+        val label = stringResource(if (isStart) R.string.carluz_google_event_start else R.string.carluz_google_event_end)
+        if (selection.endsWith("date")) {
+            val state = rememberDatePickerState(initialSelectedDateMillis = agendaPickerMillis(if (isStart) schedule.startDate else schedule.endDate))
+            DatePickerDialog(onDismissRequest = { picker = null },
+                confirmButton = { TextButton(enabled = state.selectedDateMillis != null && canEdit, onClick = {
+                    val newDay = agendaPickerDate(requireNotNull(state.selectedDateMillis))
+                    if (isStart) {
+                        startDate = newDay.toString()
+                        if (newDay > schedule.endDate) endDate = startDate
+                    } else endDate = newDay.toString()
+                    picker = null
+                }) { Text(stringResource(R.string.carluz_google_event_save)) } },
+                dismissButton = { TextButton(onClick = { picker = null }) { Text(stringResource(R.string.carluz_google_event_cancel)) } }) {
+                DatePicker(state = state, modifier = Modifier.testTag("agenda-event-date-picker"), title = { Text(label, Modifier.padding(start = 24.dp, top = 16.dp)) })
             }
-            commit(id, payload, deletion)
-        }) { Text(stringResource(if (deletion) R.string.carluz_google_event_delete else R.string.carluz_google_event_save)) } }
-    )
+        } else {
+            val time = if (isStart) schedule.startTime else schedule.endTime
+            val state = rememberTimePickerState(initialHour = time.hour, initialMinute = time.minute, is24Hour = true)
+            var numeric by rememberSaveable { mutableStateOf(false) }
+            AlertDialog(onDismissRequest = { picker = null }, title = { Text(label) },
+                text = { Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (numeric) TimeInput(state, modifier = Modifier.testTag("agenda-event-time-picker"))
+                    else TimePicker(state, modifier = Modifier.testTag("agenda-event-time-picker"))
+                    IconButton(onClick = { numeric = !numeric }) {
+                        Icon(if (numeric) Icons.Rounded.AccessTime else Icons.Rounded.Keyboard,
+                            stringResource(if (numeric) R.string.carluz_google_event_clock else R.string.carluz_google_event_keyboard))
+                    }
+                } },
+                confirmButton = { TextButton(enabled = canEdit && state.isInputValid, onClick = {
+                    val selected = LocalTime.of(state.hour, state.minute).format(agendaTimeFormat)
+                    if (isStart) startTime = selected else endTime = selected
+                    picker = null
+                }) { Text(stringResource(R.string.carluz_google_event_save)) } },
+                dismissButton = { TextButton(onClick = { picker = null }) { Text(stringResource(R.string.carluz_google_event_cancel)) } })
+        }
+    }
+}
+
+@Composable
+private fun AgendaEventBoundary(
+    label: Int, day: LocalDate, time: LocalTime, allDay: Boolean, enabled: Boolean,
+    tag: String, onDate: () -> Unit, onTime: () -> Unit,
+) {
+    val labelText = stringResource(label)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(labelText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalButton(onDate, enabled = enabled, shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("agenda-event-$tag-date"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                Icon(Icons.Rounded.DateRange, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(brazilianDateLabel(day.toString()), maxLines = 1)
+            }
+            if (!allDay) FilledTonalButton(onTime, enabled = enabled, shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("agenda-event-$tag-time"),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
+                Icon(Icons.Rounded.AccessTime, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(agendaTimeLabel(time))
+            }
+        }
+    }
 }
 
 internal tailrec fun Context.googleActivity(): Activity? = when (this) {

@@ -6,7 +6,7 @@
     <string name="carluz_google_calendar_disconnect">Disconnect Google Calendar</string>
     <string name="carluz_google_gmail_connect">Connect Gmail</string>
     <string name="carluz_google_gmail_error">Could not connect Gmail</string>
-    <string name="carluz_google_event_new">New Google event</string>
+    <string name="carluz_google_event_new">New event</string>
     <string name="carluz_google_event_edit">Edit this occurrence</string>
     <string name="carluz_google_event_title">Event title</string>
     <string name="carluz_google_event_location">Location</string>
@@ -18,6 +18,9 @@
     <string name="carluz_google_event_delete">Delete</string>
     <string name="carluz_google_event_cancel">Cancel</string>
     <string name="carluz_google_event_save">Save</string>
+    <string name="carluz_google_event_clock">Clock</string>
+    <string name="carluz_google_event_keyboard">Keyboard</string>
+    <string name="carluz_google_event_invalid_period">Check the start and end dates and times.</string>
     <string name="carluz_google_event_existing_hint">Date and time remain unchanged.</string>
     <string name="cajuz_google_integrations">Google integrations</string>
     <string name="cajuz_google_unbound">Not configured</string>

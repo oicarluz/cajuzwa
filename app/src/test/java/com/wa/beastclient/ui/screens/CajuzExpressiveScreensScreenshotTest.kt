@@ -75,6 +75,22 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
         )
     }
 
+    @Test fun agendaEventEditor() {
+        configure()
+        composeRule.setContent {
+            Theme {
+                GoogleCalendarEditor(null, java.time.LocalDate.of(2026,12,30),
+                    java.time.ZoneId.of("America/Maceio"), false, close = {}, commit = { _, _, _ -> })
+            }
+        }
+        composeRule.onNodeWithTag("agenda-event-title").performTextReplacement("Reunião de planejamento")
+        composeRule.onNodeWithTag("agenda-event-location").performTextReplacement("Escritório")
+        composeRule.onNodeWithTag("agenda-event-description").performTextReplacement("Revisar o calendário e organizar as próximas entregas.")
+        composeRule.onNodeWithTag("agenda-event-all-day").performClick()
+        composeRule.onNodeWithTag("agenda-event-editor").assertIsDisplayed()
+        composeRule.onNodeWithTag("agenda-event-editor").captureRoboImage("build/outputs/roborazzi/cajuz_agenda_event_editor_$modeName.png")
+    }
+
     @Test fun conversationList() {
         configure()
         val names = listOf("Marina Campos", "Rafael Mendes", "Trilha do sábado", "Camila Rocha", "Lucas Araújo", "Férias 2027", "Ana Martins", "Família", "Pedro Almeida")

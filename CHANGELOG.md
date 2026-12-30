@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.149] - 2026-12-30
+
+- Use the full-screen note-style editor for Google Calendar events.
+- Pick dates and 24-hour times using Material 3 controls.
+
 ## [0.1.148] - 2026-12-30
 
 - Move the channel list and call history to the main screen headers.

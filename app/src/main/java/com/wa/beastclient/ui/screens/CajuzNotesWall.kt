@@ -269,7 +269,7 @@ internal fun CajuzNotePreview(body: String, onToggle: ((String) -> Unit)? = null
 }
 
 @Composable
-private fun NotePlainField(
+internal fun NotePlainField(
     value: String, onChange: (String) -> Unit, label: String,
     modifier: Modifier = Modifier, enabled: Boolean = true, title: Boolean = false, singleLine: Boolean = false,
 ) {

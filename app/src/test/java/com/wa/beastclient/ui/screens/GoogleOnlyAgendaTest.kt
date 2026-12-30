@@ -12,6 +12,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.domain.agenda.inboxCalendarEvents
 import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -61,6 +63,55 @@ class GoogleOnlyAgendaTest {
         ui.runOnIdle { assertEquals(LocalDate.of(2027, 1, 1), selected) }
         assertEquals((29..31).map { LocalDate.of(2026, 12, it) } +
             listOf(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 2)), agendaFiveDayWindow(today))
+    }
+
+    @Test fun expressiveEventEditorUsesDatePickersAndExplicitSave() {
+        var saved: JSONObject? = null
+        var dismissed = false
+        val day = LocalDate.of(2026, 12, 30)
+        ui.setContent {
+            GoogleCalendarEditor(null, day, ZoneId.of("America/Maceio"), false,
+                close = { dismissed = true }, commit = { _, fields, _ -> saved = fields })
+        }
+        ui.onNodeWithTag("agenda-event-editor").assertIsDisplayed()
+        ui.onNodeWithTag("agenda-event-save").assertIsNotEnabled()
+        ui.onNodeWithTag("agenda-event-title").performTextReplacement("Reunião")
+        ui.onNodeWithTag("agenda-event-start-date").assertTextContains("30/12/2026")
+        ui.onNodeWithTag("agenda-event-end-date").assertTextContains("30/12/2026")
+        ui.onNodeWithTag("agenda-event-start-date").performClick()
+        ui.onNodeWithTag("agenda-event-date-picker").assertExists()
+        ui.onNodeWithText("Cancelar").performClick()
+        ui.onNodeWithTag("agenda-event-start-time").assertDoesNotExist()
+        ui.onNodeWithTag("agenda-event-all-day").performClick()
+        ui.onNodeWithTag("agenda-event-start-time").assertTextContains("09:00")
+        ui.onNodeWithTag("agenda-event-end-time").assertTextContains("10:00")
+        ui.onNodeWithTag("agenda-event-start-time").performClick()
+        ui.onNodeWithTag("agenda-event-time-picker").assertExists()
+        ui.onNodeWithText("Cancelar").performClick()
+        ui.onNodeWithTag("agenda-event-all-day").performClick()
+        ui.onNodeWithTag("agenda-event-start-time").assertDoesNotExist()
+        ui.onNodeWithTag("agenda-event-save").performClick()
+        ui.runOnIdle {
+            assertFalse(dismissed)
+            assertEquals("Reunião", saved?.getString("summary"))
+            assertEquals("2026-12-30", saved?.getJSONObject("start")?.getString("date"))
+            assertEquals("2026-12-31", saved?.getJSONObject("end")?.getString("date"))
+        }
+    }
+
+    @Test fun calendarSelectorsPreserveTimezoneAndInclusiveEnd() {
+        val day = LocalDate.of(2026, 12, 31)
+        assertEquals(day, agendaPickerDate(agendaPickerMillis(day)))
+        val allDay = AgendaEventSchedule(true, day, day.plusDays(1))
+        assertEquals("2027-01-02", allDay.payload(ZoneId.of("America/Maceio")).second.getString("date"))
+        val timed = AgendaEventSchedule(false, day, day, LocalTime.of(9, 30), LocalTime.of(10, 0))
+        assertTrue(timed.valid(ZoneId.of("America/Maceio")))
+        assertEquals("2026-12-31T09:30-03:00", timed.payload(ZoneId.of("America/Maceio")).first.getString("dateTime"))
+        assertEquals("09:30", agendaTimeLabel(LocalTime.of(9, 30)))
+        assertFalse(timed.copy(endTime = LocalTime.of(9, 30)).valid(ZoneId.of("America/Maceio")))
+        assertFalse(allDay.copy(endDate = day.minusDays(1)).valid(ZoneId.of("America/Maceio")))
+        val gap = AgendaEventSchedule(false, LocalDate.of(2026,3,8), LocalDate.of(2026,3,8), LocalTime.of(2,30), LocalTime.of(4,0))
+        assertFalse(gap.valid(ZoneId.of("America/New_York")))
     }
 
     @Test fun allReadableCalendarsRetainSourceAndHandleOneFailure() = runTest {
