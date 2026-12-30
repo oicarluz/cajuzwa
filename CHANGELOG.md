@@ -3,6 +3,7 @@
 ## [0.1.160] - 2026-12-30
 
 - Show the locked-conversations PIN/enrollment in the standard rising bottom panel, preserving SecureOn, masked credentials, account/generation/lifecycle guards, rate limits and explicit validation.
+- Redesign Google integrations with a single account card, compact Calendar/Drive tiles, configuration status and accessible icon actions; preserve existing authorization and local disable behavior.
 
 ## [0.1.159] - 2026-12-30
 

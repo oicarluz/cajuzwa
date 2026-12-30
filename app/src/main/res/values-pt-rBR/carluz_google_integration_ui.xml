@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_google_account_label">Conta Google</string>
+    <string name="carluz_google_configured_short">Configurado</string>
+    <string name="carluz_google_unconfigured_short">Não configurado</string>
+    <string name="carluz_google_module_options">Opções de %1$s</string>
+    <string name="carluz_google_module_connect">Conectar %1$s</string>
+</resources>

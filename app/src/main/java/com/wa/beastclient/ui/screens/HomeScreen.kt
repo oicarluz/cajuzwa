@@ -7473,7 +7473,7 @@ private fun ToolsVaultTab(
                 if (!isSearching && isTabActive && !isSwitchingAccount) {
                     when (category) {
                         SettingsCategory.GOOGLE -> item(key = "cajuz_profile_google_details") {
-                            CajuzProfileSubmenuCard { CajuzGoogleIntegrationSettings(activeAccountId, agendaAccountGeneration) }
+                            CajuzGoogleIntegrationSettings(activeAccountId, agendaAccountGeneration)
                         }
                         else -> Unit
                     }
