@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_search_title">Global search</string>
+    <string name="carluz_search_contacts">Contacts</string>
+    <string name="carluz_search_kanban">Kanban</string>
+    <string name="carluz_search_settings">Settings</string>
+    <string name="carluz_search_stages">Kanban stages</string>
+    <string name="carluz_search_hint">Search everything</string>
+    <string name="carluz_search_start">Search conversations, contacts, events, tasks, notes, finances and settings.</string>
+    <string name="carluz_search_untitled">Untitled</string>
+    <string name="carluz_search_unlock">Unlock locked conversations</string>
+    <string name="carluz_search_locked_names">Locked chats: names only. Search messages inside the conversation.</string>
+    <string name="carluz_search_local_scope">Drive results are based on data synchronized on this device.</string>
+    <string name="carluz_search_local_failed">Some local data could not be read.</string>
+    <string name="carluz_search_calendar_scope">Calendar search: last 12 months and next 12 months.</string>
+    <string name="carluz_search_calendar_connect">Connect Google Calendar in Settings to search events.</string>
+    <string name="carluz_search_calendar_failed">Calendar unavailable or partially searched. Check the connection.</string>
+    <string name="carluz_search_not_available">This item is no longer available. Refresh and try again.</string>
+    <string name="carluz_search_legacy_entry">Entry details</string>
+</resources>

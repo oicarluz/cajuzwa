@@ -27,6 +27,15 @@ internal class GoogleCalendarApi {
         ))
     }
 
+    /** Query all authorized calendar sources within a bounded occurrence window. */
+    suspend fun searchOccurrences(access: VerifiedGoogleAccess, calendar: String, from: Instant, until: Instant, query: String): List<JSONObject> {
+        require(until > from && query.length in 2..180)
+        return listPages(access, listOf("calendars", calendar, "events"), mapOf(
+            "timeMin" to from.toString(), "timeMax" to until.toString(), "singleEvents" to "true",
+            "showDeleted" to "false", "orderBy" to "startTime", "maxResults" to "100", "q" to query
+        ))
+    }
+
     suspend fun create(access: VerifiedGoogleAccess, calendar: String, id: String, fields: JSONObject): JSONObject {
         require(id.matches(Regex("[a-v0-9]{5,1024}")))
         val copy = JSONObject(fields.toString()).put("id", id)

@@ -145,11 +145,12 @@ internal fun CajuzNotesWall(
     onOpen: (CajuzWallNote) -> Unit,
     onPin: ((CajuzWallNote) -> Unit)? = null,
     onToggle: ((CajuzWallNote, String) -> Unit)? = null,
+    showSearch:Boolean=true,
     above: LazyStaggeredGridScope.() -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var list by rememberSaveable { mutableStateOf(false) }
-    val searchKey = query.trim().noteSearchKey()
+    val searchKey = if(showSearch)query.trim().noteSearchKey()else ""
     val results = remember(notes, searchKey) {
         notes.filter { searchKey in (it.title + " " + it.body + " " + it.workspaceTitle.orEmpty()).noteSearchKey() }
     }
@@ -214,8 +215,9 @@ internal fun CajuzNotesWall(
     ) {
         item("search", span = StaggeredGridItemSpan.FullLine) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                CajuzExpressiveSearchField(query, { query = it },
+                if(showSearch)CajuzExpressiveSearchField(query, { query = it },
                     stringResource(R.string.cajuz_wall_search), Modifier.weight(1f))
+                else Spacer(Modifier.weight(1f))
                 IconToggleButton(list, { list = it }) {
                     Icon(if (list) Icons.Rounded.ViewList else Icons.Rounded.GridView,
                         stringResource(R.string.cajuz_wall_layout), tint = colors.onSurfaceVariant)

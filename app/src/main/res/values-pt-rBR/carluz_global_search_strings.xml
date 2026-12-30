@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_search_title">Busca global</string>
+    <string name="carluz_search_contacts">Contatos</string>
+    <string name="carluz_search_kanban">Kanban</string>
+    <string name="carluz_search_settings">Ajustes</string>
+    <string name="carluz_search_stages">Etapas do Kanban</string>
+    <string name="carluz_search_hint">Buscar em tudo</string>
+    <string name="carluz_search_start">Busque conversas, contatos, eventos, tarefas, notas, finanças e ajustes.</string>
+    <string name="carluz_search_untitled">Sem título</string>
+    <string name="carluz_search_unlock">Desbloquear conversas trancadas</string>
+    <string name="carluz_search_locked_names">Trancadas: pesquisa por nome. Busque mensagens dentro da conversa.</string>
+    <string name="carluz_search_local_scope">Resultados do Drive: dados sincronizados neste aparelho.</string>
+    <string name="carluz_search_local_failed">Não foi possível ler alguns dados locais.</string>
+    <string name="carluz_search_calendar_scope">Agenda: últimos 12 meses e próximos 12 meses.</string>
+    <string name="carluz_search_calendar_connect">Conecte o Google Agenda nos Ajustes para buscar eventos.</string>
+    <string name="carluz_search_calendar_failed">Agenda indisponível ou busca parcial. Confira a conexão.</string>
+    <string name="carluz_search_not_available">Este item não está mais disponível. Atualize e tente novamente.</string>
+    <string name="carluz_search_legacy_entry">Detalhes do lançamento</string>
+</resources>

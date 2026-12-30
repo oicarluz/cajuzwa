@@ -831,6 +831,17 @@ fun ChatScreen(
             }
         }
     }
+    val globalMessageJump by viewModel.globalMessageJump.collectAsStateWithLifecycle()
+    LaunchedEffect(globalMessageJump,chatJid,productivityGeneration,productivityChatIsPublic) {
+        val target=globalMessageJump?:return@LaunchedEffect
+        if(target.generation!=productivityGeneration||target.chatJid!=chatJid){
+            viewModel.consumeGlobalMessageJump(target);return@LaunchedEffect
+        }
+        if(productivityChatIsPublic && !isCajuzSearchProtected(chatJid,viewModel.hiddenLockedJids.value,WaRealtimeService.persistedLidToPn)){
+            viewModel.consumeGlobalMessageJump(target)
+            jumpToQuotedMessage(target.messageId)
+        }else if(chat!=null)viewModel.consumeGlobalMessageJump(target)
+    }
     val unreadMentionsByChat by viewModel.unreadMentionsByChat.collectAsStateWithLifecycle()
     val unreadMentionsForChat = remember(unreadMentionsByChat, chatJid) {
         unreadMentionsByChat[chatJid].orEmpty()

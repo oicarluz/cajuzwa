@@ -704,6 +704,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }.catch { emit(com.wa.beastclient.ui.screens.CajuzSearchResults()) }.flowOn(Dispatchers.Default)
     }
 
+    internal data class GlobalMessageJump(val generation:Long,val chatJid:String,val messageId:String)
+    private val _globalMessageJump=MutableStateFlow<GlobalMessageJump?>(null)
+    internal val globalMessageJump:StateFlow<GlobalMessageJump?> = _globalMessageJump
+    internal fun queueGlobalMessageJump(chatJid:String,messageId:String){
+        _globalMessageJump.value=GlobalMessageJump(accountGeneration.value,chatJid,messageId)
+    }
+    internal fun consumeGlobalMessageJump(target:GlobalMessageJump){
+        if(_globalMessageJump.value==target)_globalMessageJump.value=null
+    }
+
     private data class StatusSearchInput(val generation: Long, val query: String)
     internal data class StatusSearchProjection(
         val generation: Long,

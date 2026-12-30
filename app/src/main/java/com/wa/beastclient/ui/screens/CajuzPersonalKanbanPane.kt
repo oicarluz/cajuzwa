@@ -12,9 +12,10 @@ internal fun CajuzPersonalKanbanPane(
     accountScope: String, accountGeneration: Long, isActive: Boolean, bottomPadding: Dp,
     onOpenProfile: () -> Unit, onOpenGoogleProfile: () -> Unit = onOpenProfile,
     workspaces:CajuzWorkspaceFilterState?=null,onManageWorkspaces:()->Unit=onOpenGoogleProfile,
+    searchTarget:GlobalSearchTarget?=null,onSearchTargetConsumed:()->Unit={},
 ) {
     if (!isActive) return
-    GoogleDriveEntry(accountScope, accountGeneration, notes = false, bottom = bottomPadding, onOpenSettings = onOpenGoogleProfile,workspaces=workspaces,onManageWorkspaces=onManageWorkspaces) {
+    GoogleDriveEntry(accountScope, accountGeneration, notes = false, bottom = bottomPadding, onOpenSettings = onOpenGoogleProfile,workspaces=workspaces,onManageWorkspaces=onManageWorkspaces,searchTarget=searchTarget,onSearchTargetConsumed=onSearchTargetConsumed) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             Text(stringResource(R.string.cajuz_personal_kanban_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

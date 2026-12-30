@@ -22,14 +22,14 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun CajuzNotesPane(account: String, generation: Long, bottomPadding: Dp, onOpenProfile: () -> Unit,
     onOpenGoogleProfile: () -> Unit = onOpenProfile,workspaces:CajuzWorkspaceFilterState?=null,
-    onManageWorkspaces:()->Unit=onOpenGoogleProfile) {
-    GoogleDriveEntry(account, generation, notes = true, bottom = bottomPadding, onOpenSettings = onOpenGoogleProfile,workspaces=workspaces,onManageWorkspaces=onManageWorkspaces) {
-        CajuzLocalNotesPane(account, generation, bottomPadding)
+    onManageWorkspaces:()->Unit=onOpenGoogleProfile,searchTarget:GlobalSearchTarget?=null,onSearchTargetConsumed:()->Unit={}) {
+    GoogleDriveEntry(account, generation, notes = true, bottom = bottomPadding, onOpenSettings = onOpenGoogleProfile,workspaces=workspaces,onManageWorkspaces=onManageWorkspaces,searchTarget=searchTarget,onSearchTargetConsumed=onSearchTargetConsumed) {
+        CajuzLocalNotesPane(account, generation, bottomPadding,searchTarget,onSearchTargetConsumed)
     }
 }
 
 @Composable
-internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPadding: Dp) {
+internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPadding: Dp,searchTarget:GlobalSearchTarget?=null,onSearchTargetConsumed:()->Unit={}) {
     if (account.isBlank()) {
         Text(stringResource(R.string.cajuz_notes_no_account), Modifier.padding(16.dp))
         return
@@ -71,6 +71,16 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
             }
             result.onSuccess { notes = visibleLocal(it); loaded = true }.onFailure { failed = true }
             busy = false
+        }
+
+        LaunchedEffect(searchTarget,loaded,busy,boundOwner,notes) {
+            val target=searchTarget?:return@LaunchedEffect
+            if(target.module!=GlobalSearchModule.NOTES || !loaded || busy)return@LaunchedEffect
+            val current=try{binding.settings()?.owner?.subject}catch(e:CancellationException){throw e}catch(_:Exception){onSearchTargetConsumed();return@LaunchedEffect}
+            val note=notes.firstOrNull{it.id==target.id && (it.driveOwner==null||it.driveOwner==current)}
+            if(current==target.owner && note!=null){failed=false;editor=note}
+            else cajuzToast(context,context.getString(R.string.carluz_search_not_available))
+            onSearchTargetConsumed()
         }
 
         val commit: ((List<CajuzNote>) -> List<CajuzNote>) -> Unit = { edit ->
@@ -132,7 +142,7 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                 CajuzWallNote(it.id, it.title, it.body, DriveNoteStyle(tone = it.tone, pinned = it.pinned),
                     if (online) NoteDriveStatus.STALLED else NoteDriveStatus.OFFLINE)
             },
-            bottom = bottomPadding, ready = loaded, busy = busy,
+            bottom = bottomPadding, ready = loaded, busy = busy,showSearch=false,
             onNew = { list ->
                 failed = false
                 editor = CajuzNote(UUID.randomUUID().toString(), "", if (list) "- [ ] " else "", false, 0L, driveOwner = boundOwner)

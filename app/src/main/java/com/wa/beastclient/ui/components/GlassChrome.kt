@@ -59,6 +59,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -947,7 +948,7 @@ fun WuppGlassNavBar(
             listOf(GlassNavTab(0, chatsLabel, imageVector = Icons.Rounded.ChatBubble, badgeCount = unreadChatsCount))
         }
     }
-    if (activeLabelOnly && showLabels && onTrailingActionClick == null) {
+    if (activeLabelOnly && showLabels) {
         CajuzExpressiveModuleNav(
             tabs = tabs,
             currentTab = currentTab,
@@ -960,7 +961,11 @@ fun WuppGlassNavBar(
             onHideTab = onHideTab,
             onEditTabs = onEditTabs,
             modifier = modifier,
-            profileIcon = profileIcon
+            profileIcon = profileIcon,
+            trailingIcon = trailingActionIcon,
+            trailingDrawable = trailingActionDrawableRes,
+            trailingDescription = trailingActionDescription,
+            onTrailingClick = onTrailingActionClick
         )
         return
     }
@@ -1079,6 +1084,10 @@ fun WuppGlassNavBar(
                                 )
                             }
                         }
+                    }
+                    if(onTrailingActionClick!=null) IconButton(onClick=onTrailingActionClick,modifier=Modifier.width(48.dp).fillMaxHeight().testTag("global-search-button")) {
+                        if(trailingActionDrawableRes!=null)Icon(painterResource(trailingActionDrawableRes),trailingActionDescription,tint=colors.textPrimary)
+                        else trailingActionIcon?.let{Icon(it,trailingActionDescription,tint=colors.textPrimary)}
                     }
                 }
             }
@@ -1474,7 +1483,11 @@ private fun CajuzExpressiveModuleNav(
     onHideTab: ((tabId: Int) -> Unit)?,
     onEditTabs: (() -> Unit)?,
     modifier: Modifier,
-    profileIcon: (@Composable (Modifier) -> Unit)?
+    profileIcon: (@Composable (Modifier) -> Unit)?,
+    trailingIcon: ImageVector? = null,
+    trailingDrawable: Int? = null,
+    trailingDescription: String = "",
+    onTrailingClick: (() -> Unit)? = null
 ) {
     val colors = LocalWaColors.current
     val ids = tabs.map { it.index }
@@ -1509,7 +1522,8 @@ private fun CajuzExpressiveModuleNav(
                 .background(colors.elevatedBar)
                 .padding(horizontal = 4.dp, vertical = 4.dp)
         ) {
-            val widths = computeExpressiveNavSlotWidths(maxWidth, tabs.size, at, selectedIndex >= 0)
+            val actionWidth = if (onTrailingClick != null && (trailingIcon != null || trailingDrawable != null)) 48.dp else 0.dp
+            val widths = computeExpressiveNavSlotWidths((maxWidth-actionWidth).coerceAtLeast(0.dp), tabs.size, at, selectedIndex >= 0)
             if (widths.isNotEmpty()) {
                 if (selectedIndex >= 0) {
                     val lower = kotlin.math.floor(at).toInt()
@@ -1603,6 +1617,12 @@ private fun CajuzExpressiveModuleNav(
                                     title(Modifier.fillMaxWidth().padding(horizontal = 2.dp))
                                 }
                             } else icon()
+                        }
+                    }
+                    if(actionWidth>0.dp && onTrailingClick!=null) {
+                        IconButton(onClick=onTrailingClick,modifier=Modifier.width(actionWidth).fillMaxHeight().testTag("global-search-button")) {
+                            if(trailingDrawable!=null)Icon(painterResource(trailingDrawable),trailingDescription,tint=colors.textPrimary)
+                            else trailingIcon?.let{Icon(it,trailingDescription,tint=colors.textPrimary)}
                         }
                     }
                 }

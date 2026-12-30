@@ -98,8 +98,8 @@ internal fun CajuzWorkspaceChoice(boards:List<DriveOp>,selectedId:String?,allowN
 @Composable
 internal fun CajuzWorkspaceManagement(boards:List<DriveOp>,ready:Boolean,busy:Boolean,onNew:()->Unit,onEdit:(DriveOp)->Unit,modifier:Modifier=Modifier,
     stages:List<SharedKanbanStage> = emptyList(),cards:List<DriveOp> = emptyList(),structureReady:Boolean=ready,
-    onNewStage:()->Unit={},onEditStage:(SharedKanbanStage)->Unit={},onDeleteStage:(SharedKanbanStage)->Unit={}) {
-    var openStages by remember { mutableStateOf(false) }
+    onNewStage:()->Unit={},onEditStage:(SharedKanbanStage)->Unit={},onDeleteStage:(SharedKanbanStage)->Unit={},initialOpenStages:Boolean=false) {
+    var openStages by remember(initialOpenStages) { mutableStateOf(initialOpenStages) }
     BackHandler(enabled=openStages){openStages=false}
     androidx.compose.foundation.lazy.LazyColumn(modifier.fillMaxSize().testTag("workspace-management"),
         contentPadding=PaddingValues(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {

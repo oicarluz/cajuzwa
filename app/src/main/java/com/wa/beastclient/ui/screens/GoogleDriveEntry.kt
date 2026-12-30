@@ -25,6 +25,7 @@ internal fun GoogleDriveEntry(
     onOpenSettings: () -> Unit = {}, finance: Boolean = false,
     financeMonth: MutableState<YearMonth>? = null, financeManagement:Boolean = false, financeManagementStart:FinanceManagementSection = FinanceManagementSection.BANKS, onFinanceManage:(FinanceManagementSection)->Unit = {},
     workspaces:CajuzWorkspaceFilterState?=null,manageWorkspaces:Boolean=false,onManageWorkspaces:()->Unit=onOpenSettings,
+    searchTarget:GlobalSearchTarget?=null,onSearchTargetConsumed:()->Unit={},openStagesInitially:Boolean=false,
     legacy: @Composable () -> Unit,
 ) {
     if (account.isBlank()) { legacy(); return }
@@ -67,6 +68,11 @@ internal fun GoogleDriveEntry(
             }
         }
         val selected = config
+        LaunchedEffect(ready,selected,searchTarget){
+            if(ready&&!notes&&searchTarget!=null&&(selected==null||GoogleModule.DRIVE !in selected.modules)){
+                cajuzToast(context,context.getString(R.string.carluz_search_not_available));onSearchTargetConsumed()
+            }
+        }
         LaunchedEffect(ready,selected) {
             if(ready)workspaces?.bind(selected?.takeIf{GoogleModule.DRIVE in it.modules}?.owner?.subject)
         }
@@ -81,9 +87,9 @@ internal fun GoogleDriveEntry(
                     }
                     when {
                         finance -> FinancePersonalPane(account, selected.owner, bottom, token, online,
-                            onOpenSettings, isCurrent, requireNotNull(financeMonth), financeManagement, financeManagementStart, onFinanceManage)
+                            onOpenSettings, isCurrent, requireNotNull(financeMonth), financeManagement, financeManagementStart, onFinanceManage,searchTarget,onSearchTargetConsumed)
                         else -> GoogleDrivePane(account, selected.owner, notes, bottom, onOpenSettings,
-                            token, online, { renewal++ }, isCurrent,workspaces,manageWorkspaces,onManageWorkspaces)
+                            token, online, { renewal++ }, isCurrent,workspaces,manageWorkspaces,onManageWorkspaces,searchTarget,onSearchTargetConsumed,openStagesInitially)
                     }
                 }
             } else {

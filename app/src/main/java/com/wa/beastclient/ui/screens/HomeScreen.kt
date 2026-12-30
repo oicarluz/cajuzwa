@@ -863,6 +863,11 @@ fun HomeScreen(
         }
     }
     val statusSearchQuery by viewModel.statusSearchQuery.collectAsStateWithLifecycle()
+    var globalSearchOpen by remember(pinAccountGeneration){mutableStateOf(false)}
+    var globalQuery by remember(pinAccountGeneration){mutableStateOf("")}
+    var pendingGlobalTarget by remember(pinAccountGeneration){mutableStateOf<GlobalSearchTarget?>(null)}
+    var pendingSearchSetting by remember(pinAccountGeneration){mutableStateOf<String?>(null)}
+    val closeGlobalSearch:()->Unit={globalSearchOpen=false;globalQuery="";viewModel.updateStatusSearch("")}
     var homeSearchTab by remember(pinAccountGeneration) { mutableStateOf<Int?>(null) }
     val closeHomeStatusSearch: () -> Unit = {
         homeSearchTab = null
@@ -1154,6 +1159,10 @@ fun HomeScreen(
     // as its own screen instead of un-hiding the tab (#335).
     var settingsScreenOpen by rememberSaveable { mutableStateOf(false) }
     val homeSearchBlocked = syncedLabelsAppLocked || switchingProfileAccount || archivedScreenOpen || settingsScreenOpen
+    LaunchedEffect(homeSearchBlocked){if(homeSearchBlocked)closeGlobalSearch()}
+    LaunchedEffect(currentTab,syncedLabelsAppLocked,switchingProfileAccount){
+        if(syncedLabelsAppLocked||switchingProfileAccount) {pendingGlobalTarget=null;pendingSearchSetting=null;closeGlobalSearch()}
+    }
     val feedSnapshot by viewModel.updatesFeed.collectAsStateWithLifecycle()
     val feedLifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     LaunchedEffect(currentTab, pinAccountGeneration, homeSearchBlocked, stealth.hideChannels,
@@ -1746,16 +1755,7 @@ fun HomeScreen(
         floatingActionButton = {
             val showFab = chromeTab == 4 && bridgeStatus.isLoggedIn && !syncedLabelsAppLocked &&
                 !lockedChatsRevealed && !archivedScreenOpen && !settingsScreenOpen && !chatSelectionState.hasAnySelection
-            val canSearchConversations = chromeTab == 0 && !communitiesOpen &&
-                bridgeStatus.isLoggedIn && !lockedChatsRevealed
-            if ((chromeTab == 5 || canSearchConversations) && currentTab == chromeTab &&
-                homeSearchTab == null && !homeSearchBlocked && !chatSelectionState.hasAnySelection) {
-                CajuzHomeSearchFab(
-                    accent = homeAccent,
-                    forConversations = chromeTab == 0,
-                    onClick = { homeSearchTab = chromeTab },
-                )
-            } else if (showFab) {
+            if (showFab) {
                 val newChatFabInteraction = remember { MutableInteractionSource() }
                 val onNewChatFabClick = rememberFabClickWithLongPress(
                     interactionSource = newChatFabInteraction,
@@ -1811,6 +1811,11 @@ fun HomeScreen(
                 livePagerPosition = livePagerPosition,
                 pagerTabOrder = bottomTabOrder,
                 activeLabelOnly = true,
+                trailingActionIcon = Icons.Rounded.Search,
+                trailingActionDescription = stringResource(R.string.carluz_search_title),
+                onTrailingActionClick = if (!homeSearchBlocked && !chatSelectionState.hasAnySelection) ({
+                    closeHomeStatusSearch();globalQuery="";globalSearchOpen=true
+                }) else null,
                 reducedMotion = isReducedMotion
             )
         }
@@ -1873,6 +1878,7 @@ fun HomeScreen(
                 openAgendaProfileNonce = openAgendaProfileNonce,
                 agendaProfileTarget = agendaProfileTarget,
                 financeProfileTarget = financeProfileTarget,
+                searchSettingAction=pendingSearchSetting,onSearchSettingConsumed={pendingSearchSetting=null},
                 workspaceFilters=workspaceFilters,
                 highlightTelegramInSettings = highlightTelegramInSettings,
                 onTelegramHighlightConsumed = onTelegramSettingsHighlightConsumed,
@@ -2375,6 +2381,8 @@ fun HomeScreen(
                                 onOpenGoogleProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                                 workspaces=workspaceFilters,
                                 onManageWorkspaces={openIntegrationProfile(SettingsCategory.WORKSPACES)},
+                                searchTarget=pendingGlobalTarget?.takeIf{it.module==GlobalSearchModule.AGENDA||it.module==GlobalSearchModule.KANBAN},
+                                onSearchTargetConsumed={pendingGlobalTarget=null},
                             )
 
                             tabIndex == CAJUZ_NOTES_TAB_ID -> {
@@ -2383,6 +2391,7 @@ fun HomeScreen(
                                     onOpenProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                                     workspaces=workspaceFilters,
                                     onManageWorkspaces={openIntegrationProfile(SettingsCategory.WORKSPACES)},
+                                    searchTarget=pendingGlobalTarget?.takeIf{it.module==GlobalSearchModule.NOTES},onSearchTargetConsumed={pendingGlobalTarget=null},
                                 )
                             }
 
@@ -2391,6 +2400,7 @@ fun HomeScreen(
                                     followUpAccount.orEmpty(), pinAccountGeneration, contentBottomPad, financeMonth,
                                     onManage = { financeProfileTarget = it; openIntegrationProfile(SettingsCategory.FINANCE) },
                                     editorSurface = effectiveAppSurface,
+                                    searchTarget=pendingGlobalTarget?.takeIf{it.module==GlobalSearchModule.FINANCE},onSearchTargetConsumed={pendingGlobalTarget=null},
                                 ) { openIntegrationProfile(SettingsCategory.GOOGLE) }
                             }
 
@@ -2513,6 +2523,67 @@ fun HomeScreen(
             }
         }
     }
+    }
+
+    if(globalSearchOpen&&!homeSearchBlocked) key(pinAccountGeneration) {
+        val unlocked=lockedChatsRevealed&&currentTab==0&&selectedChip==HomeFilterChip.LOCKED
+        val searchHits=remember(statusSearchResults,allContacts,allChats,hiddenLockedJids,globalQuery,unlocked){
+            globalChatHits(statusSearchResults?.takeIf{statusSearchQuery==globalQuery}?:CajuzSearchResults(),allContacts,allChats,hiddenLockedJids,
+                HashMap(WaRealtimeService.persistedLidToPn),globalQuery,unlocked)
+        }
+        CajuzGlobalSearchPanel(followUpAccount.orEmpty(),pinAccountGeneration,globalQuery,{globalQuery=it;viewModel.updateStatusSearch(it)},searchHits,
+            canUnlock=hiddenLockedCount>0,isUnlocked=unlocked,onUnlock={
+                closeGlobalSearch();onSelectTab(0);requestRevealLockedChats()
+            },onDismiss=closeGlobalSearch,onNewChat=if(bridgeStatus.isLoggedIn)({closeGlobalSearch();showQuickContactPicker=true})else null,
+            onOpen={target->
+                val currentGeneration=viewModel.accountGeneration.value==pinAccountGeneration
+                if(!currentGeneration||syncedLabelsAppLocked||switchingProfileAccount){closeGlobalSearch()}
+                else{
+                    closeGlobalSearch()
+                    when(target.module){
+                        GlobalSearchModule.CONVERSATIONS,GlobalSearchModule.CONTACTS-> {
+                            val jid=if(target.kind=="message")target.secondary else target.id
+                            val isProtected=isCajuzSearchProtected(jid,viewModel.hiddenLockedJids.value,WaRealtimeService.persistedLidToPn) ||
+                                allChats.any{it.jid==jid&&it.isLocked}
+                            if(target.requiresUnlock && isProtected && viewModel.lockedChatsRevealed.value && currentTab==0 && selectedChip==HomeFilterChip.LOCKED)
+                                onOpenProtectedChat(jid)
+                            else if(!isProtected&&!target.requiresUnlock){
+                                if(target.kind=="message")viewModel.queueGlobalMessageJump(jid,target.id)
+                                viewModel.prewarmChatNames(jid);onOpenChat(jid)
+                            }
+                        }
+                        GlobalSearchModule.SETTINGS->{
+                            when(target.id){
+                                "history"->{messageHistoryChatFilter=null;showMessageHistorySheet=true}
+                                "scheduled"->showScheduledSheet=true
+                                "stickers"->showStickerStudioDialog=true
+                                else->{
+                                    val name=target.id.substringBefore(':')
+                                    val category=runCatching{SettingsCategory.valueOf(name)}.getOrNull()
+                                    if(category!=null){
+                                        if(category==SettingsCategory.FINANCE)financeProfileTarget=runCatching{
+                                            FinanceManagementSection.valueOf(target.id.substringAfter(':',"BANKS"))}.getOrDefault(FinanceManagementSection.BANKS)
+                                        pendingSearchSetting=target.id
+                                        openIntegrationProfile(category)
+                                    }
+                                }
+                            }
+                        }
+                        else->{
+                            val tab=when(target.module){
+                                GlobalSearchModule.AGENDA,GlobalSearchModule.KANBAN->CAJUZ_AGENDA_TAB_ID
+                                GlobalSearchModule.NOTES->CAJUZ_NOTES_TAB_ID
+                                GlobalSearchModule.FINANCE->CAJUZ_FINANCE_TAB_ID
+                                else->0
+                            }
+                            if(tab in activeTabOrder){
+                                pendingGlobalTarget=target
+                                onSelectTab(tab)
+                            }else cajuzToast(context,context.getString(R.string.carluz_search_not_available))
+                        }
+                    }
+                }
+            })
     }
 
     quickContactChat?.let { target ->
@@ -7121,6 +7192,7 @@ private fun ToolsVaultTab(
     openAgendaProfileNonce: Int = 0,
     agendaProfileTarget: SettingsCategory = SettingsCategory.GOOGLE,
     financeProfileTarget: FinanceManagementSection = FinanceManagementSection.BANKS,
+    searchSettingAction:String?=null,onSearchSettingConsumed:()->Unit={},
     workspaceFilters:CajuzWorkspaceFilterState,
     highlightTelegramInSettings: Boolean = false,
     onTelegramHighlightConsumed: () -> Unit = {},
@@ -7147,14 +7219,16 @@ private fun ToolsVaultTab(
     var ownProfile by remember { mutableStateOf(OwnProfileUi()) }
     var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.ALL) }
     val categoryListState = rememberLazyListState()
-    var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
+    var settingsSearchQuery by remember { mutableStateOf("") }
     var agendaProfileHandled by rememberSaveable { mutableIntStateOf(0) }
     var financeManagementStart by rememberSaveable { mutableStateOf(FinanceManagementSection.BANKS) }
+    var workspaceStagesRequested by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isTabActive, openAgendaProfileNonce, agendaProfileTarget) {
         if (isTabActive && openAgendaProfileNonce != agendaProfileHandled) {
             agendaProfileHandled = openAgendaProfileNonce
             settingsSearchQuery = ""
             if(agendaProfileTarget == SettingsCategory.FINANCE) financeManagementStart = financeProfileTarget
+            workspaceStagesRequested=searchSettingAction=="WORKSPACES:stages"
             selectedCategory = if (agendaProfileTarget == SettingsCategory.AGENDA) SettingsCategory.GOOGLE else agendaProfileTarget
             categoryListState.requestScrollToItem(0)
         }
@@ -7175,6 +7249,7 @@ private fun ToolsVaultTab(
     // the old item keys.
     fun openCategory(category: SettingsCategory) {
         if(category != SettingsCategory.ALL) categoryListState.requestScrollToItem(0)
+        workspaceStagesRequested=false
         settingsSearchQuery = ""
         if(category == SettingsCategory.FINANCE) financeManagementStart = FinanceManagementSection.BANKS
         selectedCategory = category
@@ -7260,6 +7335,31 @@ private fun ToolsVaultTab(
         onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
     }
 
+    LaunchedEffect(searchSettingAction,isTabActive){
+        val action=searchSettingAction?:return@LaunchedEffect
+        if(!isTabActive)return@LaunchedEffect
+        when(action.substringAfter(':',"")){
+            "profile"->showProfileEditorDialog=true
+            "privacy"->showAccountPrivacyDialog=true
+            "blocked"->showBlockedContactsDialog=true
+            "linked"->onOpenLinkedDevices()
+            "lock"->showAppLockDialog=true
+            "wallpaper"->showWallpaperDialog=true
+            "homewallpaper"->showHomeWallpaperDialog=true
+            "nav"->onOpenNavBarEditor()
+            "readpopup"->showReadPopupScopeDialog=true
+            "readposition"->showReadPopupPositionDialog=true
+            "font"->showFontSizeDialog=true
+            "language"->showLanguageDialog=true
+            "storage"->showStorageUsageDialog=true
+            "feed"->showFeedSettingsDialog=true
+            "backup"->settingsBackupMode=SettingsBackupMode.BACKUP
+            "restore"->settingsBackupMode=SettingsBackupMode.RESTORE
+            "diagnostics"->showDiagnosticsLogsDialog=true
+            "stages"->workspaceStagesRequested=true
+        }
+        onSearchSettingConsumed()
+    }
     val normalizedQuery = settingsSearchQuery.trim().lowercase()
     val isSearching = normalizedQuery.isNotEmpty()
     fun matchesSearch(vararg fields: String): Boolean {
@@ -7305,79 +7405,9 @@ private fun ToolsVaultTab(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                } else {
-                    // No big "Settings" title here: the home top bar shows it on the You tab, in the same
-                    // spot as every other tab's title, and the stand-alone screen has its own title bar.
-                    val searchShape = CircleShape
-                    Surface(
-                        shape = searchShape,
-                        color = colors.elevatedBar.copy(alpha = if (colors.isDark) 0.94f else 0.98f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(
-                                width = 0.65.dp,
-                                color = if (isSearching) colors.accentGreen.copy(alpha = 0.6f)
-                                else if (colors.isDark) Color.White.copy(alpha = 0.08f) else colors.divider,
-                                shape = searchShape
-                            )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = appString(R.string.ui_home_search_settings),
-                                tint = if (isSearching) colors.accentGreen else colors.textSecondary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                                if (settingsSearchQuery.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.ui_home_search_settings),
-                                        color = colors.textSecondary.copy(alpha = 0.75f),
-                                        fontSize = WuppTextSize.BodyLarge
-                                    )
-                                }
-                                BasicTextField(
-                                    value = settingsSearchQuery,
-                                    onValueChange = { settingsSearchQuery = it },
-                                    singleLine = true,
-                                    textStyle = TextStyle(
-                                        color = colors.textPrimary,
-                                        fontSize = WuppTextSize.BodyLarge,
-                                        fontWeight = FontWeight.Medium
-                                    ),
-                                    cursorBrush = SolidColor(colors.accentGreen),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            if (isSearching) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.textSecondary.copy(alpha = 0.16f))
-                                        .clickable { settingsSearchQuery = "" },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = appString(R.string.ui_home_clear_search),
-                                        tint = colors.textPrimary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
-    
+
             val showAccountSection = showCategory(SettingsCategory.ACCOUNT) && (
                 matchesSearch("whatsapp", "account") ||
                     matchesSearch(stringResource(R.string.settings_wa_privacy_title), "privacy", "last seen", "profile photo") ||
@@ -7434,7 +7464,7 @@ private fun ToolsVaultTab(
                 CajuzFinanceScreen(activeAccountId.orEmpty(), agendaAccountGeneration, paneBottomPadding, managementMonth, managementOnly = true, managementStart = financeManagementStart) { openCategory(SettingsCategory.GOOGLE) }
             } else if(!isSearching && category==SettingsCategory.WORKSPACES && isTabActive && !isSwitchingAccount) {
                 GoogleDriveEntry(activeAccountId.orEmpty(),agendaAccountGeneration,notes=false,bottom=paneBottomPadding,
-                    onOpenSettings={openCategory(SettingsCategory.GOOGLE)},workspaces=workspaceFilters,manageWorkspaces=true) {
+                    onOpenSettings={openCategory(SettingsCategory.GOOGLE)},workspaces=workspaceFilters,manageWorkspaces=true,openStagesInitially=workspaceStagesRequested) {
                     Text(stringResource(R.string.carluz_workspace_empty),Modifier.padding(16.dp))
                 }
             } else LazyColumn(

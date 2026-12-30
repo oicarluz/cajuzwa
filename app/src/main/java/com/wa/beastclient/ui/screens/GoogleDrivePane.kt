@@ -58,6 +58,7 @@ internal fun GoogleDrivePane(
     workspaces: CajuzWorkspaceFilterState? = null,
     manageWorkspaces: Boolean = false,
     onManageWorkspaces: () -> Unit = onConnect,
+    searchTarget:GlobalSearchTarget?=null,onSearchTargetConsumed:()->Unit={},openStagesInitially:Boolean=false,
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -270,6 +271,23 @@ internal fun GoogleDrivePane(
             noteStyle = DriveNoteStyle(tone = it.tone, pinned = it.pinned), local = it)
     } ?: draftFor(activeNotes.first { it.entityId == id })
     fun revise(op: DriveOp) { edit = draftFor(op) }
+    LaunchedEffect(searchTarget,records,busy,owner.subject,manageWorkspaces) {
+        val target=searchTarget ?: return@LaunchedEffect
+        if(manageWorkspaces || (notes && target.module!=GlobalSearchModule.NOTES) ||
+            (!notes&&target.module!=GlobalSearchModule.KANBAN) || records==null || busy) return@LaunchedEffect
+        val current=try{currentAccount(owner)}catch(e:CancellationException){throw e}catch(_:Exception){false}
+        if(target.owner!=owner.subject || !current) {
+            cajuzToast(context,context.getString(R.string.carluz_search_not_available));onSearchTargetConsumed();return@LaunchedEffect
+        }
+        val draft=if(notes) {
+            if(target.id in visibleLegacy || activeNotes.any{it.entityId==target.id})noteDraft(target.id)else null
+        } else allCards.firstOrNull{it.entityId==target.id && columns.any{c->c.entityId==it.field("columnId")}}?.let(::draftFor)
+        if(draft!=null){
+            filters.select(null)
+            edit=draft
+        }else cajuzToast(context,context.getString(R.string.carluz_search_not_available))
+        onSearchTargetConsumed()
+    }
     val refreshFromScreen = {
         if (verified == null || error) onConnect() else if(!busy&&online) scope.launch {
             refresh(verified)
@@ -290,7 +308,7 @@ internal fun GoogleDrivePane(
                     CajuzWorkspaceManagement(boards,records!=null,busy,
                         onNew={edit=DriveEdit("board",mapOf("title" to ""),kanbanToken=stageToken)},onEdit=::revise,modifier=Modifier.weight(1f),
                         stages=stageCatalog?.stages.orEmpty(),cards=heads.flatten().filter{it.kind=="card"&&!it.deleted},
-                        structureReady=structureReady,
+                        structureReady=structureReady,initialOpenStages=openStagesInitially,
                         onNewStage={edit=DriveEdit("shared-stage",mapOf("title" to ""),kanbanToken=stageToken)},
                         onEditStage={edit=stageDraft(it)},
                         onDeleteStage={stage->
@@ -314,7 +332,7 @@ internal fun GoogleDrivePane(
                         CajuzWallNote(note.id, note.title, note.body, DriveNoteStyle(tone = note.tone, pinned = note.pinned),
                             if (online) NoteDriveStatus.PENDING else NoteDriveStatus.OFFLINE)
                     },
-                    bottom = bottomPadding, ready = records != null, busy = busy,
+                    bottom = bottomPadding, ready = records != null, busy = busy,showSearch=false,
                     onNew = { checklist -> edit = DriveEdit("note", mapOf("title" to "", "body" to if (checklist) "- [ ] " else ""), workspaceId=selectedBoard?.entityId) },
                     onOpen = { edit = noteDraft(it.id) },
                     onPin = {

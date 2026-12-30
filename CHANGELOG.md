@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.157] - 2026-12-30
+
+- Add one global search action to the bottom navigation with grouped results, module filters and direct routes into messages, contacts, Calendar, Kanban, Notes, Finance and Settings.
+- Search encrypted local Drive snapshots and authorized Google Calendar events within a stated 24-month window; keep protected messages out of global results and require the existing lock gate for locked conversation names.
+- Remove redundant general Notes/Profile/Conversation search entries; retain specialized recipient and in-thread tools, module filters and account isolation.
+
 ## [0.1.156] - 2026-12-30
 
 - Use the same expanded bottom-panel presentation as Message History for profile settings sections, substantive pop-up editors, and viewers; preserve the underlying screen, scrollable forms, keyboard clearance and explicit actions.

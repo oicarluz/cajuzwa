@@ -93,9 +93,9 @@ internal val LocalFinanceEditorBackground = compositionLocalOf { Color.Unspecifi
 internal fun financeEditorBackground(): Color = LocalFinanceEditorBackground.current.takeUnless { it == Color.Unspecified } ?: LocalWaColors.current.appSurface
 
 @Composable
-internal fun CajuzFinanceScreen(account: String, generation: Long, bottom: Dp, monthState: MutableState<YearMonth>, managementOnly: Boolean = false, managementStart: FinanceManagementSection = FinanceManagementSection.BANKS, onManage: (FinanceManagementSection) -> Unit = {}, editorSurface: Color = LocalWaColors.current.appSurface, onGoogle: () -> Unit) {
+internal fun CajuzFinanceScreen(account: String, generation: Long, bottom: Dp, monthState: MutableState<YearMonth>, managementOnly: Boolean = false, managementStart: FinanceManagementSection = FinanceManagementSection.BANKS, onManage: (FinanceManagementSection) -> Unit = {}, editorSurface: Color = LocalWaColors.current.appSurface, searchTarget:GlobalSearchTarget?=null,onSearchTargetConsumed:()->Unit={},onGoogle: () -> Unit) {
     CompositionLocalProvider(LocalFinanceEditorBackground provides editorSurface) {
-    GoogleDriveEntry(account, generation, false, bottom, onGoogle, finance = true, financeMonth = monthState, financeManagement = managementOnly, financeManagementStart = managementStart, onFinanceManage = onManage) {
+    GoogleDriveEntry(account, generation, false, bottom, onGoogle, finance = true, financeMonth = monthState, financeManagement = managementOnly, financeManagementStart = managementStart, onFinanceManage = onManage,searchTarget=searchTarget,onSearchTargetConsumed=onSearchTargetConsumed) {
         Text(stringResource(R.string.carluz_finance_connect), Modifier.padding(16.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -131,6 +131,7 @@ internal fun FinancePersonalPane(
     account: String, owner: GoogleOwner, bottom: Dp, access: VerifiedGoogleAccess?,
     online: Boolean, onGoogle: () -> Unit, isCurrent: suspend (GoogleOwner) -> Boolean,
     monthState: MutableState<YearMonth>, managementOnly: Boolean = false, managementStart: FinanceManagementSection = FinanceManagementSection.BANKS, onManage: (FinanceManagementSection) -> Unit = {},
+    searchTarget:GlobalSearchTarget?=null,onSearchTargetConsumed:()->Unit={},
 ) {
     val context = LocalContext.current.applicationContext
     val legacy = remember(account, owner.subject) { EncryptedDriveJournal(context, account, owner.subject, DriveNamespace.FINANCE) }
@@ -160,6 +161,7 @@ internal fun FinancePersonalPane(
     var ledgerEditor by remember(journal) { mutableStateOf<LedgerEditor?>(null) }
     var financeReview by remember(journal){mutableStateOf<FinanceConflictReview?>(null)}
     var legacyDelete by remember(journal){mutableStateOf<FinanceItem?>(null)}
+    var legacySearchPreview by remember(journal){mutableStateOf<FinanceItem?>(null)}
     var categoryEditor by remember(journal) { mutableStateOf<FinanceCategoryItem?>(null) }
     var syncNotice by remember(journal){mutableIntStateOf(0)}
     var launchEditor by remember(journal) { mutableStateOf<FinanceLaunchRequest?>(null) }
@@ -265,6 +267,34 @@ internal fun FinancePersonalPane(
     fun startLedger(edit: LedgerEditor) {
         if (busy || conflict && edit.kind!="financeConfirmation") return
         saveError=false;ledgerEditor=edit
+    }
+    LaunchedEffect(searchTarget,loaded,busy,owner.subject,managementOnly) {
+        val target=searchTarget?:return@LaunchedEffect
+        if(target.module!=GlobalSearchModule.FINANCE||managementOnly||loaded==null||busy)return@LaunchedEffect
+        val current=try{guard(owner)}catch(e:CancellationException){throw e}catch(_:Exception){false}
+        if(target.owner!=owner.subject||!current){
+            cajuzToast(context,context.getString(R.string.carluz_search_not_available));onSearchTargetConsumed();return@LaunchedEffect
+        }
+        val accountItem=activeTargets.firstOrNull{it.id==target.id}
+        val posting=view.postings.firstOrNull{it.source.entityId==target.id}
+        val recurring=view.recurring.firstOrNull{it.entityId==target.id}
+        val category=personalCategories.firstOrNull{it.name==target.id&&!it.archived}
+        val old=financeItems(loaded.old).firstOrNull{it.id==target.id&&it.kind=="financeEntry"}
+        when{
+            target.kind=="category" && category!=null && !categoryConflict->{saveError=false;categoryEditor=category}
+            accountItem!=null&&!conflict->{start(accountItem.kind,accountItem,accountItem.field("bankId"))}
+            posting!=null&&!conflict->{
+                month=YearMonth.from(posting.acquired)
+                bankId=null;cardId=null;categoryFilter="";tagFilter="";targetFilter=""
+                tab=if(view.cards.any{it.id==posting.target})FinanceTab.CARDS.name else FinanceTab.STATEMENT.name
+                if(posting.source.kind=="financeWalletEntry")start(posting.source.kind,FinanceItem(posting.source))
+                else startLedger(LedgerEditor(posting.source.kind,posting.source))
+            }
+            recurring!=null&&!conflict->startLedger(LedgerEditor("financeRecurring",recurring))
+            old!=null->legacySearchPreview=old
+            else->cajuzToast(context,context.getString(R.string.carluz_search_not_available))
+        }
+        onSearchTargetConsumed()
     }
     fun save(data: Map<String, Any>, edit: FinanceEditor) {
         scope.launch {
@@ -648,6 +678,9 @@ internal fun FinancePersonalPane(
     ledgerEditor?.let{edit->key(edit){
         FinanceLedgerDialog(edit,view,base,allRecords,categoryRows,busy,saveError,{if(!busy)ledgerEditor=null}){data->saveLedger(data,edit)}
     }}
+    legacySearchPreview?.let{e->com.wa.beastclient.ui.components.CajuzExpandedDialog(onDismissRequest={legacySearchPreview=null},
+        title={Text(stringResource(R.string.carluz_search_legacy_entry))},text={Column{Text(e.title);Text(brazilianDateLabel(e.field("day")));Text(amount(e.signedCents))}},
+        confirmButton={TextButton(onClick={legacySearchPreview=null}){Text(stringResource(R.string.common_close))}})}
     legacyDelete?.let{e->AlertDialog(onDismissRequest={if(!busy)legacyDelete=null},title={Text(stringResource(R.string.carluz_fin_ledger_delete))},text={Column{Text(e.title+" · "+amount(e.signedCents));Text(stringResource(R.string.carluz_fin_ledger_delete_warning)) }},confirmButton={TextButton(enabled=!busy,onClick={deleteEntry(e,true)}){Text(stringResource(R.string.carluz_fin_ledger_delete))}},dismissButton={TextButton(onClick={legacyDelete=null}){Text(stringResource(android.R.string.cancel))}})}
     financeReview?.let{review->key(review.token){FinanceConflictDialog(review,today,::amount,busy,saveError,{if(!busy)financeReview=null}){resolveReview(review,it)}}}
     categoryEditor?.let{c->key(c){

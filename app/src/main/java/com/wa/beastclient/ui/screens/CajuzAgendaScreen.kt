@@ -119,11 +119,12 @@ internal fun CajuzAgendaScreen(
     onOpenGoogleProfile: () -> Unit = onOpenProfile,
     nowOverride: LocalDateTime? = null,
     workspaces:CajuzWorkspaceFilterState?=null,onManageWorkspaces:()->Unit=onOpenTaskProfile,
+    searchTarget:GlobalSearchTarget?=null,onSearchTargetConsumed:()->Unit={},
 ) {
     if (accountScope.isBlank()) return
     key(accountScope, accountGeneration) {
         CajuzAgendaContent(bottomPadding, isActive, today, accountScope, accountGeneration,
-            onOpenTaskProfile, onOpenGoogleProfile, nowOverride, reducedMotion,workspaces,onManageWorkspaces)
+            onOpenTaskProfile, onOpenGoogleProfile, nowOverride, reducedMotion,workspaces,onManageWorkspaces,searchTarget,onSearchTargetConsumed)
     }
 }
 
@@ -133,6 +134,7 @@ private fun CajuzAgendaContent(
     accountScope: String, accountGeneration: Long, onOpenTaskProfile: () -> Unit, onOpenGoogleProfile: () -> Unit, nowOverride: LocalDateTime?,
     reducedMotion: Boolean,
     workspaces:CajuzWorkspaceFilterState?,onManageWorkspaces:()->Unit,
+    searchTarget:GlobalSearchTarget?,onSearchTargetConsumed:()->Unit,
 ) {
     val colors = LocalWaColors.current
     val zone = ZoneId.systemDefault()
@@ -163,6 +165,7 @@ private fun CajuzAgendaContent(
     var googleLoading by remember { mutableStateOf(false) }
     var googleLoaded by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<CajuzCalendarEvent?>(null) }
+    var searchReadMonth by remember { mutableStateOf<YearMonth?>(null) }
     fun beginManualRefresh() {
         if (manualAttempt != null || googleLoading) return
         val next = refresh.nonce + 1
@@ -188,6 +191,32 @@ private fun CajuzAgendaContent(
     var creatingEvent by remember(accountScope, accountGeneration) { mutableStateOf(false) }
     val entries = remember(googleEvents) {
         googleEvents.sortedWith(compareBy({ it.start }, { it.title }, { it.calendarId }, { it.id }))
+    }
+    val context=androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(searchTarget,isActive) {
+        val target=searchTarget?:return@LaunchedEffect
+        if(!isActive)return@LaunchedEffect
+        if(target.module==GlobalSearchModule.KANBAN) section=AgendaSection.TASKS
+        else if(target.module==GlobalSearchModule.AGENDA) {
+            section=AgendaSection.CALENDAR
+            val day=runCatching{LocalDate.parse(target.day)}.getOrNull()
+            if(day==null){onSearchTargetConsumed();return@LaunchedEffect}
+            searchReadMonth=null
+            browsingDay=day.toString()
+            // Force an owner-checked refresh, even if result is in the currently displayed month.
+            refresh=AgendaRefresh(refresh.nonce+1)
+        }
+    }
+    LaunchedEffect(searchTarget,isActive,section,entries,searchReadMonth,googleLoading) {
+        val target=searchTarget?:return@LaunchedEffect
+        if(!isActive||target.module!=GlobalSearchModule.AGENDA||section!=AgendaSection.CALENDAR||googleLoading||
+            searchReadMonth!=runCatching{YearMonth.from(LocalDate.parse(target.day))}.getOrNull())return@LaunchedEffect
+        val owner=try { com.wa.beastclient.domain.google.GoogleOwnerBinding(context,accountScope).settings() }
+            catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null}
+        val found=entries.firstOrNull{it.id==target.id&&it.calendarId==target.secondary}
+        if(owner?.owner?.subject==target.owner && owner!=null && com.wa.beastclient.domain.google.GoogleModule.CALENDAR in owner.modules && found!=null) detail=found
+        else cajuzToast(context,context.getString(R.string.carluz_search_not_available))
+        onSearchTargetConsumed()
     }
     val nextToday = remember(entries, now) { nextCalendarEventToday(entries, now) }
     val sourceTints = remember(googleEvents, colors.isDark) {
@@ -228,6 +257,7 @@ private fun CajuzAgendaContent(
                 creating = creatingEvent, setCreating = { creatingEvent = it }, onReady = { googleWritable = it },
                 onOpenGoogleSettings = onOpenGoogleProfile,
                 onRefreshResult = { nonce, result ->
+                    searchReadMonth=month
                     googleLoaded = result == AgendaSyncResult.SUCCESS
                     manualAttempt?.takeIf { it.nonce == nonce }?.let { manualAttempt = it.copy(google = result) }
                 },
@@ -243,7 +273,7 @@ private fun CajuzAgendaContent(
                 Box(Modifier.fillMaxSize().then(bodyMotion)) {
                     CajuzPersonalKanbanPane(accountScope = accountScope, accountGeneration = accountGeneration,
                         isActive = isActive, bottomPadding = bottomPadding, onOpenProfile = onOpenTaskProfile, onOpenGoogleProfile = onOpenGoogleProfile,
-                        workspaces=workspaces,onManageWorkspaces=onManageWorkspaces)
+                        workspaces=workspaces,onManageWorkspaces=onManageWorkspaces,searchTarget=searchTarget,onSearchTargetConsumed=onSearchTargetConsumed)
                 }
                 return@Box
             }
