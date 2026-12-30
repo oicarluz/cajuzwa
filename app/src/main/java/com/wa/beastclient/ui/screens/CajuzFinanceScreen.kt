@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
@@ -114,8 +117,11 @@ private data class FinanceEditor(val kind: String, val existing: FinanceItem? = 
 private val financeColors = listOf("#5865D8", "#7947AA", "#287D69", "#2E6EB6", "#B76D2E", "#BA4D64", "#455466", "#22272B")
 private fun financeColor(hex: String): Color = Color(android.graphics.Color.parseColor(hex))
 private fun moneyInput(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
+private val financeDateMin = LocalDate.of(2000, 1, 1)
+private val financeDateMax = LocalDate.of(2099, 12, 31)
+private val financeLastCycle = YearMonth.from(financeDateMax)
 
-private data class LedgerEditor(val kind: String, val existing: DriveOp? = null, val target: String = "",
+internal data class LedgerEditor(val kind: String, val existing: DriveOp? = null, val target: String = "",
     val cycle: YearMonth? = null, val template: DriveOp? = null, val occurrence: LocalDate? = null)
 private fun DriveOp.ledgerField(key: String) = data?.get(key)?.toString().orEmpty()
 private data class FinanceLoaded(val base: List<DriveRecord>, val old: List<DriveRecord>, val ledger: List<DriveRecord>, val categories: List<DriveRecord>)
@@ -178,8 +184,8 @@ internal fun FinancePersonalPane(
     val remote = remember(access, online) { access?.takeIf { online && it.owner.subject == owner.subject }?.let { GoogleDriveTransport(it.token, financeWallets = true) } }
     val ledgerRemote = remember(access, online) { access?.takeIf { online && it.owner.subject == owner.subject }?.let { GoogleDriveTransport(it.token, financeLedger = true) } }
     val categoryRemote = remember(access, online) { access?.takeIf { online && it.owner.subject == owner.subject }?.let { GoogleDriveTransport(it.token, financeCategories = true) } }
-    suspend fun push(notify:Boolean=false) {
-        if (remote == null || access == null || ledgerRemote == null || categoryRemote == null || busy) return
+    suspend fun push(notify:Boolean=false):Boolean {
+        if (remote == null || access == null || ledgerRemote == null || categoryRemote == null || busy) return false
         busy = true
         try {
             withContext(Dispatchers.IO) {
@@ -190,10 +196,21 @@ internal fun FinancePersonalPane(
             }
             reload()
             error = false
-            if(notify&&runCatching{records?.let{loaded->(loaded.base+loaded.old+loaded.ledger+loaded.categories).none{it.pending}&&!projectFinanceLedger(loaded.base,loaded.ledger).blocked&&!financeHasConflicts(loaded.old)&&!financeHasConflicts(loaded.categories)}==true}.getOrDefault(false))syncNotice++
+            val complete=runCatching{records?.let{loaded->(loaded.base+loaded.old+loaded.ledger+loaded.categories).none{it.pending}&&!projectFinanceLedger(loaded.base,loaded.ledger).blocked&&!financeHasConflicts(loaded.old)&&!financeHasConflicts(loaded.categories)}==true}.getOrDefault(false)
+            if(notify&&complete)syncNotice++
+            return complete
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = true }
+        catch (_: Exception) { error = true;return false }
         finally { busy = false }
+    }
+    // One notification per successful edit: confirmed sync uses the existing toast-style notice;
+    // an offline or failed sync reports the saved local journal, never a remote success.
+    suspend fun notifySaved() {
+        if (!push(notify=true)) cajuzToast(context,context.getString(R.string.carluz_toast_saved_pending))
+    }
+    fun notifySaveFailed() {
+        saveError=true
+        cajuzToast(context,context.getString(R.string.carluz_finance_save_error),long=true)
     }
     LaunchedEffect(journal, access, online) {
         try { reload() }
@@ -276,9 +293,9 @@ internal fun FinancePersonalPane(
                     month=YearMonth.from(date)
                 }
                 editor=null;launchEditor=null
-            } catch(e:CancellationException){throw e} catch(_:Exception){saveError=true;runCatching{reload()}}
+            } catch(e:CancellationException){throw e} catch(_:Exception){notifySaveFailed();runCatching{reload()}}
             finally{busy=false}
-            if(editor==null&&launchEditor==null)push(notify=true)
+            if(editor==null&&launchEditor==null&&!saveError)notifySaved()
         }
     }
     fun deleteEntry(item:FinanceItem,legacyEntry:Boolean=false,paidCorrection:String="") {
@@ -295,8 +312,8 @@ internal fun FinancePersonalPane(
                     }
                 }
                 reload();editor=null;legacyDelete=null
-            }catch(e:CancellationException){throw e}catch(_:Exception){saveError=true}finally{busy=false}
-            if(editor==null)push()
+            }catch(e:CancellationException){throw e}catch(_:Exception){notifySaveFailed()}finally{busy=false}
+            if(editor==null&&legacyDelete==null&&!saveError)notifySaved()
         }
     }
     fun saveLedger(data: Map<String,Any>?, edit: LedgerEditor) {
@@ -317,8 +334,8 @@ internal fun FinancePersonalPane(
                     "financeRecurring","financeConfirmation"->{tab=FinanceTab.OVERVIEW.name;overview="recurrences"}
                 }
                 ledgerEditor=null;launchEditor=null
-            }catch(e:CancellationException){throw e}catch(_:Exception){saveError=true}finally{busy=false}
-            if(ledgerEditor==null&&launchEditor==null)push(notify=true)
+            }catch(e:CancellationException){throw e}catch(_:Exception){notifySaveFailed()}finally{busy=false}
+            if(ledgerEditor==null&&launchEditor==null&&!saveError)notifySaved()
         }
     }
     fun resolveReview(review:FinanceConflictReview,option:FinanceResolutionOption){
@@ -332,7 +349,7 @@ internal fun FinancePersonalPane(
                 }
                 reload();financeReview=null
             }catch(e:CancellationException){throw e}catch(_:Exception){saveError=true;runCatching{reload()}}finally{busy=false}
-            if(financeReview==null)push()
+            if(financeReview==null&&!saveError)notifySaved()
         }
     }
     fun saveCategory(item: FinanceCategoryItem, label: String, archived: Boolean) {
@@ -345,8 +362,8 @@ internal fun FinancePersonalPane(
                     mapOf("wallet" to (source?.ledgerField("wallet")?:"personal"),"name" to item.name.ifEmpty{label},"label" to label,"archived" to if(archived)"yes" else "no"))
                 withContext(Dispatchers.IO){categoriesSync.editFinanceCategory(categoryRemote,op,::checkAccount)}
                 reload();categoryEditor=null
-            }catch(e:CancellationException){throw e}catch(_:Exception){saveError=true}finally{busy=false}
-            if(categoryEditor==null)push()
+            }catch(e:CancellationException){throw e}catch(_:Exception){notifySaveFailed()}finally{busy=false}
+            if(categoryEditor==null&&!saveError)notifySaved()
         }
     }
     val listState=rememberLazyListState()
@@ -634,12 +651,12 @@ internal fun FinancePersonalPane(
     ledgerEditor?.let{edit->key(edit){
         FinanceLedgerDialog(edit,view,base,allRecords,categoryRows,busy,saveError,{if(!busy)ledgerEditor=null}){data->saveLedger(data,edit)}
     }}
-    legacyDelete?.let{e->AlertDialog(onDismissRequest={if(!busy)legacyDelete=null},title={Text(stringResource(R.string.carluz_fin_ledger_delete))},text={Column{Text(e.title+" · "+amount(e.signedCents));Text(stringResource(R.string.carluz_fin_ledger_delete_warning));if(saveError)Text(stringResource(R.string.carluz_finance_save_error))}},confirmButton={TextButton(enabled=!busy,onClick={deleteEntry(e,true)}){Text(stringResource(R.string.carluz_fin_ledger_delete))}},dismissButton={TextButton(onClick={legacyDelete=null}){Text(stringResource(android.R.string.cancel))}})}
+    legacyDelete?.let{e->AlertDialog(onDismissRequest={if(!busy)legacyDelete=null},title={Text(stringResource(R.string.carluz_fin_ledger_delete))},text={Column{Text(e.title+" · "+amount(e.signedCents));Text(stringResource(R.string.carluz_fin_ledger_delete_warning)) }},confirmButton={TextButton(enabled=!busy,onClick={deleteEntry(e,true)}){Text(stringResource(R.string.carluz_fin_ledger_delete))}},dismissButton={TextButton(onClick={legacyDelete=null}){Text(stringResource(android.R.string.cancel))}})}
     financeReview?.let{review->key(review.token){FinanceConflictDialog(review,today,::amount,busy,saveError,{if(!busy)financeReview=null}){resolveReview(review,it)}}}
     categoryEditor?.let{c->key(c){
         var label by remember{mutableStateOf(c.label)}
         AlertDialog(onDismissRequest={if(!busy)categoryEditor=null},title={Text(stringResource(R.string.carluz_fin_ledger_category))},
-            text={Column{OutlinedTextField(label,{label=it.take(80)},label={Text(stringResource(R.string.carluz_finance_name))});if(saveError)Text(stringResource(R.string.carluz_finance_save_error),color=MaterialTheme.colorScheme.error)}},
+            text={Column{OutlinedTextField(label,{label=it.take(80)},label={Text(stringResource(R.string.carluz_finance_name))}) }},
             confirmButton={TextButton(enabled=!busy&&validFinanceCategory(label.trim()),onClick={saveCategory(c,label.trim(),c.archived)}){Text(stringResource(android.R.string.ok))}},
             dismissButton={Row{if(c.name.isNotEmpty())TextButton(enabled=!busy,onClick={saveCategory(c,c.label,!c.archived)}){Text(stringResource(if(c.archived)R.string.carluz_fin_ledger_reactivate else R.string.carluz_fin_ledger_archive))}
                 TextButton(enabled=!busy,onClick={categoryEditor=null}){Text(stringResource(android.R.string.cancel))}}})
@@ -650,19 +667,24 @@ internal fun FinancePersonalPane(
 internal fun FinanceMonth(month: YearMonth, locale: Locale, compact: Boolean = false, change: (YearMonth) -> Unit) {
     val ink = MaterialTheme.colorScheme.onSurface
     val arrow = if (compact) Modifier.size(40.dp) else Modifier
+    var pickMonth by rememberSaveable { mutableStateOf(false) }
     Row(if (compact) Modifier.wrapContentWidth() else Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { change(month.minusMonths(1)) }, modifier=arrow, enabled=month>YearMonth.of(2000,1)) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.carluz_finance_previous), tint = ink)
         }
         Text(month.format(DateTimeFormatter.ofPattern("MMM yyyy", locale)),
-            Modifier.padding(horizontal=if(compact) 2.dp else 12.dp),
+            Modifier.clip(RoundedCornerShape(12.dp)).clickable { pickMonth=true }
+                .padding(horizontal=if(compact) 2.dp else 12.dp,vertical=8.dp).testTag("finance-month-picker"),
             style = if(compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
             color = ink, maxLines = 1, softWrap = false)
         IconButton(onClick = { change(month.plusMonths(1)) }, modifier=arrow, enabled=month<YearMonth.of(2099,12)) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.carluz_finance_next), tint = ink)
         }
     }
+    if(pickMonth)CajuzMaterialDateDialog(month.atDay(1),stringResource(R.string.carluz_finance_month_select),
+        onDismiss={pickMonth=false},onDate={change(YearMonth.from(it))},
+        pickerModifier=Modifier.testTag("finance-month-calendar"),minDate=financeDateMin,maxDate=financeDateMax)
 }
 
 // Keep text readable on themed finance cards even with a customized palette.
@@ -947,6 +969,78 @@ internal fun financeInitialPaymentTarget(requested:String,eligible:List<FinanceI
 internal fun financeLaunchInstallmentAmounts(cents:Long,count:Int):List<Long> =
     if(count in 2..120&&cents>=count) List(count){i->cents/count+(if(i<cents%count)1L else 0L)} else emptyList()
 
+/** Non-editable, bounded count; all touch targets stay at least 48dp. */
+@Composable
+internal fun FinanceInstallmentStepper(value:Int,enabled:Boolean,onChange:(Int)->Unit,
+    modifier:Modifier=Modifier,tag:String="finance-installment-count") {
+    Surface(modifier.fillMaxWidth().testTag(tag),shape=RoundedCornerShape(20.dp),
+        color=MaterialTheme.colorScheme.surfaceContainer) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp)) {
+            val label:@Composable ()->Unit={ Text(stringResource(R.string.carluz_fin_ledger_count),
+                style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurface) }
+            val buttons:@Composable ()->Unit={
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    FilledTonalIconButton(onClick={onChange(value-1)},enabled=enabled&&value>2,
+                        modifier=Modifier.size(48.dp).testTag("$tag-minus")){
+                        Icon(Icons.Rounded.Remove,stringResource(R.string.carluz_finance_installment_decrease))
+                    }
+                    Text(value.toString(),Modifier.widthIn(min=44.dp).testTag("$tag-value"),
+                        textAlign=TextAlign.Center,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                    FilledTonalIconButton(onClick={onChange(value+1)},enabled=enabled&&value<120,
+                        modifier=Modifier.size(48.dp).testTag("$tag-plus")){
+                        Icon(Icons.Rounded.Add,stringResource(R.string.carluz_finance_installment_increase))
+                    }
+                }
+            }
+            if(maxWidth>=264.dp&&LocalDensity.current.fontScale<=1.15f) {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+                    Box(Modifier.weight(1f)){label()};buttons()
+                }
+            } else Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                label();Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd){buttons()}
+            }
+        }
+    }
+}
+
+/** Closing/due are monthly day numbers, not absolute dates (including February). */
+@Composable
+internal fun FinanceMonthlyDayPicker(value:String,label:Int,enabled:Boolean,onChange:(String)->Unit,
+    modifier:Modifier=Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val labelText=stringResource(label)
+    FilledTonalButton(onClick={open=true},enabled=enabled,modifier=modifier.fillMaxWidth().heightIn(min=48.dp)
+        .semantics{contentDescription=labelText}) {
+        Icon(Icons.Rounded.DateRange,null,Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(value.takeIf{it.isNotBlank()}?.let{"$labelText: $it"}?:labelText)
+    }
+    if(open)AlertDialog(onDismissRequest={open=false},title={Text(labelText)},text={
+        LazyVerticalGrid(columns=GridCells.Adaptive(48.dp),modifier=Modifier.fillMaxWidth().heightIn(max=320.dp),
+            horizontalArrangement=Arrangement.spacedBy(4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            items(31){index->
+                val day=(index+1).toString()
+                val chosen=day==value
+                if(chosen)FilledTonalButton(onClick={onChange(day);open=false},enabled=enabled,
+                    contentPadding=PaddingValues(0.dp),modifier=Modifier.heightIn(min=48.dp).testTag("finance-monthly-day-$day").semantics{selected=chosen}){
+                    Text(day)
+                }else TextButton(onClick={onChange(day);open=false},enabled=enabled,
+                    contentPadding=PaddingValues(0.dp),modifier=Modifier.heightIn(min=48.dp).testTag("finance-monthly-day-$day").semantics{selected=chosen}){
+                    Text(day)
+                }
+            }
+        }
+    },confirmButton={},dismissButton={TextButton(onClick={open=false}){Text(stringResource(android.R.string.cancel))}})
+}
+
+@Composable
+private fun FinanceInstallmentPreview(portions:List<Long>,currency:NumberFormat,tag:String){
+    if(portions.isNotEmpty()){
+        val preview=portions.groupingBy{it}.eachCount().entries.joinToString(" + "){(p,n)->"$n × ${currency.format(BigDecimal.valueOf(p,2))}"}
+        Text(preview,style=MaterialTheme.typography.titleMedium,modifier=Modifier.testTag(tag))
+    }
+}
+
 internal fun financeListBottomInset(bottom: Dp, hasFab: Boolean): Dp =
     bottom + if(hasFab) 80.dp else 0.dp
 
@@ -1002,7 +1096,7 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
     var cashIncome by rememberSaveable{mutableStateOf(false)}
     var creditRefund by rememberSaveable{mutableStateOf(false)}
     var installment by rememberSaveable{mutableStateOf(false)}
-    var count by rememberSaveable{mutableStateOf("2")}
+    var count by rememberSaveable{mutableIntStateOf(2)}
     var category by rememberSaveable{mutableStateOf(request.category)}
     var tags by rememberSaveable{mutableStateOf("")}
     val amountFocus = remember { FocusRequester() }
@@ -1014,7 +1108,7 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
     val categories=financeCategories(categoryRows,view.postings,selected?.wallet?:FinanceWallet.PERSONAL).filterNot{it.archived}
     val cents=financeCents(value)
     val date=parseFinanceDate(day)
-    val portions=if(split&&cents!=null)financeLaunchInstallmentAmounts(cents,count.toIntOrNull()?:0)else emptyList()
+    val portions=if(split&&cents!=null)financeLaunchInstallmentAmounts(cents,count)else emptyList()
     val firstCycle=if(split&&date!=null&&selected!=null)financeInvoiceMonth(date,selected.number("closing").toInt())else null
     val impacts=if(!transfer&&!split&&selected!=null&&cents!=null&&date!=null)
         financePaidCreditImpacts(view,null,selected.id,date,cents*(if(if(credit)creditRefund else cashIncome)1 else -1),today)else emptyList()
@@ -1023,7 +1117,7 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
     val valid= !blocked&&cents!=null&&date!=null&&(impacts.isEmpty()||confirmedCorrection)&&when{
         transfer->date<=today&&from!=to&&cash.any{it.id==from}&&cash.any{it.id==to}
         else->selected!=null&&title.isNotBlank()&&categories.any{it.name==category}&&parseFinanceTags(tags)!=null&&
-            (!split||(date<=today&&portions.isNotEmpty()&&firstCycle!=null&&firstCycle.plusMonths(portions.size.toLong()-1)<=YearMonth.of(2099,12)))
+            (!split||(date<=today&&portions.isNotEmpty()&&firstCycle!=null&&firstCycle.plusMonths(portions.size.toLong()-1)<=financeLastCycle))
     }
     val currency=remember{NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"))}
     val transferTitle=stringResource(R.string.carluz_fin_ledger_transfer)
@@ -1074,13 +1168,8 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
                                 Switch(checked=installment,onCheckedChange={installment=it},enabled=!busy)
                             }
                             if(split){
-                                FinanceFilledField(count,{count=it.filter(Char::isDigit).take(3)},stringResource(R.string.carluz_fin_ledger_count),enabled=!busy,
-                                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,
-                                    modifier=Modifier.fillMaxWidth().testTag("finance-launch-count"))
-                                if(portions.isNotEmpty()){
-                                    val preview=portions.groupingBy{it}.eachCount().entries.joinToString(" + "){(p,n)->"$n × ${currency.format(BigDecimal.valueOf(p,2))}"}
-                                    Text(preview,style=MaterialTheme.typography.titleMedium,modifier=Modifier.testTag("finance-launch-split-preview"))
-                                }
+                                FinanceInstallmentStepper(count,!busy,{count=it},tag="finance-launch-count")
+                                FinanceInstallmentPreview(portions,currency,"finance-launch-split-preview")
                             }
                         }
                         FinanceFilledField(title,{title=it.take(200)},stringResource(R.string.carluz_finance_title),
@@ -1090,14 +1179,15 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
                         FinanceFilledField(tags,{tags=it},stringResource(R.string.carluz_fin_tags),enabled=!busy,
                             icon=Icons.Rounded.Label,isError=parseFinanceTags(tags)==null,modifier=Modifier.fillMaxWidth())
                     }
-                    BrazilianDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth())
+                    BrazilianDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth(),
+                        minDate=financeDateMin,maxDate=if(transfer||split)minOf(today,financeDateMax) else financeDateMax)
                     if((transfer&&cash.size<2)||(!transfer&&(if(credit)cards else banks).isEmpty()))
                         Text(stringResource(R.string.carluz_fin_launch_no_accounts),color=MaterialTheme.colorScheme.onSurfaceVariant)
                     if(impacts.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically){
                         Checkbox(confirmedCorrection,{confirmedCorrection=it},enabled=!busy)
                         Text(stringResource(R.string.carluz_fin_paid_correction)+"\n"+impacts.joinToString("\n"){it.title+" "+it.cycle+" · "+moneyInput(-it.remaining)})
                     }
-                    if(failed||blocked)Text(stringResource(if(blocked)R.string.carluz_fin_ledger_incomplete else R.string.carluz_finance_save_error),color=MaterialTheme.colorScheme.error)
+                    if(blocked)Text(stringResource(R.string.carluz_fin_ledger_incomplete),color=MaterialTheme.colorScheme.error)
                 }
             }
         },confirmButton={
@@ -1183,7 +1273,7 @@ private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, tar
                     OutlinedTextField(title, { title = it.take(200) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.carluz_finance_title)) })
                     FinancePicker(R.string.carluz_fin_ledger_category,category,categories.map{it.name to it.label}){category=it}
-                    BrazilianDateButton(day, R.string.carluz_finance_day, !busy, { day = it }, Modifier.fillMaxWidth())
+                    BrazilianDateButton(day, R.string.carluz_finance_day, !busy, { day = it }, Modifier.fillMaxWidth(),minDate=financeDateMin,maxDate=financeDateMax)
                     OutlinedTextField(tags,{tags=it},label={Text(stringResource(R.string.carluz_fin_tags))},isError=parseFinanceTags(tags)==null,modifier=Modifier.fillMaxWidth())
                 }else{
                     OutlinedTextField(title, { title = it.take(200) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -1219,17 +1309,14 @@ private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, tar
                         modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.carluz_finance_hex)) }, isError = !validColor)
                 }
                 if (isCard) {
-                    OutlinedTextField(closing, { closing = it.filter(Char::isDigit).take(2) }, singleLine = true,
-                        label = { Text(stringResource(R.string.carluz_finance_closing)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    OutlinedTextField(due, { due = it.filter(Char::isDigit).take(2) }, singleLine = true,
-                        label = { Text(stringResource(R.string.carluz_finance_due)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    FinanceMonthlyDayPicker(closing,R.string.carluz_finance_closing,!busy,{closing=it})
+                    FinanceMonthlyDayPicker(due,R.string.carluz_finance_due,!busy,{due=it})
                 }
                 if(isPocket)OutlinedTextField(goal,{goal=it.take(24)},singleLine=true,label={Text(stringResource(R.string.carluz_fin_ledger_goal))},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
                 if(old!=null&&!isEntry)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                     Text(stringResource(R.string.carluz_fin_ledger_archived));Switch(checked=archived,onCheckedChange={archived=it},enabled=!busy)
                 }
                 if(paidCorrection)Row(verticalAlignment=Alignment.CenterVertically){Checkbox(confirmedCorrection,{confirmedCorrection=it});Text(stringResource(R.string.carluz_fin_paid_correction)+"\n"+impactText(impacts))}
-                if (failed) Text(stringResource(R.string.carluz_finance_save_error), color = MaterialTheme.colorScheme.error)
             }
         },
         confirmButton = {
@@ -1559,7 +1646,7 @@ private fun FinancePostingRow(entry: FinancePosting,target:String?,category:Stri
     }
 }
 @Composable
-private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:List<DriveRecord>,allRecords:List<DriveRecord>,categoryRows:List<DriveRecord>,
+internal fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:List<DriveRecord>,allRecords:List<DriveRecord>,categoryRows:List<DriveRecord>,
                                 busy:Boolean,failed:Boolean,dismiss:()->Unit,save:(Map<String,Any>?)->Unit){
     val old=edit.existing
     val kind=edit.kind
@@ -1581,7 +1668,7 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
     var title by remember{mutableStateOf(oldField("title"))}
     var value by remember{mutableStateOf(oldField("cents").toLongOrNull()?.let(::moneyInput)?:if(isPay)moneyInput(bill?.remaining?.coerceAtLeast(0)?:0)else "")}
     var day by remember{mutableStateOf(oldField("day").ifEmpty{occurrence?.toString()?:today.toString()})}
-    var count by remember{mutableStateOf(oldField("count").ifEmpty{"2"})}
+    var count by rememberSaveable{mutableIntStateOf(oldField("count").toIntOrNull()?.coerceIn(2,120)?:2)}
     var category by remember{mutableStateOf(oldField("category"))}
     var tags by remember{mutableStateOf((old?.let{inheritedFinanceTags(it,allRecords)}?:series?.let{inheritedFinanceTags(it,allRecords)}).orEmpty().joinToString(", "))}
     var income by remember{mutableStateOf(oldField("direction")=="income")}
@@ -1594,6 +1681,13 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
     val categories=financeCategories(categoryRows,view.postings,owner).filter{!it.archived||it.name==oldField("category")}
     val cents=financeCents(value)
     val dayValue=parseFinanceDate(day);val startValue=parseFinanceDate(start);val endValue=parseFinanceDate(end)
+    val portions=if(isInstall&&cents!=null)financeLaunchInstallmentAmounts(cents,count)else emptyList()
+    val firstCycle=if(isInstall&&dayValue!=null&&card!=null){
+        if(old!=null&&oldField("cardId")==cardId&&oldField("day")==day)
+            runCatching{YearMonth.parse(oldField("firstCycle"))}.getOrNull()
+        else financeInvoiceMonth(dayValue,card.number("closing").toInt())
+    }else null
+    val currency=remember{NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"))}
     val existingSeries=isRecurring&&old!=null
     val chosenTitle=when{
         requireDelete->R.string.carluz_fin_ledger_delete
@@ -1612,7 +1706,7 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
         isConfirm->series!=null&&occurrence!=null&&dayValue!=null&&dayValue<=today
         isTransfer->cents!=null&&from!=to&&cash.any{it.id==from}&&cash.any{it.id==to}&&dayValue!=null&&dayValue<=today
         isPay->cents!=null&&bill!=null&&cents<=bill.remaining&&banks.any{it.id==bankId}&&dayValue!=null&&dayValue<=today
-        isInstall->parseFinanceTags(tags)!=null&&cents!=null&&card!=null&&title.isNotBlank()&&count.toIntOrNull()?.let{it in 2..120&&cents>=it}==true&&categories.any{it.name==category}&&dayValue!=null&&dayValue<=today
+        isInstall->parseFinanceTags(tags)!=null&&cents!=null&&card!=null&&title.isNotBlank()&&portions.isNotEmpty()&&firstCycle!=null&&firstCycle.plusMonths(portions.size.toLong()-1)<=financeLastCycle&&categories.any{it.name==category}&&dayValue!=null&&dayValue<=today
         else->parseFinanceTags(tags)!=null&&cents!=null&&title.isNotBlank()&&targets.any{it.id==target}&&categories.any{it.name==category}&&startValue!=null&&(!hasEnd||endValue!=null&&endValue>=startValue)
     }
     FinanceEditorFrame(fullScreen=true,busy=busy,onDismissRequest={if(requireDelete&&!busy)requireDelete=false else dismiss()},title={Text(stringResource(chosenTitle))},text={
@@ -1622,7 +1716,7 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
             else if(isConfirm){
                 Text(series?.ledgerField("title").orEmpty())
                 Text(occurrence?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")).orEmpty())
-                BrazilianDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth())
+                BrazilianDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth(),minDate=financeDateMin,maxDate=minOf(today,financeDateMax))
             }else{
                 OutlinedTextField(value,{value=it.take(24)},label={Text(stringResource(if(isInstall)R.string.carluz_fin_ledger_total else R.string.carluz_finance_amount))},
                     textStyle=MaterialTheme.typography.headlineMedium,isError=value.isNotBlank()&&cents==null,
@@ -1650,16 +1744,18 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
                     OutlinedTextField(tags,{tags=it},label={Text(stringResource(R.string.carluz_fin_tags))},isError=parseFinanceTags(tags)==null,modifier=Modifier.fillMaxWidth())
                 }
 
-                if(isInstall)OutlinedTextField(count,{count=it.filter(Char::isDigit).take(3)},label={Text(stringResource(R.string.carluz_fin_ledger_count))},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth())
+                if(isInstall){
+                    FinanceInstallmentStepper(count,!busy,{count=it},tag="finance-ledger-count")
+                    FinanceInstallmentPreview(portions,currency,"finance-ledger-split-preview")
+                }
                 if(isRecurring){
                     FinancePicker(R.string.carluz_fin_ledger_frequency,frequency,listOf("monthly" to stringResource(R.string.carluz_fin_ledger_monthly),"weekly" to stringResource(R.string.carluz_fin_ledger_weekly),"yearly" to stringResource(R.string.carluz_fin_ledger_yearly))){frequency=it}
-                    BrazilianDateButton(start,R.string.carluz_fin_ledger_start,!busy,{start=it},Modifier.fillMaxWidth())
+                    BrazilianDateButton(start,R.string.carluz_fin_ledger_start,!busy,{start=it},Modifier.fillMaxWidth(),minDate=financeDateMin,maxDate=financeDateMax)
                     Row(verticalAlignment=Alignment.CenterVertically){Checkbox(hasEnd,{hasEnd=it});Text(stringResource(R.string.carluz_fin_ledger_end))}
-                    if(hasEnd)BrazilianDateButton(end,R.string.carluz_fin_ledger_end,!busy,{end=it},Modifier.fillMaxWidth())
+                    if(hasEnd)BrazilianDateButton(end,R.string.carluz_fin_ledger_end,!busy,{end=it},Modifier.fillMaxWidth(),minDate=startValue?:financeDateMin,maxDate=financeDateMax)
                     Text(stringResource(R.string.carluz_fin_ledger_planned_warning),style=MaterialTheme.typography.bodySmall)
-                }else BrazilianDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth())
+                }else BrazilianDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth(),minDate=financeDateMin,maxDate=minOf(today,financeDateMax))
             }
-            if(failed)Text(stringResource(R.string.carluz_finance_save_error),color=MaterialTheme.colorScheme.error)
         }
     },confirmButton={
         FinanceConfirmAction(fullScreen=true,enabled=valid&&!busy,label=when{requireDelete->R.string.carluz_fin_ledger_delete;existingSeries->R.string.carluz_fin_ledger_stop;isConfirm->R.string.carluz_fin_ledger_confirm;else->R.string.common_save},onClick={
@@ -1668,7 +1764,7 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
                 existingSeries->if(LocalDate.parse(oldField("start"))>today)null else old!!.data!!+("end" to today.toString())
                 isTransfer->mapOf("from" to from,"to" to to,"day" to day,"cents" to cents.toString(),"title" to oldField("title").ifEmpty{transferTitle})
                 isPay->mapOf("bankId" to bankId,"cardId" to cardId,"cycle" to cycle.toString(),"day" to day,"cents" to cents.toString(),"title" to oldField("title").ifEmpty{paymentTitle})
-                isInstall->mapOf("cardId" to cardId,"day" to day,"firstCycle" to if(old!=null&&oldField("cardId")==cardId&&oldField("day")==day)oldField("firstCycle")else financeInvoiceMonth(dayValue!!,card!!.number("closing").toInt()).toString(),"count" to count.toInt().toString(),"cents" to cents.toString(),"title" to title.trim(),"category" to category)
+                isInstall->mapOf("cardId" to cardId,"day" to day,"firstCycle" to firstCycle.toString(),"count" to count.toString(),"cents" to cents.toString(),"title" to title.trim(),"category" to category)
                 isRecurring->mapOf("target" to target,"start" to start,"end" to if(hasEnd)end else "","frequency" to frequency,"direction" to if(income)"income" else "expense","cents" to cents.toString(),"title" to title.trim(),"category" to category)
                 else->mapOf("templateId" to series!!.entityId,"occurrence" to occurrence!!.toString(),"target" to series.ledgerField("target"),"day" to day,"direction" to series.ledgerField("direction"),"cents" to series.ledgerField("cents"),"title" to series.ledgerField("title"),"category" to series.ledgerField("category"))
             }

@@ -2,9 +2,6 @@ package com.wa.beastclient.ui.components
 
 import com.wa.beastclient.core.i18n.appString
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
-import android.text.format.DateFormat
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,30 +18,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccessTime
-import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import com.wa.beastclient.ui.icons.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,12 +44,16 @@ import com.wa.beastclient.domain.scheduling.ScheduledRepeatType
 import com.wa.beastclient.domain.scheduling.formatScheduledDateTime
 import com.wa.beastclient.ui.theme.contrastingContentColor
 import com.wa.beastclient.ui.theme.WaColors
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Locale
 import com.wa.beastclient.ui.theme.WuppTextSize
 import com.wa.beastclient.ui.theme.WuppRadius
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
+import com.wa.beastclient.ui.screens.BrazilianDateButton
+import com.wa.beastclient.ui.screens.BrazilianTimeButton
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import com.wa.beastclient.R
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -72,9 +67,6 @@ fun ScheduleMessageDialog(
     onDismiss: () -> Unit,
     onSave: (ScheduledMessage) -> Unit
 ) {
-    val context = LocalContext.current
-    val is24Hour = remember { DateFormat.is24HourFormat(context) }
-
     var text by remember { mutableStateOf(initialMessage?.text ?: initialText) }
     var targetRecipient by remember { mutableStateOf(initialMessage?.chatJid ?: chatJid) }
     var repeatType by remember { mutableStateOf(initialMessage?.repeatType ?: ScheduledRepeatType.ONCE) }
@@ -94,27 +86,12 @@ fun ScheduleMessageDialog(
         }
     }
 
-    var scheduledYear by remember { mutableIntStateOf(initialCalendar.get(Calendar.YEAR)) }
-    var scheduledMonth by remember { mutableIntStateOf(initialCalendar.get(Calendar.MONTH)) }
-    var scheduledDay by remember { mutableIntStateOf(initialCalendar.get(Calendar.DAY_OF_MONTH)) }
-    var scheduledHour by remember { mutableIntStateOf(initialCalendar.get(Calendar.HOUR_OF_DAY)) }
-    var scheduledMinute by remember { mutableIntStateOf(initialCalendar.get(Calendar.MINUTE)) }
-
-    val formattedDate = remember(scheduledYear, scheduledMonth, scheduledDay) {
-        val c = Calendar.getInstance().apply {
-            set(scheduledYear, scheduledMonth, scheduledDay)
-        }
-        SimpleDateFormat("EEE, MMM d, yyyy", Locale.getDefault()).format(c.time)
-    }
-
-    val formattedTime = remember(scheduledHour, scheduledMinute) {
-        val c = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, scheduledHour)
-            set(Calendar.MINUTE, scheduledMinute)
-        }
-        val pattern = if (is24Hour) "HH:mm" else "h:mm a"
-        SimpleDateFormat(pattern, Locale.getDefault()).format(c.time)
-    }
+    var scheduledDate by remember { mutableStateOf(LocalDate.of(
+        initialCalendar.get(Calendar.YEAR), initialCalendar.get(Calendar.MONTH) + 1,
+        initialCalendar.get(Calendar.DAY_OF_MONTH))) }
+    var scheduledTime by remember { mutableStateOf(LocalTime.of(
+        initialCalendar.get(Calendar.HOUR_OF_DAY), initialCalendar.get(Calendar.MINUTE))) }
+    val zone = remember { ZoneId.systemDefault() }
 
     val daysOfWeek = remember {
         listOf(
@@ -205,76 +182,16 @@ fun ScheduleMessageDialog(
                     fontWeight = FontWeight.SemiBold
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Date picker button
-                    OutlinedButton(
-                        onClick = {
-                            DatePickerDialog(
-                                context,
-                                { _, y, m, d ->
-                                    scheduledYear = y
-                                    scheduledMonth = m
-                                    scheduledDay = d
-                                },
-                                scheduledYear,
-                                scheduledMonth,
-                                scheduledDay
-                            ).apply {
-                                datePicker.minDate = System.currentTimeMillis() - 1000L
-                            }.show()
-                        },
-                        modifier = Modifier.weight(1.3f),
-                        shape = RoundedCornerShape(WuppRadius.Medium)
-                    ) {
-                        Icon(
-                            Icons.Rounded.CalendarToday,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = colors.accentGreen
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = formattedDate,
-                            fontSize = WuppTextSize.Label,
-                            color = colors.textPrimary,
-                            maxLines = 1
-                        )
-                    }
-
-                    // Time picker button
-                    OutlinedButton(
-                        onClick = {
-                            TimePickerDialog(
-                                context,
-                                { _, h, min ->
-                                    scheduledHour = h
-                                    scheduledMinute = min
-                                },
-                                scheduledHour,
-                                scheduledMinute,
-                                is24Hour
-                            ).show()
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(WuppRadius.Medium)
-                    ) {
-                        Icon(
-                            Icons.Rounded.AccessTime,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = colors.accentGreen
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = formattedTime,
-                            fontSize = WuppTextSize.Label,
-                            color = colors.textPrimary,
-                            maxLines = 1
-                        )
-                    }
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BrazilianDateButton(scheduledDate.toString(), R.string.carluz_picker_date, enabled = true,
+                        onDate = { scheduledDate = LocalDate.parse(it) },
+                        modifier = Modifier.fillMaxWidth().testTag("schedule-message-date"),
+                        minDate = LocalDate.now(zone),
+                        pickerModifier = Modifier.testTag("schedule-message-date-picker"))
+                    BrazilianTimeButton(scheduledTime, R.string.carluz_picker_time, enabled = true,
+                        onTime = { scheduledTime = it },
+                        modifier = Modifier.fillMaxWidth().testTag("schedule-message-time"),
+                        pickerModifier = Modifier.testTag("schedule-message-time-picker"))
                 }
 
                 // Repeat Type
@@ -351,16 +268,7 @@ fun ScheduleMessageDialog(
                     }
                     if (resolvedJid.isBlank()) return@TextButton
 
-                    val finalCal = Calendar.getInstance().apply {
-                        set(Calendar.YEAR, scheduledYear)
-                        set(Calendar.MONTH, scheduledMonth)
-                        set(Calendar.DAY_OF_MONTH, scheduledDay)
-                        set(Calendar.HOUR_OF_DAY, scheduledHour)
-                        set(Calendar.MINUTE, scheduledMinute)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
-                    }
-                    val scheduledMs = finalCal.timeInMillis
+                    val scheduledMs = scheduledDate.atTime(scheduledTime).atZone(zone).toInstant().toEpochMilli()
                     val item = (initialMessage ?: ScheduledMessage(
                         chatJid = resolvedJid,
                         chatTitle = if (chatTitle.isNotBlank()) chatTitle else resolvedJid.substringBefore("@"),

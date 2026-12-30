@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_picker_date">Date</string>
+    <string name="carluz_picker_time">Time</string>
+</resources>

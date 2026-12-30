@@ -79,7 +79,13 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                 failed = false
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { store.update(account, edit) }
-                    result.onSuccess { notes = visibleLocal(it); editor = null }.onFailure { failed = true }
+                    result.onSuccess {
+                        notes = visibleLocal(it); editor = null
+                        cajuzToast(context,context.getString(R.string.carluz_toast_saved_pending))
+                    }.onFailure {
+                        failed = true
+                        cajuzToast(context,context.getString(R.string.carluz_toast_save_failed))
+                    }
                     busy = false
                 }
             }
@@ -218,6 +224,7 @@ internal fun CapturedMessageNoteEditor(
     save: suspend (id: String, title: String, body: String, style: DriveNoteStyle) -> Boolean,
 ) {
     val scope = rememberCoroutineScope()
+    val context=LocalContext.current
     val id = remember { UUID.randomUUID().toString() }
     var title by remember { mutableStateOf(message.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(65)) }
     var body by remember { mutableStateOf(message) }
@@ -237,10 +244,18 @@ internal fun CapturedMessageNoteEditor(
                     failed = false
                     scope.launch {
                         try {
-                            if (save(id, title.trim(), clean, style)) onClose()
-                            else failed = true
+                            if (save(id, title.trim(), clean, style)) {
+                                cajuzToast(context,context.getString(R.string.carluz_toast_saved_pending))
+                                onClose()
+                            } else {
+                                failed = true
+                                cajuzToast(context,context.getString(R.string.carluz_toast_save_failed))
+                            }
                         } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { failed = true }
+                        catch (_: Exception) {
+                            failed = true
+                            cajuzToast(context,context.getString(R.string.carluz_toast_save_failed))
+                        }
                         finally { saving = false }
                     }
                 }

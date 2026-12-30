@@ -4,9 +4,8 @@ import com.wa.beastclient.R
 
 import com.wa.beastclient.core.i18n.appString
 
-import java.text.SimpleDateFormat
+import com.wa.beastclient.core.i18n.DateFormatCache
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
@@ -143,8 +142,12 @@ fun formatRecurrenceLabel(repeatType: ScheduledRepeatType, customDays: List<Int>
     }
 }
 
-fun formatScheduledDateTime(epochMs: Long, is24Hour: Boolean = false): String {
+fun formatScheduledDateTime(epochMs: Long, is24Hour: Boolean = true, locale: Locale = Locale.getDefault()): String {
     if (epochMs <= 0L) return appString(R.string.scheduled_message_models_not_set)
-    val pattern = if (is24Hour) "MMM d, yyyy · HH:mm" else "MMM d, yyyy · h:mm a"
-    return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(epochMs))
+    val pattern = when {
+        DateFormatCache.usesBrazilianChatDates(locale) -> "dd/MM/yyyy · HH:mm"
+        is24Hour -> "MMM d, yyyy · HH:mm"
+        else -> "MMM d, yyyy · h:mm a"
+    }
+    return DateFormatCache.format(pattern, epochMs, locale)
 }

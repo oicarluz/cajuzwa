@@ -80,6 +80,54 @@ class FinancePolishTest(private val dark:Boolean) {
         ui.onNodeWithText("Cartão Visa",useUnmergedTree=true).assertExists()
         ui.onNodeWithTag("finance-launch-installment").assertExists()
         ui.onNodeWithTag("finance-fullscreen-editor").captureRoboImage("build/outputs/roborazzi/cajuz_finance_credit_editor_$modeName.png")
+        ui.onNode(isToggleable()).performClick()
+        ui.onNodeWithTag("finance-launch-count-minus").performScrollTo().assertIsNotEnabled()
+        ui.onNodeWithTag("finance-launch-count-plus").performClick()
+        ui.onNodeWithTag("finance-launch-count-value").assertTextEquals("3")
+        ui.onNodeWithTag("finance-launch-split-preview").assertExists()
+        ui.onNodeWithTag("finance-fullscreen-editor").captureRoboImage("build/outputs/roborazzi/cajuz_finance_installment_$modeName.png")
+        ui.onNodeWithContentDescription(ctx.getString(R.string.carluz_finance_day)).performScrollTo().performClick()
+        ui.onNodeWithText(ctx.getString(R.string.carluz_google_event_cancel)).performClick()
+        ui.onNodeWithText(ctx.getString(R.string.common_save)).assertIsEnabled().performClick()
+        ui.runOnIdle {
+            assertEquals(FinanceLaunchMode.CREDIT,savedMode)
+            assertEquals("financeInstallment",savedKind)
+            assertEquals("3",payload?.get("count"))
+            assertEquals("14990",payload?.get("cents"))
+            assertEquals(card.op.entityId,payload?.get("cardId"))
+            assertEquals(java.time.LocalDate.now().toString(),payload?.get("day"))
+        }
+    }
+    @Test fun existingInstallmentCanEditCountAndSaveExactLedgerPayload(){
+        configure()
+        val bank=DriveRecord(DriveOp.create("financeBank",data=mapOf("wallet" to "personal","title" to "Banco teste","color" to "#820AD1","opening" to "10000")),false)
+        val card=DriveRecord(DriveOp.create("financeCard",data=mapOf("wallet" to "personal","bankId" to bank.op.entityId,"title" to "Cartão teste","color" to "#820AD1","closing" to "20","due" to "10","limit" to "100000")),false)
+        val records=listOf(bank,card)
+        val day=java.time.LocalDate.now().minusDays(1)
+        val cycle=financeInvoiceMonth(day,20)
+        val installment=DriveOp.create("financeInstallment",data=mapOf("cardId" to card.op.entityId,
+            "day" to day.toString(),"firstCycle" to cycle.toString(),"count" to "4","cents" to "1001",
+            "title" to "Compra fictícia","category" to "Moradia"))
+        val ledger=listOf(DriveRecord(installment,false))
+        val view=projectFinanceLedger(records,ledger)
+        var payload:Map<String,Any>?=null
+        ui.setContent { Theme {
+            FinanceLedgerDialog(LedgerEditor("financeInstallment",installment),view,records,records+ledger,emptyList(),
+                false,false,dismiss={},save={payload=it})
+        } }
+        ui.onNodeWithTag("finance-ledger-count-value").performScrollTo().assertTextEquals("4")
+        ui.onNodeWithTag("finance-ledger-count-minus").performClick()
+        ui.onNodeWithTag("finance-ledger-count-value").assertTextEquals("3")
+        ui.onNodeWithTag("finance-ledger-split-preview").assertExists()
+        ui.onNodeWithTag("finance-fullscreen-editor").captureRoboImage("build/outputs/roborazzi/cajuz_finance_ledger_installment_$modeName.png")
+        ui.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.common_save)).assertIsEnabled().performClick()
+        ui.runOnIdle {
+            assertEquals("3",payload?.get("count"))
+            assertEquals("1001",payload?.get("cents"))
+            assertEquals(day.toString(),payload?.get("day"))
+            assertEquals(cycle.toString(),payload?.get("firstCycle"))
+            assertEquals(card.op.entityId,payload?.get("cardId"))
+        }
     }
     @Test fun donutAndLegendShareSpaceWithoutLosingAmounts(){
         configure()

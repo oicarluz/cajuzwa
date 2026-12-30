@@ -16,7 +16,7 @@
     <string name="carluz_finance_income">Income</string>
     <string name="carluz_finance_title">Description</string>
     <string name="carluz_finance_amount">Amount (BRL)</string>
-    <string name="carluz_finance_day">Date (YYYY-MM-DD)</string>
+    <string name="carluz_finance_day">Date</string>
     <string name="carluz_finance_company">Company</string>
     <string name="carluz_finance_statement">Statement</string>
     <string name="carluz_finance_banks">Banks</string>
@@ -46,4 +46,7 @@
     <string name="carluz_finance_couple_private">Couple wallet is private to this Google account for now.</string>
     <string name="carluz_finance_conflict">Conflicting changes detected. Some records are hidden until resolved.</string>
     <string name="carluz_finance_save_error">Could not save. Review the data or try again.</string>
+    <string name="carluz_finance_installment_decrease">Decrease installments</string>
+    <string name="carluz_finance_installment_increase">Increase installments</string>
+    <string name="carluz_finance_month_select">Select month</string>
 </resources>

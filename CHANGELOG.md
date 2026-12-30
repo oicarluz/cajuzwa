@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.153] - 2026-12-30
+
+- Use the common Material 3 date picker for all active date selection flows, including messages and reminders.
+- Use a bounded stepper for installments and compact bank card statement-day selectors.
+- Use non-blocking toasts for routine operation feedback, while keeping confirmations and recovery controls.
+
 ## [0.1.152] - 2026-12-30
 
 - Reuse existing Kanban boards as shared Notes and Kanban workspaces.

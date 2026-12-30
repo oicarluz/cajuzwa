@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_toast_saved">Alteração salva</string>
+    <string name="carluz_toast_saved_pending">Salvo no aparelho; sincronização pendente</string>
+    <string name="carluz_toast_save_failed">Não foi possível salvar. Tente novamente.</string>
+    <string name="carluz_toast_event_saved">Evento salvo</string>
+    <string name="carluz_toast_event_deleted">Evento excluído</string>
+    <string name="carluz_toast_event_failed">Não foi possível atualizar a agenda.</string>
+</resources>

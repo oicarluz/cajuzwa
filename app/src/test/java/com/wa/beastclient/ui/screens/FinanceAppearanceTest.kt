@@ -97,14 +97,65 @@ class FinanceAppearanceTest {
         ui.onNodeWithTag("finance-launch-installment").assertExists()
         ui.onNodeWithTag("finance-launch-amount").assertIsFocused().performTextInput("10,00")
         ui.onNode(isToggleable()).performClick()
-        ui.onNodeWithTag("finance-launch-count").performTextClearance()
-        ui.onNodeWithTag("finance-launch-count").performTextInput("3")
+        ui.onNodeWithTag("finance-launch-count-minus").performScrollTo().assertIsNotEnabled()
+        ui.onNodeWithTag("finance-launch-count-plus").assertIsEnabled().performClick()
+        ui.onNodeWithTag("finance-launch-count-value").assertTextEquals("3")
         ui.onNodeWithTag("finance-launch-split-preview").assertExists()
         ui.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.common_save)).assertIsNotEnabled()
         ui.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.carluz_fin_launch_pix)).performClick()
         ui.onNodeWithTag("finance-launch-installment").assertDoesNotExist()
         ui.onNodeWithTag("finance-launch-count").assertDoesNotExist()
         ui.onNodeWithTag("finance-launch-amount").assertExists()
+    }
+
+    @Test fun installmentStepperEnforcesBoundsAndBusyState(){
+        var count by mutableIntStateOf(2)
+        var enabled by mutableStateOf(true)
+        ui.setContent { WuppTheme(themeMode=WuppThemeMode.LIGHT,useSystemFont=true,assetManager=LocalContext.current.assets) {
+            FinanceInstallmentStepper(count,enabled,{count=it})
+        } }
+        val minus=ui.onNodeWithTag("finance-installment-count-minus")
+        val plus=ui.onNodeWithTag("finance-installment-count-plus")
+        minus.assertIsNotEnabled()
+        plus.assertIsEnabled().performClick()
+        ui.onNodeWithTag("finance-installment-count-value").assertTextEquals("3")
+        minus.performClick().assertIsNotEnabled()
+        ui.runOnIdle{count=119}
+        plus.performClick().assertIsNotEnabled()
+        ui.onNodeWithTag("finance-installment-count-value").assertTextEquals("120")
+        ui.runOnIdle {enabled=false}
+        minus.assertIsNotEnabled()
+        plus.assertIsNotEnabled()
+    }
+
+    @Test fun monthHeadingUsesMaterialDatePickerAndMonthlyDayRulesRemainNumeric(){
+        val ctx=RuntimeEnvironment.getApplication()
+        val initial=YearMonth.of(2026,12)
+        var month by mutableStateOf(initial)
+        var monthCalls=0
+        var closing by mutableStateOf("")
+        ui.setContent { WuppTheme(themeMode=WuppThemeMode.LIGHT,useSystemFont=true,assetManager=LocalContext.current.assets) {
+            Column(Modifier.fillMaxSize()){
+                FinanceMonth(month,Locale.forLanguageTag("pt-BR")){month=it;monthCalls++}
+                FinanceMonthlyDayPicker(closing,R.string.carluz_finance_closing,true,{closing=it})
+            }
+        } }
+        ui.onNodeWithTag("finance-month-picker").assertHasClickAction().performClick()
+        ui.onNodeWithTag("finance-month-calendar").assertExists()
+        ui.onNodeWithText(ctx.getString(R.string.carluz_google_event_cancel)).performClick()
+        ui.runOnIdle{assertEquals(0,monthCalls)}
+        ui.onNodeWithTag("finance-month-picker").performClick()
+        ui.onNodeWithText(ctx.getString(R.string.carluz_google_event_save)).performClick()
+        ui.runOnIdle{assertEquals(1,monthCalls);assertEquals(initial,month)}
+        ui.onNodeWithContentDescription(ctx.getString(R.string.carluz_finance_closing)).performClick()
+        ui.onNode(hasScrollToIndexAction()).performScrollToIndex(30)
+        ui.onNodeWithTag("finance-monthly-day-31").performClick()
+        ui.runOnIdle{assertEquals("31",closing)}
+        ui.onNodeWithContentDescription(ctx.getString(R.string.carluz_finance_closing)).performClick()
+        ui.onNode(hasScrollToIndexAction()).performScrollToIndex(30)
+        ui.onNodeWithTag("finance-monthly-day-31").assertIsSelected()
+        ui.onNodeWithText(ctx.getString(android.R.string.cancel)).performClick()
+        ui.runOnIdle{assertEquals("31",closing)}
     }
 
     @Test fun launchFabStaysPresentDuringSync(){

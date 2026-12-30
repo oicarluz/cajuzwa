@@ -16,7 +16,7 @@
     <string name="carluz_finance_income">Entrada</string>
     <string name="carluz_finance_title">Descrição</string>
     <string name="carluz_finance_amount">Valor (R$)</string>
-    <string name="carluz_finance_day">Data (AAAA-MM-DD)</string>
+    <string name="carluz_finance_day">Data</string>
     <string name="carluz_finance_company">Empresa</string>
     <string name="carluz_finance_statement">Extrato</string>
     <string name="carluz_finance_banks">Bancos</string>
@@ -46,4 +46,7 @@
     <string name="carluz_finance_couple_private">A carteira Casal ainda é privada desta conta Google.</string>
     <string name="carluz_finance_conflict">Alterações em conflito. Alguns registros ficam ocultos até a resolução.</string>
     <string name="carluz_finance_save_error">Não foi possível salvar. Confira os dados ou tente novamente.</string>
+    <string name="carluz_finance_installment_decrease">Diminuir parcelas</string>
+    <string name="carluz_finance_installment_increase">Aumentar parcelas</string>
+    <string name="carluz_finance_month_select">Selecionar mês</string>
 </resources>

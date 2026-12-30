@@ -5189,13 +5189,7 @@ fun ChatScreen(
                         context,
                         appString(
                             R.string.quick_schedule_done,
-                            android.text.format.DateUtils.formatDateTime(
-                                context,
-                                epochMs,
-                                android.text.format.DateUtils.FORMAT_SHOW_DATE or
-                                    android.text.format.DateUtils.FORMAT_SHOW_TIME or
-                                    android.text.format.DateUtils.FORMAT_ABBREV_MONTH
-                            )
+                            com.wa.beastclient.domain.scheduling.formatScheduledDateTime(epochMs)
                         ),
                         Toast.LENGTH_SHORT
                     ).show()

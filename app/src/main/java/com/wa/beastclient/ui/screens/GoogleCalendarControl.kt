@@ -166,6 +166,7 @@ internal fun GoogleCalendarControl(
                     val tag = record?.let { etags[it.calendarId to it.id] }
                     if (record != null && tag == null) {
                         error = true
+                        cajuzToast(context,context.getString(R.string.carluz_toast_event_failed))
                     } else {
                         mutationBusy = true
                         coroutine.launch {
@@ -179,8 +180,13 @@ internal fun GoogleCalendarControl(
                                 else if (record != null) api.update(verified, source.id, record.id, requireNotNull(tag), fields)
                                 else api.create(verified, source.id, draftId, fields)
                                 setCreating(false); closeEdit(); changed++
+                                cajuzToast(context,context.getString(if(delete)R.string.carluz_toast_event_deleted else R.string.carluz_toast_event_saved))
                             } catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { error = true; setCreating(false); closeEdit(); changed++ }
+                            catch (_: Exception) {
+                                error = true
+                                cajuzToast(context,context.getString(R.string.carluz_toast_event_failed))
+                                setCreating(false); closeEdit(); changed++
+                            }
                             finally { mutationBusy = false }
                         }
                     }

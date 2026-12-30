@@ -172,6 +172,7 @@ internal fun GoogleDrivePane(
             if (busy) return@launch
             busy = true
             error = false
+            var stored=false
             try {
                 val local = draft.local
                 if (local != null) {
@@ -180,9 +181,12 @@ internal fun GoogleDrivePane(
                         sync.editLegacyNote(localStore, accountScope, owner.subject, local, data, noteStyle, ::guard)
                         NotesPendingSync.changed()
                     }
+                    stored=true
                     edit = null
                     deletion = null
                     refresh(verified.takeIf { online })
+                    cajuzToast(context,context.getString(if(error || records.orEmpty().any{it.pending} || !online || verified==null)
+                        R.string.carluz_toast_saved_pending else R.string.carluz_toast_saved))
                     return@launch
                 }
                 val op = draft.basis.firstOrNull()?.let { base ->
@@ -204,6 +208,7 @@ internal fun GoogleDrivePane(
                     }
                     guard()
                 }
+                stored=true
                 if(draft.kind=="board"&&data==null&&filters.selectedId==op.entityId)filters.select(null)
                 edit = null
                 deletion = null
@@ -211,8 +216,13 @@ internal fun GoogleDrivePane(
                 reload()
                 update(verified.takeIf { online })
                 reload()
+                cajuzToast(context,context.getString(if(records.orEmpty().any{it.pending} || !online || verified==null)
+                    R.string.carluz_toast_saved_pending else R.string.carluz_toast_saved))
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { error = true }
+            catch (_: Exception) {
+                error = true
+                cajuzToast(context,context.getString(if(stored)R.string.carluz_toast_saved_pending else R.string.carluz_toast_save_failed))
+            }
             finally { busy = false }
         }
     }

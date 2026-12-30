@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_toast_saved">Changes saved</string>
+    <string name="carluz_toast_saved_pending">Saved on device; sync pending</string>
+    <string name="carluz_toast_save_failed">Unable to save. Try again.</string>
+    <string name="carluz_toast_event_saved">Event saved</string>
+    <string name="carluz_toast_event_deleted">Event deleted</string>
+    <string name="carluz_toast_event_failed">Unable to update calendar. Try again.</string>
+</resources>
