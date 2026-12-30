@@ -461,7 +461,7 @@ fun AppLockConfigDialog(
         )
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(scrollBody = false, 
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         titleContentColor = colors.textPrimary,

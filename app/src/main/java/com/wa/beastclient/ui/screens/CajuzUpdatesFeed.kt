@@ -291,7 +291,7 @@ internal fun CajuzFeedMediaSettingsDialog(onDismiss: () -> Unit) {
         FeedMediaSettings.write(context, value)
         preferences = value
     }
-    AlertDialog(
+    com.wa.beastclient.ui.components.CajuzExpandedDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.carluz_feed_settings)) },
         text = {

@@ -47,14 +47,9 @@ fun SelectMessageTextSheet(
     val colors = LocalWaColors.current
     val fontScale = LocalWuppChatFontScale.current
     val textDirection = LocalWuppChatTextDirection.current.toComposeTextDirection()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val maxTextHeight = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.elevatedBar
-    ) {
+    CajuzExpandedSheet(onDismissRequest = onDismiss, containerColor = colors.elevatedBar) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

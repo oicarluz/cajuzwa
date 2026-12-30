@@ -91,10 +91,7 @@ fun ScheduledMessagesSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = colors.elevatedBar
-    ) {
+    CajuzExpandedSheet(onDismissRequest = onDismiss, containerColor = colors.elevatedBar) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -239,7 +236,7 @@ fun ScheduledMessagesSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(380.dp),
+                        .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(displayedMessages, key = { it.id }) { item ->

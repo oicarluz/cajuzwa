@@ -56,7 +56,7 @@ fun FollowUpDialog(
             (filter == null || followUpFor(chat.jid, states, aliases) == filter) &&
                 (query.isBlank() || chat.name.contains(query.trim(), ignoreCase = true) || chat.jid.contains(query.trim(), ignoreCase = true))
         }
-    AlertDialog(
+    CajuzExpandedDialog(scrollBody = false, 
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.cajuz_follow_ups)) },
         text = {
@@ -76,7 +76,7 @@ fun FollowUpDialog(
                     }
                 }
                 if (rows.isEmpty()) Text(stringResource(R.string.cajuz_follow_empty))
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                LazyColumn(Modifier.weight(1f)) {
                     items(rows, key = { it.jid }) { chat ->
                         var menu by remember(chat.jid) { mutableStateOf(false) }
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

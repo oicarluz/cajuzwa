@@ -200,12 +200,8 @@ fun SettingsBackupDialog(
         }
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(scrollBody = false, 
         onDismissRequest = closeDialog,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
         containerColor = colors.elevatedBar,
         title = {
             Row(

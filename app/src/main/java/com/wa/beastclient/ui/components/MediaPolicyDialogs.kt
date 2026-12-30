@@ -67,7 +67,7 @@ fun AutoDownloadNetworkDialog(
         StealthMatrixManager.MEDIA_DOCUMENT to appString(R.string.ui_contact_info_documents)
     )
 
-    AlertDialog(
+    CajuzExpandedDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         titleContentColor = colors.textPrimary,
@@ -148,7 +148,7 @@ fun GalleryVisibilityContactsDialog(
         }
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(scrollBody = false, 
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         titleContentColor = colors.textPrimary,
@@ -181,7 +181,7 @@ fun GalleryVisibilityContactsDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 320.dp),
+                        .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     items(filteredChats, key = { it.jid }) { chat ->

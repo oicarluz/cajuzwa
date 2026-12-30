@@ -30,7 +30,7 @@ import com.wa.beastclient.domain.lists.FollowUpState
 fun PrivateNoteDialog(initial: String, onSave: (String) -> Boolean, onDismiss: () -> Unit) {
     var note by remember { mutableStateOf(initial) }
     var error by remember { mutableStateOf(false) }
-    AlertDialog(
+    CajuzExpandedDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.cajuz_note)) },
         text = {
@@ -70,7 +70,7 @@ fun QuickRepliesDialog(
         error = false
         editing = true
     }
-    AlertDialog(
+    CajuzExpandedDialog(scrollBody = false, 
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.cajuz_replies)) },
         text = {
@@ -80,7 +80,7 @@ fun QuickRepliesDialog(
                     label = { Text(stringResource(R.string.cajuz_reply_search)) }, modifier = Modifier.fillMaxWidth())
                 val visible = replies.filter { it.title.contains(query.trim(), true) || it.body.contains(query.trim(), true) }
                 if (visible.isEmpty()) Text(stringResource(R.string.cajuz_reply_empty))
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                LazyColumn(Modifier.weight(1f)) {
                     items(visible, key = { it.id }) { reply ->
                         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                             Text(reply.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -99,7 +99,7 @@ fun QuickRepliesDialog(
         confirmButton = { TextButton(onClick = { edit(null) }, enabled = replies.size < ProductivityStore.MAX_REPLIES) { Text(stringResource(R.string.cajuz_reply_new)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) } }
     )
-    if (editing) AlertDialog(
+    if (editing) CajuzExpandedDialog(
         onDismissRequest = { editing = false; error = false },
         title = { Text(stringResource(if (target == null) R.string.cajuz_reply_new else R.string.cajuz_reply_edit)) },
         text = {
@@ -131,7 +131,7 @@ fun QuickRepliesDialog(
 
 @Composable
 fun ChatFollowUpDialog(current: FollowUpState, onSet: (FollowUpState) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    CajuzExpandedDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.cajuz_follow_ups)) },
         text = { Column {

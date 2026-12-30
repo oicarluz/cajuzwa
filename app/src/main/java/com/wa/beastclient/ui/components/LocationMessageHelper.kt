@@ -1,5 +1,9 @@
 package com.wa.beastclient.ui.components
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.verticalScroll
+
 import com.wa.beastclient.core.i18n.appString
 
 import android.Manifest
@@ -493,13 +497,11 @@ fun ShareLocationSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = sheetBg
-    ) {
+    CajuzExpandedSheet(onDismissRequest = onDismiss, containerColor = sheetBg) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)

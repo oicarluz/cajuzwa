@@ -357,7 +357,7 @@ fun WallpaperPickerDialog(
         }
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         title = {

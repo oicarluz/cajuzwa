@@ -73,7 +73,6 @@ fun CreatePollSheet(
     onDismiss: () -> Unit
 ) {
     val colors = LocalWaColors.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var question by rememberSaveable { mutableStateOf("") }
     val options = remember { mutableStateListOf("", "") }
     var multiple by rememberSaveable { mutableStateOf(true) }
@@ -87,11 +86,7 @@ fun CreatePollSheet(
         unfocusedTextColor = colors.textPrimary
     )
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.elevatedBar
-    ) {
+    CajuzExpandedSheet(onDismissRequest = onDismiss, containerColor = colors.elevatedBar) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -115,7 +110,7 @@ fun CreatePollSheet(
 
             Column(
                 modifier = Modifier
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {

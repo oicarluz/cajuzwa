@@ -652,7 +652,7 @@ internal fun FinancePersonalPane(
     financeReview?.let{review->key(review.token){FinanceConflictDialog(review,today,::amount,busy,saveError,{if(!busy)financeReview=null}){resolveReview(review,it)}}}
     categoryEditor?.let{c->key(c){
         var label by remember{mutableStateOf(c.label)}
-        AlertDialog(onDismissRequest={if(!busy)categoryEditor=null},title={Text(stringResource(R.string.carluz_fin_ledger_category))},
+        com.wa.beastclient.ui.components.CajuzExpandedDialog(dismissEnabled = !busy, onDismissRequest={if(!busy)categoryEditor=null},title={Text(stringResource(R.string.carluz_fin_ledger_category))},
             text={Column{OutlinedTextField(label,{label=it.take(80)},label={Text(stringResource(R.string.carluz_finance_name))}) }},
             confirmButton={TextButton(enabled=!busy&&validFinanceCategory(label.trim()),onClick={saveCategory(c,label.trim(),c.archived)}){Text(stringResource(android.R.string.ok))}},
             dismissButton={Row{if(c.name.isNotEmpty())TextButton(enabled=!busy,onClick={saveCategory(c,c.label,!c.archived)}){Text(stringResource(if(c.archived)R.string.carluz_fin_ledger_reactivate else R.string.carluz_fin_ledger_archive))}
@@ -915,7 +915,7 @@ internal fun FinanceEditorFrame(
     confirmButton:@Composable ()->Unit, dismissButton:@Composable ()->Unit
 ){
     if(!fullScreen){
-        AlertDialog(onDismissRequest=onDismissRequest,title=title,text=text,confirmButton=confirmButton,dismissButton=dismissButton)
+        com.wa.beastclient.ui.components.CajuzExpandedDialog(scrollBody = false,dismissEnabled = !busy, onDismissRequest=onDismissRequest,title=title,text=text,confirmButton=confirmButton,dismissButton=dismissButton)
         return
     }
     Dialog(onDismissRequest={if(!busy)onDismissRequest()},properties=DialogProperties(
@@ -1855,7 +1855,7 @@ private fun FinanceConflictDialog(review:FinanceConflictReview,today:LocalDate,a
     var chosen by remember{mutableStateOf<String?>(null)}
     var confirm by remember(chosen){mutableStateOf(false)}
     val selection=review.options.firstOrNull{it.op.opId==chosen}
-    AlertDialog(onDismissRequest=dismiss,title={Text(stringResource(R.string.carluz_fin_conflict_choose))},text={
+    com.wa.beastclient.ui.components.CajuzExpandedDialog(scrollBody = false,dismissEnabled = !busy, onDismissRequest=dismiss,title={Text(stringResource(R.string.carluz_fin_conflict_choose))},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(stringResource(R.string.carluz_fin_conflict_history))
             review.options.forEachIndexed{index,v->

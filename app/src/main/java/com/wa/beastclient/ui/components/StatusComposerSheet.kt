@@ -1,5 +1,9 @@
 package com.wa.beastclient.ui.components
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.verticalScroll
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -102,7 +106,6 @@ fun StatusComposerSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var mode by remember(initialMode) { mutableStateOf(initialMode) }
     var textBody by remember { mutableStateOf("") }
@@ -148,15 +151,11 @@ fun StatusComposerSheet(
 
     val noWaFallbackText = stringResource(R.string.status_composer_no_wa_fallback)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color(0xFF141D22),
-        contentColor = Color.White
-    ) {
+    CajuzExpandedSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF141D22), contentColor = Color.White) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 18.dp),

@@ -122,12 +122,8 @@ fun DiagnosticsLogsDialog(
         }
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
         containerColor = colors.elevatedBar,
         title = {
             Row(

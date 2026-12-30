@@ -99,18 +99,13 @@ fun PerChatQuickControlsSheet(
     onDismiss: () -> Unit
 ) {
     val colors = LocalWaColors.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var sendRead by remember(effectivePrivacy) { mutableStateOf(effectivePrivacy?.sendReadReceipts ?: false) }
     var sendPlayed by remember(effectivePrivacy) { mutableStateOf(effectivePrivacy?.sendPlayedReceipts ?: false) }
     var sendTyping by remember(effectivePrivacy) { mutableStateOf(effectivePrivacy?.sendChatPresence ?: false) }
 
     val displayName = chat?.name?.ifBlank { chatJid.substringBefore("@") } ?: chatJid.substringBefore("@")
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.elevatedBar
-    ) {
+    CajuzExpandedSheet(onDismissRequest = onDismiss, containerColor = colors.elevatedBar) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

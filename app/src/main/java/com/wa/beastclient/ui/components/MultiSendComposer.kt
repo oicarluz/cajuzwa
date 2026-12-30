@@ -70,7 +70,7 @@ fun MultiSendComposerDialog(
         return
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         titleContentColor = colors.textPrimary,

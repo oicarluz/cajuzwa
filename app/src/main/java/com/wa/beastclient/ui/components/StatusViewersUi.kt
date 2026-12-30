@@ -78,7 +78,7 @@ internal fun StatusViewersSheet(
     val colors = LocalWaColors.current
     val use24Hour = LocalWuppUse24Hour.current
     val showSeconds = LocalWuppShowSeconds.current
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.elevatedBar) {
+    CajuzExpandedSheet(onDismissRequest = onDismiss, containerColor = colors.elevatedBar) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -115,7 +115,7 @@ internal fun StatusViewersSheet(
                         .padding(vertical = 28.dp, horizontal = 8.dp)
                 )
             } else {
-                LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                LazyColumn(modifier = Modifier.weight(1f)) {
                     items(viewers, key = { it.jid }) { viewer ->
                         val identity = identityFor(viewer)
                         Row(

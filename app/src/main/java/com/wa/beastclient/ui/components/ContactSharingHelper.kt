@@ -281,7 +281,7 @@ fun SendContactPreviewDialog(
         mutableStateOf(contact.phoneNumber)
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         title = {

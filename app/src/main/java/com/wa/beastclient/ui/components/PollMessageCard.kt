@@ -251,7 +251,7 @@ fun PollMessageCard(
     }
 
     if (showVotes) {
-        AlertDialog(
+        CajuzExpandedDialog(scrollBody = false, 
             onDismissRequest = { showVotes = false },
             containerColor = colors.elevatedBar,
             title = {

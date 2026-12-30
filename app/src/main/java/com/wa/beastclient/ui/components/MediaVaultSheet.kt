@@ -744,7 +744,7 @@ fun MediaVaultSheet(
     }
 
     if (showCreateFolderDialog) {
-        AlertDialog(
+        CajuzExpandedDialog(
             onDismissRequest = { showCreateFolderDialog = false },
             containerColor = colors.elevatedBar,
             title = { Text(stringResource(R.string.ui_media_vault_create_vault_folder), color = colors.textPrimary, fontWeight = FontWeight.Bold) },
@@ -784,7 +784,7 @@ fun MediaVaultSheet(
                 BitmapFactory.decodeFile(item.file.absolutePath)?.asImageBitmap()
             }
         }
-        AlertDialog(
+        CajuzExpandedDialog(
             onDismissRequest = { previewMediaItem = null },
             containerColor = colors.elevatedBar,
             title = { Text(item.title, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = WuppTextSize.Title) },

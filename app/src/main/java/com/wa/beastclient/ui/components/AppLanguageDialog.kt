@@ -50,7 +50,7 @@ fun AppLanguageDialog(
         LocaleHelper.LANG_AR to stringResource(R.string.language_arabic)
     )
 
-    AlertDialog(
+    CajuzExpandedDialog(scrollBody = false, 
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         titleContentColor = colors.textPrimary,

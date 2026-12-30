@@ -419,7 +419,7 @@ internal fun CajuzCalendarEventDialog(event: CajuzCalendarEvent, sourceTint: Col
     val colors = LocalWaColors.current
     val defaultCalendar = stringResource(R.string.cajuz_ical_legacy_name)
     val dateLabel = agendaEventScheduleLabel(event, null, stringResource(R.string.cajuz_ical_all_day))
-    AlertDialog(
+    com.wa.beastclient.ui.components.CajuzExpandedDialog(scrollBody = false, 
         onDismissRequest = onClose,
         containerColor = colors.elevatedBar,
         title = { Text(event.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) }) },

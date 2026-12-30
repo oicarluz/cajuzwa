@@ -71,10 +71,7 @@ fun CallingSetupDialog(
     onDismiss: () -> Unit,
     onCallViaOfficialApp: (() -> Unit)? = null
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    com.wa.beastclient.ui.components.CajuzExpandedSheet(onDismissRequest = onDismiss) {
         CallingSetupCard(
             ownJid = ownJid,
             stealth = stealth,
@@ -489,10 +486,7 @@ fun OfficialWhatsAppCoexistenceDialog(
     onDismiss: () -> Unit
 ) {
     val colors = LocalWaColors.current
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    com.wa.beastclient.ui.components.CajuzExpandedSheet(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(WuppRadius.XLarge),
             color = colors.elevatedBar,

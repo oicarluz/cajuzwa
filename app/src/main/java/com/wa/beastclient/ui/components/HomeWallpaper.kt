@@ -97,7 +97,7 @@ fun HomeWallpaperDialog(
     }
     val hasWallpaper = currentUri.startsWith("file:")
     val sliderColors = SliderDefaults.colors(thumbColor = colors.accentGreen, activeTrackColor = colors.accentGreen)
-    AlertDialog(
+    CajuzExpandedDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         titleContentColor = colors.textPrimary,

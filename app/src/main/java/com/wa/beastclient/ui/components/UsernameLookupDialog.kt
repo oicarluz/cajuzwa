@@ -81,7 +81,7 @@ fun UsernameLookupDialog(
         }
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         title = { Text(stringResource(R.string.username_find_title), color = colors.textPrimary, fontWeight = FontWeight.Bold) },

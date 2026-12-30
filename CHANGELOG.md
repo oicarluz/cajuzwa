@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.156] - 2026-12-30
+
+- Use the same expanded bottom-panel presentation as Message History for profile settings sections, substantive pop-up editors, and viewers; preserve the underlying screen, scrollable forms, keyboard clearance and explicit actions.
+- Keep true full-screen experiences, short contextual actions, confirmation dialogs, authentication, and native date/time pickers distinct.
+
 ## [0.1.155] - 2026-12-30
 
 - Manage one shared Kanban stage catalog for all workspaces; preserve existing task and column identities, protect occupied stages, and inherit the stages in new workspaces.

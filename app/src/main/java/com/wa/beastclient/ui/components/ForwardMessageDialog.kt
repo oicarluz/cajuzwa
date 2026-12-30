@@ -96,7 +96,7 @@ fun ForwardMessageDialog(
         filterForwardTargetChats(allChats, announceLockedGroups, searchQuery)
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(scrollBody = false, 
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         title = {
@@ -163,7 +163,7 @@ fun ForwardMessageDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 320.dp),
+                            .weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         items(filteredChats, key = { it.jid }) { chat ->

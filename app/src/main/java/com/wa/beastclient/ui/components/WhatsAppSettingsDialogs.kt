@@ -198,7 +198,7 @@ fun ProfileEditorDialog(
         listOf(appString(R.string.whats_app_settings_available), appString(R.string.whats_app_settings_busy), appString(R.string.whats_app_settings_at_work), appString(R.string.whats_app_settings_in_a_meeting), appString(R.string.whats_app_settings_urgent_calls_only))
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(scrollBody = false, dismissEnabled = !saving, 
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         titleContentColor = colors.textPrimary,
@@ -351,7 +351,7 @@ fun WhatsAppAccountPrivacyDialog(
             }
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(scrollBody = false, 
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         titleContentColor = colors.textPrimary,
@@ -509,7 +509,7 @@ fun WhatsAppAccountPrivacyDialog(
             "groupadd" -> state.groupAdd
             else -> "contacts"
         }
-        AlertDialog(
+        CajuzExpandedDialog(
             onDismissRequest = { editingCategory = null },
             containerColor = colors.elevatedBar,
             title = { Text(label, color = colors.textPrimary, fontWeight = FontWeight.Bold) },
@@ -550,7 +550,7 @@ fun WhatsAppAccountPrivacyDialog(
 
     if (editingTimer) {
         val timers = listOf(0, 86_400, 604_800, 7_776_000)
-        AlertDialog(
+        CajuzExpandedDialog(
             onDismissRequest = { editingTimer = false },
             containerColor = colors.elevatedBar,
             title = { Text(stringResource(R.string.ui_whats_app_settings_default_message_timer), color = colors.textPrimary, fontWeight = FontWeight.Bold) },
@@ -654,7 +654,7 @@ fun BlockedContactsDialog(
 
     LaunchedEffect(Unit) { refresh() }
 
-    AlertDialog(
+    CajuzExpandedDialog(scrollBody = false, 
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         title = { Text(appString(R.string.whats_app_settings_blocked_contacts, blockedList.size), color = colors.textPrimary, fontWeight = FontWeight.Bold) },
@@ -767,7 +767,7 @@ fun BlockedContactsDialog(
         val candidates = remember(dmCandidates, blockedJids) {
             dmCandidates.filter { !it.isGroup && !it.jid.endsWith("@newsletter") && it.jid !in blockedJids }
         }
-        AlertDialog(
+        CajuzExpandedDialog(scrollBody = false, 
             onDismissRequest = { showAddPicker = false },
             containerColor = colors.elevatedBar,
             title = { Text(stringResource(R.string.ui_whats_app_settings_select_contact_to_block), color = colors.textPrimary, fontWeight = FontWeight.Bold) },
@@ -882,7 +882,7 @@ fun StorageUsageDialog(
         return
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         title = { Text(stringResource(R.string.ui_whats_app_settings_storage_cache), color = colors.textPrimary, fontWeight = FontWeight.Bold) },
@@ -1035,7 +1035,7 @@ fun ChatFontSizeDialog(
         1.0f to appString(R.string.whats_app_settings_medium_default),
         1.15f to appString(R.string.whats_app_settings_large)
     )
-    AlertDialog(
+    CajuzExpandedDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         title = { Text(stringResource(R.string.settings_font_size_title), color = colors.textPrimary, fontWeight = FontWeight.Bold) },
@@ -1078,7 +1078,7 @@ fun ChatFontSizeDialog(
 @Composable
 fun CompanionScopeInfoDialog(onDismiss: () -> Unit) {
     val colors = LocalWaColors.current
-    AlertDialog(
+    CajuzExpandedDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         icon = { Icon(Icons.Rounded.Info, null, tint = colors.accentGreen) },

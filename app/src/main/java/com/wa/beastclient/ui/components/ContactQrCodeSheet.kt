@@ -1,5 +1,9 @@
 package com.wa.beastclient.ui.components
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.verticalScroll
+
 import com.wa.beastclient.core.i18n.appString
 
 import android.Manifest
@@ -365,13 +369,11 @@ fun ContactQrCodeSheet(
     val displayTitle = ownName.trim().ifBlank { appString(R.string.contact_qr_code_my_wupp_contact) }
     val displayDigits = remember(ownPhone, ownJid) { extractDialablePhoneDigits(ownPhone, ownJid) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = sheetBg
-    ) {
+    CajuzExpandedSheet(onDismissRequest = onDismiss, containerColor = sheetBg) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

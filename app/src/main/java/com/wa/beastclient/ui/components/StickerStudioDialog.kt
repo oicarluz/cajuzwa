@@ -507,15 +507,9 @@ fun StickerStudioDialog(
         android.graphics.Color.parseColor("#FFA855F7")
     )
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    CajuzExpandedSheet(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .padding(vertical = 16.dp),
-            shape = RoundedCornerShape(WuppRadius.XXLarge),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             color = colors.elevatedBar
         ) {
             Column(

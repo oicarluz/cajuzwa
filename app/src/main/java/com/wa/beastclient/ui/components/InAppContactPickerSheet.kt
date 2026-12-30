@@ -231,10 +231,9 @@ fun InAppContactPickerSheet(
         }
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(scrollBody = false, showClose = false, 
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
-        shape = RoundedCornerShape(WuppRadius.XLarge),
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -343,7 +342,7 @@ fun InAppContactPickerSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 340.dp)
+                        .weight(1f)
                 ) {
                     if (filteredContacts.isEmpty() && !isLoading) {
                         item {

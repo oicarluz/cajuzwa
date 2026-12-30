@@ -4981,7 +4981,7 @@ fun ChatScreen(
             favoriteKeys = favoriteStickerKeys
         )
 
-        AlertDialog(
+        com.wa.beastclient.ui.components.CajuzExpandedDialog(
             onDismissRequest = { activeStickerActionMsg = null },
             title = {
                 Text(
@@ -5266,10 +5266,7 @@ fun ChatScreen(
     announcementThreadTarget?.let { root ->
         val replies = announcementReplies[root.id].orEmpty().sortedBy { it.timestamp }
         val threadUse24h = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
-        ModalBottomSheet(
-            onDismissRequest = { announcementThreadTarget = null },
-            containerColor = if (colors.isDark) Color(0xFF121518) else colors.elevatedBar
-        ) {
+        com.wa.beastclient.ui.components.CajuzExpandedSheet(onDismissRequest = { announcementThreadTarget = null }, containerColor = if (colors.isDark) Color(0xFF121518) else colors.elevatedBar) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -5296,7 +5293,7 @@ fun ChatScreen(
                         .padding(10.dp)
                 )
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(replies.size, key = { replies[it].id }) { i ->
@@ -5448,11 +5445,7 @@ fun ChatScreen(
 
         // The reactor list loads a moment after the sheet opens, so a half-open first stop
         // would leave it cut off. Open straight to full content height, like WhatsApp.
-        ModalBottomSheet(
-            onDismissRequest = { reactionDetailsTarget = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = sheetBg
-        ) {
+        com.wa.beastclient.ui.components.CajuzExpandedSheet(onDismissRequest = { reactionDetailsTarget = null }, containerColor = sheetBg) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -5583,7 +5576,7 @@ fun ChatScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 320.dp)
+                            .weight(1f)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -5694,11 +5687,7 @@ fun ChatScreen(
     // Unlimited Edit History Bottom Sheet
     editHistoryTarget?.let { target ->
         val edits by viewModel.observeEdits(target.id).collectAsStateWithLifecycle(initialValue = emptyList())
-        ModalBottomSheet(
-            onDismissRequest = { editHistoryTarget = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = colors.elevatedBar
-        ) {
+        com.wa.beastclient.ui.components.CajuzExpandedSheet(onDismissRequest = { editHistoryTarget = null }, containerColor = colors.elevatedBar) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -5812,7 +5801,7 @@ fun ChatScreen(
     // Edit Message Text Dialog
     editMessageDialogTarget?.let { target ->
         var newBody by remember(target.id) { mutableStateOf(target.body) }
-        AlertDialog(
+        com.wa.beastclient.ui.components.CajuzExpandedDialog(
             onDismissRequest = { editMessageDialogTarget = null },
             containerColor = colors.elevatedBar,
             title = { Text(stringResource(R.string.ui_chat_edit_message), color = colors.textPrimary) },
@@ -5959,7 +5948,7 @@ fun ChatScreen(
             )
             "$date · $clock"
         }
-        AlertDialog(
+        com.wa.beastclient.ui.components.CajuzExpandedDialog(
             onDismissRequest = { callInfoDialogTarget = null },
             containerColor = colors.elevatedBar,
             title = { Text(title, color = colors.textPrimary, fontWeight = FontWeight.Bold) },

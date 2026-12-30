@@ -147,7 +147,7 @@ fun GitHubFeedbackDialog(
         return if (includeDiagnostics) "$core\n\n$diagnosticsBlock" else core
     }
 
-    AlertDialog(
+    CajuzExpandedDialog(scrollBody = false, 
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         title = {

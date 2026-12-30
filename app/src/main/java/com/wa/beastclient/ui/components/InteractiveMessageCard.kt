@@ -600,7 +600,7 @@ private fun InteractiveCarousel(
 @Composable
 private fun InteractiveListDialog(list: InteractiveOptionList, onOpenOfficial: () -> Unit, onDismiss: () -> Unit) {
     val colors = LocalWaColors.current
-    AlertDialog(
+    CajuzExpandedDialog(scrollBody = false, 
         onDismissRequest = onDismiss,
         title = {
             Text(

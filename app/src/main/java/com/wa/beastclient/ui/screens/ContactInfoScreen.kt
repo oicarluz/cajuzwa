@@ -1922,7 +1922,7 @@ fun ContactInfoScreen(
 
     // Media visibility dialog
     if (showMediaVisibilityDialog) {
-        AlertDialog(
+        com.wa.beastclient.ui.components.CajuzExpandedDialog(
             onDismissRequest = { showMediaVisibilityDialog = false },
             title = {
                 Text(

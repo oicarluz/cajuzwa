@@ -533,7 +533,7 @@ internal fun GoogleDrivePane(
             dismissButton = { TextButton(onClick = { deletion = null }, enabled = !busy) { Text(stringResource(R.string.common_cancel)) } })
     }
     conflict?.let { versions ->
-        AlertDialog(onDismissRequest = { conflict = null },
+        com.wa.beastclient.ui.components.CajuzExpandedDialog(scrollBody = false, onDismissRequest = { conflict = null },
             title = { Text(stringResource(R.string.carluz_drive_conflict)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -568,6 +568,6 @@ private fun CajuzDriveEditor(
     shape: androidx.compose.ui.graphics.Shape, containerColor: androidx.compose.ui.graphics.Color,
 ) {
     if (note) CajuzFullNoteEditor(onDismissRequest, title, text, confirmButton, dismissButton, containerColor)
-    else AlertDialog(onDismissRequest = onDismissRequest, title = title, text = text,
-        confirmButton = confirmButton, dismissButton = dismissButton, shape = shape, containerColor = containerColor)
+    else com.wa.beastclient.ui.components.CajuzExpandedDialog(scrollBody = false, onDismissRequest = onDismissRequest, title = title, text = text,
+        confirmButton = confirmButton, dismissButton = dismissButton, containerColor = containerColor)
 }
