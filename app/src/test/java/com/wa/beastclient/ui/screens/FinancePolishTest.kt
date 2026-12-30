@@ -139,7 +139,11 @@ class FinancePolishTest(private val dark:Boolean) {
         summary.assertIsDisplayed().assertIsSelected()
         ui.onNodeWithText(amount(cash.currentBankBalance)).assertIsDisplayed()
         ui.onNodeWithText(amount(cash.income)).assertIsDisplayed()
-        ui.onNodeWithText(amount(cash.expense)).assertIsDisplayed()
+        // The same total appears in the cash summary and category chart by design.
+        val expenseTotals=ui.onAllNodesWithText(amount(cash.expense))
+        expenseTotals.assertCountEquals(2)
+        expenseTotals[0].assertIsDisplayed()
+        expenseTotals[1].assertIsDisplayed()
         val active=ui.onNodeWithTag("finance-overview-segment-0").fetchSemanticsNode().boundsInRoot
         val inactive=ui.onNodeWithTag("finance-overview-segment-1").fetchSemanticsNode().boundsInRoot
         assertTrue(active.width>inactive.width)
