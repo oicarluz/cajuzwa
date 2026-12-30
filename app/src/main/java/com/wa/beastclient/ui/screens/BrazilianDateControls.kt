@@ -1,18 +1,18 @@
 package com.wa.beastclient.ui.screens
 
-import android.app.DatePickerDialog
-import android.content.res.Configuration
-import android.view.ContextThemeWrapper
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import com.wa.beastclient.R
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -32,20 +32,59 @@ internal fun brazilianLocalDateTimeLabel(dateTime: String): String = runCatching
 internal fun brazilianPeriodLabel(start: String, end: String): String =
     listOf(start, end).filter { it.isNotBlank() }.distinct().joinToString(" – ", transform = ::brazilianDateLabel)
 
+/** Shared Gregorian date picker used by Agenda and Finance; date-only conversion stays in UTC. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BrazilianDateButton(value: String, label: Int, enabled: Boolean, onDate: (String) -> Unit, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    OutlinedButton(modifier = modifier.heightIn(min = 48.dp), enabled = enabled, onClick = {
-        val date = runCatching { LocalDate.parse(value) }.getOrElse { LocalDate.now() }
-        val pickerContext = ContextThemeWrapper(context, context.theme).apply {
-            applyOverrideConfiguration(Configuration(context.resources.configuration).apply { setLocale(brazilDateLocale) })
-        }
-        DatePickerDialog(pickerContext, { _, year, month, day -> onDate(LocalDate.of(year, month + 1, day).toString()) },
-            date.year, date.monthValue - 1, date.dayOfMonth).show()
-    }) {
-        Icon(Icons.Rounded.DateRange, null, Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(value.takeIf(String::isNotBlank)?.let(::brazilianDateLabel) ?: stringResource(label))
+internal fun CajuzMaterialDateDialog(
+    initial: LocalDate,
+    title: String,
+    onDismiss: () -> Unit,
+    onDate: (LocalDate) -> Unit,
+    enabled: Boolean = true,
+    pickerModifier: Modifier = Modifier,
+) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = agendaPickerMillis(initial))
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                enabled = enabled && state.selectedDateMillis != null,
+                onClick = {
+                    val chosen = agendaPickerDate(requireNotNull(state.selectedDateMillis))
+                    onDate(chosen)
+                    onDismiss()
+                },
+            ) { Text(stringResource(R.string.carluz_google_event_save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.carluz_google_event_cancel)) }
+        },
+    ) {
+        DatePicker(state = state, modifier = pickerModifier,
+            title = { Text(title, Modifier.padding(start = 24.dp, top = 16.dp)) })
     }
 }
 
+@Composable
+internal fun BrazilianDateButton(value: String, label: Int, enabled: Boolean, onDate: (String) -> Unit, modifier: Modifier = Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val labelText = stringResource(label)
+    FilledTonalButton(
+        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = labelText },
+        enabled = enabled,
+        onClick = { open = true },
+    ) {
+        Icon(Icons.Rounded.DateRange, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(value.takeIf(String::isNotBlank)?.let(::brazilianDateLabel) ?: labelText)
+    }
+    if (open) {
+        CajuzMaterialDateDialog(
+            initial = runCatching { LocalDate.parse(value) }.getOrElse { LocalDate.now() },
+            title = labelText,
+            onDismiss = { open = false },
+            onDate = { onDate(it.toString()) },
+            enabled = enabled,
+        )
+    }
+}

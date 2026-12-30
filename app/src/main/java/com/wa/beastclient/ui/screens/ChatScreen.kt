@@ -397,9 +397,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.sin
@@ -5973,8 +5971,13 @@ fun ChatScreen(
                 else -> "No answer"
             }
         } ?: "No answer"
-        val formattedTime = remember(callMsg.timestamp) {
-            SimpleDateFormat("MMM d, yyyy · h:mm:ss a", Locale.getDefault()).format(Date(callMsg.timestamp))
+        val timestampLocale = Locale.getDefault()
+        val formattedTime = remember(callMsg.timestamp, use24Hour, timestampLocale) {
+            val date = com.wa.beastclient.core.i18n.DateFormatCache.formatChatShortDate(callMsg.timestamp, timestampLocale)
+            val clock = com.wa.beastclient.core.i18n.DateFormatCache.formatChatClock(
+                callMsg.timestamp, includeSeconds = true, use24Hour = use24Hour, locale = timestampLocale
+            )
+            "$date · $clock"
         }
         AlertDialog(
             onDismissRequest = { callInfoDialogTarget = null },
@@ -8333,7 +8336,7 @@ private fun formatChatDateHeader(timestamp: Long): String {
             target.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR) -> appString(R.string.chat_today)
         target.get(Calendar.YEAR) == yesterday.get(Calendar.YEAR) &&
             target.get(Calendar.DAY_OF_YEAR) == yesterday.get(Calendar.DAY_OF_YEAR) -> appString(R.string.chat_yesterday)
-        else -> com.wa.beastclient.core.i18n.DateFormatCache.format("MMMM d, yyyy", timestamp)
+        else -> com.wa.beastclient.core.i18n.DateFormatCache.formatChatLongDate(timestamp)
     }
 }
 

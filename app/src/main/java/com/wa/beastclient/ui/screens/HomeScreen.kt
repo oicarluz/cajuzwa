@@ -9486,8 +9486,9 @@ fun formatFullDateTime(
     use24Hour: Boolean = StealthMatrixManager.defaultUse24Hour()
 ): String {
     if (epochMs <= 0L) return ""
-    val pattern = if (use24Hour) "MMM d · HH:mm" else "MMM d · h:mm a"
-    return com.wa.beastclient.core.i18n.DateFormatCache.format(pattern, epochMs)
+    val date = com.wa.beastclient.core.i18n.DateFormatCache.formatChatDayMonth(epochMs)
+    val clock = formatMessageClock(epochMs, includeSeconds = false, use24Hour = use24Hour)
+    return "$date · $clock"
 }
 
 internal enum class TopBarStatusTone {

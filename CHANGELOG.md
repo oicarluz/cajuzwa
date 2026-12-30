@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.150] - 2026-12-30
+
+- Harmonize workspace search, selectors, and forms using expressive Material 3 surfaces.
+- Refine Finance entry and summary, Kanban workspace, and Calendar day/event presentation.
+- Standardize Brazilian conversation date and time presentation.
+
 ## [0.1.149] - 2026-12-30
 
 - Use the full-screen note-style editor for Google Calendar events.

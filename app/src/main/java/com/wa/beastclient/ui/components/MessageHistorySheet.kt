@@ -77,9 +77,6 @@ import com.wa.beastclient.ui.theme.LocalWuppUse24Hour
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import com.wa.beastclient.ui.theme.WuppTextSize
 import com.wa.beastclient.ui.theme.WuppRadius
 import androidx.compose.ui.res.stringResource
@@ -139,13 +136,9 @@ internal fun buildMessageHistoryEntries(
 
 private fun formatHistoryTimestamp(epochMs: Long, includeSeconds: Boolean, use24Hour: Boolean): String {
     if (epochMs <= 0L) return ""
-    val pattern = when {
-        use24Hour && includeSeconds -> "MMM d, HH:mm:ss"
-        use24Hour -> "MMM d, HH:mm"
-        includeSeconds -> "MMM d, h:mm:ss a"
-        else -> "MMM d, h:mm a"
-    }
-    return com.wa.beastclient.core.i18n.DateFormatCache.format(pattern, epochMs)
+    val date = com.wa.beastclient.core.i18n.DateFormatCache.formatChatDayMonth(epochMs)
+    val clock = formatMessageClock(epochMs, includeSeconds = includeSeconds, use24Hour = use24Hour)
+    return "$date · $clock"
 }
 
 /**

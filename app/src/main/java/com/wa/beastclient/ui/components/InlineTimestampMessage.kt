@@ -68,7 +68,6 @@ import com.wa.beastclient.ui.theme.LocalWuppEmojiFontFamily
 import com.wa.beastclient.domain.stealth.ChatTextDirection
 import com.wa.beastclient.ui.theme.LocalWuppShowSeconds
 import com.wa.beastclient.ui.theme.LocalWuppUse24Hour
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
@@ -595,14 +594,7 @@ fun formatMessageClock(
     includeSeconds: Boolean = com.wa.beastclient.domain.stealth.StealthMatrixManager.config.value.showSecondsInTimestamps,
     use24Hour: Boolean = com.wa.beastclient.domain.stealth.StealthMatrixManager.defaultUse24Hour()
 ): String {
-    if (epochMs <= 0L) return ""
-    val pattern = when {
-        use24Hour && includeSeconds -> "HH:mm:ss"
-        use24Hour -> "HH:mm"
-        includeSeconds -> "h:mm:ss a"
-        else -> "h:mm a"
-    }
-    return com.wa.beastclient.core.i18n.DateFormatCache.format(pattern, epochMs)
+    return com.wa.beastclient.core.i18n.DateFormatCache.formatChatClock(epochMs, includeSeconds, use24Hour)
 }
 
 /**
@@ -634,12 +626,7 @@ fun formatChatListTime(
         days == 0 -> formatMessageClock(epochMs, includeSeconds = includeSeconds, use24Hour = use24Hour)
         days == 1 -> com.wa.beastclient.core.i18n.appString(R.string.chat_yesterday)
         days < 7 -> com.wa.beastclient.core.i18n.DateFormatCache.format("EEEE", epochMs)
-        else -> {
-            val locale = Locale.getDefault()
-            val pattern = (java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT, locale) as? java.text.SimpleDateFormat)
-                ?.toPattern() ?: "d/M/yy"
-            com.wa.beastclient.core.i18n.DateFormatCache.format(pattern, epochMs, locale)
-        }
+        else -> com.wa.beastclient.core.i18n.DateFormatCache.formatChatShortDate(epochMs)
     }
 }
 

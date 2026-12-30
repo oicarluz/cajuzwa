@@ -349,19 +349,19 @@ internal fun GoogleCalendarEditor(
         val isStart = selection.startsWith("start")
         val label = stringResource(if (isStart) R.string.carluz_google_event_start else R.string.carluz_google_event_end)
         if (selection.endsWith("date")) {
-            val state = rememberDatePickerState(initialSelectedDateMillis = agendaPickerMillis(if (isStart) schedule.startDate else schedule.endDate))
-            DatePickerDialog(onDismissRequest = { picker = null },
-                confirmButton = { TextButton(enabled = state.selectedDateMillis != null && canEdit, onClick = {
-                    val newDay = agendaPickerDate(requireNotNull(state.selectedDateMillis))
+            CajuzMaterialDateDialog(
+                initial = if (isStart) schedule.startDate else schedule.endDate,
+                title = label,
+                enabled = canEdit,
+                pickerModifier = Modifier.testTag("agenda-event-date-picker"),
+                onDismiss = { picker = null },
+                onDate = { newDay ->
                     if (isStart) {
                         startDate = newDay.toString()
                         if (newDay > schedule.endDate) endDate = startDate
                     } else endDate = newDay.toString()
-                    picker = null
-                }) { Text(stringResource(R.string.carluz_google_event_save)) } },
-                dismissButton = { TextButton(onClick = { picker = null }) { Text(stringResource(R.string.carluz_google_event_cancel)) } }) {
-                DatePicker(state = state, modifier = Modifier.testTag("agenda-event-date-picker"), title = { Text(label, Modifier.padding(start = 24.dp, top = 16.dp)) })
-            }
+                }
+            )
         } else {
             val time = if (isStart) schedule.startTime else schedule.endTime
             val state = rememberTimePickerState(initialHour = time.hour, initialMinute = time.minute, is24Hour = true)

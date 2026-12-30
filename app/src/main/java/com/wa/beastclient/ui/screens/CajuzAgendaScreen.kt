@@ -5,10 +5,11 @@ import com.wa.beastclient.ui.components.cajuzFabInset
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,9 +29,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -178,7 +181,6 @@ private fun CajuzAgendaContent(
     var googleEvents by remember { mutableStateOf<List<CajuzCalendarEvent>>(emptyList()) }
     var googleWritable by remember(accountScope, accountGeneration) { mutableStateOf(false) }
     var creatingEvent by remember(accountScope, accountGeneration) { mutableStateOf(false) }
-    val defaultCalendar = stringResource(R.string.cajuz_ical_legacy_name)
     val entries = remember(googleEvents) {
         googleEvents.sortedWith(compareBy({ it.start }, { it.title }, { it.calendarId }, { it.id }))
     }
@@ -192,13 +194,6 @@ private fun CajuzAgendaContent(
             AgendaSection.CALENDAR -> entries.filter { it.occursOn(selectedDay) }
             AgendaSection.TASKS -> emptyList()
         }
-    }
-    val dayFormat = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
-    val timeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
-    @Composable fun eventDate(event: CajuzCalendarEvent): String {
-        val day = dayFormat.format(event.start)
-        return stringResource(R.string.cajuz_agenda_date_time, day,
-            if (event.allDay) stringResource(R.string.cajuz_ical_all_day) else timeFormat.format(event.start))
     }
 
     val leftToRight = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -217,30 +212,9 @@ private fun CajuzAgendaContent(
     val bodyMotion = homeSectionSlideModifier(
         sectionSlide, AgendaSectionSlide::direction, ready = true, enabled = isActive && !reducedMotion,
     ) { finished -> if (sectionSlide === finished) sectionSlide = null }
-    val strip = rememberLazyListState()
-    LaunchedEffect(section, reducedMotion) {
-        val layout = strip.layoutInfo
-        val selected = layout.visibleItemsInfo.firstOrNull { it.index == section.ordinal }
-        if (selected == null || selected.offset < layout.viewportStartOffset ||
-            selected.offset + selected.size > layout.viewportEndOffset) {
-            if (reducedMotion) strip.scrollToItem(section.ordinal) else strip.animateScrollToItem(section.ordinal)
-        }
-    }
     Column(Modifier.fillMaxSize()) {
-        LazyRow(
-            state = strip,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("cajuz-agenda-section-strip").selectableGroup(),
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items(AgendaSection.entries, key = { it.name }) { tab ->
-                val label = when (tab) {
-                    AgendaSection.CALENDAR -> R.string.cajuz_ical_calendar
-                    AgendaSection.TASKS -> R.string.cajuz_kanban
-                }
-                AgendaChip(stringResource(label), section == tab, reducedMotion) { selectSection(tab) }
-            }
+        AgendaSectionStrip(section == AgendaSection.CALENDAR, reducedMotion) { calendar ->
+            selectSection(if (calendar) AgendaSection.CALENDAR else AgendaSection.TASKS)
         }
         if (accountScope.isNotBlank()) {
             GoogleCalendarControl(accountScope, today, selectedDay, zone, refresh.nonce,
@@ -289,7 +263,7 @@ private fun CajuzAgendaContent(
                                 Text(nextToday.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) },
                                     modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     color = colors.textPrimary, fontWeight = FontWeight.Medium)
-                                Text(timeFormat.format(nextToday.start), color = colors.textSecondary, fontSize = WuppTextSize.BodySmall)
+                                Text(agendaTimeLabel(nextToday.start.toLocalTime()), color = colors.textSecondary, fontSize = WuppTextSize.BodySmall)
                             }
                         }
                     }
@@ -302,7 +276,7 @@ private fun CajuzAgendaContent(
                         browsingDay = day.takeUnless { it == today }?.toString()
                     })
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(dayFormat.format(selectedDay), Modifier.weight(1f).padding(top = 8.dp),
+                        Text(brazilianDateLabel(selectedDay.toString()), Modifier.weight(1f).padding(top = 8.dp),
                             color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
                         if (selectedDay != today) TextButton(
                             onClick = { browsingDay = null },
@@ -314,20 +288,8 @@ private fun CajuzAgendaContent(
                     Text(stringResource(R.string.cajuz_agenda_empty), color = colors.textSecondary)
                 }
                 items(visible, key = { agendaEventKey(it) }) { event ->
-                    Card(modifier = Modifier.fillMaxWidth(), onClick = { detail = event }) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(event.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) }, fontWeight = FontWeight.SemiBold)
-                            Text(eventDate(event), color = colors.textSecondary)
-                            if (sourceTints.size > 1) Row(verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                CalendarDot(sourceTints[event.calendarId] ?: colors.accentGreen)
-                                Text(event.calendarName.ifBlank { defaultCalendar }, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis, color = colors.textSecondary)
-                            }
-                            if (event.location.isNotBlank()) Text(event.location, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = colors.textSecondary)
-                        }
-                    }
+                    AgendaEventCard(event, selectedDay, sourceTints[event.calendarId] ?: colors.accentGreen,
+                        showCalendar = sourceTints.size > 1, onClick = { detail = event })
                 }
             }
             }
@@ -345,15 +307,112 @@ private fun CajuzAgendaContent(
     }
 }
 
+/** Same segmented navigation as Conversas; scrolling preserves large-font touch targets. */
+@Composable
+internal fun AgendaSectionStrip(calendarSelected: Boolean, reducedMotion: Boolean, onSelectCalendar: (Boolean) -> Unit) {
+    val strip = rememberLazyListState()
+    val selectedIndex = if (calendarSelected) 0 else 1
+    LaunchedEffect(selectedIndex, reducedMotion) {
+        val layout = strip.layoutInfo
+        val selected = layout.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
+        if (selected == null || selected.offset < layout.viewportStartOffset ||
+            selected.offset + selected.size > layout.viewportEndOffset) {
+            if (reducedMotion) strip.scrollToItem(selectedIndex) else strip.animateScrollToItem(selectedIndex)
+        }
+    }
+    LazyRow(
+        state = strip,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+            .testTag("cajuz-agenda-section-strip").selectableGroup(),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(listOf(true, false)) { calendar ->
+            val selected = calendar == calendarSelected
+            CajuzConversationSegment(
+                title = stringResource(if (calendar) R.string.cajuz_ical_calendar else R.string.cajuz_kanban),
+                selected = selected,
+                first = calendar,
+                last = !calendar,
+                reducedMotion = reducedMotion,
+                modifier = Modifier.selectable(selected, role = Role.Tab, onClick = { onSelectCalendar(calendar) }),
+            )
+        }
+    }
+}
+
+/**
+ * Hide the date only when the selected-day header already supplies it. Google all-day
+ * end boundaries are exclusive; the human-readable range uses the inclusive final day.
+ * No calendar records or timestamps are modified by this formatting.
+ */
+internal fun agendaEventScheduleLabel(event: CajuzCalendarEvent, selectedDay: LocalDate?, allDayLabel: String): String {
+    val startDay = event.start.toLocalDate()
+    val end = event.end?.takeIf { it > event.start }
+    if (event.allDay) {
+        val finalDay = end?.minusDays(1)?.toLocalDate()?.coerceAtLeast(startDay) ?: startDay
+        val period = when {
+            finalDay > startDay -> brazilianPeriodLabel(startDay.toString(), finalDay.toString())
+            selectedDay != startDay -> brazilianDateLabel(startDay.toString())
+            else -> ""
+        }
+        return listOf(period, allDayLabel).filter { it.isNotBlank() }.joinToString(" · ")
+    }
+    val sameDay = end == null || end.toLocalDate() == startDay
+    val startLabel = if (selectedDay == startDay && sameDay)
+        agendaTimeLabel(event.start.toLocalTime())
+    else brazilianLocalDateTimeLabel(event.start.toString())
+    val endLabel = end?.let {
+        if (sameDay) agendaTimeLabel(it.toLocalTime()) else brazilianLocalDateTimeLabel(it.toString())
+    }
+    return listOfNotNull(startLabel, endLabel).joinToString(" – ")
+}
+
+/** Compact summary with naturally wrapping metadata rather than an extra line per field. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AgendaEventCard(
+    event: CajuzCalendarEvent, selectedDay: LocalDate, tint: Color, showCalendar: Boolean, onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val dateLabel = agendaEventScheduleLabel(event, selectedDay, stringResource(R.string.cajuz_ical_all_day))
+    Card(
+        onClick = onClick, shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("cajuz-agenda-event-${event.id}"),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(event.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) },
+                fontSize = WuppTextSize.BodyLarge, fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(dateLabel, color = scheme.onSurfaceVariant, fontSize = WuppTextSize.BodySmall)
+                if (showCalendar) Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    CalendarDot(tint, size = 6.dp)
+                    Text(event.calendarName.ifBlank { stringResource(R.string.cajuz_ical_legacy_name) },
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = scheme.onSurfaceVariant, fontSize = WuppTextSize.BodySmall)
+                }
+                if (event.location.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Icons.Rounded.LocationOn, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                    Text(event.location, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = scheme.onSurfaceVariant, fontSize = WuppTextSize.BodySmall)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun CajuzCalendarEventDialog(event: CajuzCalendarEvent, sourceTint: Color, onClose: () -> Unit) {
     val colors = LocalWaColors.current
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
-    val dayFormat = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
-    val timeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
     val defaultCalendar = stringResource(R.string.cajuz_ical_legacy_name)
-    val dateLabel = stringResource(R.string.cajuz_agenda_date_time, dayFormat.format(event.start),
-        if (event.allDay) stringResource(R.string.cajuz_ical_all_day) else timeFormat.format(event.start))
+    val dateLabel = agendaEventScheduleLabel(event, null, stringResource(R.string.cajuz_ical_all_day))
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = colors.elevatedBar,
@@ -366,14 +425,6 @@ internal fun CajuzCalendarEventDialog(event: CajuzCalendarEvent, sourceTint: Col
                 ) {
                     CalendarDot(sourceTint)
                     Text(event.calendarName.ifBlank { defaultCalendar }, color = colors.textSecondary)
-                }
-                event.end?.let { end ->
-                    val adjustedEnd = if (event.allDay) end.minusDays(1) else end
-                    if (!event.allDay || adjustedEnd.toLocalDate() > event.start.toLocalDate()) {
-                        val endLabel = if (event.allDay) dayFormat.format(adjustedEnd) else
-                            stringResource(R.string.cajuz_agenda_date_time, dayFormat.format(end), timeFormat.format(end))
-                        Text(stringResource(R.string.cajuz_ical_ends, endLabel), color = colors.textPrimary)
-                    }
                 }
                 if (event.location.isNotBlank()) Text(event.location, color = colors.textPrimary,
                     modifier = Modifier.testTag("cajuz-agenda-detail-location"))
@@ -414,10 +465,10 @@ internal fun AgendaFiveDays(selected: LocalDate, today: LocalDate, locale: Local
         horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         agendaFiveDayWindow(selected).forEach { day ->
             val active = day == selected
-            val shape = RoundedCornerShape(16.dp)
-            val fill = if (active) scheme.secondaryContainer else scheme.surfaceContainer
-            val foreground = if (active) scheme.onSecondaryContainer else scheme.onSurface
-            Column(Modifier.weight(1f).heightIn(min = 58.dp).clip(shape).background(fill)
+            val shape = RoundedCornerShape(if (active) 24.dp else 12.dp)
+            val fill = if (active) scheme.primary else scheme.surfaceContainer
+            val foreground = if (active) scheme.onPrimary else scheme.onSurface
+            Column(Modifier.weight(1f).heightIn(min = 52.dp).clip(shape).background(fill)
                 .then(if (day == today && !active) Modifier.border(1.dp, scheme.primary, shape) else Modifier)
                 .selectable(active, role = Role.Button, onClick = { onDay(day) })
                 .testTag("agenda-five-day-$day").semantics { contentDescription = fullDate.format(day) }
@@ -433,12 +484,13 @@ internal fun AgendaFiveDays(selected: LocalDate, today: LocalDate, locale: Local
 }
 
 @Composable
-private fun AgendaMonth(
+internal fun AgendaMonth(
     month: YearMonth, selected: LocalDate, today: LocalDate,
     entries: List<CajuzCalendarEvent>, locale: Locale, sourceTints: Map<String, Color>,
     onMonth: (YearMonth) -> Unit, onDay: (LocalDate) -> Unit,
 ) {
     val colors = LocalWaColors.current
+    val scheme = MaterialTheme.colorScheme
     val weekStart = WeekFields.of(locale).firstDayOfWeek
     val first = month.atDay(1)
     val initialOffset = (first.dayOfWeek.value - weekStart.value + 7) % 7
@@ -477,19 +529,26 @@ private fun AgendaMonth(
                 var cell = Modifier.weight(1f).heightIn(min = 38.dp).padding(2.dp)
                 if (day != null) {
                     val label = dateFormat.format(day)
-                    cell = cell.clip(RoundedCornerShape(8.dp))
-                        .background(if (day == selected) colors.accentGreen.copy(alpha = 0.2f) else Color.Transparent)
-                        .clickable(role = Role.Button) { onDay(day) }
+                    val active = day == selected
+                    val shape = RoundedCornerShape(if (active) 16.dp else 10.dp)
+                    cell = cell.clip(shape)
+                        .background(if (active) scheme.primary else Color.Transparent)
+                        .then(if (day == today && !active) Modifier.border(1.dp, scheme.primary, shape) else Modifier)
+                        .selectable(active, role = Role.Button, onClick = { onDay(day) })
+                        .testTag("agenda-month-day-$day")
                         .semantics { contentDescription = label }
                 }
                 Box(cell, contentAlignment = Alignment.Center) {
                     if (day != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(number.toString(), color = if (day == today || day == selected) colors.accentGreen else colors.textPrimary,
+                        val active = day == selected
+                        Text(number.toString(), color = if (active) scheme.onPrimary else if (day == today) scheme.primary else colors.textPrimary,
                             fontWeight = if (day == today || day == selected) FontWeight.SemiBold else FontWeight.Normal,
                             fontSize = WuppTextSize.BodySmall)
                         val markers = marked[number].orEmpty()
                         if (markers.isNotEmpty()) Row(
-                            Modifier.padding(top = 2.dp),
+                            Modifier.padding(top = 2.dp)
+                                .then(if (active) Modifier.background(scheme.surface, CircleShape)
+                                    .padding(horizontal = 3.dp, vertical = 1.dp) else Modifier),
                             horizontalArrangement = Arrangement.spacedBy(if (markers.size > 6) 1.dp else 2.dp),
                         ) { markers.forEach {
                             CalendarDot(sourceTints[it] ?: colors.accentGreen, size = if (markers.size > 6) 3.dp else 4.dp)

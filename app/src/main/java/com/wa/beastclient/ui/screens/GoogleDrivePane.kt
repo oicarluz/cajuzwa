@@ -3,20 +3,11 @@ package com.wa.beastclient.ui.screens
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.testTag
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -287,97 +278,33 @@ internal fun GoogleDrivePane(
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            boards.forEach { entry ->
-                                FilterChip(selectedBoard?.entityId == entry.entityId, onClick = { board = entry.entityId; query = "" },
-                                    label = { Text(entry.field("title"), maxLines = 1, overflow = TextOverflow.Ellipsis) })
-                            }
-                        }
-                        IconButton(onClick = { edit = DriveEdit("board", mapOf("title" to "")) }, enabled = !busy && records != null) {
-                            Icon(Icons.Rounded.Add, stringResource(R.string.carluz_drive_new_board))
-                        }
-                    }
-                    if (selectedBoard == null) {
-                        Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(stringResource(R.string.carluz_kanban_empty), style = MaterialTheme.typography.titleMedium)
-                            Button(onClick = { edit = DriveEdit("board", mapOf("title" to "")) }, enabled = !busy && records != null) {
-                                Text(stringResource(R.string.carluz_drive_new_board))
-                            }
-                        }
-                    } else {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(selectedBoard.field("title"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            IconButton(onClick = { revise(selectedBoard) }, enabled = !busy) {
-                                Icon(Icons.Rounded.MoreVert, stringResource(R.string.carluz_drive_edit_board))
-                            }
-                            TextButton(onClick = {
-                                edit = DriveEdit("column", mapOf("boardId" to selectedBoard.entityId, "title" to "",
+                    CajuzKanbanBoardContent(
+                        boards = boards, selectedBoard = selectedBoard, columns = columns, allCards = allCards,
+                        query = query, onQueryChange = { query = it }, ready = records != null, busy = busy,
+                        onSelectBoard = { entry -> board = entry.entityId; query = "" },
+                        onNewBoard = { edit = DriveEdit("board", mapOf("title" to "")) },
+                        onEditBoard = ::revise,
+                        onNewColumn = {
+                            selectedBoard?.let { selected ->
+                                edit = DriveEdit("column", mapOf("boardId" to selected.entityId, "title" to "",
                                     "position" to ((columns.maxOfOrNull(::drivePosition) ?: 0.0) + 1024)))
-                            }, enabled = !busy) { Text(stringResource(R.string.carluz_drive_new_column)) }
-                        }
-                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            singleLine = true, label = { Text(stringResource(R.string.carluz_kanban_search)) },
-                            leadingIcon = { Icon(Icons.Rounded.Search, null) }, shape = RoundedCornerShape(20.dp))
-                        LazyRow(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(columns, key = { it.entityId }) { column ->
-                                val index = columns.indexOf(column)
-                                val cards = allCards.filter { it.field("columnId") == column.entityId }
-                                    .sortedWith(compareBy(::drivePosition, DriveOp::entityId))
-                                val visibleCards = cards.filter { query.isBlank() || it.field("title").contains(query.trim(), true) || it.field("body").contains(query.trim(), true) }
-                                Surface(Modifier.width(290.dp).fillMaxHeight(), shape = RoundedCornerShape(20.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(column.field("title"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                            Text(cards.size.toString(), style = MaterialTheme.typography.labelLarge)
-                                            IconButton(onClick = { revise(column) }, enabled = !busy) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.carluz_drive_edit)) }
-                                        }
-                                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            items(visibleCards, key = { it.entityId }) { card ->
-                                                Card(onClick = { revise(card) }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
-                                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                        Text(card.field("title").ifBlank { card.field("body") }, style = MaterialTheme.typography.titleSmall,
-                                                            maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                                        if (card.field("body").isNotBlank() && card.field("title").isNotBlank())
-                                                            Text(card.field("body"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                                            fun moveTo(target: DriveOp) {
-                                                                val position = (allCards.filter { it.field("columnId") == target.entityId }.maxOfOrNull(::drivePosition) ?: 0.0) + 1024
-                                                                val draft = draftFor(card)
-                                                                commit(draft, draft.data + mapOf("columnId" to target.entityId, "position" to position))
-                                                            }
-                                                            IconButton(onClick = { columns.getOrNull(index - 1)?.let(::moveTo) }, enabled = !busy && index > 0) {
-                                                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.carluz_kanban_move_previous))
-                                                            }
-                                                            IconButton(onClick = { columns.getOrNull(index + 1)?.let(::moveTo) }, enabled = !busy && index < columns.lastIndex) {
-                                                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.carluz_kanban_move_next))
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            if (visibleCards.isEmpty()) item {
-                                                Text(stringResource(if (query.isBlank()) R.string.carluz_kanban_no_cards else R.string.carluz_kanban_no_match),
-                                                    Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                            }
-                                        }
-                                        FilledTonalButton(onClick = {
-                                            edit = DriveEdit("card", mapOf("boardId" to column.field("boardId"),
-                                                "columnId" to column.entityId, "title" to "", "body" to "",
-                                                "position" to ((cards.maxOfOrNull(::drivePosition) ?: 0.0) + 1024)))
-                                        }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                                            Text(stringResource(R.string.carluz_drive_new_card))
-                                        }
-                                    }
-                                }
                             }
-                        }
-                    }
+                        },
+                        onEditColumn = ::revise,
+                        onNewCard = { column ->
+                            val cards = allCards.filter { it.field("columnId") == column.entityId }
+                            edit = DriveEdit("card", mapOf("boardId" to column.field("boardId"),
+                                "columnId" to column.entityId, "title" to "", "body" to "",
+                                "position" to ((cards.maxOfOrNull(::drivePosition) ?: 0.0) + 1024)))
+                        },
+                        onEditCard = ::revise,
+                        onMoveCard = { card, target ->
+                            val position = (allCards.filter { it.field("columnId") == target.entityId }.maxOfOrNull(::drivePosition) ?: 0.0) + 1024
+                            val draft = draftFor(card)
+                            commit(draft, draft.data + mapOf("columnId" to target.entityId, "position" to position))
+                        },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -423,11 +350,21 @@ internal fun GoogleDrivePane(
                 containerColor = if (isNote) noteToneColor(style.tone) else AlertDialogDefaults.containerColor,
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(title, { title = it.take(300) }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text(stringResource(R.string.carluz_drive_title)) }, singleLine = true)
+                        val fieldColors = TextFieldDefaults.colors(
+                            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                            disabledIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        )
+                        TextField(title, { title = it.take(300) }, Modifier.fillMaxWidth(), enabled = !busy,
+                            label = { Text(stringResource(R.string.carluz_drive_title)) }, singleLine = true,
+                            colors = fieldColors, shape = RoundedCornerShape(18.dp))
                         if (draft.data.containsKey("body")) {
                             if (isNote) CajuzNoteBodyField(body, { body = it }, 100_000, !busy)
-                            else OutlinedTextField(body, { body = it.take(100_000) }, Modifier.fillMaxWidth(),
-                                enabled = !busy, label = { Text(stringResource(R.string.carluz_drive_body)) }, minLines = 3, maxLines = 9)
+                            else TextField(body, { body = it.take(100_000) }, Modifier.fillMaxWidth(),
+                                enabled = !busy, label = { Text(stringResource(R.string.carluz_drive_body)) }, minLines = 3, maxLines = 9,
+                                colors = fieldColors, shape = RoundedCornerShape(18.dp))
                         }
                         if (isNote) {
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -438,11 +375,8 @@ internal fun GoogleDrivePane(
                             }
                         }
                         if (draft.kind == "card" && columns.isNotEmpty()) {
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                columns.forEach { item ->
-                                    FilterChip(column == item.entityId, onClick = { column = item.entityId }, label = { Text(item.field("title")) })
-                                }
-                            }
+                            CajuzKanbanEntitySelector(columns, column, { column = it.entityId },
+                                modifier = Modifier.fillMaxWidth(), enabled = !busy)
                         }
                         if (canDelete) TextButton(onClick = { deletion = draft; edit = null }, enabled = !busy) {
                             Text(stringResource(R.string.carluz_drive_delete))

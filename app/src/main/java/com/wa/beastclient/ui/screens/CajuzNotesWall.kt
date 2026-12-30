@@ -7,6 +7,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.ui.graphics.SolidColor
 import com.wa.beastclient.ui.components.CajuzFab
+import com.wa.beastclient.ui.components.CajuzExpressiveSearchField
 import com.wa.beastclient.ui.components.cajuzFabInset
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -200,9 +200,8 @@ internal fun CajuzNotesWall(
     ) {
         item("search", span = StaggeredGridItemSpan.FullLine) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true,
-                    shape = RoundedCornerShape(14.dp), placeholder = { Text(stringResource(R.string.cajuz_wall_search)) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) })
+                CajuzExpressiveSearchField(query, { query = it },
+                    stringResource(R.string.cajuz_wall_search), Modifier.weight(1f))
                 IconToggleButton(list, { list = it }) {
                     Icon(if (list) Icons.Rounded.ViewList else Icons.Rounded.GridView,
                         stringResource(R.string.cajuz_wall_layout), tint = colors.onSurfaceVariant)

@@ -42,12 +42,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -389,7 +391,13 @@ internal fun FinancePersonalPane(
             .swipeHomeSections(!managementOnly&&editor==null&&ledgerEditor==null&&categoryEditor==null&&launchEditor==null){step->
                 financeTabs.getOrNull(financeTabs.indexOf(activeTab)+step)?.let(::selectTab)
             }){
-            LazyColumn(state=listState,modifier=Modifier.fillMaxSize().then(bodyMotion),contentPadding=PaddingValues(start=16.dp,top=8.dp,end=16.dp,bottom=bottom+88.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            // Keep a real, separate action lane above navigation, rather than painting the FAB
+            // over the scroll viewport. Every item remains fully visible, including the last row.
+            val actionLane = !managementOnly || management != FinanceManagementSection.ARCHIVED
+            LazyColumn(state=listState,modifier=Modifier.fillMaxSize()
+                .padding(bottom=financeListBottomInset(bottom,actionLane)).clipToBounds().then(bodyMotion),
+                contentPadding=PaddingValues(start=16.dp,top=8.dp,end=16.dp,bottom=8.dp),
+                verticalArrangement=Arrangement.spacedBy(8.dp)){
                 if(!online)item{CajuzSyncInline(CajuzSyncTone.OFFLINE)}
                 else if(busy||loaded==null&&!error)item{CajuzSyncInline(CajuzSyncTone.WORKING)}
                 else if(pending)item{CajuzSyncInline(CajuzSyncTone.PENDING)}
@@ -678,14 +686,14 @@ private fun FinanceCashOverview(cash: FinanceCashBook, amount: (Long) -> String)
     val colors=MaterialTheme.colorScheme
     val largest=maxOf(cash.income,cash.expense,1L).toDouble()
     Surface(shape=RoundedCornerShape(22.dp),color=colors.surfaceContainer,contentColor=colors.onSurface){
-        Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(stringResource(R.string.carluz_finance_bank_balance),style=MaterialTheme.typography.labelLarge,color=colors.onSurfaceVariant)
             Text(amount(cash.currentBankBalance),style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
             HorizontalDivider(color=colors.outlineVariant.copy(alpha=.5f))
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(18.dp)){
                 listOf(Triple(R.string.carluz_finance_income,cash.income,colors.primary),Triple(R.string.carluz_finance_expense,cash.expense,colors.error)).forEach{(label,cents,color)->
                     val ratio by animateFloatAsState((cents/largest).toFloat().coerceIn(0f,1f),tween(420),label="cash-bar")
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                         Text(stringResource(label),style=MaterialTheme.typography.labelMedium)
                         Text(amount(cents),style=MaterialTheme.typography.titleMedium,maxLines=2)
                         Box(Modifier.fillMaxWidth().height(7.dp).background(colors.surfaceVariant.copy(alpha=.5f),RoundedCornerShape(8.dp)),contentAlignment=Alignment.CenterStart){
@@ -930,12 +938,39 @@ internal fun financeInitialPaymentTarget(requested:String,eligible:List<FinanceI
 internal fun financeLaunchInstallmentAmounts(cents:Long,count:Int):List<Long> =
     if(count in 2..120&&cents>=count) List(count){i->cents/count+(if(i<cents%count)1L else 0L)} else emptyList()
 
+internal fun financeListBottomInset(bottom: Dp, hasFab: Boolean): Dp =
+    bottom + if(hasFab) 80.dp else 0.dp
+
 @Composable
 internal fun FinanceLaunchFab(enabled:Boolean,onClick:()->Unit){
     CajuzFab(onClick={if(enabled)onClick()},modifier=Modifier.testTag("finance-launch-fab")
         .alpha(if(enabled)1f else .55f).semantics{if(!enabled)disabled()}){
         Icon(Icons.Rounded.Add,stringResource(R.string.carluz_finance_add))
     }
+}
+
+/** Notes-inspired unframed field. Numeric parsing and draft state stay in the caller. */
+@Composable
+private fun FinanceFilledField(value:String,onChange:(String)->Unit,label:String,
+    modifier:Modifier=Modifier,enabled:Boolean=true,singleLine:Boolean=false,
+    dominant:Boolean=false,icon:ImageVector?=null,isError:Boolean=false,
+    keyboardOptions:KeyboardOptions=KeyboardOptions.Default){
+    val colors=MaterialTheme.colorScheme
+    TextField(value,onChange,modifier=modifier.heightIn(min=if(dominant)76.dp else 52.dp),
+        enabled=enabled,singleLine=singleLine,isError=isError,keyboardOptions=keyboardOptions,
+        shape=RoundedCornerShape(if(dominant)24.dp else 16.dp),
+        textStyle=if(dominant)MaterialTheme.typography.headlineLarge.copy(fontWeight=FontWeight.SemiBold)
+            else MaterialTheme.typography.bodyLarge,
+        label={Text(label)},
+        placeholder=if(dominant) { { Text("0,00",style=MaterialTheme.typography.headlineLarge,color=colors.onSurfaceVariant) } } else null,
+        leadingIcon=if(icon!=null) { { Icon(icon,null) } } else null,
+        colors=TextFieldDefaults.colors(
+            focusedContainerColor=colors.surfaceContainerHighest,
+            unfocusedContainerColor=colors.surfaceContainer,
+            disabledContainerColor=colors.surfaceContainer,
+            errorContainerColor=colors.surfaceContainer,
+            focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent,
+            disabledIndicatorColor=Color.Transparent))
 }
 
 @Composable
@@ -986,15 +1021,15 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
     FinanceEditorFrame(fullScreen=true,busy=busy,onDismissRequest=dismiss,title={Text(stringResource(R.string.carluz_finance_add))},
         text={
             Column(Modifier.fillMaxWidth()){
-                FinanceSectionStrip(FinanceLaunchMode.entries.map{stringResource(it.label)},mode.ordinal,reduced){index->
+                FinanceSectionStrip(FinanceLaunchMode.entries.map{stringResource(it.label)},mode.ordinal,reduced,horizontalPadding=0.dp,enabled=!busy){index->
                     if(!busy)mode=FinanceLaunchMode.entries[index]
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    OutlinedTextField(value,{value=it.take(24)},enabled=!busy,singleLine=true,
+                    FinanceFilledField(value,{value=it.take(24)},
+                        stringResource(if(split)R.string.carluz_fin_ledger_total else R.string.carluz_finance_amount),
+                        enabled=!busy,singleLine=true,dominant=true,
                         modifier=Modifier.fillMaxWidth().focusRequester(amountFocus).testTag("finance-launch-amount"),
-                        textStyle=MaterialTheme.typography.headlineMedium,
-                        label={Text(stringResource(if(split)R.string.carluz_fin_ledger_total else R.string.carluz_finance_amount))},
                         isError=value.isNotBlank()&&cents==null,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
                     val keyboard = LocalSoftwareKeyboardController.current
                     LaunchedEffect(Unit) {
@@ -1007,27 +1042,30 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
                         }
                     }
                     if(transfer){
-                        FinanceAccountPicker(R.string.carluz_fin_ledger_from,from,cash,banks,base){from=it;if(to==it)to=""}
-                        FinanceAccountPicker(R.string.carluz_fin_ledger_to,to,cash.filter{it.id!=from},banks,base){to=it}
+                        FinanceAccountPicker(R.string.carluz_fin_ledger_from,from,cash,banks,base,enabled=!busy){from=it;if(to==it)to=""}
+                        FinanceAccountPicker(R.string.carluz_fin_ledger_to,to,cash.filter{it.id!=from},banks,base,enabled=!busy){to=it}
                     }else{
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                            FilterChip(if(credit)!creditRefund else !cashIncome,
-                                {if(credit)creditRefund=false else cashIncome=false},
-                                {Text(stringResource(R.string.carluz_finance_expense))},enabled=!busy)
-                            FilterChip(if(credit)creditRefund else cashIncome,
-                                {if(credit){creditRefund=true;installment=false}else cashIncome=true},
-                                {Text(stringResource(if(credit)R.string.carluz_fin_launch_refund else R.string.carluz_finance_income))},enabled=!busy)
+                        Row(horizontalArrangement=Arrangement.spacedBy(2.dp), modifier=Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()){
+                            val outgoing=if(credit)!creditRefund else !cashIncome
+                            CajuzConversationSegment(stringResource(R.string.carluz_finance_expense),outgoing,true,false,reduced,
+                                modifier=Modifier.selectable(selected=outgoing,enabled=!busy,role=Role.Tab,onClick={
+                                    if(credit)creditRefund=false else cashIncome=false
+                                }))
+                            CajuzConversationSegment(stringResource(if(credit)R.string.carluz_fin_launch_refund else R.string.carluz_finance_income),
+                                !outgoing,false,true,reduced,
+                                modifier=Modifier.selectable(selected=!outgoing,enabled=!busy,role=Role.Tab,onClick={
+                                    if(credit){creditRefund=true;installment=false}else cashIncome=true
+                                }))
                         }
-                        if(credit)FinanceAccountPicker(R.string.carluz_finance_cards,cardId,cards,banks,base){cardId=it}
-                        else FinanceAccountPicker(R.string.carluz_finance_bank,bankId,banks,banks,base){bankId=it}
+                        if(credit)FinanceAccountPicker(R.string.carluz_finance_cards,cardId,cards,banks,base,enabled=!busy){cardId=it}
+                        else FinanceAccountPicker(R.string.carluz_finance_bank,bankId,banks,banks,base,enabled=!busy){bankId=it}
                         if(credit&&!creditRefund){
                             Row(Modifier.fillMaxWidth().testTag("finance-launch-installment"),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                                 Text(stringResource(R.string.carluz_fin_launch_split))
                                 Switch(checked=installment,onCheckedChange={installment=it},enabled=!busy)
                             }
                             if(split){
-                                OutlinedTextField(count,{count=it.filter(Char::isDigit).take(3)},enabled=!busy,
-                                    label={Text(stringResource(R.string.carluz_fin_ledger_count))},
+                                FinanceFilledField(count,{count=it.filter(Char::isDigit).take(3)},stringResource(R.string.carluz_fin_ledger_count),enabled=!busy,
                                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,
                                     modifier=Modifier.fillMaxWidth().testTag("finance-launch-count"))
                                 if(portions.isNotEmpty()){
@@ -1036,11 +1074,12 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
                                 }
                             }
                         }
-                        OutlinedTextField(title,{title=it.take(200)},enabled=!busy,singleLine=true,
-                            label={Text(stringResource(R.string.carluz_finance_title))},modifier=Modifier.fillMaxWidth())
-                        FinancePicker(R.string.carluz_fin_ledger_category,category,categories.map{it.name to it.label}){category=it}
-                        OutlinedTextField(tags,{tags=it},enabled=!busy,label={Text(stringResource(R.string.carluz_fin_tags))},
-                            isError=parseFinanceTags(tags)==null,modifier=Modifier.fillMaxWidth())
+                        FinanceFilledField(title,{title=it.take(200)},stringResource(R.string.carluz_finance_title),
+                            enabled=!busy,singleLine=true,icon=Icons.Rounded.Edit,modifier=Modifier.fillMaxWidth().testTag("finance-launch-title"))
+                        FinancePicker(R.string.carluz_fin_ledger_category,category,categories.map{it.name to it.label},
+                            enabled=!busy,modifier=Modifier.testTag("finance-launch-category")){category=it}
+                        FinanceFilledField(tags,{tags=it},stringResource(R.string.carluz_fin_tags),enabled=!busy,
+                            icon=Icons.Rounded.Label,isError=parseFinanceTags(tags)==null,modifier=Modifier.fillMaxWidth())
                     }
                     BrazilianDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth())
                     if((transfer&&cash.size<2)||(!transfer&&(if(credit)cards else banks).isEmpty()))
@@ -1209,7 +1248,7 @@ private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, tar
 }
 
 @Composable
-internal fun FinanceSectionStrip(labels:List<String>, selected:Int, reducedMotion:Boolean, onSelect:(Int)->Unit){
+internal fun FinanceSectionStrip(labels:List<String>, selected:Int, reducedMotion:Boolean, horizontalPadding:Dp=12.dp, enabled:Boolean=true, onSelect:(Int)->Unit){
     val strip=rememberLazyListState()
     LaunchedEffect(selected,reducedMotion){
         if(selected !in labels.indices)return@LaunchedEffect
@@ -1219,11 +1258,12 @@ internal fun FinanceSectionStrip(labels:List<String>, selected:Int, reducedMotio
             if(reducedMotion)strip.scrollToItem(selected) else strip.animateScrollToItem(selected)
         }
     }
-    LazyRow(state=strip,modifier=Modifier.fillMaxWidth().padding(vertical=6.dp).selectableGroup(),
-        contentPadding=PaddingValues(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),
+    LazyRow(state=strip,modifier=Modifier.fillMaxWidth().padding(vertical=4.dp).selectableGroup(),
+        contentPadding=PaddingValues(horizontal=horizontalPadding),horizontalArrangement=Arrangement.spacedBy(2.dp),
         verticalAlignment=Alignment.CenterVertically){
         items(labels.size,key={it}){index->
-            AgendaChip(labels[index], selected==index,reducedMotion){onSelect(index)}
+            CajuzConversationSegment(labels[index],selected==index,index==0,index==labels.lastIndex,
+                reducedMotion, modifier=Modifier.selectable(selected=selected==index,enabled=enabled,role=Role.Tab,onClick={onSelect(index)}))
         }
     }
 }
@@ -1363,49 +1403,105 @@ private fun FinanceAccountBadge(item:FinanceItem,base:List<DriveRecord>,compact:
 }
 
 @Composable
-private fun FinanceAccountChoice(item:FinanceItem,banks:List<FinanceItem>,base:List<DriveRecord>){
+private fun FinanceAccountChoice(item:FinanceItem,banks:List<FinanceItem>,base:List<DriveRecord>,label:String?=null){
     val parent=banks.firstOrNull{it.id==item.field("bankId")}
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        if(item.kind=="financeCard"&&parent!=null)FinanceAccountBadge(parent,base,true)
         FinanceAccountBadge(item,base,true)
         Column(Modifier.weight(1f)){
-            Text(item.title,maxLines=1,overflow=TextOverflow.Ellipsis)
-            val type=stringResource(when(item.kind){"financeCard"->R.string.carluz_finance_cards;"financePocket"->R.string.carluz_finance_pockets;else->R.string.carluz_fin_ledger_current})
-            val brand=financeBrand(item,base)
-            Text(listOfNotNull(parent?.title,type,brand.label.takeIf{brand!=FinanceBrand.NONE&&brand.card}).joinToString(" · "),
-                style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
-        }
-    }
-}
-@Composable
-private fun FinanceAccountPicker(label:Int,selected:String,accounts:List<FinanceItem>,banks:List<FinanceItem>,base:List<DriveRecord>,
-    allowUnassigned:Boolean=false,select:(String)->Unit){
-    var expanded by remember{mutableStateOf(false)}
-    Text(stringResource(label),style=MaterialTheme.typography.labelMedium)
-    Box{
-        OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()){
-            val item=accounts.firstOrNull{it.id==selected}
-            Box(Modifier.weight(1f)){if(item!=null)FinanceAccountChoice(item,banks,base)else Text(if(allowUnassigned)stringResource(R.string.carluz_finance_unassigned)else "—")}
-            Icon(Icons.Rounded.ArrowDropDown,null)
-        }
-        DropdownMenu(expanded,{expanded=false}){
-            if(allowUnassigned)DropdownMenuItem(text={Text(stringResource(R.string.carluz_finance_unassigned))},onClick={select("");expanded=false})
-            accounts.forEach{item->DropdownMenuItem(text={FinanceAccountChoice(item,banks,base)},trailingIcon={if(item.id==selected)Icon(Icons.Rounded.Check,null)},onClick={select(item.id);expanded=false})}
+            if(label!=null)Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(item.title,style=MaterialTheme.typography.bodyLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+            if(label==null||item.kind=="financeCard"||item.kind=="financePocket"){
+                val type=stringResource(when(item.kind){"financeCard"->R.string.carluz_finance_cards;"financePocket"->R.string.carluz_finance_pockets;else->R.string.carluz_fin_ledger_current})
+                val brand=financeBrand(item,base)
+                Text(listOfNotNull(parent?.title,type.takeIf{label==null},brand.label.takeIf{brand!=FinanceBrand.NONE&&brand.card})
+                    .joinToString(" · "),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
         }
     }
 }
 
 @Composable
-private fun FinancePicker(label: Int, selected: String, options: List<Pair<String, String>>, select: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
-    Box {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(options.firstOrNull { it.first == selected }?.second.orEmpty(), modifier = Modifier.weight(1f))
-            Icon(Icons.Rounded.ArrowDropDown, null)
+private fun FinanceSelectorSurface(enabled:Boolean,modifier:Modifier=Modifier,onClick:()->Unit,content:@Composable ()->Unit){
+    Surface(onClick=onClick,enabled=enabled,modifier=modifier.fillMaxWidth().heightIn(min=52.dp),
+        color=MaterialTheme.colorScheme.surfaceContainer,contentColor=MaterialTheme.colorScheme.onSurface,
+        shape=RoundedCornerShape(16.dp)){
+        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            Box(Modifier.weight(1f)){content()}
+            Icon(Icons.Rounded.ArrowDropDown,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        DropdownMenu(expanded, { expanded = false }) {
-            options.forEach { (id, name) ->
-                DropdownMenuItem(text = { Text(name) }, onClick = { select(id); expanded = false })
+    }
+}
+
+@Composable
+private fun FinanceAccountPicker(label:Int,selected:String,accounts:List<FinanceItem>,banks:List<FinanceItem>,base:List<DriveRecord>,
+    allowUnassigned:Boolean=false,enabled:Boolean=true,select:(String)->Unit){
+    var expanded by remember{mutableStateOf(false)}
+    val pickerLabel=stringResource(label)
+    val item=accounts.firstOrNull{it.id==selected}
+    Box(Modifier.fillMaxWidth()){
+        FinanceSelectorSurface(enabled,onClick={expanded=true}){
+            if(item!=null)FinanceAccountChoice(item,banks,base,pickerLabel)
+            else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                Icon(if(label==R.string.carluz_finance_cards)Icons.Rounded.CreditCard else Icons.Rounded.AccountBalance,
+                    null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f)){
+                    Text(pickerLabel,style=MaterialTheme.typography.bodyLarge)
+                    if(allowUnassigned)Text(stringResource(R.string.carluz_finance_unassigned),style=MaterialTheme.typography.labelSmall,
+                        color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        DropdownMenu(expanded&&enabled,{expanded=false},modifier=Modifier.widthIn(min=240.dp,max=340.dp)){
+            if(allowUnassigned)DropdownMenuItem(text={Text(stringResource(R.string.carluz_finance_unassigned))},trailingIcon={if(selected.isEmpty())Icon(Icons.Rounded.Check,null)},onClick={select("");expanded=false})
+            accounts.forEach{account->DropdownMenuItem(text={FinanceAccountChoice(account,banks,base)},trailingIcon={if(account.id==selected)Icon(Icons.Rounded.Check,null)},onClick={select(account.id);expanded=false})}
+        }
+    }
+}
+
+private fun financeCategoryIcon(title:String):ImageVector=when(title.lowercase(Locale.ROOT).substringBefore(" · ")){
+    "alimentação"->Icons.Rounded.Restaurant
+    "moradia"->Icons.Rounded.Home
+    "transporte"->Icons.Rounded.DirectionsCar
+    "saúde"->Icons.Rounded.Favorite
+    "educação"->Icons.Rounded.School
+    "compras"->Icons.Rounded.ShoppingCart
+    else->Icons.Rounded.Label
+}
+
+@Composable
+private fun FinanceCategoryBadge(title:String){
+    val color=financeColor(financeColors[(title.hashCode() and Int.MAX_VALUE)%financeColors.size])
+    Box(Modifier.size(30.dp).background(color,CircleShape),contentAlignment=Alignment.Center){
+        Icon(financeCategoryIcon(title),null,tint=color.contrastingContentColor(),modifier=Modifier.size(17.dp))
+    }
+}
+
+@Composable
+private fun FinancePicker(label:Int,selected:String,options:List<Pair<String,String>>,
+    enabled:Boolean=true,modifier:Modifier=Modifier,select:(String)->Unit){
+    var expanded by remember{mutableStateOf(false)}
+    val pickerLabel=stringResource(label)
+    val name=options.firstOrNull{it.first==selected}?.second
+    val category=label==R.string.carluz_fin_ledger_category
+    Box(Modifier.fillMaxWidth()){
+        FinanceSelectorSurface(enabled,modifier,onClick={expanded=true}){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                if(category&&name!=null)FinanceCategoryBadge(name)else
+                    Icon(if(category)Icons.Rounded.Label else Icons.Rounded.Repeat,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f)){
+                    if(name!=null)Text(pickerLabel,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(name?:pickerLabel,style=MaterialTheme.typography.bodyLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+                }
+            }
+        }
+        DropdownMenu(expanded&&enabled,{expanded=false},modifier=Modifier.widthIn(min=220.dp,max=340.dp)){
+            options.forEach{(id,name)->
+                DropdownMenuItem(text={Text(name)},leadingIcon=if(category) { { FinanceCategoryBadge(name) } } else null,
+                    trailingIcon={if(id==selected)Icon(Icons.Rounded.Check,null)},
+                    onClick={select(id);expanded=false})
             }
         }
     }
@@ -1573,25 +1669,43 @@ internal fun FinanceCategoryBars(values:List<Pair<String,Long>>,amount:(Long)->S
     val total=values.sumOf{it.second}.coerceAtLeast(1)
     val palette=listOf(Color(0xFF16A89A),Color(0xFF8D7BE6),Color(0xFFE7A35A),Color(0xFF589BDC),Color(0xFFE07E9B),Color(0xFF89B75B),Color(0xFFBD8FE1),Color(0xFF83B8CB))
     Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceContainer,contentColor=MaterialTheme.colorScheme.onSurface){
-        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Text(stringResource(R.string.carluz_fin_ledger_spending_by_category),style=MaterialTheme.typography.titleMedium)
-            Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-                Canvas(Modifier.size(120.dp)){
-                    val width=16.dp.toPx()
-                    var start=-90f
-                    values.forEachIndexed{i,(_,cents)->
-                        val angle=(cents.toDouble()/total*360).toFloat()*sweep.value
-                        drawArc(palette[i%palette.size],start,angle,false,topLeft=androidx.compose.ui.geometry.Offset(width/2,width/2),size=androidx.compose.ui.geometry.Size(size.width-width,size.height-width),style=Stroke(width=width,cap=StrokeCap.Butt))
-                        start+=angle
+            Text(amount(total),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+            BoxWithConstraints(Modifier.fillMaxWidth()){
+                // Stack instead of truncating labels or figures on narrow screens / large text.
+                val sideBySide=maxWidth>=320.dp&&LocalDensity.current.fontScale<=1.15f
+                val ring:@Composable ()->Unit={
+                    Canvas(Modifier.size(if(sideBySide)88.dp else 80.dp)){
+                        val width=13.dp.toPx()
+                        var start=-90f
+                        values.forEachIndexed{i,(_,cents)->
+                            val angle=(cents.toDouble()/total*360).toFloat()*sweep.value
+                            drawArc(palette[i%palette.size],start,angle,false,topLeft=androidx.compose.ui.geometry.Offset(width/2,width/2),size=androidx.compose.ui.geometry.Size(size.width-width,size.height-width),style=Stroke(width=width,cap=StrokeCap.Butt))
+                            start+=angle
+                        }
                     }
                 }
-                Text(amount(total),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold)
-            }
-            values.forEachIndexed{i,(label,cents)->
-                Row(Modifier.fillMaxWidth().then(if(onSelect!=null)Modifier.clickable{onSelect(label)} else Modifier).background(if(selected.isNotEmpty()&&selected==label)MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,RoundedCornerShape(8.dp)).padding(vertical=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Box(Modifier.size(9.dp).background(palette[i%palette.size],CircleShape))
-                    Text(displayLabel(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
-                    Text(amount(cents),style=MaterialTheme.typography.labelLarge)
+                val legend:@Composable ()->Unit={
+                    Column(verticalArrangement=Arrangement.spacedBy(1.dp)){
+                        values.forEachIndexed{i,(label,cents)->
+                            Row(Modifier.fillMaxWidth().then(if(onSelect!=null)Modifier.clickable{onSelect(label)} else Modifier)
+                                .background(if(selected.isNotEmpty()&&selected==label)MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,RoundedCornerShape(8.dp))
+                                .heightIn(min=if(onSelect!=null)44.dp else 32.dp).padding(vertical=2.dp),
+                                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                Box(Modifier.size(8.dp).background(palette[i%palette.size],CircleShape))
+                                Text(displayLabel(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                                Text(amount(cents),style=MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+                if(sideBySide)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    ring()
+                    Box(Modifier.weight(1f)){legend()}
+                }else Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    ring()
+                    legend()
                 }
             }
         }
