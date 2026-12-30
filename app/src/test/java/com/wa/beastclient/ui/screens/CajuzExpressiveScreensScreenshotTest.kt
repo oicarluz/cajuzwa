@@ -340,8 +340,8 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
             val camera = composeRule.onNodeWithTag("floating-camera").getBoundsInRoot()
             val input = composeRule.onNodeWithTag("floating-input").getBoundsInRoot()
             val bmp = root.captureToImage().asAndroidBitmap()
-            val x = ((camera.right.value + input.left.value) / 2f - canvas.left.value) / canvas.width.value
-            val y = ((camera.top.value + camera.bottom.value) / 2f - canvas.top.value) / canvas.height.value
+            val x = ((camera.right.value + input.left.value) / 2f - canvas.left.value) / (canvas.right.value - canvas.left.value)
+            val y = ((camera.top.value + camera.bottom.value) / 2f - canvas.top.value) / (canvas.bottom.value - canvas.top.value)
             return bmp.getPixel((x * bmp.width).toInt().coerceIn(0, bmp.width - 1),
                 (y * bmp.height).toInt().coerceIn(0, bmp.height - 1))
         }
