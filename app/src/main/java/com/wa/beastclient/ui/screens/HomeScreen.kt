@@ -972,97 +972,58 @@ fun HomeScreen(
     if (lockedPinPrompt) {
         val pinStore = com.wa.beastclient.domain.security.LockedChatsPin
         val needsLegacy = lockedPinEnrolling && appLockConfig.hasSecretCode
-        AlertDialog(
-            onDismissRequest = { closeLockedPin() },
-            properties = androidx.compose.ui.window.DialogProperties(
-                securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn
-            ),
-            title = { Text(stringResource(if (lockedPinEnrolling) R.string.cajuz_locked_pin_create else R.string.home_filter_locked)) },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = lockedPin,
-                        onValueChange = { lockedPin = it.filter { c -> c in '0'..'9' }.take(4); lockedPinError = null },
-                        label = { Text(stringResource(R.string.cajuz_locked_pin_label)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        singleLine = true, enabled = !lockedPinBusy
-                    )
-                    if (lockedPinEnrolling) {
-                        OutlinedTextField(
-                            value = lockedPinConfirm,
-                            onValueChange = { lockedPinConfirm = it.filter { c -> c in '0'..'9' }.take(4) },
-                            label = { Text(stringResource(R.string.cajuz_locked_pin_repeat)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                            singleLine = true, enabled = !lockedPinBusy
-                        )
-                    }
-                    if (needsLegacy) {
-                        OutlinedTextField(
-                            value = lockedPinLegacy,
-                            onValueChange = { lockedPinLegacy = it.take(32) },
-                            label = { Text(stringResource(R.string.cajuz_locked_pin_legacy)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                            singleLine = true, enabled = !lockedPinBusy
-                        )
-                    }
-                    lockedPinError?.let { error -> Text(stringResource(error)) }
+        com.wa.beastclient.ui.components.CajuzLockedPinSheet(
+            pin = lockedPin, confirmation = lockedPinConfirm, legacy = lockedPinLegacy,
+            enrolling = lockedPinEnrolling, needsLegacy = needsLegacy, busy = lockedPinBusy,
+            error = lockedPinError,
+            onPin = { lockedPin = it; lockedPinError = null },
+            onConfirmation = { lockedPinConfirm = it },
+            onLegacy = { lockedPinLegacy = it },
+            onDismiss = { closeLockedPin() },
+            onSubmit = {
+            val host = hostActivity ?: return@CajuzLockedPinSheet
+            val account = viewModel.activeAccountId.value
+            val generation = viewModel.accountGeneration.value
+            val request = ++lockedPinRequest
+            val pin = lockedPin
+            val confirm = if (lockedPinEnrolling) lockedPinConfirm else null
+            val legacy = lockedPinLegacy.let { if (it.startsWith("#")) it else "#$it" }
+            val groups = currentTab == 4 && stealth.separateGroupsAndChats
+            val enrollAt = lockedPinEnrollmentAt
+            val deviceEnrollmentConfirmed = enrollAt > 0L &&
+                android.os.SystemClock.elapsedRealtime() - enrollAt in 0L..120_000L
+            lockedPinBusy = true
+            homeScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    if (viewModel.activeAccountId.value == account && viewModel.accountGeneration.value == generation)
+                        pinStore.submit(context, account, pin, confirm, legacy, deviceEnrollmentConfirmed)
+                    else com.wa.beastclient.domain.security.LockedChatsPin.Result.UNAVAILABLE
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !lockedPinBusy && lockedPin.length == 4 &&
-                        (!lockedPinEnrolling || lockedPin == lockedPinConfirm) &&
-                        (!needsLegacy || lockedPinLegacy.isNotBlank()),
-                    onClick = {
-                        val host = hostActivity ?: return@TextButton
-                        val account = viewModel.activeAccountId.value
-                        val generation = viewModel.accountGeneration.value
-                        val request = ++lockedPinRequest
-                        val pin = lockedPin
-                        val confirm = if (lockedPinEnrolling) lockedPinConfirm else null
-                        val legacy = lockedPinLegacy.let { if (it.startsWith("#")) it else "#$it" }
-                        val groups = currentTab == 4 && stealth.separateGroupsAndChats
-                        val enrollAt = lockedPinEnrollmentAt
-                        val deviceEnrollmentConfirmed = enrollAt > 0L &&
-                            android.os.SystemClock.elapsedRealtime() - enrollAt in 0L..120_000L
-                        lockedPinBusy = true
-                        homeScope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                if (viewModel.activeAccountId.value == account && viewModel.accountGeneration.value == generation)
-                                    pinStore.submit(context, account, pin, confirm, legacy, deviceEnrollmentConfirmed)
-                                else com.wa.beastclient.domain.security.LockedChatsPin.Result.UNAVAILABLE
-                            }
-                            if (request != lockedPinRequest || !lockedPinPrompt ||
-                                viewModel.activeAccountId.value != account || viewModel.accountGeneration.value != generation ||
-                                !host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-                            ) return@launch
-                            lockedPinBusy = false
-                            when (result) {
-                                com.wa.beastclient.domain.security.LockedChatsPin.Result.ACCEPTED -> {
-                                    closeLockedPin()
-                                    viewModel.setLockedChatsRevealed(true)
-                                    if (groups) viewModel.selectGroupsFilter(HomeFilterChip.LOCKED)
-                                    else {
-                                        communitiesOpen = false
-                                        viewModel.updateHomeSearch("")
-                                        viewModel.selectFilter(HomeFilterChip.LOCKED)
-                                    }
-                                }
-                                com.wa.beastclient.domain.security.LockedChatsPin.Result.WAIT ->
-                                    lockedPinError = R.string.cajuz_locked_pin_wait
-                                com.wa.beastclient.domain.security.LockedChatsPin.Result.REJECTED ->
-                                    lockedPinError = R.string.cajuz_locked_pin_wrong
-                                com.wa.beastclient.domain.security.LockedChatsPin.Result.UNAVAILABLE ->
-                                    lockedPinError = R.string.cajuz_locked_pin_unavailable
-                            }
+                if (request != lockedPinRequest || !lockedPinPrompt ||
+                    viewModel.activeAccountId.value != account || viewModel.accountGeneration.value != generation ||
+                    !host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                ) return@launch
+                lockedPinBusy = false
+                when (result) {
+                    com.wa.beastclient.domain.security.LockedChatsPin.Result.ACCEPTED -> {
+                        closeLockedPin()
+                        viewModel.setLockedChatsRevealed(true)
+                        if (groups) viewModel.selectGroupsFilter(HomeFilterChip.LOCKED)
+                        else {
+                            communitiesOpen = false
+                            viewModel.updateHomeSearch("")
+                            viewModel.selectFilter(HomeFilterChip.LOCKED)
                         }
                     }
-                ) { Text(stringResource(R.string.cajuz_locked_pin_continue)) }
-            },
-            dismissButton = { TextButton(onClick = { closeLockedPin() }) { Text(stringResource(R.string.common_cancel)) } }
+                    com.wa.beastclient.domain.security.LockedChatsPin.Result.WAIT ->
+                        lockedPinError = R.string.cajuz_locked_pin_wait
+                    com.wa.beastclient.domain.security.LockedChatsPin.Result.REJECTED ->
+                        lockedPinError = R.string.cajuz_locked_pin_wrong
+                    com.wa.beastclient.domain.security.LockedChatsPin.Result.UNAVAILABLE ->
+                        lockedPinError = R.string.cajuz_locked_pin_unavailable
+                }
+            }
+            }
         )
     }
     val openLockedChatsFromNewChat: () -> Unit = {

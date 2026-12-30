@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.160] - 2026-12-30
+
+- Show the locked-conversations PIN/enrollment in the standard rising bottom panel, preserving SecureOn, masked credentials, account/generation/lifecycle guards, rate limits and explicit validation.
+
 ## [0.1.159] - 2026-12-30
 
 - Correct link status when Android's master toggle is off, and guide users to release competing WhatsApp/WhatsApp Business domain associations before enabling Carluz.

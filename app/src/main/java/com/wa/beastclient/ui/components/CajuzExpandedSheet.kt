@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.SecureFlagPolicy
 import com.wa.beastclient.R
 import com.wa.beastclient.ui.theme.LocalWaColors
 
@@ -26,6 +27,7 @@ internal fun CajuzExpandedSheet(
     containerColor: Color = LocalWaColors.current.elevatedBar,
     dismissEnabled: Boolean = true,
     contentColor: Color = LocalWaColors.current.textPrimary,
+    secureWindow: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val allowDismiss = rememberUpdatedState(dismissEnabled)
@@ -37,11 +39,17 @@ internal fun CajuzExpandedSheet(
         onDismissRequest = { if (allowDismiss.value) onDismissRequest() },
         sheetState = state,
         containerColor = containerColor,
-        contentColor = contentColor
+        contentColor = contentColor,
+        properties = cajuzExpandedSheetProperties(secureWindow)
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f).testTag("cajuz-expanded-sheet"), content = content)
     }
 }
+
+/** Explicitly preserve FLAG_SECURE for sensitive authentication panels. */
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun cajuzExpandedSheetProperties(secureWindow: Boolean) =
+    ModalBottomSheetProperties(securePolicy = if(secureWindow) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)
 
 /** Slot-compatible replacement for substantive forms and viewers.
  * Existing lazy/scrollable content opts out of the outer scroll to stay bounded.
@@ -60,9 +68,10 @@ internal fun CajuzExpandedDialog(
     textContentColor: Color = LocalWaColors.current.textSecondary,
     scrollBody: Boolean = true,
     dismissEnabled: Boolean = true,
-    showClose: Boolean = true
+    showClose: Boolean = true,
+    secureWindow: Boolean = false
 ) {
-    CajuzExpandedSheet(onDismissRequest, containerColor, dismissEnabled) {
+    CajuzExpandedSheet(onDismissRequest, containerColor, dismissEnabled, secureWindow = secureWindow) {
         Row(
             Modifier.fillMaxWidth().padding(start=16.dp,end=8.dp,bottom=8.dp),
             verticalAlignment=Alignment.CenterVertically,
