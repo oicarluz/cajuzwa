@@ -38,6 +38,8 @@ private data class DriveEdit(
     val noteStyle: DriveNoteStyle = DriveNoteStyle(),
     val local: CajuzNote? = null,
     val workspaceId: String? = null,
+    val stageId: String? = null,
+    val kanbanToken: Set<String>? = null,
 )
 private fun DriveOp.field(key: String) = data?.get(key) as? String ?: ""
 private fun drivePosition(op: DriveOp) = (op.data?.get("position") as? Number)?.toDouble() ?: 0.0
@@ -73,6 +75,11 @@ internal fun GoogleDrivePane(
     var legacyNotes by remember(journal) { mutableStateOf(emptyList<CajuzNote>()) }
     val localStore = remember(context) { CajuzNotesStore(context) }
     var conflict by remember(journal) { mutableStateOf<List<DriveOp>?>(null) }
+    val defaultColumns = listOf(
+        stringResource(R.string.carluz_kanban_todo),
+        stringResource(R.string.carluz_kanban_doing),
+        stringResource(R.string.carluz_kanban_done),
+    )
     suspend fun guard() { check(currentAccount(owner)) }
     suspend fun update(access: VerifiedGoogleAccess?) {
         withContext(Dispatchers.IO) {
@@ -82,7 +89,7 @@ internal fun GoogleDrivePane(
                 val remote = GoogleDriveTransport(access.token)
                 if (notes) sync.syncNotesAndImportLegacy(remote, localStore, accountScope, owner.subject,
                     checkAccount = ::guard)
-                else sync.sync(remote, ::guard)
+                else sync.syncSharedKanban(remote, defaultColumns, ::guard)
             }
         }
     }
@@ -141,13 +148,15 @@ internal fun GoogleDrivePane(
     val allCards=active.filter{it.kind=="card"&&it.field("boardId") in boardIds}
     val operations=remember(records){records.orEmpty().map(DriveRecord::op)}
     val workspaceIndex=remember(operations){NoteWorkspaceIndex(operations)}
+    val stageSnapshot=remember(operations,notes){if(notes)null else sharedKanbanSnapshot(operations)}
+    val stageCatalog=stageSnapshot?.catalog
+    val retiredColumns=stageCatalog?.retired?.keys.orEmpty()
+    val usableColumns=columns.filter{it.entityId !in retiredColumns}
+    val stageToken=remember(operations,notes){if(notes)emptySet() else sharedKanbanToken(operations)}
+    val structureReady=records!=null && online && verified!=null && !error && stageSnapshot?.blocked==false &&
+        (boards.isEmpty() || stageCatalog!=null)
     val noteWorkspaceIds=remember(active,workspaceIndex){active.filter{it.kind=="note"}.associate{it.entityId to workspaceIndex.resolve(it).workspaceId}}
     val boardTitles=boards.associate{it.entityId to it.field("title")}
-    val defaultColumns = listOf(
-        stringResource(R.string.carluz_kanban_todo),
-        stringResource(R.string.carluz_kanban_doing),
-        stringResource(R.string.carluz_kanban_done),
-    )
     val activeNotes = active.filter { it.kind == "note" }.sortedBy { it.field("title") }
     val disputes = heads.filter { it.size > 1 && if (manageWorkspaces) it.first().kind in setOf("board", "column") else if (notes) it.first().kind == "note" else it.first().kind in setOf("board", "column", "card") }
     val visibleLegacy = remember(legacyNotes, records) {
@@ -160,9 +169,14 @@ internal fun GoogleDrivePane(
     }
 
     fun canRemove(draft: DriveEdit): Boolean {
+        if(draft.kind=="shared-stage") {
+            val stage=stageCatalog?.stages?.firstOrNull{it.id==draft.stageId} ?: return false
+            return structureReady && heads.flatten().none{!it.deleted && it.kind=="card" && it.field("columnId") in stage.members.values}
+        }
         val id = draft.basis.firstOrNull()?.entityId ?: return draft.local != null
         return when (draft.kind) {
-            "board" -> heads.flatten().none { !it.deleted && it.field("boardId") == id } && !workspaceIndex.referencesWorkspace(id,heads.flatten())
+            // The anchor's lineage retains the catalog even with no live stages.
+            "board" -> id!=stageSnapshot?.anchor?.entityId && heads.flatten().none { !it.deleted && it.field("boardId") == id } && !workspaceIndex.referencesWorkspace(id,heads.flatten())
             "column" -> heads.flatten().none { !it.deleted && it.field("columnId") == id }
             else -> true
         }
@@ -189,6 +203,26 @@ internal fun GoogleDrivePane(
                         R.string.carluz_toast_saved_pending else R.string.carluz_toast_saved))
                     return@launch
                 }
+                if (draft.kind=="shared-stage" || (draft.kind=="board" && draft.basis.isEmpty() && data!=null)) {
+                    val access=verified?.takeIf{online&&it.owner.subject==owner.subject} ?: throw SharedKanbanUnavailableException()
+                    val change=when {
+                        draft.kind=="board" -> SharedKanbanChange.NewBoard(data?.get("title") as String, java.util.UUID.randomUUID().toString())
+                        data==null -> SharedKanbanChange.Remove(requireNotNull(draft.stageId))
+                        draft.stageId!=null -> SharedKanbanChange.Rename(draft.stageId,data["title"] as String)
+                        else -> SharedKanbanChange.Add(data["title"] as String)
+                    }
+                    withContext(Dispatchers.IO) {
+                        guard()
+                        sync.editSharedKanban(GoogleDriveTransport(access.token),defaultColumns,change,requireNotNull(draft.kanbanToken),::guard)
+                    }
+                    stored=true
+                    edit=null; deletion=null
+                    reload()
+                    update(access)
+                    reload()
+                    cajuzToast(context,context.getString(if(records.orEmpty().any{it.pending})R.string.carluz_toast_saved_pending else R.string.carluz_toast_saved))
+                    return@launch
+                }
                 val op = draft.basis.firstOrNull()?.let { base ->
                     DriveOp.create(draft.kind, base.entityId, draft.basis.map(DriveOp::opId), data, noteStyle,
                         noteWorkspace = noteWorkspace.takeIf { data != null && draft.kind == "note" })
@@ -199,14 +233,7 @@ internal fun GoogleDrivePane(
                     // Keep the journal wire contract: boards, columns and cards are independent operations.
                     sync.enqueue(op)
                     if (draft.kind == "note") NotesPendingSync.changed()
-                    if (draft.kind == "board" && draft.basis.isEmpty() && data != null) {
-                        defaultColumns.forEachIndexed { index, label ->
-                            guard()
-                            sync.enqueue(DriveOp.create("column", data = mapOf(
-                                "title" to label, "boardId" to op.entityId, "position" to (index + 1) * 1024.0)))
-                        }
-                    }
-                    guard()
+                     guard()
                 }
                 stored=true
                 if(draft.kind=="board"&&data==null&&filters.selectedId==op.entityId)filters.select(null)
@@ -219,6 +246,16 @@ internal fun GoogleDrivePane(
                 cajuzToast(context,context.getString(if(records.orEmpty().any{it.pending} || !online || verified==null)
                     R.string.carluz_toast_saved_pending else R.string.carluz_toast_saved))
             } catch (e: CancellationException) { throw e }
+            catch (_: SharedKanbanOccupiedException) {
+                deletion=null
+                reload()
+                cajuzToast(context,context.getString(R.string.carluz_workspace_move_tasks_first))
+            }
+            catch (_: SharedKanbanUnavailableException) {
+                edit=null; deletion=null
+                reload()
+                cajuzToast(context,context.getString(R.string.carluz_kanban_refresh_stages))
+            }
             catch (_: Exception) {
                 error = true
                 cajuzToast(context,context.getString(if(stored)R.string.carluz_toast_saved_pending else R.string.carluz_toast_save_failed))
@@ -248,16 +285,16 @@ internal fun GoogleDrivePane(
                     if (!online || busy || pending) CajuzSyncInline(if(!online)CajuzSyncTone.OFFLINE else if(busy)CajuzSyncTone.WORKING else CajuzSyncTone.PENDING, Modifier.padding(horizontal=16.dp))
                     if(error || (online && verified == null)) TextButton(onClick=refreshFromScreen,enabled=!busy) { Text(stringResource(R.string.carluz_drive_connect)) }
                     disputes.forEach { versions -> TextButton(onClick={conflict=versions},enabled=!busy) { Text(stringResource(R.string.carluz_drive_conflict)+" · "+versions.first().field("title")) } }
+                    fun stageDraft(stage:SharedKanbanStage)=DriveEdit("shared-stage",mapOf("title" to stage.title),
+                        columns.filter{it.entityId in stage.members.values},stageId=stage.id,kanbanToken=stageToken)
                     CajuzWorkspaceManagement(boards,records!=null,busy,
-                        onNew={edit=DriveEdit("board",mapOf("title" to ""))},onEdit=::revise,modifier=Modifier.weight(1f),
-                        columns=columns,cards=allCards,
-                        onNewColumn={board->
-                            edit=DriveEdit("column",mapOf("boardId" to board.entityId,"title" to "",
-                                "position" to ((columns.filter{it.field("boardId")==board.entityId}.maxOfOrNull(::drivePosition)?:0.0)+1024)))
-                        },
-                        onEditColumn=::revise,
-                        onDeleteColumn={col->
-                            val draft=draftFor(col)
+                        onNew={edit=DriveEdit("board",mapOf("title" to ""),kanbanToken=stageToken)},onEdit=::revise,modifier=Modifier.weight(1f),
+                        stages=stageCatalog?.stages.orEmpty(),cards=heads.flatten().filter{it.kind=="card"&&!it.deleted},
+                        structureReady=structureReady,
+                        onNewStage={edit=DriveEdit("shared-stage",mapOf("title" to ""),kanbanToken=stageToken)},
+                        onEditStage={edit=stageDraft(it)},
+                        onDeleteStage={stage->
+                            val draft=stageDraft(stage)
                             if(canRemove(draft))deletion=draft
                             else cajuzToast(context,context.getString(R.string.carluz_workspace_move_tasks_first))
                         })
@@ -329,17 +366,11 @@ internal fun GoogleDrivePane(
                         }
                     }
                     CajuzKanbanWorkspaceContent(
-                        boards=boards,selectedBoard=selectedBoard,columns=columns,allCards=allCards,
+                        boards=boards,selectedBoard=selectedBoard,columns=columns,allCards=allCards,retiredColumns=retiredColumns,
                         ready=records!=null,busy=busy,onManage=onManageWorkspaces,
-                        onNewColumn={
-                            selectedBoard?.let { selected ->
-                                edit=DriveEdit("column",mapOf("boardId" to selected.entityId,"title" to "",
-                                    "position" to ((columns.filter{it.field("boardId")==selected.entityId}.maxOfOrNull(::drivePosition)?:0.0)+1024)))
-                            }
-                        },
-                        onEditColumn=::revise,onEditCard=::revise,
+                        onEditCard=::revise,
                         onMoveCard={card,target->
-                            if(card.field("boardId")==target.field("boardId")) {
+                            if(card.field("boardId")==target.field("boardId")&&target.entityId !in retiredColumns) {
                                 val position=(allCards.filter{it.field("columnId")==target.entityId}.maxOfOrNull(::drivePosition)?:0.0)+1024
                                 val draft=draftFor(card)
                                 commit(draft,draft.data+mapOf("columnId" to target.entityId,"position" to position))
@@ -352,10 +383,10 @@ internal fun GoogleDrivePane(
         }
         if (!notes && !manageWorkspaces && records != null) {
             CajuzFab(onClick={
-                if(boards.isEmpty())onManageWorkspaces()
+                if(boards.isEmpty()||usableColumns.isEmpty())onManageWorkspaces()
                 else {
                     val boardId=selectedBoard?.entityId ?: boards.singleOrNull()?.entityId.orEmpty()
-                    val first=columns.firstOrNull{it.field("boardId")==boardId}
+                    val first=usableColumns.firstOrNull{it.field("boardId")==boardId}
                     edit=DriveEdit("card",mapOf("boardId" to boardId,"columnId" to first?.entityId.orEmpty(),
                         "title" to "","body" to "","position" to 0.0))
                 }
@@ -376,9 +407,13 @@ internal fun GoogleDrivePane(
             var taskBoard by remember { mutableStateOf(draft.data["boardId"] as? String ?: "") }
             var noteWorkspace by remember { mutableStateOf(draft.workspaceId) }
             var workspaceTouched by remember {mutableStateOf(false)}
-            val taskColumns=columns.filter{it.field("boardId")==taskBoard}
+            val taskColumns=columns.filter{it.field("boardId")==taskBoard &&
+                (it.entityId !in retiredColumns || it.entityId==draft.data["columnId"] && draft.basis.isNotEmpty())}
             val validTask=draft.kind!="card" || (taskBoard in boardIds && taskColumns.any{it.entityId==column})
-            val canDelete = (draft.local != null || draft.basis.size == 1 || draft.basis.any { it.deleted }) && canRemove(draft)
+            val canDelete = (draft.stageId!=null || draft.local != null || draft.basis.size == 1 || draft.basis.any { it.deleted }) && canRemove(draft)
+            val validStage=draft.kind!="shared-stage" || structureReady && stageCatalog?.stages?.none{
+                it.id!=draft.stageId && sharedKanbanStageKey(it.title)==sharedKanbanStageKey(title)
+            }==true
             val noteEditor = draft.kind == "note"
             if (noteEditor) CajuzCompactNoteEditor(
                 title, body, style, 300, 100_000, busy,
@@ -406,7 +441,7 @@ internal fun GoogleDrivePane(
                 canSave=validTask&&(title.isNotBlank()||body.isNotBlank()),
                 onTitle={title=it},onBody={body=it},onWorkspace={id->
                     taskBoard=id.orEmpty()
-                    column=columns.firstOrNull{it.field("boardId")==taskBoard}?.entityId.orEmpty()
+                    column=usableColumns.firstOrNull{it.field("boardId")==taskBoard}?.entityId.orEmpty()
                 },onColumn={column=it.entityId},onSave={
                     if(validTask&&(title.isNotBlank()||body.isNotBlank())){
                         val data=draft.data.toMutableMap()
@@ -421,7 +456,8 @@ internal fun GoogleDrivePane(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(if (isNote && draft.basis.isEmpty()) R.string.carluz_drive_new_note
-                            else if (draft.basis.isEmpty()) R.string.carluz_drive_new else R.string.carluz_drive_edit),
+                            else if (draft.kind=="shared-stage" && draft.stageId==null) R.string.carluz_drive_new_column
+                            else if (draft.basis.isEmpty() && draft.stageId==null) R.string.carluz_drive_new else R.string.carluz_drive_edit),
                             Modifier.weight(1f))
                         if (isNote) IconToggleButton(style.pinned, { style = style.copy(pinned = it) }, enabled = !busy) {
                             Icon(Icons.Rounded.PushPin, stringResource(if (style.pinned) R.string.cajuz_notes_unpin else R.string.cajuz_notes_pin))
@@ -459,7 +495,7 @@ internal fun GoogleDrivePane(
                         if(draft.kind=="card") {
                             CajuzWorkspaceChoice(boards,taskBoard.takeIf{it.isNotBlank()},false,!busy,{id->
                                 taskBoard=id.orEmpty()
-                                column=columns.firstOrNull{it.field("boardId")==taskBoard}?.entityId.orEmpty()
+                                column=usableColumns.firstOrNull{it.field("boardId")==taskBoard}?.entityId.orEmpty()
                             },Modifier.fillMaxWidth())
                             if(taskColumns.isNotEmpty()) CajuzKanbanEntitySelector(taskColumns,column,{column=it.entityId},
                                 modifier=Modifier.fillMaxWidth(),enabled=!busy)
@@ -485,14 +521,14 @@ internal fun GoogleDrivePane(
                                 data["position"]=(allCards.filter{it.field("columnId")==column}.maxOfOrNull(::drivePosition)?:0.0)+1024
                         }
                         commit(draft, data, style.takeIf { isNote })
-                    }, enabled = !busy && validTask && (title.isNotBlank() || (if (isNote) cleanNoteBody(body) else body).isNotBlank())) { Text(stringResource(R.string.carluz_drive_save)) }
+                    }, enabled = !busy && validTask && validStage && (title.isNotBlank() || (if (isNote) cleanNoteBody(body) else body).isNotBlank())) { Text(stringResource(R.string.carluz_drive_save)) }
                 },
                 dismissButton = { TextButton(onClick = { edit = null }, enabled = !busy) { Text(stringResource(R.string.common_cancel)) } })
         }
     }
     deletion?.let { draft ->
         AlertDialog(onDismissRequest = { if (!busy) deletion = null },
-            title = { Text(stringResource(R.string.carluz_drive_delete_question)) },
+            title = { Text(stringResource(if(draft.kind=="shared-stage")R.string.carluz_kanban_remove_global_stage else R.string.carluz_drive_delete_question)) },
             confirmButton = { TextButton(onClick = { commit(draft, null) }, enabled = !busy && canRemove(draft)) { Text(stringResource(R.string.carluz_drive_delete)) } },
             dismissButton = { TextButton(onClick = { deletion = null }, enabled = !busy) { Text(stringResource(R.string.common_cancel)) } })
     }

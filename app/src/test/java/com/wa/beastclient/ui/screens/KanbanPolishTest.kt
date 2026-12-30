@@ -68,8 +68,6 @@ class KanbanPolishTest(private val dark: Boolean, private val largeFont: Boolean
 
         var selected: DriveOp? by mutableStateOf(null)
         var activeBoards by mutableStateOf(allBoards)
-        var newColumn = 0
-        var editColumn: String? = null
         var editCard: String? = null
         var manage = 0
         var moved: Pair<String, String>? = null
@@ -86,8 +84,7 @@ class KanbanPolishTest(private val dark: Boolean, private val largeFont: Boolean
                         boards = activeBoards, selectedBoard = selected,
                         columns = allColumns, allCards = cards,
                         ready = true, busy = false,
-                        onManage = { manage++ }, onNewColumn = { newColumn++ },
-                        onEditColumn = { editColumn = it.entityId }, onEditCard = { editCard = it.entityId },
+                        onManage = { manage++ }, onEditCard = { editCard = it.entityId },
                         onMoveCard = { card, target -> moved = card.entityId to target.entityId },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -119,14 +116,9 @@ class KanbanPolishTest(private val dark: Boolean, private val largeFont: Boolean
         composeRule.onNodeWithTag("kanban-card-workspace-${first.entityId}", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("kanban-card-${first.entityId}").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_kanban_workspace_selected_$modeName.png")
-        composeRule.onNodeWithTag("kanban-column-menu-${todo.entityId}").performClick()
-        composeRule.onNodeWithTag("kanban-edit-column-${todo.entityId}").performClick()
-        composeRule.onNodeWithTag("kanban-column-menu-${todo.entityId}").performClick()
-        composeRule.onNodeWithTag("kanban-new-column").performClick()
-        composeRule.runOnIdle {
-            assertEquals(todo.entityId, editColumn)
-            assertEquals(1, newColumn)
-        }
+        // A selected workspace may no longer offer its own stage controls.
+        composeRule.onNodeWithTag("kanban-column-menu-${todo.entityId}").assertDoesNotExist()
+        composeRule.onNodeWithTag("kanban-new-column").assertDoesNotExist()
 
         composeRule.runOnIdle { selected = secondBoard }
         composeRule.onNodeWithTag("kanban-card-${first.entityId}").assertDoesNotExist()

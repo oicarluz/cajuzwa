@@ -1,0 +1,5 @@
+<resources>
+    <string name="carluz_kanban_global_stages">Etapas do Kanban</string>
+    <string name="carluz_kanban_refresh_stages">Sincronize com o Google e resolva eventuais conflitos para editar as etapas padrão.</string>
+    <string name="carluz_kanban_remove_global_stage">Remover a etapa de todos os espaços?</string>
+</resources>

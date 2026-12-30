@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.155] - 2026-12-30
+
+- Manage one shared Kanban stage catalog for all workspaces; preserve existing task and column identities, protect occupied stages, and inherit the stages in new workspaces.
+- Keep the chat background continuous beneath the floating message composer; let messages scroll behind it with safe end clearance.
+
 ## [0.1.154] - 2026-12-30
 
 - Keep one visible WhatsApp session: remove account switch/add UI from profile, settings and pairing; retain existing stored account records.

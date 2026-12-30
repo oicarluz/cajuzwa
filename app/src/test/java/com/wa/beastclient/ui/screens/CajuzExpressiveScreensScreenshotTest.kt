@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -20,6 +21,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
@@ -235,7 +240,7 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
                                 onOpenMedia = {}, onRequestDownload = {}, onLongPress = {})
                         }
                     }
-                    Box(Modifier.fillMaxWidth().background(colors.appSurface)) {
+                    CajuzFloatingComposer {
                         CajuzComposerRow {
                             CajuzComposerLeadingActions(false, false,
                                 attach = { pos -> Box(Modifier.size(44.dp).then(cajuzActionSurface(pos)).testTag("fixture-attach")
@@ -269,6 +274,97 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
         composeRule.onNodeWithTag("fixture-attach").performClick()
         composeRule.onNodeWithTag("fixture-camera").performClick()
         assertEquals(1, attachClicks)
+        assertEquals(1, cameraClicks)
+    }
+
+    // Exercise the production viewport/padding and composer wrapper together, not a mock
+    // with its own solid bottom bar. Paint test rows edge-to-edge so underlap is measurable.
+    @Test fun floatingComposerShowsWallpaperAndAllowsMessagesToScrollUnderControls() {
+        configure()
+        val wallpaper = if (dark) Color(0xFF131D29) else Color(0xFFD4E4F4)
+        val messageColor = Color(0xFFE53935)
+        var attachClicks = 0
+        var cameraClicks = 0
+        var expanded by mutableStateOf(false)
+        composeRule.setContent {
+            Theme {
+                val density = LocalDensity.current
+                var overlayHeight by remember { mutableIntStateOf(-1) }
+                val overlayInset = if (overlayHeight >= 0) with(density) { overlayHeight.toDp() } else 58.dp
+                val state = rememberLazyListState()
+                Box(Modifier.fillMaxSize().background(wallpaper).testTag("floating-chat")) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().cajuzChatMessageViewport({ 0.dp }, softEdges = !dark)
+                            .testTag("floating-list"),
+                        reverseLayout = true,
+                        contentPadding = cajuzChatMessagePadding(0.dp, overlayInset),
+                        state = state
+                    ) {
+                        items(50) { index ->
+                            Box(Modifier.fillMaxWidth().height(46.dp).background(messageColor)
+                                .testTag("floating-message-$index"), contentAlignment = Alignment.Center) {
+                                Text("Mensagem $index", color = Color.White)
+                            }
+                        }
+                    }
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().testTag("floating-overlay")
+                        .onSizeChanged { overlayHeight = it.height }) {
+                        CajuzFloatingComposer {
+                            CajuzComposerRow {
+                                CajuzComposerLeadingActions(false, false,
+                                    attach = { pos -> Box(Modifier.size(44.dp).then(cajuzActionSurface(pos))
+                                        .testTag("floating-attach").clickable { attachClicks++; expanded = !expanded }) },
+                                    camera = { pos -> Box(Modifier.size(44.dp).then(cajuzActionSurface(pos))
+                                        .testTag("floating-camera").clickable { cameraClicks++ }) })
+                                Box(Modifier.weight(1f).height(48.dp).then(cajuzComposerInputSurface())
+                                    .testTag("floating-input"))
+                                Box(Modifier.size(48.dp).clip(RoundedCornerShape(17.dp))
+                                    .background(MaterialTheme.colorScheme.primary))
+                            }
+                        }
+                        if (expanded) Box(Modifier.fillMaxWidth().height(112.dp)
+                            .background(LocalWaColors.current.appSurface).testTag("floating-tray"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val root = composeRule.onNodeWithTag("floating-chat")
+        fun assertNewestClearsComposer() {
+            val newest = composeRule.onNodeWithTag("floating-message-0", useUnmergedTree = true).getBoundsInRoot()
+            val overlay = composeRule.onNodeWithTag("floating-overlay").getBoundsInRoot()
+            assertTrue("Latest message must clear the entire measured overlay", newest.bottom <= overlay.top - 6.dp)
+        }
+        fun colorBetweenControls(): Int {
+            val canvas = root.getBoundsInRoot()
+            val camera = composeRule.onNodeWithTag("floating-camera").getBoundsInRoot()
+            val input = composeRule.onNodeWithTag("floating-input").getBoundsInRoot()
+            val bmp = root.captureToImage().asAndroidBitmap()
+            val x = ((camera.right.value + input.left.value) / 2f - canvas.left.value) / canvas.width.value
+            val y = ((camera.top.value + camera.bottom.value) / 2f - canvas.top.value) / canvas.height.value
+            return bmp.getPixel((x * bmp.width).toInt().coerceIn(0, bmp.width - 1),
+                (y * bmp.height).toInt().coerceIn(0, bmp.height - 1))
+        }
+        assertNewestClearsComposer()
+        val gapAtRest = colorBetweenControls()
+        assertTrue("Wallpaper visible between controls", android.graphics.Color.blue(gapAtRest) > android.graphics.Color.red(gapAtRest))
+        // The tray changes the actual overlay height; the newest message remains accessible.
+        composeRule.onNodeWithTag("floating-attach").performClick()
+        composeRule.onNodeWithTag("floating-tray").assertIsDisplayed()
+        assertNewestClearsComposer()
+        composeRule.onNodeWithTag("floating-attach").performClick()
+        composeRule.onNodeWithTag("floating-tray").assertDoesNotExist()
+        assertNewestClearsComposer()
+
+        composeRule.onNodeWithTag("floating-list").performTouchInput { swipeDown() }
+        composeRule.waitForIdle()
+        val gapWhileScrolled = colorBetweenControls()
+        assertTrue("Scrolled message rows should be visible in the transparent gap behind the composer",
+            android.graphics.Color.red(gapWhileScrolled) > 160 &&
+                android.graphics.Color.red(gapWhileScrolled) > android.graphics.Color.blue(gapWhileScrolled) + 50)
+        root.captureRoboImage("build/outputs/roborazzi/cajuz_floating_composer_$modeName.png")
+        composeRule.onNodeWithTag("floating-camera").performClick()
+        assertEquals(2, attachClicks)
         assertEquals(1, cameraClicks)
     }
 }

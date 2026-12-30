@@ -1,0 +1,5 @@
+<resources>
+    <string name="carluz_kanban_global_stages">Kanban stages · All workspaces</string>
+    <string name="carluz_kanban_refresh_stages">Connect to Google and resolve pending conflicts before editing shared stages.</string>
+    <string name="carluz_kanban_remove_global_stage">Remove this stage from all workspaces?</string>
+</resources>

@@ -13,8 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -140,11 +138,10 @@ internal fun CajuzKanbanWorkspaceContent(
     ready: Boolean,
     busy: Boolean,
     onManage: () -> Unit,
-    onNewColumn: () -> Unit,
-    onEditColumn: (DriveOp) -> Unit,
     onEditCard: (DriveOp) -> Unit,
     onMoveCard: (DriveOp, DriveOp) -> Unit,
     modifier: Modifier = Modifier,
+    retiredColumns:Set<String> = emptySet(),
 ) {
     val stages = remember(boards, selectedBoard, columns, allCards) {
         projectKanbanWorkspace(boards, selectedBoard, columns, allCards)
@@ -165,13 +162,13 @@ internal fun CajuzKanbanWorkspaceContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 FilledTonalButton(
-                    onClick = if (selectedBoard != null) onNewColumn else onManage,
+                    onClick = onManage,
                     enabled = !busy,
-                    modifier = Modifier.testTag(if (selectedBoard != null) "kanban-new-column" else "kanban-manage"),
+                    modifier = Modifier.testTag("kanban-manage"),
                 ) {
                     Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(if (selectedBoard != null) R.string.carluz_drive_new_column else R.string.carluz_workspace_manage))
+                    Text(stringResource(R.string.carluz_workspace_manage))
                 }
             }
         } else {
@@ -189,10 +186,7 @@ internal fun CajuzKanbanWorkspaceContent(
                                 Modifier.width(columnWidth).fillMaxHeight().testTag("kanban-column-${stage.key}"),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                CajuzKanbanStageHeader(
-                                    stage = stage, editable = selectedBoard != null && stage.members.size == 1,
-                                    busy = busy, onEditColumn = onEditColumn, onNewColumn = onNewColumn,
-                                )
+                                CajuzKanbanStageHeader(stage)
                                 LazyColumn(
                                     Modifier.weight(1f).fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -204,8 +198,8 @@ internal fun CajuzKanbanWorkspaceContent(
                                         CajuzKanbanCard(
                                             card = card, busy = busy,
                                             workspaceTitle = if (selectedBoard == null) boardTitles[card.kanbanField("boardId")] else null,
-                                            previous = ownColumns.getOrNull(ownIndex - 1).takeIf { ownIndex >= 0 },
-                                            next = ownColumns.getOrNull(ownIndex + 1).takeIf { ownIndex >= 0 },
+                                            previous = ownColumns.take(ownIndex.coerceAtLeast(0)).lastOrNull{it.entityId !in retiredColumns},
+                                            next = if(ownIndex>=0)ownColumns.drop(ownIndex+1).firstOrNull{it.entityId !in retiredColumns} else null,
                                             onEdit = { onEditCard(card) },
                                             onMove = { target -> onMoveCard(card, target) },
                                         )
@@ -229,15 +223,7 @@ internal fun CajuzKanbanWorkspaceContent(
 }
 
 @Composable
-private fun CajuzKanbanStageHeader(
-    stage: CajuzKanbanStage,
-    editable: Boolean,
-    busy: Boolean,
-    onEditColumn: (DriveOp) -> Unit,
-    onNewColumn: () -> Unit,
-) {
-    var menu by remember(stage.key) { mutableStateOf(false) }
-    LaunchedEffect(editable, busy) { if (!editable || busy) menu = false }
+private fun CajuzKanbanStageHeader(stage: CajuzKanbanStage) {
     val colors = MaterialTheme.colorScheme
     Surface(
         Modifier.fillMaxWidth(),
@@ -246,7 +232,7 @@ private fun CajuzKanbanStageHeader(
         contentColor = colors.onSurface,
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 14.dp, end = if (editable) 4.dp else 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 14.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -256,25 +242,7 @@ private fun CajuzKanbanStageHeader(
                 Text(stage.cards.size.toString(), Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                     style = MaterialTheme.typography.labelMedium)
             }
-            if (editable) Box {
-                IconButton(onClick = { menu = true }, enabled = !busy,
-                    modifier = Modifier.size(48.dp).testTag("kanban-column-menu-${stage.key}")) {
-                    Icon(Icons.Rounded.MoreVert, stringResource(R.string.carluz_drive_edit))
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.carluz_drive_edit)) },
-                        onClick = { menu = false; onEditColumn(stage.members.single()) },
-                        modifier = Modifier.testTag("kanban-edit-column-${stage.key}"),
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.carluz_drive_new_column)) },
-                        leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null) },
-                        onClick = { menu = false; onNewColumn() },
-                        modifier = Modifier.testTag("kanban-new-column"),
-                    )
-                }
-            }
+
         }
     }
 }

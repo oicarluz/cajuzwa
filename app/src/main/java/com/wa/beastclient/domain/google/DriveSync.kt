@@ -290,6 +290,33 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         syncLocked(remote, checkAccount)
     }
 
+    /** Global Kanban stage changes are structural writes. Pull every page and
+     * validate fresh heads under the same owner lock before planning. */
+    suspend fun syncSharedKanban(remote: DriveRemote, defaults: List<String>, checkAccount: suspend () -> Unit) = mutex.withLock {
+        syncLocked(remote, checkAccount)
+        val changes = planSharedKanban(journal.records().map(DriveRecord::op), defaults)
+        for (op in changes) {
+            currentCoroutineContext().ensureActive()
+            checkAccount()
+            journal.put(DriveRecord(op, pending = true))
+        }
+        if (changes.isNotEmpty()) syncLocked(remote, checkAccount)
+    }
+
+    /** Save the authoritative catalog and mirrors locally first. If remote
+     * upload fails the next successful sync can repair any missing mirrors. */
+    suspend fun editSharedKanban(remote: DriveRemote, defaults: List<String>, change: SharedKanbanChange,
+                                expectedToken: Set<String>, checkAccount: suspend () -> Unit) = mutex.withLock {
+        syncLocked(remote, checkAccount)
+        val changes = planSharedKanban(journal.records().map(DriveRecord::op), defaults, change, expectedToken)
+        for (op in changes) {
+            currentCoroutineContext().ensureActive()
+            checkAccount()
+            journal.put(DriveRecord(op, pending = true))
+        }
+    }
+
+
     /** Same import transaction for the Notes pane and the foreground queue.
      * Pull remote history before adopting a legacy note, even on reconnect.
      */

@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,9 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.ui.components.expressivePressScale
+import com.wa.beastclient.ui.components.scrollEdgeFade
 
 internal enum class CajuzActionPosition { First, Last, Single }
 
@@ -79,6 +82,23 @@ internal fun CajuzComposerLeadingActions(
         }
     }
 }
+
+/** The wallpaper and scrolling list own the full chat viewport. Only individual controls paint. */
+@Composable
+internal fun CajuzFloatingComposer(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth()) { content() }
+}
+
+/** Clip/fade the header as before, but allow messages to travel beneath the floating composer. */
+internal fun Modifier.cajuzChatMessageViewport(
+    topEdge: () -> Dp,
+    softEdges: Boolean
+): Modifier = scrollEdgeFade(topEdge = topEdge, bottomEdge = { 0.dp }, softEdges = softEdges)
+
+/** Keep the first/last messages clear of the overlaid controls at rest; never shrink the viewport. */
+internal fun cajuzChatMessagePadding(top: Dp, overlay: Dp): PaddingValues = PaddingValues(
+    start = 12.dp, end = 12.dp, top = top + 18.dp, bottom = overlay + 8.dp
+)
 
 @Composable
 internal fun CajuzComposerRow(content: @Composable RowScope.() -> Unit) {

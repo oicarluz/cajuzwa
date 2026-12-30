@@ -348,11 +348,9 @@ import com.wa.beastclient.ui.components.TailBubbleShape
 import com.wa.beastclient.ui.components.styledBubbleShape
 import com.wa.beastclient.ui.components.CallMessageCard
 import com.wa.beastclient.ui.components.parseCallLog
-import com.wa.beastclient.ui.components.WuppGlassBottomBar
 import com.wa.beastclient.ui.components.WuppGlassCircleButton
 import com.wa.beastclient.ui.components.WuppGlassContainer
 import com.wa.beastclient.ui.components.WuppGlassTopBar
-import com.wa.beastclient.ui.components.scrollEdgeFade
 import com.wa.beastclient.ui.components.wuppBackdropSource
 import com.wa.beastclient.ui.components.whatsAppClusterInnerShape
 import com.wa.beastclient.ui.components.buildDocumentExportFileName
@@ -1587,8 +1585,8 @@ fun ChatScreen(
 
     val wallpaperBackdropState = rememberWuppBackdropState()
     val overlayDensity = LocalDensity.current
-    var bottomOverlayPx by remember { mutableIntStateOf(0) }
-    val bottomOverlayInsetDp = if (bottomOverlayPx > 0) with(overlayDensity) { bottomOverlayPx.toDp() } else 58.dp
+    var bottomOverlayPx by remember(chatJid) { mutableIntStateOf(-1) }
+    val bottomOverlayInsetDp = if (bottomOverlayPx >= 0) with(overlayDensity) { bottomOverlayPx.toDp() } else 58.dp
     val messageBoundsInRoot = remember(chatJid) { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
     var overlayOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     var overlaySizePx by remember { mutableStateOf(IntSize.Zero) }
@@ -2557,23 +2555,15 @@ fun ChatScreen(
                             .fillMaxSize()
                             .imePadding()
                             .navigationBarsPadding()
-                            // Messages fade out at the header's bottom edge and at the message
-                            // bar's top edge, so they never run behind the name, the member list,
-                            // the call buttons or the text box, whatever the glass looks like.
-                            .scrollEdgeFade(
+                            // Keep the header readable; the floating composer sits over the
+                            // same wallpaper and message viewport, not over a clipped strip.
+                            .cajuzChatMessageViewport(
                                 topEdge = { topBarInsetDp },
-                                bottomEdge = { bottomOverlayInsetDp },
                                 softEdges = !stealthConfig.classicFlatLook && !com.wa.beastclient.ui.theme.LocalWuppSmoothMode.current
                             )
                             .drawReadingShift(readingKeeper),
                         reverseLayout = true,
-                        contentPadding = PaddingValues(
-                            start = 12.dp,
-                            end = 12.dp,
-                            // Clear of the fade, so the first message never starts half see-through.
-                            top = topBarInsetDp + 18.dp,
-                            bottom = bottomOverlayInsetDp + 8.dp
-                        )
+                        contentPadding = cajuzChatMessagePadding(topBarInsetDp, bottomOverlayInsetDp)
                     ) {
                     items(
                         count = pagedItems.itemCount,
@@ -4199,11 +4189,7 @@ fun ChatScreen(
                                 }
                             }
                         }
-                        WuppGlassBottomBar(
-                            backdropState = wallpaperBackdropState,
-                            classicMode = true,
-                            fadeBottom = false
-                        ) {
+                        CajuzFloatingComposer {
                             CajuzComposerRow {
                                 // #483: the attach (+) and camera buttons can trade places, and the
                                 // attach button can move inside the message field.
