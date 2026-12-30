@@ -1,8 +1,12 @@
 package com.wa.beastclient.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
@@ -89,25 +93,76 @@ internal fun CajuzWorkspaceChoice(boards:List<DriveOp>,selectedId:String?,allowN
     }
 }
 
+/** Workspace settings: rename a workspace, or navigate into its own stages without changing the active filter. */
 @Composable
-internal fun CajuzWorkspaceManagement(boards:List<DriveOp>,ready:Boolean,busy:Boolean,onNew:()->Unit,onEdit:(DriveOp)->Unit,modifier:Modifier=Modifier) {
+internal fun CajuzWorkspaceManagement(boards:List<DriveOp>,ready:Boolean,busy:Boolean,onNew:()->Unit,onEdit:(DriveOp)->Unit,modifier:Modifier=Modifier,
+    columns:List<DriveOp> = emptyList(),cards:List<DriveOp> = emptyList(),
+    onNewColumn:(DriveOp)->Unit={},onEditColumn:(DriveOp)->Unit={},onDeleteColumn:(DriveOp)->Unit={}) {
+    var openId by remember { mutableStateOf<String?>(null) }
+    val active=boards.firstOrNull{it.entityId==openId}
+    BackHandler(enabled=active!=null){openId=null}
+    val stages=columns.filter{it.data?.get("boardId")==active?.entityId}
+        .sortedWith(compareBy({(it.data?.get("position") as? Number)?.toDouble()?:0.0},{it.entityId}))
     androidx.compose.foundation.lazy.LazyColumn(modifier.fillMaxSize().testTag("workspace-management"),
         contentPadding=PaddingValues(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        item {
-            FilledTonalButton(onClick=onNew,enabled=ready&&!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("workspace-new")) {
-                Icon(Icons.Rounded.Add,null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.carluz_workspace_new))
+        if(active==null) {
+            item {
+                FilledTonalButton(onClick=onNew,enabled=ready&&!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("workspace-new")) {
+                    Icon(Icons.Rounded.Add,null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.carluz_workspace_new))
+                }
             }
-        }
-        if(boards.isEmpty()&&ready)item {Text(stringResource(R.string.carluz_workspace_empty),Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
-        items(boards.size,key={boards[it].entityId}) {index->
-            val board=boards[index]
-            Surface(onClick={onEdit(board)},enabled=!busy,shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainer,
-                modifier=Modifier.fillMaxWidth().testTag("workspace-edit-${board.entityId}")) {
-                Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text(workspaceTitle(board),Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis)
-                    Icon(Icons.Rounded.Edit,stringResource(R.string.carluz_drive_edit))
+            if(boards.isEmpty()&&ready)item {Text(stringResource(R.string.carluz_workspace_empty),Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
+            items(boards.size,key={boards[it].entityId}) {index->
+                val board=boards[index]
+                Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainer,
+                    modifier=Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(start=10.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                        TextButton(onClick={openId=board.entityId},enabled=!busy,modifier=Modifier.weight(1f).testTag("workspace-open-${board.entityId}")){
+                            Text(workspaceTitle(board),Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Icon(Icons.Rounded.KeyboardArrowRight,null)
+                        }
+                        IconButton(onClick={onEdit(board)},enabled=!busy,modifier=Modifier.testTag("workspace-edit-${board.entityId}")){
+                            Icon(Icons.Rounded.Edit,stringResource(R.string.carluz_drive_edit))
+                        }
+                    }
+                }
+            }
+        }else {
+            item("workspace-detail") {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    IconButton(onClick={openId=null},modifier=Modifier.testTag("workspace-settings-back")){
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack,stringResource(R.string.carluz_workspace_back))
+                    }
+                    Text(workspaceTitle(active),Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleLarge)
+                    IconButton(onClick={onEdit(active)},enabled=!busy,modifier=Modifier.testTag("workspace-detail-rename")){
+                        Icon(Icons.Rounded.Edit,stringResource(R.string.carluz_drive_edit))
+                    }
+                }
+            }
+            item("workspace-add-stage") {
+                FilledTonalButton(onClick={onNewColumn(active)},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("workspace-add-column")){
+                    Icon(Icons.Rounded.Add,null);Spacer(Modifier.width(8.dp));Text(stringResource(R.string.carluz_drive_new_column))
+                }
+            }
+            if(stages.isEmpty())item("workspace-empty-stages"){
+                Text(stringResource(R.string.carluz_workspace_no_columns),Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(stages.size,key={stages[it].entityId}){index->
+                val col=stages[index]
+                val count=cards.count{it.data?.get("columnId")==col.entityId}
+                Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainer,modifier=Modifier.fillMaxWidth()){
+                    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(start=14.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text(workspaceTitle(col),Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Text(count.toString(),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)
+                        IconButton(onClick={onEditColumn(col)},enabled=!busy,modifier=Modifier.testTag("workspace-rename-column-${col.entityId}")){
+                            Icon(Icons.Rounded.Edit,stringResource(R.string.carluz_drive_edit))
+                        }
+                        IconButton(onClick={onDeleteColumn(col)},enabled=!busy,modifier=Modifier.testTag("workspace-delete-column-${col.entityId}")){
+                            Icon(Icons.Rounded.Delete,stringResource(R.string.carluz_drive_delete),tint=MaterialTheme.colorScheme.error)
+                        }
+                    }
                 }
             }
         }

@@ -452,12 +452,15 @@ open class MainActivity : FragmentActivity() {
                 val target = requestedChatJid
                 if (!target.isNullOrBlank() && setupDone && !isAppLocked) {
                     val targetAccount = requestedChatAccountId
-                    if (!targetAccount.isNullOrBlank() &&
-                        targetAccount != activeAccountId &&
-                        accounts.any { it.id == targetAccount }
-                    ) {
-                        if (!isSwitchingAccount) {
-                            vm.switchAccount(targetAccount)
+                    // Single visible WhatsApp session: a stale notification must never silently switch accounts.
+                    if(!targetAccount.isNullOrBlank()&&activeAccountId.isNullOrBlank())return@LaunchedEffect
+                    if(isInactiveWhatsAppNotificationTarget(targetAccount,activeAccountId)) {
+                        if(!isSwitchingAccount) {
+                            WuppBackStackOps.resetToHome(backStack)
+                            pendingOpenChatOnTop.value=false
+                            pendingOpenChatJid.value=null
+                            pendingOpenChatAccountId.value=null
+                            android.widget.Toast.makeText(this@MainActivity,appString(R.string.carluz_inactive_session_notice),android.widget.Toast.LENGTH_SHORT).show()
                         }
                         return@LaunchedEffect
                     }
@@ -597,14 +600,7 @@ open class MainActivity : FragmentActivity() {
                         bridgeStatus = bridgeStatus,
                         onPairPhone = { phone, onCode -> vm.pairWithPhoneNumber(phone, onCode) },
                         onRefreshConnection = { vm.reconnectSocket() },
-                        onSelectAndroidCompanion = { vm.setUnlinkedConnectionMode(it) },
-                        accounts = accounts,
-                        activeAccountId = activeAccountId,
-                        isSwitchingAccount = isSwitchingAccount,
-                        onSwitchAccount = { vm.switchAccount(it) },
-                        onAddAccount = { vm.addAndSwitchAccount(it) },
-                        onRenameAccount = { id, label -> vm.renameAccount(id, label) },
-                        onRemoveAccount = { vm.removeInactiveAccount(it) }
+                        onSelectAndroidCompanion = { vm.setUnlinkedConnectionMode(it) }
                     )
                 } else {
                     FullScreenCallsPrompt(callingEnabled = stealth.callBackendMode != CallBackendMode.OFF)
@@ -1015,3 +1011,7 @@ private fun FullScreenCallsPrompt(callingEnabled: Boolean) {
         }
     )
 }
+
+/** Do not let an old notification change the user's only visible WhatsApp session. */
+internal fun isInactiveWhatsAppNotificationTarget(target:String?,active:String?):Boolean =
+    !target.isNullOrBlank()&&!active.isNullOrBlank()&&target!=active

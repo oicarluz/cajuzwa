@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.154] - 2026-12-30
+
+- Keep one visible WhatsApp session: remove account switch/add UI from profile, settings and pairing; retain existing stored account records.
+- Keep the profile card as the single editor entry point and reject stale notifications from other sessions.
+- Include consistent date picker, installment stepper, and short operation feedback changes from 0.1.153.
+- Manage each workspace's stages in Settings and edit Kanban tasks in a full-screen form.
+
 ## [0.1.153] - 2026-12-30
 
 - Use the common Material 3 date picker for all active date selection flows, including messages and reminders.

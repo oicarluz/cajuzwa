@@ -56,4 +56,28 @@ class CajuzWorkspaceControlsTest {
         ui.runOnIdle{assertTrue(created);assertEquals(one.entityId,edited)}
         ui.onNodeWithTag("workspace-management").captureRoboImage("build/outputs/roborazzi/cajuz_kanban_workspace_settings.png")
     }
+    @Test fun workspaceSettingsOwnStageManagement() {
+        val one=board("Projeto A")
+        val two=board("Projeto B")
+        val col=DriveOp.create("column",data=mapOf("boardId" to one.entityId,"title" to "A fazer","position" to 1024.0))
+        val other=DriveOp.create("column",data=mapOf("boardId" to two.entityId,"title" to "Outra etapa","position" to 1024.0))
+        var added:String?=null
+        var renamed:String?=null
+        var deleted:String?=null
+        ui.setContent { MaterialTheme {Surface(Modifier.fillMaxSize()){
+            CajuzWorkspaceManagement(listOf(one,two),true,false,{}, {},
+                columns=listOf(col,other),
+                onNewColumn={added=it.entityId},onEditColumn={renamed=it.entityId},onDeleteColumn={deleted=it.entityId})
+        }} }
+        ui.onNodeWithTag("workspace-open-${one.entityId}").performClick()
+        ui.onNodeWithText("A fazer").assertIsDisplayed()
+        ui.onNodeWithText("Outra etapa").assertDoesNotExist()
+        ui.onNodeWithTag("workspace-add-column").performClick()
+        ui.onNodeWithTag("workspace-rename-column-${col.entityId}").performClick()
+        ui.onNodeWithTag("workspace-delete-column-${col.entityId}").performClick()
+        ui.runOnIdle{assertEquals(one.entityId,added);assertEquals(col.entityId,renamed);assertEquals(col.entityId,deleted)}
+        ui.onNodeWithTag("workspace-management").captureRoboImage("build/outputs/roborazzi/cajuz_kanban_workspace_settings_columns.png")
+        ui.onNodeWithTag("workspace-settings-back").performClick()
+        ui.onNodeWithTag("workspace-open-${two.entityId}").assertIsDisplayed()
+    }
 }

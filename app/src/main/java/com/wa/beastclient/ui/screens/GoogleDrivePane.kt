@@ -249,7 +249,18 @@ internal fun GoogleDrivePane(
                     if(error || (online && verified == null)) TextButton(onClick=refreshFromScreen,enabled=!busy) { Text(stringResource(R.string.carluz_drive_connect)) }
                     disputes.forEach { versions -> TextButton(onClick={conflict=versions},enabled=!busy) { Text(stringResource(R.string.carluz_drive_conflict)+" · "+versions.first().field("title")) } }
                     CajuzWorkspaceManagement(boards,records!=null,busy,
-                        onNew={edit=DriveEdit("board",mapOf("title" to ""))},onEdit=::revise,modifier=Modifier.weight(1f))
+                        onNew={edit=DriveEdit("board",mapOf("title" to ""))},onEdit=::revise,modifier=Modifier.weight(1f),
+                        columns=columns,cards=allCards,
+                        onNewColumn={board->
+                            edit=DriveEdit("column",mapOf("boardId" to board.entityId,"title" to "",
+                                "position" to ((columns.filter{it.field("boardId")==board.entityId}.maxOfOrNull(::drivePosition)?:0.0)+1024)))
+                        },
+                        onEditColumn=::revise,
+                        onDeleteColumn={col->
+                            val draft=draftFor(col)
+                            if(canRemove(draft))deletion=draft
+                            else cajuzToast(context,context.getString(R.string.carluz_workspace_move_tasks_first))
+                        })
                 }
             } else if (notes) {
                 CajuzNotesWall(
@@ -389,6 +400,23 @@ internal fun GoogleDrivePane(
                     CajuzWorkspaceChoice(boards,noteWorkspace,true,!busy,{noteWorkspace=it;workspaceTouched=true},
                         Modifier.fillMaxWidth().testTag("note-workspace-control"))
                 }) else null,
+            ) else if(draft.kind=="card") CajuzKanbanTaskEditor(
+                title=title,body=body,boardId=taskBoard.takeIf{it.isNotBlank()},columnId=column,
+                boards=boards,columns=taskColumns,existing=draft.basis.isNotEmpty(),busy=busy,
+                canSave=validTask&&(title.isNotBlank()||body.isNotBlank()),
+                onTitle={title=it},onBody={body=it},onWorkspace={id->
+                    taskBoard=id.orEmpty()
+                    column=columns.firstOrNull{it.field("boardId")==taskBoard}?.entityId.orEmpty()
+                },onColumn={column=it.entityId},onSave={
+                    if(validTask&&(title.isNotBlank()||body.isNotBlank())){
+                        val data=draft.data.toMutableMap()
+                        data["title"]=title;data["body"]=body;data["boardId"]=taskBoard;data["columnId"]=column
+                        if(draft.basis.isEmpty()||taskBoard!=draft.data["boardId"]||column!=draft.data["columnId"])
+                            data["position"]=(allCards.filter{it.field("columnId")==column}.maxOfOrNull(::drivePosition)?:0.0)+1024
+                        commit(draft,data)
+                    }
+                },onDismiss={if(!busy)edit=null},
+                onDelete=if(canDelete)({deletion=draft;edit=null})else null,error=error,
             ) else CajuzDriveEditor(noteEditor, onDismissRequest = { if (!busy) edit = null },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {

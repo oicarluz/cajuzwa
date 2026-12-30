@@ -10,4 +10,7 @@
     <string name="carluz_workspace_new">New workspace</string>
     <string name="carluz_workspace_no_columns">This workspace has no stages yet.</string>
     <string name="carluz_workspace_conflict">Workspace tag conflict</string>
+    <string name="carluz_workspace_back">Back</string>
+    <string name="carluz_workspace_move_tasks_first">Move tasks before removing this stage.</string>
+    <string name="carluz_workspace_edit_task">Edit task</string>
 </resources>

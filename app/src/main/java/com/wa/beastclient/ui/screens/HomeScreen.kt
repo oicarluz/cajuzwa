@@ -379,7 +379,6 @@ import com.wa.beastclient.ui.components.formatFontScaleLabel
 import com.wa.beastclient.ui.components.isOwnStatusSender
 import com.wa.beastclient.ui.components.partitionOwnAndContactStatuses
 import androidx.compose.material.icons.rounded.ManageAccounts
-import com.wa.beastclient.ui.components.AccountSwitcherSheet
 import com.wa.beastclient.ui.components.GitHubFeedbackDialog
 import com.wa.beastclient.ui.components.GitHubFeedbackType
 import com.wa.beastclient.ui.MainViewModel
@@ -693,7 +692,6 @@ fun HomeScreen(
 
     val showChannelsTab = false // Channels are part of the Conversations feed.
 
-    var editProfileRequestNonce by remember { mutableIntStateOf(0) }
     var showPairingDialog by remember { mutableStateOf(false) }
     var showQuickContactPicker by remember { mutableStateOf(false) }
     var showHomeCrashDialog by remember { mutableStateOf(AppLogManager.hasPendingCrashNotice(context)) }
@@ -705,7 +703,6 @@ fun HomeScreen(
     var activeStatusViewer by remember { mutableStateOf<StatusEntity?>(null) }
     var statusComposerInitialMode by remember { mutableStateOf<StatusComposerMode?>(null) }
     var activeFeedbackType by remember { mutableStateOf<GitHubFeedbackType?>(null) }
-    var showAccountSwitcherSheet by remember { mutableStateOf(false) }
     var showScheduledSheet by remember { mutableStateOf(false) }
     var showScheduleDialog by remember { mutableStateOf(false) }
     var editingScheduledMessage by remember { mutableStateOf<com.wa.beastclient.domain.scheduling.ScheduledMessage?>(null) }
@@ -1697,14 +1694,6 @@ fun HomeScreen(
                                             )
                                         }
                                     }
-                                    3 -> {
-                                        CajuzHomeHeaderAction(iosCircleBg, onClick = { showAccountSwitcherSheet = true }) {
-                                            Icon(Icons.Rounded.Add, appString(R.string.ui_home_switch_account), Modifier.size(20.dp), tint = colors.textPrimary)
-                                        }
-                                        CajuzHomeHeaderAction(iosCircleBg, onClick = { editProfileRequestNonce++ }) {
-                                            Icon(Icons.Rounded.Edit, appString(R.string.home_edit_profile), Modifier.size(18.dp), tint = colors.textPrimary)
-                                        }
-                                    }
                                 }
                                 CajuzHomeSecondaryHeaderAction(
                                     titleTab = titleTab,
@@ -1879,7 +1868,6 @@ fun HomeScreen(
                 bottomPadding = contentBottomPad,
                 savedHistoryCount = (deletedHistory.asSequence().map { it.id } + editedHistory.asSequence().map { it.id }).toSet().size,
                 customStickerCount = customStickers.size,
-                editProfileRequestNonce = editProfileRequestNonce,
                 isTabActive = isActive,
                 openAgendaProfileNonce = openAgendaProfileNonce,
                 agendaProfileTarget = agendaProfileTarget,
@@ -2758,22 +2746,6 @@ fun HomeScreen(
             canSendNow = false,
             onSaveToPack = { bmp, label -> viewModel.saveCustomSticker(bmp, label) },
             onDismiss = { showStickerStudioDialog = false }
-        )
-    }
-
-    if (showAccountSwitcherSheet) {
-        val accounts by viewModel.accounts.collectAsStateWithLifecycle()
-        val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
-        val isSwitchingAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
-        AccountSwitcherSheet(
-            accounts = accounts,
-            activeAccountId = activeAccountId,
-            isSwitching = isSwitchingAccount,
-            onSelectAccount = { viewModel.switchAccount(it) },
-            onAddAccount = { viewModel.addAndSwitchAccount(it) },
-            onRenameAccount = { id, label -> viewModel.renameAccount(id, label) },
-            onRemoveAccount = { viewModel.removeInactiveAccount(it) },
-            onDismiss = { showAccountSwitcherSheet = false }
         )
     }
 
@@ -7144,7 +7116,6 @@ private fun ToolsVaultTab(
     bottomPadding: Dp = 96.dp,
     savedHistoryCount: Int = 0,
     customStickerCount: Int = 0,
-    editProfileRequestNonce: Int = 0,
     isTabActive: Boolean = false,
     openAgendaProfileNonce: Int = 0,
     agendaProfileTarget: SettingsCategory = SettingsCategory.GOOGLE,
@@ -7213,18 +7184,12 @@ private fun ToolsVaultTab(
         if (isTabActive && highlightTelegramInSettings) onTelegramHighlightConsumed()
     }
     var infoDialogContent by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var showAccountSwitcherSheet by remember { mutableStateOf(false) }
     var showProfileEditorDialog by remember { mutableStateOf(false) }
     var showDiagnosticsLogsDialog by rememberSaveable { mutableStateOf(false) }
     var pendingViewOnceModeToggle by remember { mutableStateOf<Boolean?>(null) }
     // #349: (feature key, feature name, what to do after Continue)
     var pendingExperimental by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
     var settingsBackupMode by rememberSaveable { mutableStateOf<SettingsBackupMode?>(null) }
-    LaunchedEffect(editProfileRequestNonce) {
-        if (editProfileRequestNonce > 0) {
-            showProfileEditorDialog = true
-        }
-    }
     var showAccountPrivacyDialog by remember { mutableStateOf(false) }
     var showBlockedContactsDialog by remember { mutableStateOf(false) }
     var showCompanionScopeDialog by remember { mutableStateOf(false) }
@@ -7414,7 +7379,7 @@ private fun ToolsVaultTab(
         }
 
         val showAccountSection = showCategory(SettingsCategory.ACCOUNT) && (
-            matchesSearch("switch", "add", "whatsapp", "account", "multi") ||
+            matchesSearch("whatsapp", "account") ||
                 matchesSearch(stringResource(R.string.settings_wa_privacy_title), "privacy", "last seen", "profile photo") ||
                 matchesSearch(stringResource(R.string.settings_blocked_contacts_title), "blocked", "contacts") ||
                 matchesSearch(stringResource(R.string.settings_account_limits_title), stringResource(R.string.ui_home_linked_devices), "companion", "limits", "linked") ||
@@ -7609,32 +7574,11 @@ private fun ToolsVaultTab(
 
             if (showAccountSection) {
                 item(key = "patch_section_account_privacy") {
-                    val activeAccount = accounts.firstOrNull { it.id == activeAccountId } ?: accounts.firstOrNull()
-                    val acctSubtitle = buildString {
-                        if (activeAccount != null) {
-                            append(activeAccount.displayTitle)
-                            val phone = activeAccount.displayPhone
-                            if (phone.isNotBlank()) {
-                                append(" (")
-                                append(phone)
-                                append(")")
-                            }
-                            append(" · ")
-                        }
-                        append(if (accounts.size == 1) appString(R.string.home_1_account_tap_to_add) else appString(R.string.home_accounts, accounts.size))
-                    }
                     ExpressiveSegmentedGroup(title = stringResource(R.string.settings_section_account_privacy)) {
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.AccountSwitch,
-                            title = appString(R.string.home_switch_or_add_whatsapp_account),
-                            subtitle = acctSubtitle,
-                            position = ExpressiveSegmentPosition.TOP,
-                            onClick = { showAccountSwitcherSheet = true }
-                        )
                         ExpressiveSegmentedActionRow(
                             icon = Icons.Rounded.QrCode2,
                             title = stringResource(R.string.ui_home_linked_devices),
-                            position = ExpressiveSegmentPosition.MIDDLE,
+                            position = ExpressiveSegmentPosition.TOP,
                             onClick = onOpenLinkedDevices
                         )
                         ExpressiveSegmentedActionRow(
@@ -8930,19 +8874,6 @@ private fun ToolsVaultTab(
                 settingsBackupMode = null
                 context.findFragmentActivity()?.recreate()
             }
-        )
-    }
-
-    if (showAccountSwitcherSheet) {
-        AccountSwitcherSheet(
-            accounts = accounts,
-            activeAccountId = activeAccountId,
-            isSwitching = isSwitchingAccount,
-            onSelectAccount = { viewModel.switchAccount(it) },
-            onAddAccount = { viewModel.addAndSwitchAccount(it) },
-            onRenameAccount = { id, label -> viewModel.renameAccount(id, label) },
-            onRemoveAccount = { viewModel.removeInactiveAccount(it) },
-            onDismiss = { showAccountSwitcherSheet = false }
         )
     }
 

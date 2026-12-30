@@ -10,4 +10,7 @@
     <string name="carluz_workspace_new">Novo espaço de trabalho</string>
     <string name="carluz_workspace_no_columns">Este espaço ainda não tem etapas.</string>
     <string name="carluz_workspace_conflict">Tag em conflito</string>
+    <string name="carluz_workspace_back">Voltar</string>
+    <string name="carluz_workspace_move_tasks_first">Mova as tarefas antes de remover esta coluna.</string>
+    <string name="carluz_workspace_edit_task">Editar tarefa</string>
 </resources>
