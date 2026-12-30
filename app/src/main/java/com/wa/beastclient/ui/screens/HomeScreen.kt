@@ -7038,7 +7038,7 @@ private enum class SettingsCategory(
     MEDIA(R.string.settings_category_media_label, R.string.settings_category_media_subtitle, WuppGlyphs.CatMedia, Color(0xFFF59E0B)),
     APPEARANCE(R.string.settings_category_appearance_label, R.string.settings_category_appearance_subtitle, WuppGlyphs.CatAppearance, Color(0xFFA855F7)),
     ALERTS(R.string.first_install_setup_notifications, R.string.settings_category_alerts_subtitle, WuppGlyphs.CatAlerts, Color(0xFFEC4899)),
-    TOOLS(R.string.cajuz_profile_tools, R.string.cajuz_profile_tools, WuppGlyphs.QuickHistory),
+    TOOLS(R.string.cajuz_profile_tools, R.string.cajuz_profile_tools, WuppGlyphs.QuickHistory), // saved-state compatibility only
     UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4)),
     AGENDA(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.Settings), // saved-state compatibility only
     GOOGLE(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.Settings),
@@ -7160,6 +7160,7 @@ private fun ToolsVaultTab(
 
     LaunchedEffect(selectedCategory) {
         if (selectedCategory == SettingsCategory.AGENDA) selectedCategory = SettingsCategory.GOOGLE
+        if (selectedCategory == SettingsCategory.TOOLS) selectedCategory = SettingsCategory.ALL
     }
     LaunchedEffect(isTabActive,selectedCategory) {
         if(isTabActive&&selectedCategory==SettingsCategory.GOOGLE)workspaceFilters.bind(null)
@@ -7400,9 +7401,10 @@ private fun ToolsVaultTab(
         val showCallingSection = showCategory(SettingsCategory.CALLS) && (
             matchesSearch("calling", "lock screen", "full screen", "voip", "voice", "video", "always ready", "smart warm", "official", "ring", "silence", "unknown", "unsaved", "callers", "anti-call", "record", "pip", "swap", "flip", "preview", "layout")
             )
-        val showVaultsSection = showCategory(SettingsCategory.MEDIA) && (
-            matchesSearch("deleted", "edited", "history", "histórico", "sticker studio", "figurinhas")
-            )
+        val quickTools = if (selectedCategory == SettingsCategory.ALL || isSearching) {
+            cajuzProfileQuickTools(savedHistoryCount, customStickerCount, onOpenMessageHistory, onOpenScheduled, onOpenStickerStudio)
+                .filter { matchesSearch(it.label, *it.keywords.toTypedArray()) }
+        } else emptyList()
         val showMediaSection = showCategory(SettingsCategory.MEDIA) && (
             matchesSearch(stringResource(R.string.settings_manage_storage_title), stringResource(R.string.settings_in_app_camera_title),
                 stringResource(R.string.carluz_feed_settings), stringResource(R.string.carluz_feed_download_auto),
@@ -7425,7 +7427,7 @@ private fun ToolsVaultTab(
         val showFinanceLink = integrationLinksVisible && matchesSearch(SettingsCategory.FINANCE.label, stringResource(R.string.carluz_finance_banks), stringResource(R.string.carluz_finance_cards), stringResource(R.string.carluz_fin_ledger_categories), stringResource(R.string.carluz_fin_ledger_recurring), stringResource(R.string.carluz_finance_pockets))
         val showWorkspaceLink=integrationLinksVisible && matchesSearch(SettingsCategory.WORKSPACES.label,"workspace","Kanban","Notas")
         val hasAnyVisibleSection = showWorkspaceLink || showFinanceLink || showIntegrationSettings || showAccountSection || showPrivacySection || showCallingSection ||
-            showVaultsSection || showMediaSection || showAppearanceSection ||
+            quickTools.isNotEmpty() || showMediaSection || showAppearanceSection ||
             showLooksSection || showAlertsSection || showUpdatesSection
 
         if (!isSearching && selectedCategory == SettingsCategory.FINANCE && isTabActive && !isSwitchingAccount) {
@@ -7485,30 +7487,6 @@ private fun ToolsVaultTab(
                 }
             }
 
-            if (!isSearching && selectedCategory == SettingsCategory.TOOLS) {
-                item(key = "cajuz_profile_tools") {
-                    val quickRows = listOf(
-                        Triple(WuppGlyphs.QuickHistory, if (savedHistoryCount > 0) appString(R.string.home_message_history, savedHistoryCount) else appString(R.string.ui_home_message_history), onOpenMessageHistory),
-                        Triple(Icons.Rounded.Schedule, appString(R.string.ui_chat_scheduled_messages), onOpenScheduled),
-                        Triple(WuppGlyphs.QuickStickers, if (customStickerCount > 0) appString(R.string.home_sticker_studio, customStickerCount) else appString(R.string.ui_home_sticker_studio), onOpenStickerStudio),
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        quickRows.forEachIndexed { index, (icon, label, action) ->
-                            ExpressiveSegmentedActionRow(
-                                icon = icon,
-                                title = label,
-                                position = when (index) {
-                                    0 -> ExpressiveSegmentPosition.TOP
-                                    quickRows.lastIndex -> ExpressiveSegmentPosition.BOTTOM
-                                    else -> ExpressiveSegmentPosition.MIDDLE
-                                },
-                                onClick = action
-                            )
-                        }
-                    }
-                }
-            }
-
             if (!isSearching && selectedCategory == SettingsCategory.ALL) {
                 item(key = "settings_landing_categories") {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -7522,7 +7500,7 @@ private fun ToolsVaultTab(
                             title = stringResource(R.string.cajuz_profile_preferences_group),
                             categories = listOf(
                                 SettingsCategory.APPEARANCE, SettingsCategory.ALERTS, SettingsCategory.CALLS,
-                                SettingsCategory.MEDIA, SettingsCategory.TOOLS
+                                SettingsCategory.MEDIA
                             ),
                             onSelect = ::openCategory
                         )
@@ -7533,6 +7511,10 @@ private fun ToolsVaultTab(
                         )
                     }
                 }
+            }
+
+            if (quickTools.isNotEmpty()) item(key = "cajuz_profile_direct_tools") {
+                CajuzProfileQuickToolRows(quickTools)
             }
 
             if (isSearching && !hasAnyVisibleSection) {
@@ -8016,29 +7998,6 @@ private fun ToolsVaultTab(
                                     viewModel.setAutoRecordCalls(on)
                                 }
                             }
-                        )
-                    }
-                }
-            }
-
-            if (showVaultsSection) {
-                item(key = "patch_section_vaults_studios") {
-                    ExpressiveSegmentedGroup(title = appString(R.string.home_saved_items)) {
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.HistoryDoc,
-                            title = appString(R.string.home_deleted_amp_edited_message_history),
-                            subtitle = appString(R.string.home_recovered_deleted_messages_and_edit_timelines),
-                            badgeText = if (savedHistoryCount > 0) "$savedHistoryCount" else null,
-                            position = ExpressiveSegmentPosition.TOP,
-                            onClick = onOpenMessageHistory
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Sticker,
-                            title = appString(R.string.ui_sticker_studio_sticker_studio),
-                            subtitle = appString(R.string.home_create_transparent_webp_stickers),
-                            badgeText = if (customStickerCount > 0) "$customStickerCount" else null,
-                            position = ExpressiveSegmentPosition.BOTTOM,
-                            onClick = onOpenStickerStudio
                         )
                     }
                 }

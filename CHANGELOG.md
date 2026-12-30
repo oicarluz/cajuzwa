@@ -4,6 +4,7 @@
 
 - Manage one shared Kanban stage catalog for all workspaces; preserve existing task and column identities, protect occupied stages, and inherit the stages in new workspaces.
 - Keep the chat background continuous beneath the floating message composer; let messages scroll behind it with safe end clearance.
+- Promote message history, scheduled messages and sticker studio directly into the profile menu, removing duplicate media entries.
 
 ## [0.1.154] - 2026-12-30
 
