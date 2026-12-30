@@ -4,6 +4,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -38,8 +39,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.selection.selectable
@@ -682,21 +685,24 @@ internal fun FinanceMonthSummary(net: String, income: String, expense: String) {
 }
 
 @Composable
-private fun FinanceCashOverview(cash: FinanceCashBook, amount: (Long) -> String) {
+internal fun FinanceCashOverview(cash: FinanceCashBook, amount: (Long) -> String) {
     val colors=MaterialTheme.colorScheme
     val largest=maxOf(cash.income,cash.expense,1L).toDouble()
     Surface(shape=RoundedCornerShape(22.dp),color=colors.surfaceContainer,contentColor=colors.onSurface){
-        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text(stringResource(R.string.carluz_finance_bank_balance),style=MaterialTheme.typography.labelLarge,color=colors.onSurfaceVariant)
-            Text(amount(cash.currentBankBalance),style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
-            HorizontalDivider(color=colors.outlineVariant.copy(alpha=.5f))
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(18.dp)){
+        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(stringResource(R.string.carluz_finance_bank_balance),style=MaterialTheme.typography.labelMedium,
+                    color=financeReadableInk(colors.onSurfaceVariant,colors.surfaceContainer,colors.onSurface))
+                Text(amount(cash.currentBankBalance),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.SemiBold)
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(16.dp)){
                 listOf(Triple(R.string.carluz_finance_income,cash.income,colors.primary),Triple(R.string.carluz_finance_expense,cash.expense,colors.error)).forEach{(label,cents,color)->
                     val ratio by animateFloatAsState((cents/largest).toFloat().coerceIn(0f,1f),tween(420),label="cash-bar")
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                        Text(stringResource(label),style=MaterialTheme.typography.labelMedium)
-                        Text(amount(cents),style=MaterialTheme.typography.titleMedium,maxLines=2)
-                        Box(Modifier.fillMaxWidth().height(7.dp).background(colors.surfaceVariant.copy(alpha=.5f),RoundedCornerShape(8.dp)),contentAlignment=Alignment.CenterStart){
+                        Text(stringResource(label),style=MaterialTheme.typography.labelMedium,
+                            color=financeReadableInk(colors.onSurfaceVariant,colors.surfaceContainer,colors.onSurface))
+                        Text(amount(cents),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Medium)
+                        Box(Modifier.fillMaxWidth().height(5.dp).background(colors.surfaceVariant.copy(alpha=.5f),RoundedCornerShape(8.dp)),contentAlignment=Alignment.CenterStart){
                             if(ratio>0f)Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(color,RoundedCornerShape(8.dp)))
                         }
                     }
@@ -718,16 +724,19 @@ private fun FinanceSection(label: Int, add: () -> Unit) {
     }
 }
 @Composable
-private fun FinanceBankRow(bank: FinanceItem, balance: String, base:List<DriveRecord>, open: () -> Unit) {
-    Surface(onClick = open, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FinanceAccountBadge(bank,base)
-            Column(Modifier.weight(1f)) {
-                Text(bank.title, style = MaterialTheme.typography.titleMedium)
-                Text(balance, style = MaterialTheme.typography.bodyMedium)
+internal fun FinanceBankRow(bank: FinanceItem, balance: String, base:List<DriveRecord>, open: () -> Unit) {
+    val scheme=MaterialTheme.colorScheme
+    Surface(onClick = open, shape = RoundedCornerShape(18.dp), color = scheme.surfaceContainer,
+        contentColor = scheme.onSurface) {
+        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FinanceAccountBadge(bank,base,true)
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                Text(bank.title, style = MaterialTheme.typography.bodyMedium,
+                    color=financeReadableInk(scheme.onSurfaceVariant,scheme.surfaceContainer,scheme.onSurface))
+                Text(balance, style = MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
             }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = scheme.onSurfaceVariant,
+                modifier=Modifier.size(18.dp))
         }
     }
 }
@@ -1281,16 +1290,33 @@ internal fun FinanceOverviewToolbar(selected:Int,reducedMotion:Boolean,onSelect:
     val icons=listOf(Icons.Rounded.BarChart,Icons.Rounded.Flag,Icons.Rounded.Repeat)
     val current=selected.coerceIn(labels.indices)
     val scheme=MaterialTheme.colorScheme
-    // Match the account/card filter row: the current section name at left, circular icon controls at right.
-    Row(Modifier.fillMaxWidth().selectableGroup(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-        if(current==0)Spacer(Modifier.weight(1f))
-        else Text(stringResource(labels[current]),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+    val colors=LocalWaColors.current
+    val inactiveSurface=cajuzConversationSegmentSurface(colors)
+    // A single compact expressive selector. Only the active segment expands to show its name.
+    // Reserve 48dp for each touch target; the visual pills are intentionally shorter.
+    Row(Modifier.fillMaxWidth().selectableGroup().testTag("finance-overview-toolbar"),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp,Alignment.CenterHorizontally)){
         labels.forEachIndexed{index,label->
             val active=index==current
-            val fill by animateColorAsState(if(active)scheme.secondaryContainer else scheme.surfaceContainer,
+            val title=stringResource(label)
+            val fill by animateColorAsState(if(active)scheme.primary else inactiveSurface,
                 animationSpec=tween(if(reducedMotion)0 else 160),label="overview-icon-fill")
-            IconToggleButton(checked=active,onCheckedChange={if(!active)onSelect(index)},modifier=Modifier.background(fill,CircleShape)){
-                Icon(icons[index],stringResource(label),tint=if(active)scheme.onSecondaryContainer else scheme.onSurfaceVariant)
+            val inner by animateDpAsState(if(active)20.dp else 4.dp,
+                animationSpec=tween(if(reducedMotion)0 else 160),label="overview-icon-corner")
+            val shape=RoundedCornerShape(topStart=if(index==0)20.dp else inner,bottomStart=if(index==0)20.dp else inner,
+                topEnd=if(index==labels.lastIndex)20.dp else inner,bottomEnd=if(index==labels.lastIndex)20.dp else inner)
+            val ink=if(active)scheme.onPrimary else financeReadableInk(colors.textPrimary,inactiveSurface,scheme.onSurface)
+            val width=if(active)Modifier.weight(1f,fill=false).widthIn(min=48.dp) else Modifier.width(48.dp)
+            Box(width.heightIn(min=48.dp).selectable(selected=active,role=Role.Tab,onClick={if(!active)onSelect(index)})
+                .semantics{contentDescription=title}.testTag("finance-overview-segment-$index"),
+                contentAlignment=Alignment.Center){
+                Row(Modifier.widthIn(min=48.dp).heightIn(min=38.dp).clip(shape).background(fill)
+                    .padding(horizontal=12.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)){
+                    Icon(icons[index],null,tint=ink,modifier=Modifier.size(20.dp))
+                    if(active)Text(title,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,
+                        color=ink,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.widthIn(max=160.dp))
+                }
             }
         }
     }
@@ -1376,11 +1402,11 @@ private fun FinanceDayHeading(day:LocalDate,locale:Locale){
 @Composable
 internal fun FinanceBrandBadge(brand:FinanceBrand,isCard:Boolean,customColor:Color,compact:Boolean=false){
     val logo=when(brand){FinanceBrand.NU->R.drawable.finance_nubank;FinanceBrand.BB->R.drawable.finance_bancodobrasil;FinanceBrand.CAIXA->R.drawable.finance_caixa;FinanceBrand.MERCADO_PAGO->R.drawable.finance_mercadopago;FinanceBrand.ELO->R.drawable.finance_elo;FinanceBrand.MASTERCARD->R.drawable.finance_mastercard;FinanceBrand.VISA->R.drawable.finance_visa;else->null}
-    if(logo!=null){androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(logo),brand.label,Modifier.size(if(compact)34.dp else 42.dp).clipToBounds());return}
+    if(logo!=null){androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(logo),brand.label,Modifier.size(if(compact)32.dp else 42.dp).clip(RoundedCornerShape(if(isCard)6.dp else 9.dp)));return}
     val tint=if(brand==FinanceBrand.NONE)customColor else Color(brand.color)
     val shape=RoundedCornerShape(if(isCard)7.dp else 10.dp)
-    val width=if(compact)34.dp else if(isCard)48.dp else 42.dp
-    val height=if(compact)28.dp else if(isCard)34.dp else 42.dp
+    val width=if(compact)32.dp else if(isCard)48.dp else 42.dp
+    val height=if(compact){if(isCard)28.dp else 32.dp} else if(isCard)34.dp else 42.dp
     Box(Modifier.size(width,height).background(tint,shape).border(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.4f),shape),
         contentAlignment=Alignment.Center){
         when(brand){
@@ -1397,7 +1423,7 @@ internal fun FinanceBrandBadge(brand:FinanceBrand,isCard:Boolean,customColor:Col
 
 @Composable
 private fun FinanceAccountBadge(item:FinanceItem,base:List<DriveRecord>,compact:Boolean=false){
-    if(financeBrand(item,base)==FinanceBrand.NONE&&item.title.lowercase(Locale.ROOT).contains(Regex("\\b(pierri|pierre)\\b"))){androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.finance_pierre),"Pierre",Modifier.size(if(compact)34.dp else 42.dp));return}
+    if(financeBrand(item,base)==FinanceBrand.NONE&&item.title.lowercase(Locale.ROOT).contains(Regex("\\b(pierri|pierre)\\b"))){androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.finance_pierre),"Pierre",Modifier.size(if(compact)32.dp else 42.dp).clip(RoundedCornerShape(9.dp)));return}
     FinanceBrandBadge(financeBrand(item,base),item.kind=="financeCard",
         item.field("color").takeIf{it.matches(Regex("#[0-9A-F]{6}"))}?.let(::financeColor)?:MaterialTheme.colorScheme.secondary,compact)
 }

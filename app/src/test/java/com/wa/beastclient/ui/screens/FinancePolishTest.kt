@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -98,5 +99,61 @@ class FinancePolishTest(private val dark:Boolean) {
         ui.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_finance_chart_$modeName.png")
         assertEquals(144.dp,financeListBottomInset(64.dp,true))
         assertEquals(64.dp,financeListBottomInset(64.dp,false))
+    }
+    @Test fun overviewUsesCompactSelectorAndPreservesBankNavigation(){
+        configure()
+        val records=listOf(
+            DriveRecord(DriveOp.create("financeBank",data=mapOf("wallet" to "personal","title" to "Nubank","color" to "#820AD1","opening" to "152340")),false),
+            DriveRecord(DriveOp.create("financeBank",data=mapOf("wallet" to "personal","title" to "Banco do Brasil","color" to "#123456","opening" to "82350")),false)
+        )
+        val banks=financeItems(records)
+        val cash=FinanceCashBook(234690L,460000L,225310L)
+        val amount={value:Long->java.text.NumberFormat.getCurrencyInstance(java.util.Locale.forLanguageTag("pt-BR"))
+            .format(java.math.BigDecimal.valueOf(value,2))}
+        val ctx=RuntimeEnvironment.getApplication()
+        val labels=listOf(R.string.carluz_fin_ledger_summary,R.string.carluz_fin_ledger_goals,R.string.carluz_fin_ledger_recurring).map{ctx.getString(it)}
+        var chosen=0
+        var opened:String?=null
+        ui.setContent { Theme {
+            var selected by remember { mutableIntStateOf(0) }
+            Column(Modifier.fillMaxSize()){
+                FinanceSectionStrip(listOf(stringResource(R.string.carluz_finance_overview),
+                    stringResource(R.string.carluz_fin_ledger_current),stringResource(R.string.carluz_finance_cards)),0,true){}
+                Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),
+                    verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    FinanceOverviewToolbar(selected,true){selected=it;chosen=it}
+                    when(selected){
+                        0->{
+                            FinanceCashOverview(cash,amount)
+                            FinanceCategoryBars(listOf("Moradia" to 183400L,"Alimentação" to 41910L),amount,remember{mutableStateOf(1f)})
+                            androidx.compose.material3.Text(stringResource(R.string.carluz_finance_banks),
+                                style=androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                            banks.forEach{bank->FinanceBankRow(bank,amount(bank.number("opening")),records){opened=bank.id}}
+                        }
+                        else->androidx.compose.material3.Text("body-$selected")
+                    }
+                }
+            }
+        } }
+        val summary=ui.onNodeWithContentDescription(labels[0])
+        summary.assertIsDisplayed().assertIsSelected()
+        ui.onNodeWithText(amount(cash.currentBankBalance)).assertIsDisplayed()
+        ui.onNodeWithText(amount(cash.income)).assertIsDisplayed()
+        ui.onNodeWithText(amount(cash.expense)).assertIsDisplayed()
+        val active=ui.onNodeWithTag("finance-overview-segment-0").fetchSemanticsNode().boundsInRoot
+        val inactive=ui.onNodeWithTag("finance-overview-segment-1").fetchSemanticsNode().boundsInRoot
+        assertTrue(active.width>inactive.width)
+        assertTrue(active.right<=inactive.left)
+        ui.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_finance_overview_$modeName.png")
+        ui.onNodeWithText("Banco do Brasil").assertIsDisplayed().assertHasClickAction().performClick()
+        ui.runOnIdle{assertEquals(banks.first{it.title=="Banco do Brasil"}.id,opened)}
+        for(index in listOf(1,2,0)){
+            ui.onNodeWithContentDescription(labels[index]).assertIsDisplayed().performClick().assertIsSelected()
+            ui.runOnIdle{assertEquals(index,chosen)}
+            labels.filterIndexed{i,_->i!=index}.forEach{other->
+                ui.onNodeWithContentDescription(other).assertIsNotSelected()
+            }
+            if(index!=0)ui.onNodeWithText("body-$index").assertIsDisplayed()
+        }
     }
 }

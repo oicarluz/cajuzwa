@@ -19,7 +19,9 @@ import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material3.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
@@ -287,8 +289,9 @@ internal fun GoogleCalendarEditor(
                     }
                     if (event == null) {
                         Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            modifier = Modifier.fillMaxWidth().testTag("agenda-event-schedule")) {
+                            Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(Icons.Rounded.DateRange, null, tint = colors.onSurfaceVariant)
@@ -391,25 +394,76 @@ private fun AgendaEventBoundary(
     tag: String, onDate: () -> Unit, onTime: () -> Unit,
 ) {
     val labelText = stringResource(label)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(labelText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalButton(onDate, enabled = enabled, shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("agenda-event-$tag-date"),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                Icon(Icons.Rounded.DateRange, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(brazilianDateLabel(day.toString()), maxLines = 1)
+    val dateText = brazilianDateLabel(day.toString())
+    val timeText = agendaTimeLabel(time)
+    val typography = MaterialTheme.typography
+    val colors = MaterialTheme.colorScheme
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // Measure the actual localized strings at the active font scale rather than
+    // assuming phone width or clipping an enlarged date or time.
+    val labelWidth = with(density) { measurer.measure(labelText, typography.bodyMedium).size.width.toDp() } + 4.dp
+    val dateWidth = with(density) { measurer.measure(dateText, typography.labelLarge).size.width.toDp() } + 48.dp
+    val timeWidth = with(density) { measurer.measure(timeText, typography.labelLarge).size.width.toDp() } + 46.dp
+    val controlsWidth = dateWidth + if (allDay) 0.dp else timeWidth + 6.dp
+    val labelContent: @Composable () -> Unit = {
+        Text(labelText, modifier = Modifier.testTag("agenda-event-$tag-label"),
+            style = typography.bodyMedium, color = colors.onSurfaceVariant)
+    }
+    val dateControl: @Composable (Modifier) -> Unit = { modifier ->
+        AgendaBoundaryButton(dateText, labelText, Icons.Rounded.DateRange, enabled, onDate,
+            modifier.testTag("agenda-event-$tag-date"))
+    }
+    val timeControl: @Composable (Modifier) -> Unit = { modifier ->
+        AgendaBoundaryButton(timeText, labelText, Icons.Rounded.AccessTime, enabled, onTime,
+            modifier.testTag("agenda-event-$tag-time"))
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        when {
+            maxWidth >= labelWidth + controlsWidth + 12.dp -> {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    labelContent()
+                    Spacer(Modifier.weight(1f))
+                    dateControl(Modifier.widthIn(min = dateWidth))
+                    if (!allDay) timeControl(Modifier.widthIn(min = timeWidth))
+                }
             }
-            if (!allDay) FilledTonalButton(onTime, enabled = enabled, shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.heightIn(min = 48.dp).testTag("agenda-event-$tag-time"),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
-                Icon(Icons.Rounded.AccessTime, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(agendaTimeLabel(time))
+            maxWidth >= controlsWidth -> {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    labelContent()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        dateControl(Modifier.widthIn(min = dateWidth))
+                        if (!allDay) timeControl(Modifier.widthIn(min = timeWidth))
+                    }
+                }
+            }
+            else -> {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    labelContent()
+                    dateControl(Modifier.fillMaxWidth())
+                    if (!allDay) timeControl(Modifier.fillMaxWidth())
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun AgendaBoundaryButton(
+    value: String, boundary: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+    enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    FilledTonalButton(onClick, enabled = enabled, shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer),
+        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$boundary, $value" },
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
+        Icon(icon, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(value)
     }
 }
 

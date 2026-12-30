@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.151] - 2026-12-30
+
+- Compact Finance overview selectors and bank identity, preserving calculation and synchronization rules.
+- Refine Calendar event scheduling fields and touch targets for timed and all-day events.
+
 ## [0.1.150] - 2026-12-30
 
 - Harmonize workspace search, selectors, and forms using expressive Material 3 surfaces.

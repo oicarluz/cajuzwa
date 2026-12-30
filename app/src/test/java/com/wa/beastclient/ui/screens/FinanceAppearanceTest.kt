@@ -266,7 +266,7 @@ class FinanceAppearanceTest {
         ui.onNodeWithText("body-2026-12").assertExists()
     }
 
-    @Test fun overviewUsesOneCompactIconToolbarWithSelectedSectionName() {
+    @Test fun overviewUsesOneCompactIconSelectorWithSelectedSectionName() {
         val context=RuntimeEnvironment.getApplication()
         val labels=listOf(R.string.carluz_fin_ledger_summary,R.string.carluz_fin_ledger_goals,
             R.string.carluz_fin_ledger_recurring).map{context.getString(it)}
@@ -280,16 +280,15 @@ class FinanceAppearanceTest {
             }
         }
         for(index in labels.indices){
-            ui.onNodeWithContentDescription(labels[index]).assertIsDisplayed().performClick().assertIsOn()
-            if(index==0)ui.onNodeWithText(labels[index]).assertDoesNotExist()
-            else ui.onNodeWithText(labels[index]).assertIsDisplayed()
+            ui.onNodeWithContentDescription(labels[index]).assertIsDisplayed().performClick().assertIsSelected()
+            ui.onNodeWithText(labels[index],useUnmergedTree=true).assertIsDisplayed()
             ui.onNodeWithText("body-$index").assertExists()
             labels.filterIndexed{i,_->i!=index}.forEach{other->
-                ui.onNodeWithContentDescription(other).assertIsOff()
-                ui.onNodeWithText(other).assertDoesNotExist()
+                ui.onNodeWithContentDescription(other).assertIsNotSelected()
+                ui.onNodeWithText(other,useUnmergedTree=true).assertDoesNotExist()
             }
         }
-        ui.onNodeWithContentDescription(labels.last()).performClick().assertIsOn()
+        ui.onNodeWithContentDescription(labels.last()).performClick().assertIsSelected()
     }
 
     @Test fun cardToolbarSelectsCardsAcrossBanksWithoutBankFilter() {
