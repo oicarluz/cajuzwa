@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_link_unknown">Unable to check supported addresses.</string>
+    <string name="carluz_link_enabled_count">%1$d of %2$d addresses enabled</string>
+    <string name="carluz_link_one_handler">Android allows a single app for each address. Release addresses in the original WhatsApp app if it already handles them.</string>
+    <string name="carluz_link_whatsapp_business">WhatsApp Business</string>
+    <string name="carluz_link_whatsapp">WhatsApp</string>
+    <string name="carluz_link_check_original">Check whether Open supported links is enabled.</string>
+    <string name="carluz_link_original_count">%1$d associated addresses</string>
+    <string name="carluz_link_release">Open settings to release</string>
+    <string name="carluz_link_enable_carluz">Then open Carluz settings, turn on Open supported links and select the addresses you want.</string>
+    <string name="carluz_link_account_unchanged">This changes link handling only, without disconnecting your account.</string>
+    <string name="carluz_link_open_own">Set up Carluz</string>
+    <string name="carluz_link_settings_unavailable">Open the phone\'s Apps settings instead.</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_link_unknown">Não foi possível conferir os endereços.</string>
+    <string name="carluz_link_enabled_count">%1$d de %2$d endereços ativos</string>
+    <string name="carluz_link_one_handler">O Android permite um aplicativo por endereço. Se o WhatsApp original estiver associado, libere os endereços nele primeiro.</string>
+    <string name="carluz_link_whatsapp_business">WhatsApp Business</string>
+    <string name="carluz_link_whatsapp">WhatsApp</string>
+    <string name="carluz_link_check_original">Confira se a opção Abrir links compatíveis está ativa.</string>
+    <string name="carluz_link_original_count">%1$d endereços associados</string>
+    <string name="carluz_link_release">Abrir ajustes para liberar</string>
+    <string name="carluz_link_enable_carluz">Depois, abra os ajustes do Carluz e ative Abrir links compatíveis e os endereços desejados.</string>
+    <string name="carluz_link_account_unchanged">Isso altera apenas a abertura de links, sem desconectar a conta.</string>
+    <string name="carluz_link_open_own">Configurar Carluz</string>
+    <string name="carluz_link_settings_unavailable">Abra os ajustes pelo menu Aplicativos do telefone.</string>
+</resources>

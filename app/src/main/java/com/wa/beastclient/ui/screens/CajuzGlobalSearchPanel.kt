@@ -54,6 +54,7 @@ internal fun globalSettingsHits(label: (Int) -> String): List<GlobalSearchHit> {
         Triple("ACCOUNT:privacy",R.string.settings_wa_privacy_title,"privacidade visto por último"),
         Triple("ACCOUNT:blocked",R.string.settings_blocked_contacts_title,"bloqueados contatos"),
         Triple("ACCOUNT:linked",R.string.ui_home_linked_devices,"dispositivos conectados"),
+        Triple("ACCOUNT:links",R.string.links_settings_title,"endereços web links compatíveis wa.me whatsapp padrão"),
         Triple("PRIVACY",R.string.chat_privacy,"privacidade modo fantasma offline"),
         Triple("PRIVACY:lock",R.string.settings_applock_row_title,"senha pin bloqueio biometria"),
         Triple("APPEARANCE",R.string.settings_category_appearance_label,"tema claro escuro cor destaque aparência"),

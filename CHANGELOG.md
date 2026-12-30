@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.159] - 2026-12-30
+
+- Correct link status when Android's master toggle is off, and guide users to release competing WhatsApp/WhatsApp Business domain associations before enabling Carluz.
+- Add native system-settings shortcuts with safe fallbacks and refresh actual local ownership status when returning. No changes to pairing, official apps or domain verification are performed automatically.
+
 ## [0.1.158] - 2026-12-30
 
 - Replace the old shared date dialog with a responsive Material expressive calendar bottom panel, with day/month/year navigation, date bounds, today shortcut, Brazilian formatting and explicit confirmation.

@@ -7269,6 +7269,7 @@ private fun ToolsVaultTab(
     var pendingExperimental by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
     var settingsBackupMode by rememberSaveable { mutableStateOf<SettingsBackupMode?>(null) }
     var showAccountPrivacyDialog by remember { mutableStateOf(false) }
+    var showLinkSetup by rememberSaveable { mutableStateOf(false) }
     var showBlockedContactsDialog by remember { mutableStateOf(false) }
     var showCompanionScopeDialog by remember { mutableStateOf(false) }
     var showStorageUsageDialog by remember { mutableStateOf(false) }
@@ -7343,6 +7344,7 @@ private fun ToolsVaultTab(
             "privacy"->showAccountPrivacyDialog=true
             "blocked"->showBlockedContactsDialog=true
             "linked"->onOpenLinkedDevices()
+            "links"->showLinkSetup=true
             "lock"->showAppLockDialog=true
             "wallpaper"->showWallpaperDialog=true
             "homewallpaper"->showHomeWallpaperDialog=true
@@ -7629,7 +7631,7 @@ private fun ToolsVaultTab(
                                     else -> stringResource(R.string.links_settings_on)
                                 },
                                 position = ExpressiveSegmentPosition.BOTTOM,
-                                onClick = { com.wa.beastclient.core.links.openLinkDefaultsSettings(context) }
+                                onClick = { showLinkSetup = true }
                             )
                         }
                     }
@@ -8661,6 +8663,10 @@ private fun ToolsVaultTab(
                 tabScope.launch { viewModel.fetchOwnProfile().onSuccess { ownProfile = it } }
             }
         )
+    }
+
+    if (isTabActive && showLinkSetup) {
+        com.wa.beastclient.ui.components.CajuzLinkSetupSheet(onDismiss = { showLinkSetup = false })
     }
 
     if (showAccountPrivacyDialog) {
