@@ -37,11 +37,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.agenda.CajuzCalendarEvent
-import com.wa.beastclient.domain.agenda.CajuzCalendarOutcome
-import com.wa.beastclient.domain.agenda.DeviceCajuzCalendarSource
+import com.wa.beastclient.domain.google.GoogleAccess
+import com.wa.beastclient.domain.google.GoogleCalendarApi
+import com.wa.beastclient.domain.google.GoogleModule
+import com.wa.beastclient.domain.google.GoogleOwnerBinding
 import com.wa.beastclient.domain.agenda.inboxCalendarEvents
-import com.wa.beastclient.domain.agenda.readCajuzCalendars
-import com.wa.beastclient.domain.agenda.restoreCajuzCalendarOutcomes
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTextSize
 import java.time.Duration
@@ -56,31 +56,47 @@ import kotlinx.coroutines.delay
 internal fun rememberInboxCalendarEvents(
     account: String, generation: Long, active: Boolean, refresh: Int,
 ): List<CajuzCalendarEvent> {
-    val context = LocalContext.current.applicationContext
+    val context = LocalContext.current
+    val activity = remember(context) { context.googleActivity() }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val foreground = lifecycle.isAtLeast(Lifecycle.State.STARTED)
     val zone = ZoneId.systemDefault()
-    val source = remember(context, account, generation) { DeviceCajuzCalendarSource(context, account) }
-    var feeds by remember(source, zone) { mutableStateOf<List<CajuzCalendarOutcome>>(emptyList()) }
-
-    // The normal Conversas tab controls downloads; swiping labels does not refetch.
-    LaunchedEffect(active, source, zone, refresh) {
-        if (active) {
-            feeds = try {
-                val calendars = source.configuredCalendars()
-                val cached = restoreCajuzCalendarOutcomes(source, calendars, zone, feeds)
-                feeds = cached
-                readCajuzCalendars(source, calendars, zone, cached)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                emptyList()
-            }
+    val binding = remember(context, account, generation) {
+        account.takeIf(String::isNotBlank)?.let { GoogleOwnerBinding(context, it) }
+    }
+    val auth = remember(activity) { activity?.let(::GoogleAccess) }
+    val api = remember { GoogleCalendarApi() }
+    var entries by remember(binding, zone) { mutableStateOf(emptyList<CajuzCalendarEvent>()) }
+    val day by produceState(LocalDateTime.now(zone).toLocalDate(), active, foreground, zone) {
+        if (active && foreground) while (true) {
+            val now = LocalDateTime.now(zone)
+            value = now.toLocalDate()
+            delay(Duration.between(now, value.plusDays(1).atStartOfDay()).toMillis().coerceIn(1L, 60_000L))
         }
     }
-    val entries = remember(feeds) { feeds.flatMap { it.feed?.events.orEmpty() } }
+    // No iCal source or interactive consent in the inbox. Fetch the selected Google calendar
+    // on entry, manual refresh, foreground return or midnight. Never expose a different owner.
+    LaunchedEffect(active, foreground, binding, auth, zone, day, refresh) {
+        entries = emptyList()
+        if (!active || !foreground || binding == null || auth == null) return@LaunchedEffect
+        try {
+            val config = binding.settings() ?: return@LaunchedEffect
+            val calendar = config.calendar?.takeIf { GoogleModule.CALENDAR in config.modules } ?: return@LaunchedEffect
+            val result = auth.request(GoogleModule.CALENDAR, config.owner)
+            if (result.hasResolution()) return@LaunchedEffect
+            val access = auth.verified(result, config.owner)
+            val rows = api.occurrences(access, calendar.first, day.atStartOfDay(zone).toInstant(), day.plusDays(1).atStartOfDay(zone).toInstant())
+            val actual = binding.settings()
+            if (actual != null && actual.owner.subject == config.owner.subject && actual.calendar == calendar && GoogleModule.CALENDAR in actual.modules)
+                entries = rows.mapNotNull { googleOccurrence(it, zone, calendar) }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            entries = emptyList()
+        }
+    }
     val entriesSet = remember(entries) { entries.toHashSet() }
-    val visible by produceState(emptyList<CajuzCalendarEvent>(), entries, source, zone, active, foreground) {
+    val visible by produceState(emptyList<CajuzCalendarEvent>(), entries, binding, zone, active, foreground) {
         if (!active || !foreground) {
             value = emptyList()
             return@produceState

@@ -224,7 +224,7 @@ internal tailrec fun Context.googleActivity(): Activity? = when (this) {
     else -> null
 }
 
-private fun googleOccurrence(item: JSONObject, zone: ZoneId, calendar: Pair<String, String>): CajuzCalendarEvent? {
+internal fun googleOccurrence(item: JSONObject, zone: ZoneId, calendar: Pair<String, String>): CajuzCalendarEvent? {
     fun parse(key: String): Pair<LocalDateTime, Boolean>? {
         val value = item.optJSONObject(key) ?: return null
         return runCatching {

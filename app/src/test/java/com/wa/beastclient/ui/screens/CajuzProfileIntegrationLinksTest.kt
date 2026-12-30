@@ -21,24 +21,6 @@ import org.robolectric.annotation.Config
 class CajuzProfileIntegrationLinksTest {
     @get:Rule val ui = createComposeRule()
 
-    @Test fun nativeProfileRowsOpenTheCorrectSettingsAndRespectSearchFiltering() {
-        var selection = ""
-        var showCalendar by mutableStateOf(true)
-        ui.setContent {
-            CajuzProfileIntegrationLinks(
-                showAgenda = showCalendar,
-                onAgenda = { selection = "agenda" },
-            )
-        }
-        ui.onNodeWithText("Integrações").assertExists()
-        ui.onNodeWithText("Etiquetas do WhatsApp").assertDoesNotExist()
-        ui.onNodeWithText("Gerenciar etiquetas").assertDoesNotExist()
-        ui.onNodeWithText("Agenda").performClick()
-        ui.runOnIdle { assertEquals("agenda", selection); showCalendar = false }
-        ui.onNodeWithText("Agenda").assertDoesNotExist()
-        ui.onNodeWithText("Tarefas").assertDoesNotExist()
-    }
-
     @Test fun communityHeadersExpandByIdentityAndNeverListStandaloneGroups() {
         val parentA = ChatEntity("a@g.us", "Comunidade A", isGroup = true, isCommunityParent = true)
         val parentB = ChatEntity("b@g.us", "Comunidade B", isGroup = true, isCommunityParent = true)

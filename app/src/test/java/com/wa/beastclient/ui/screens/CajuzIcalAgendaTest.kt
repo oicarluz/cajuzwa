@@ -66,123 +66,6 @@ import org.robolectric.annotation.Config
 class CajuzIcalAgendaTest {
     @get:Rule val ui = createComposeRule()
 
-    @Test fun calendarCanShowJustOneSourceAndRestoreAllSources() {
-        val base = TestSource(true)
-        val school = CajuzCalendarSubscription("school", "Escola", "https://example.invalid/school.ics")
-        val personal = CajuzCalendarSubscription("personal", "Pessoal", "https://example.invalid/personal.ics")
-        base.calendars = listOf(school, personal)
-        val now = LocalDateTime.of(2026, 12, 12, 12, 0)
-        val source = object : CajuzCalendarSource by base {
-            override suspend fun download(address: String, zone: ZoneId): CajuzCalendarFeed =
-                CajuzCalendarFeed(listOf(if (address == school.address) todayEvent("school", "Reunião", 7, school)
-                    else todayEvent("personal", "Caminhada", 8, personal)))
-        }
-        ui.setContent {
-            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source, nowOverride = now)
-        }
-        ui.onNodeWithTag("agenda-calendar-filter").performClick()
-        ui.onNodeWithTag("agenda-calendar-choice-personal").performClick()
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Caminhada"))
-        ui.onNodeWithText("Caminhada").assertIsDisplayed()
-        ui.onNodeWithText("Reunião").assertDoesNotExist()
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasTestTag("agenda-calendar-filter"))
-        ui.onNodeWithTag("agenda-calendar-filter").performClick()
-        ui.onNodeWithTag("agenda-calendar-all").performClick()
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Reunião"))
-        ui.onNodeWithText("Reunião").assertIsDisplayed()
-    }
-
-    @Test fun inboxSyncStatusSeparatesExpiredEventsFromAnEmptyCalendar() {
-        val base = TestSource(true)
-        val empty = CajuzCalendarSubscription("empty", "Agenda vazia", "https://example.invalid/empty.ics")
-        val finished = CajuzCalendarSubscription("finished", "Agenda encerrada", "https://example.invalid/finished.ics")
-        base.calendars = listOf(empty, finished)
-        val now = LocalDateTime.of(2026, 12, 12, 12, 0)
-        val source = object : CajuzCalendarSource by base {
-            override suspend fun download(address: String, zone: ZoneId): CajuzCalendarFeed =
-                CajuzCalendarFeed(if (address == empty.address) emptyList() else
-                    listOf(todayEvent("ended", "Evento encerrado", 8, finished).copy(end = now)))
-        }
-        ui.setContent {
-            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
-                today = now.toLocalDate(), nowOverride = now)
-        }
-        ui.onNodeWithTag("agenda-inbox-sync-status").performClick()
-        ui.onNodeWithText("Nenhum evento hoje.").assertIsDisplayed()
-        ui.onNodeWithText("Os eventos importados de hoje já terminaram.").assertIsDisplayed()
-    }
-
-    @Test fun agendaManualRetryUsesSharedSyncCapsuleOnlyAfterSuccess() {
-        val source = TestSource(true).also {
-            it.problem = IcalProblem.NETWORK
-            it.overrideFeed = CajuzCalendarFeed(emptyList())
-        }
-        ui.setContent {
-            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
-                today = LocalDate.of(2026, 12, 12), nowOverride = LocalDateTime.of(2026, 12, 12, 8, 0))
-        }
-        ui.onNodeWithTag("cajuz-sync-notice").assertDoesNotExist()
-        ui.onNodeWithTag("cajuz-ical-retry-legacy").performClick()
-        ui.onNodeWithTag("cajuz-sync-notice").assertDoesNotExist()
-        ui.runOnIdle { source.problem = null }
-        ui.onNodeWithTag("cajuz-ical-retry-legacy").performClick()
-        ui.onNodeWithTag("cajuz-sync-notice").assertIsDisplayed()
-        ui.mainClock.advanceTimeBy(3000L)
-        ui.onNodeWithTag("cajuz-sync-notice").assertDoesNotExist()
-    }
-
-    @Test fun inboxSyncShowsNetworkFailureWithoutClaimingTheCalendarIsEmpty() {
-        val source = TestSource(true).also { it.problem = IcalProblem.NETWORK }
-        val now = LocalDateTime.of(2026, 12, 12, 12, 0)
-        ui.setContent {
-            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
-                today = now.toLocalDate(), nowOverride = now)
-        }
-        ui.onNodeWithTag("agenda-inbox-sync-status").performClick()
-        ui.onNode(hasText("Nenhuma sincronização concluída.") and
-            hasAnyAncestor(hasTestTag("agenda-inbox-sync-legacy"))).assertIsDisplayed()
-        ui.onNodeWithText("Nenhum evento hoje.").assertDoesNotExist()
-    }
-
-    @Test fun calendarFollowsMidnightButDoesNotInterruptBrowsingAnOlderMonth() {
-        val source = TestSource(true)
-        val calendar = source.calendars.single()
-        var now by mutableStateOf(LocalDateTime.of(2026, 12, 31, 23, 59))
-        source.overrideFeed = CajuzCalendarFeed(listOf(
-            todayEvent("before", "Último dia do ano", 8, calendar).copy(start = LocalDateTime.of(2026, 12, 31, 8, 0)),
-            todayEvent("after", "Primeiro dia do ano", 8, calendar).copy(start = LocalDateTime.of(2027, 1, 1, 8, 0)),
-            todayEvent("later", "Segundo dia do ano", 8, calendar).copy(start = LocalDateTime.of(2027, 1, 2, 8, 0)),
-        ))
-        ui.setContent {
-            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source, nowOverride = now)
-        }
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Último dia do ano"))
-        ui.runOnIdle { now = now.plusMinutes(1) }
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Primeiro dia do ano"))
-        ui.onNodeWithTag("cajuz-agenda-body")
-            .performScrollToNode(androidx.compose.ui.test.hasContentDescription("Mês anterior"))
-        ui.onNodeWithContentDescription("Mês anterior").performClick()
-        ui.runOnIdle { now = now.plusDays(1) }
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasTestTag("cajuz-agenda-back-today"))
-        ui.onNodeWithTag("cajuz-agenda-back-today").performClick()
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Segundo dia do ano"))
-    }
-
-    @Test fun returnsToTodaysEventsAfterBrowsingAnotherMonth() {
-        val source = TestSource(true)
-        ui.setContent {
-            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
-                today = LocalDate.of(2026, 12, 12), nowOverride = LocalDateTime.of(2026, 12, 12, 8, 0))
-        }
-        ui.onNodeWithTag("cajuz-agenda-back-today").assertDoesNotExist()
-        ui.onNodeWithContentDescription("Mês anterior").performClick()
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasTestTag("cajuz-agenda-back-today"))
-        ui.onNodeWithTag("cajuz-agenda-back-today").performClick()
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Feira, leitura"))
-        ui.onNodeWithText("Feira, leitura").assertIsDisplayed()
-        ui.onNodeWithTag("cajuz-agenda-back-today").assertDoesNotExist()
-    }
-
     @Test fun inboxCanUseCachedTodayBeforeTheNetworkAndOlderEventsCannotDisplaceIt() = runBlocking {
         val now = LocalDateTime.of(2026, 12, 15, 12, 0)
         val calendar = CajuzCalendarSubscription("legacy", "Calendário", "https://example.org/ical")
@@ -211,29 +94,6 @@ class CajuzIcalAgendaTest {
         assertTrue(restoreCajuzCalendarOutcomes(source, emptyList(), zone, restored).isEmpty())
     }
 
-    @Test fun agendaShowsSavedEventsWithoutWaitingForDownload() {
-        val base = TestSource(true)
-        val calendar = base.calendars.single()
-        val cached = todayEvent("cached", "Compromisso salvo", 8, calendar)
-        base.feedSnapshots[calendar.id] = CajuzCalendarSnapshot(CajuzCalendarFeed(listOf(cached)),
-            Instant.parse("2026-12-12T06:30:00Z"))
-        val download = kotlinx.coroutines.CompletableDeferred<CajuzCalendarFeed>()
-        val source = object : CajuzCalendarSource by base {
-            override suspend fun download(address: String, zone: ZoneId) = download.await()
-        }
-        try {
-            ui.setContent {
-                CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
-                    today = LocalDate.of(2026, 12, 12))
-            }
-            ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Compromisso salvo"))
-            ui.onNodeWithText("Compromisso salvo").assertIsDisplayed()
-            assertFalse(download.isCompleted)
-        } finally {
-            download.complete(CajuzCalendarFeed(emptyList()))
-        }
-    }
-
     @Test fun importsTimedAndAllDaySessionsWithoutInventingRecurrences() {
         val zone = ZoneId.of("America/Maceio")
         val parsed = CajuzCalendarParser.parse(fixture, zone)
@@ -251,16 +111,6 @@ class CajuzIcalAgendaTest {
         assertEquals(com.wa.beastclient.domain.agenda.CalendarImportReason.RECURRENCE, parsed.issues.single().reason)
     }
 
-    @Test fun partialImportListsTheSkippedEventAndReason() {
-        val source = TestSource(true)
-        ui.setContent { CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source) }
-        ui.onNodeWithTag("agenda-import-details").performClick()
-        ui.onNodeWithText("Reunião semanal").assertIsDisplayed()
-        ui.onNodeWithText("Recorrência não suportada", substring = true).assertIsDisplayed()
-        ui.onNodeWithText("Fechar").performClick()
-        ui.onNodeWithText("Reunião semanal").assertDoesNotExist()
-    }
-
     @Test fun rejectsUnsafeUrlAndMalformedFeed() {
         assertNull(validCajuzCalendarUrl("http://example.invalid/a.ics"))
         assertNull(validCajuzCalendarUrl("https://user:pass@example.invalid/a.ics"))
@@ -271,75 +121,6 @@ class CajuzIcalAgendaTest {
         assertTrue(runCatching { CajuzCalendarParser.parse("<html>Login</html>", zone) }.isFailure)
         assertTrue(runCatching { CajuzCalendarParser.parse(fixture.replace("END:VCALENDAR", ""), zone) }.isFailure)
         assertTrue(runCatching { CajuzCalendarParser.parse(" ".repeat(CajuzCalendarParser.MAX_BYTES + 1), zone) }.isFailure)
-    }
-
-    @Test fun opensDetailsAndMovesFromCalendarToKanbanBySwipeOrTap() {
-        val source = TestSource(true)
-        ui.setContent {
-            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
-                today = LocalDate.of(2026, 12, 12), nowOverride = LocalDateTime.of(2026, 12, 12, 8, 0))
-        }
-        ui.onNodeWithText("Calendário").assertIsSelected()
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Feira, leitura"))
-        ui.onNodeWithText("Feira, leitura").performClick()
-        ui.onNodeWithText("Parágrafo\nSegunda linha").assertIsDisplayed()
-        ui.onNodeWithText("Fechar").performClick()
-        ui.onNodeWithTag("cajuz-agenda-body").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
-        ui.onNodeWithText("Kanban").assertIsSelected()
-        ui.onNodeWithText("Próximos eventos").assertDoesNotExist()
-        ui.onNodeWithText("Notas").assertDoesNotExist()
-        ui.onNodeWithText("Calendário").performClick().assertIsSelected()
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("16"))
-        ui.onNodeWithText("16").performClick()
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Reunião com a equipe"))
-        ui.onNodeWithText("Reunião com a equipe").assertIsDisplayed()
-    }
-
-    @Test fun optInScreenHasNoDemoDataAndMakesNoRequestUntilConnected() {
-        val source = TestSource(false)
-        ui.setContent { CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source) }
-        ui.onNodeWithText("Nenhuma agenda conectada.").assertIsDisplayed()
-        ui.onNodeWithTag("cajuz-ical-open-profile").assertIsDisplayed()
-        ui.onNodeWithTag("cajuz-ical-url").assertDoesNotExist()
-        ui.onNodeWithText("Demonstração · dados fictícios · nenhuma escola conectada").assertDoesNotExist()
-        assertEquals(0, source.calls)
-    }
-
-    @Test fun profileAddsNamedCalendarsAndDisconnectsOnlySelected() {
-        val source = TestSource(true)
-        ui.setContent {
-            CajuzIcalProfileSettings(accountScope = "person", accountGeneration = 1, sourceOverride = source, embedded = true)
-        }
-        ui.onNodeWithTag("cajuz-ical-profile").performClick()
-        enterCalendar("Escola", "https://example.invalid/other.ics")
-        ui.onNodeWithText("Escola").assertIsDisplayed()
-        ui.onNodeWithText("Agenda conectada").assertIsDisplayed()
-        assertEquals(1, source.calls)
-        assertEquals(2, source.calendars.size)
-        ui.onNodeWithText("Escola").performClick()
-        ui.onNodeWithTag("cajuz-ical-remove").performClick()
-        ui.onNodeWithTag("cajuz-ical-confirm-remove").performClick()
-        ui.onNodeWithText("Agenda conectada").assertIsDisplayed()
-        assertEquals(listOf("legacy"), source.calendars.map { it.id })
-    }
-
-    @Test fun failedReplacementInProfileKeepsPriorCalendarAddress() {
-        val source = TestSource(true)
-        source.problem = IcalProblem.ACCESS
-        ui.setContent {
-            CajuzIcalProfileSettings(accountScope = "person", accountGeneration = 1, sourceOverride = source, embedded = true)
-        }
-        ui.onNodeWithText("Agenda conectada").performClick()
-        enterCalendar("Agenda existente", "https://example.invalid/not-a-calendar")
-        ui.onNodeWithText("O link pede login ou o acesso foi negado. Use o link direto de assinatura.").assertIsDisplayed()
-        assertEquals("https://example.invalid/a.ics?token=fixture", source.calendars.single().address)
-        assertEquals(0, source.replacements)
-    }
-
-    private fun enterCalendar(name: String, url: String) {
-        ui.onNodeWithTag("cajuz-ical-name").performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(name)) }
-        ui.onNodeWithTag("cajuz-ical-url").performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(url)) }
-        ui.onNodeWithTag("cajuz-ical-submit").performClick()
     }
 
     @Test fun keepsLegacyOnReadAndSaveAndDoesNotRecreateItAfterDisconnect() = runBlocking {
@@ -399,75 +180,6 @@ class CajuzIcalAgendaTest {
         assertEquals(IcalProblem.FORMAT, failure { parseIcalResponse("<html>Not a feed</html>", ZoneOffset.UTC) })
         assertEquals(IcalProblem.FORMAT, failure { parseIcalResponse("{\"data\":0}", ZoneOffset.UTC) })
         assertEquals(2, parseIcalResponse(fixture, ZoneOffset.UTC).events.size)
-    }
-
-    @Test fun changingAccountClearsPreviousCalendarsEvents() {
-        val old = TestSource(true)
-        val next = TestSource(false)
-        var account by mutableStateOf("old")
-        ui.setContent {
-            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, accountScope = account,
-                sourceOverride = if (account == "old") old else next, today = LocalDate.of(2026, 12, 12), nowOverride = LocalDateTime.of(2026, 12, 12, 8, 0))
-        }
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("16"))
-        ui.onNodeWithText("16").performClick()
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Reunião com a equipe"))
-        ui.onNodeWithText("Reunião com a equipe").assertIsDisplayed()
-        ui.runOnIdle { account = "next" }
-        ui.onNodeWithText("Nenhuma agenda conectada.").assertIsDisplayed()
-        ui.onNodeWithText("Reunião com a equipe").assertDoesNotExist()
-        assertEquals(0, next.calls)
-    }
-
-    @Test fun agendaRetriesOnlyTheFailedSourceAndKeepsCachedAndOtherEvents() {
-        val first = CajuzCalendarSubscription("work", "Escola", "https://example.invalid/work.ics")
-        val second = CajuzCalendarSubscription("home", "Casa", "https://example.invalid/home.ics")
-        val source = TestSource(false).apply {
-            calendars = listOf(first, second)
-            failedAddress = first.address
-            feedSnapshots[first.id] = CajuzCalendarSnapshot(
-                CajuzCalendarFeed(listOf(todayEvent("work:old", "Evento preservado", 9, first))),
-                Instant.parse("2026-12-12T06:30:00Z"),
-            )
-        }
-        ui.setContent {
-            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
-                today = LocalDate.of(2026, 12, 12), nowOverride = LocalDateTime.of(2026, 12, 12, 8, 0))
-        }
-        ui.onNodeWithText("Última sincronização:", substring = true).assertIsDisplayed()
-        ui.onNodeWithText("Mostrando os últimos eventos carregados.").assertIsDisplayed()
-        assertEquals(1, source.downloads[first.address])
-        assertEquals(1, source.downloads[second.address])
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Evento preservado"))
-        ui.onNodeWithText("Evento preservado").assertIsDisplayed()
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("16"))
-        ui.onNodeWithText("16").performClick()
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasText("Reunião com a equipe"))
-        ui.onNodeWithText("Reunião com a equipe").assertIsDisplayed()
-        ui.runOnIdle { source.failedAddress = null }
-        ui.onNodeWithTag("cajuz-agenda-body").performScrollToNode(hasTestTag("cajuz-ical-retry-work"))
-        ui.onNodeWithTag("cajuz-ical-retry-work").performClick()
-        ui.onNodeWithTag("cajuz-ical-retry-work").assertDoesNotExist()
-        assertEquals(2, source.downloads[first.address])
-        assertEquals(1, source.downloads[second.address])
-    }
-
-    @Test fun nextTodayCardOpensDetailsWithSourceAndDisappearsWhenNotUpcoming() {
-        val calendar = CajuzCalendarSubscription("work", "Agenda da escola", "https://example.invalid/work.ics")
-        val source = TestSource(false).apply {
-            calendars = listOf(calendar)
-            overrideFeed = CajuzCalendarFeed(listOf(todayEvent("soon", "Próximo compromisso", 11, calendar)))
-        }
-        var now by mutableStateOf(LocalDateTime.of(2026, 12, 12, 8, 0))
-        ui.setContent {
-            CajuzAgendaScreen(bottomPadding = 8.dp, isActive = true, sourceOverride = source,
-                today = LocalDate.of(2026, 12, 12), nowOverride = now)
-        }
-        ui.onNodeWithTag("cajuz-ical-next-today").assertIsDisplayed().performClick()
-        ui.onNodeWithText("Agenda da escola").assertIsDisplayed()
-        ui.onNodeWithText("Fechar").performClick()
-        ui.runOnIdle { now = now.plusHours(5) }
-        ui.onNodeWithTag("cajuz-ical-next-today").assertDoesNotExist()
     }
 
     @Test fun boundedCachePayloadRoundTripRestoresOnlyMatchingFeedAndTimezone() {

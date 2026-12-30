@@ -1183,7 +1183,7 @@ fun HomeScreen(
         if (homeSearchTab != currentTab || homeSearchBlocked) closeHomeStatusSearch()
     }
     var openAgendaProfileNonce by rememberSaveable { mutableIntStateOf(0) }
-    var agendaProfileTarget by rememberSaveable { mutableStateOf(SettingsCategory.AGENDA) }
+    var agendaProfileTarget by rememberSaveable { mutableStateOf(SettingsCategory.GOOGLE) }
     var financeProfileTarget by rememberSaveable { mutableStateOf(FinanceManagementSection.BANKS) }
     val openIntegrationProfile: (SettingsCategory) -> Unit = { target ->
         agendaProfileTarget = target
@@ -2349,7 +2349,7 @@ fun HomeScreen(
                                 reducedMotion = isReducedMotion,
                                 accountScope = followUpAccount.orEmpty(),
                                 accountGeneration = pinAccountGeneration,
-                                onOpenProfile = { openIntegrationProfile(SettingsCategory.AGENDA) },
+                                onOpenProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                                 onOpenTaskProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                                 onOpenGoogleProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                             )
@@ -7003,7 +7003,7 @@ private enum class SettingsCategory(
     ALERTS(R.string.first_install_setup_notifications, R.string.settings_category_alerts_subtitle, WuppGlyphs.CatAlerts, Color(0xFFEC4899)),
     TOOLS(R.string.cajuz_profile_tools, R.string.cajuz_profile_tools, WuppGlyphs.QuickHistory),
     UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4)),
-    AGENDA(R.string.cajuz_nav_agenda, R.string.cajuz_profile_agenda_subtitle, Icons.Rounded.DateRange),
+    AGENDA(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.Settings), // saved-state compatibility only
     GOOGLE(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.Settings),
     FINANCE(R.string.carluz_finance, R.string.carluz_finance, Icons.Rounded.AccountBalanceWallet);
 
@@ -7081,7 +7081,7 @@ private fun ToolsVaultTab(
     editProfileRequestNonce: Int = 0,
     isTabActive: Boolean = false,
     openAgendaProfileNonce: Int = 0,
-    agendaProfileTarget: SettingsCategory = SettingsCategory.AGENDA,
+    agendaProfileTarget: SettingsCategory = SettingsCategory.GOOGLE,
     financeProfileTarget: FinanceManagementSection = FinanceManagementSection.BANKS,
     highlightTelegramInSettings: Boolean = false,
     onTelegramHighlightConsumed: () -> Unit = {},
@@ -7115,9 +7115,13 @@ private fun ToolsVaultTab(
             agendaProfileHandled = openAgendaProfileNonce
             settingsSearchQuery = ""
             if(agendaProfileTarget == SettingsCategory.FINANCE) financeManagementStart = financeProfileTarget
-            selectedCategory = agendaProfileTarget
+            selectedCategory = if (agendaProfileTarget == SettingsCategory.AGENDA) SettingsCategory.GOOGLE else agendaProfileTarget
             listState.requestScrollToItem(0)
         }
+    }
+
+    LaunchedEffect(selectedCategory) {
+        if (selectedCategory == SettingsCategory.AGENDA) selectedCategory = SettingsCategory.GOOGLE
     }
 
     // Switching category swaps almost every item in the list. A plain scrollToItem() can run
@@ -7428,11 +7432,6 @@ private fun ToolsVaultTab(
                 when (selectedCategory) {
                     SettingsCategory.GOOGLE -> item(key = "cajuz_profile_google_details") {
                         CajuzProfileSubmenuCard { CajuzGoogleIntegrationSettings(activeAccountId, agendaAccountGeneration) }
-                    }
-                    SettingsCategory.AGENDA -> item(key = "cajuz_profile_ical_details") {
-                        CajuzProfileSubmenuCard {
-                            CajuzIcalProfileSettings(activeAccountId, agendaAccountGeneration, embedded = true)
-                        }
                     }
                     else -> Unit
                 }
