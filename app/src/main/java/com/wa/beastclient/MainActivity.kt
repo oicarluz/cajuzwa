@@ -600,7 +600,8 @@ open class MainActivity : FragmentActivity() {
                         bridgeStatus = bridgeStatus,
                         onPairPhone = { phone, onCode -> vm.pairWithPhoneNumber(phone, onCode) },
                         onRefreshConnection = { vm.reconnectSocket() },
-                        onSelectAndroidCompanion = { vm.setUnlinkedConnectionMode(it) }
+                        onSelectAndroidCompanion = { vm.setUnlinkedConnectionMode(it) },
+                        isSwitchingAccount = isSwitchingAccount,
                     )
                 } else {
                     FullScreenCallsPrompt(callingEnabled = stealth.callBackendMode != CallBackendMode.OFF)

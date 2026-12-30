@@ -91,6 +91,7 @@ fun LinkDeviceScreen(
     onPairPhone: (String, (String) -> Unit) -> Unit,
     onRefreshConnection: () -> Unit,
     onSelectAndroidCompanion: (Boolean) -> Unit = {},
+    isSwitchingAccount: Boolean = false,
 ) {
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
