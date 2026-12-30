@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import org.json.JSONObject
+import kotlinx.coroutines.sync.Mutex
 import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -19,6 +20,9 @@ internal class EncryptedDriveJournal private constructor(
     private val namespace: String,
     private val key: (Boolean) -> SecretKey,
 ) : DriveJournal {
+    override val synchronizationMutex: Mutex = synchronized(globalLock) {
+        synchronizationLocks.getOrPut(namespace) { Mutex() }
+    }
     constructor(context: Context, localProfile: String, googleSubject: String) : this(
         context.applicationContext.noBackupFilesDir, namespace(localProfile, googleSubject))
     constructor(context: Context, localProfile: String, googleSubject: String, finance: Boolean) : this(
@@ -82,6 +86,7 @@ internal class EncryptedDriveJournal private constructor(
 
     companion object {
         private val globalLock = Any()
+        private val synchronizationLocks = mutableMapOf<String, Mutex>()
         private val recordName = Regex("[a-f0-9-]{36}")
         private const val maxBytes = 1_048_576
         private fun namespace(localProfile: String, googleSubject: String): String {

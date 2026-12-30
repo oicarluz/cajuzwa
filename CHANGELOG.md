@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.148] - 2026-12-30
+
+- Move the channel list and call history to the main screen headers.
+- Move feed settings into general settings and remove the redundant Channels title.
+- Save selected chat text using the shared notes editor and Drive synchronization.
+- Remove the manual notes backup action.
+
 ## [0.1.117] - 2026-12-24
 
 - Remove the redundant bank filter from credit cards; select cards across all banks directly without hidden bank restrictions.

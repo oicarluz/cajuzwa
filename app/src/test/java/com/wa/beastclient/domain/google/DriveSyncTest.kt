@@ -1,6 +1,10 @@
 package com.wa.beastclient.domain.google
 
+import com.wa.beastclient.domain.notes.CajuzNote
+import com.wa.beastclient.domain.notes.LegacyNoteStore
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -13,15 +17,23 @@ import java.io.IOException
 @Config(sdk = [34])
 class DriveSyncTest {
     private class Journal : DriveJournal {
+        override val synchronizationMutex = Mutex()
         private val rows = linkedMapOf<String, DriveRecord>()
         override fun records() = rows.values.toList()
         override fun put(record: DriveRecord) { rows[record.op.opId] = record }
     }
+    private class Local(private var rows: List<CajuzNote> = emptyList()) : LegacyNoteStore {
+        override fun load(account: String) = Result.success(rows)
+        override fun update(account: String, edit: (List<CajuzNote>) -> List<CajuzNote>): Result<List<CajuzNote>> =
+            runCatching { edit(rows).also { rows = it } }
+    }
     private class Cloud(private val omitList: Boolean = false) : DriveRemote {
         val files = linkedMapOf<String, DriveOp>()
         var reservations = 0
+        var lists = 0
         var loseFirstResult = false
         override suspend fun list(page: String?): DrivePage {
+            lists++
             if (omitList) return DrivePage(emptyList(), null)
             val values = files.entries.map { DriveRemoteFile(it.key, it.value.opId) }
             return if (page == null && values.size > 1) DrivePage(values.take(1), "next")
@@ -40,6 +52,91 @@ class DriveSyncTest {
         if (previous == null) DriveOp.create("note", data = mapOf("title" to title, "body" to "Exemplo"))
         else DriveOp.create("note", previous.entityId, listOf(previous.opId),
             mapOf("title" to title, "body" to "Exemplo"))
+
+    @Test fun capturedMessageIsDurableOfflineAndPublishesOnlyOnceOnReconnect() = runBlocking {
+        val journal = Journal()
+        val cloud = Cloud()
+        val sync = DriveSync(journal)
+        val id = java.util.UUID.randomUUID().toString()
+        val style = DriveNoteStyle(pinned = true, tone = "mint")
+        sync.createCapturedNote(id, "Projeto", "Texto da conversa", style) {}
+        sync.createCapturedNote(id, "Projeto", "Texto da conversa", style) {}
+        val local = journal.records().single()
+        assertTrue(local.pending)
+        assertEquals(id, local.op.entityId)
+        assertEquals(style, local.op.noteStyle)
+        assertTrue(cloud.files.isEmpty())
+        sync.sync(cloud) {}
+        assertFalse(journal.records().single().pending)
+        val second = Journal()
+        DriveSync(second).sync(cloud) {}
+        assertTrue(second.records().single().op.sameContent(local.op))
+        assertEquals(1, cloud.files.size)
+        assertEquals(1, cloud.reservations)
+    }
+
+    @Test fun capturedMessageDoesNotWriteIfAccountChangedOrProduceConflictingRoot() = runBlocking {
+        val journal = Journal()
+        val sync = DriveSync(journal)
+        val id = java.util.UUID.randomUUID().toString()
+        val style = DriveNoteStyle()
+        assertTrue(runCatching { sync.createCapturedNote(id, "Projeto", "Conteúdo", style) {
+            error("Account changed")
+        } }.isFailure)
+        assertTrue(journal.records().isEmpty())
+        sync.createCapturedNote(id, "Projeto", "Conteúdo", style) {}
+        assertTrue(runCatching {
+            sync.createCapturedNote(id, "Diferente", "Conteúdo", style) {}
+        }.exceptionOrNull() is DriveIntegrityException)
+        assertEquals(1, journal.records().size)
+    }
+
+    @Test fun foregroundQueueSkipsCompletedNotesAndDoesNotDuplicatePendingUpload() = runBlocking {
+        val journal = Journal()
+        val cloud = Cloud()
+        val local = Local()
+        val foreground = DriveSync(journal)
+        val notesPane = DriveSync(journal)
+        foreground.syncNotesAndImportLegacy(cloud, local, "profile", "owner", pendingOnly = true) {}
+        assertEquals(0, cloud.lists)
+        notesPane.createCapturedNote(java.util.UUID.randomUUID().toString(), "Nota", "Mensagem", DriveNoteStyle()) {}
+        val first = async { foreground.syncNotesAndImportLegacy(cloud, local, "profile", "owner", pendingOnly = true) {} }
+        val second = async { notesPane.syncNotesAndImportLegacy(cloud, local, "profile", "owner", pendingOnly = true) {} }
+        first.await(); second.await()
+        assertEquals(1, cloud.lists)
+        assertEquals(1, cloud.reservations)
+        assertEquals(1, cloud.files.size)
+    }
+
+    @Test fun newlyLinkedOwnerAdoptsPendingNotesButNotOtherOwnersOrDeletedHistory() = runBlocking {
+        val id = java.util.UUID.randomUUID().toString()
+        val deletedId = java.util.UUID.randomUUID().toString()
+        val other = java.util.UUID.randomUUID().toString()
+        val local = Local(listOf(
+            CajuzNote(id, "Capturada offline", "- [x] Tarefa", true, 0, tone = "mint"),
+            CajuzNote(deletedId, "Antiga", "Não deve ressuscitar", false, 0),
+            CajuzNote(other, "Outra conta", "Não deve migrar", false, 0, driveOwner = "other")
+        ))
+        val cloud = Cloud()
+        val previous = DriveOp.create("note", deletedId, data = mapOf("title" to "Antiga", "body" to "Não deve ressuscitar"))
+        val tombstone = DriveOp.create("note", deletedId, listOf(previous.opId), data = null)
+        cloud.files["previous"] = previous
+        cloud.files["tombstone"] = tombstone
+        val journal = Journal()
+        val sync = DriveSync(journal)
+        sync.syncNotesAndImportLegacy(cloud, local, "profile", "owner", pendingOnly = true) {}
+        assertEquals(3, cloud.files.size)
+        assertEquals(1, cloud.reservations)
+        assertEquals("owner", local.load("profile").getOrThrow().first { it.id == id }.driveOwner)
+        assertEquals("other", local.load("profile").getOrThrow().first { it.id == other }.driveOwner)
+        val active = driveHeads(journal.records().map(DriveRecord::op)).flatten().filterNot(DriveOp::deleted)
+        assertEquals(id, active.single().entityId)
+        assertEquals(DriveNoteStyle(pinned = true, tone = "mint"), active.single().noteStyle)
+        val pulls = cloud.lists
+        sync.syncNotesAndImportLegacy(cloud, local, "profile", "owner", pendingOnly = true) {}
+        assertEquals(pulls, cloud.lists)
+        assertEquals(3, cloud.files.size)
+    }
 
     @Test fun deletingTripQueuesTombstoneAndSyncsWithoutRecreatingTrip() = runBlocking {
         val journal = Journal()

@@ -71,6 +71,7 @@ internal class GoogleOwnerBinding(context: Context, profile: String) {
                     .put("modules", org.json.JSONArray(modules.toList()))
                 if (calendar != null) payload.put("calendarId", calendar.first).put("calendarName", calendar.second)
                 writePayload(payload)
+                NotesPendingSync.changed()
             }
         }
 
@@ -83,6 +84,7 @@ internal class GoogleOwnerBinding(context: Context, profile: String) {
             payload.put("modules", org.json.JSONArray(modules))
             if (module == GoogleModule.CALENDAR) { payload.remove("calendarId"); payload.remove("calendarName") }
             writePayload(payload)
+            NotesPendingSync.changed()
         }
     }
 

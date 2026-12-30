@@ -1659,7 +1659,13 @@ fun ChatScreen(
 
     noteTarget?.takeIf { productivityChatIsPublic && !isChannel && productivityAccount.isNotBlank() }?.let { target ->
         CajuzNoteFromMessageDialog(account = productivityAccount,
-            message = target.body, onClose = { noteTarget = null })
+            message = target.body, isCurrent = {
+                viewModel.activeAccountId.value == productivityAccount &&
+                    viewModel.accountGeneration.value == productivityGeneration &&
+                    !viewModel.isAppLocked.value && !viewModel.isSwitchingAccount.value &&
+                    chatJid !in viewModel.hiddenLockedJids.value &&
+                    chatJid.substringBefore('@').substringBefore(':') !in viewModel.hiddenLockedJids.value
+            }, onClose = { noteTarget = null })
     }
 
     val triggerSingleMessageAction: (MessageEntity, Boolean, SelectionBarAction) -> Unit = { selectedMsg, isSelectedDoc, action ->

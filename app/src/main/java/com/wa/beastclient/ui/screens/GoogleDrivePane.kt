@@ -30,7 +30,6 @@ import com.wa.beastclient.R
 import com.wa.beastclient.domain.google.*
 import com.wa.beastclient.domain.notes.CajuzNotesStore
 import com.wa.beastclient.domain.notes.CajuzNote
-import com.wa.beastclient.domain.notes.eligibleLegacyNotes
 import com.wa.beastclient.domain.notes.legacyNotesNotInDrive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +81,10 @@ internal fun GoogleDrivePane(
             guard()
             if (access != null) {
                 check(access.owner.subject == owner.subject)
-                sync.sync(GoogleDriveTransport(access.token), ::guard)
+                val remote = GoogleDriveTransport(access.token)
+                if (notes) sync.syncNotesAndImportLegacy(remote, localStore, accountScope, owner.subject,
+                    checkAccount = ::guard)
+                else sync.sync(remote, ::guard)
             }
         }
     }
@@ -96,35 +98,12 @@ internal fun GoogleDrivePane(
             localStore.load(accountScope).getOrThrow().filter { it.driveOwner == null || it.driveOwner == owner.subject }
         }
     }
-    suspend fun importAfterPull() = withContext(Dispatchers.IO) {
-        guard()
-        // Never recreate an entity with a remote history (including tombstones or conflicts).
-        val local = localStore.load(accountScope).getOrThrow()
-        val ids = journal.records().map { it.op.entityId }.toSet()
-        val candidates = eligibleLegacyNotes(local, owner.subject)
-        val claim = candidates.filter { it.driveOwner == null }.map { it.id }.toSet()
-        if (claim.isNotEmpty()) localStore.update(accountScope) { rows ->
-            rows.map { if (it.id in claim && it.driveOwner == null) it.copy(driveOwner = owner.subject) else it }
-        }.getOrThrow()
-        var queued = false
-        for (note in legacyNotesNotInDrive(candidates, ids)) {
-            guard()
-            sync.enqueue(DriveOp.create("note", entityId = note.id,
-                data = mapOf("title" to note.title, "body" to note.body), noteStyle = DriveNoteStyle(tone = note.tone, pinned = note.pinned)))
-            queued = true
-        }
-        queued
-    }
     suspend fun refresh(access: VerifiedGoogleAccess?) {
         busy = true
         error = false
         try {
             reload()
             update(access)
-            if (notes && access != null && importAfterPull()) {
-                reload()
-                update(access)
-            }
             reload()
         }
         catch (e: CancellationException) { throw e }
@@ -190,15 +169,8 @@ internal fun GoogleDrivePane(
                 if (local != null) {
                     withContext(Dispatchers.IO) {
                         guard()
-                        localStore.update(accountScope) { rows ->
-                            rows.mapNotNull { existing ->
-                                if (existing.id != local.id) existing
-                                else if (data == null) null
-                                else existing.copy(title = data.getValue("title") as String,
-                                    body = data.getValue("body") as String, pinned = noteStyle?.pinned ?: existing.pinned,
-                                    updated = System.currentTimeMillis(), tone = noteStyle?.tone ?: existing.tone)
-                            }
-                        }.getOrThrow()
+                        sync.editLegacyNote(localStore, accountScope, owner.subject, local, data, noteStyle, ::guard)
+                        NotesPendingSync.changed()
                     }
                     edit = null
                     deletion = null
@@ -212,6 +184,7 @@ internal fun GoogleDrivePane(
                     guard()
                     // Keep the journal wire contract: boards, columns and cards are independent operations.
                     sync.enqueue(op)
+                    if (draft.kind == "note") NotesPendingSync.changed()
                     if (draft.kind == "board" && draft.basis.isEmpty() && data != null) {
                         defaultColumns.forEachIndexed { index, label ->
                             guard()
@@ -275,20 +248,6 @@ internal fun GoogleDrivePane(
                         commit(draft, draft.data + ("body" to body), item.style)
                     },
                 ) {
-                    item("note-backup", span = StaggeredGridItemSpan.FullLine) {
-                        NotesVisibleBackupButton(
-                            enabled = online && records != null && !busy && edit == null && deletion == null && conflict == null,
-                            owner = owner,
-                            ownerGuard = { currentAccount(owner) },
-                            snapshot = {
-                                val cloud = heads.flatten().filter { it.kind == "note" && !it.deleted }.map {
-                                    BackupNote(it.entityId, it.opId, it.field("title"), it.field("body"))
-                                }
-                                val local = visibleLegacy.values.map { BackupNote(it.id, "local", it.title, it.body) }
-                                cloud + local
-                            },
-                        )
-                    }
                 if (!online || busy || pending) item("note-loading", span = StaggeredGridItemSpan.FullLine) {
                         CajuzSyncInline(if(!online)CajuzSyncTone.OFFLINE else if(busy)CajuzSyncTone.WORKING else CajuzSyncTone.PENDING)
                     }

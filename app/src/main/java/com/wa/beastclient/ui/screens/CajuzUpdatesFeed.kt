@@ -18,15 +18,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import com.wa.beastclient.ui.icons.Icon
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.AddReaction
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.DropdownMenu
@@ -190,7 +187,6 @@ internal fun CajuzUpdatesFeed(
     onOpenChannel: (FeedPost.Channel) -> Unit,
     playbackAllowed: Boolean = true,
     storiesStrip: @Composable () -> Unit = {},
-    onOpenDirectory: (() -> Unit)? = null,
     observeMyReaction: (String) -> Flow<String?> = { flowOf(null) },
     onReact: ((FeedPost.Channel, String, (Boolean) -> Unit) -> Unit)? = null,
     reducedMotion: Boolean = false,
@@ -205,13 +201,9 @@ internal fun CajuzUpdatesFeed(
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-    var preferences by remember { mutableStateOf(FeedMediaSettings.read(context)) }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
-    fun changePreferences(value: FeedMediaPreferences) {
-        FeedMediaSettings.write(context, value)
-        preferences = value
-    }
-    val feedActive = playbackAllowed && resumed && !showSettings
+    val settingsFlow = remember(context) { FeedMediaSettings.observe(context) }
+    val preferences by settingsFlow.collectAsStateWithLifecycle(initialValue = FeedMediaSettings.read(context))
+    val feedActive = playbackAllowed && resumed
     // The user's explicit Feed autoplay setting is independent of conversation smooth mode.
     val autoPlayback = feedActive && preferences.autoplay
     var networkAllowed by remember { mutableStateOf(false) }
@@ -259,20 +251,6 @@ internal fun CajuzUpdatesFeed(
             .testTag("carluz-feed-list"),
             contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 10.dp)) {
             item(key = "feed_stories") { storiesStrip() }
-            item(key = "feed_channel_controls") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    if (!hideChannels) Text(stringResource(R.string.nav_channels), color = colors.textPrimary,
-                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    if (onOpenDirectory != null && !hideChannels) IconButton(
-                        onClick = onOpenDirectory, modifier = Modifier.size(44.dp).testTag("feed-channel-directory")
-                    ) { Icon(Icons.Rounded.List, stringResource(R.string.nav_channels), tint = colors.textSecondary) }
-                    IconButton(onClick = { showSettings = true }, modifier = Modifier.size(44.dp).testTag("feed-media-settings")) {
-                        Icon(Icons.Rounded.Settings, stringResource(R.string.carluz_feed_settings), tint = colors.textSecondary)
-                    }
-                }
-            }
             if (visible.isEmpty() && !hideChannels) item(key = "feed_empty") {
                 Box(Modifier.fillMaxWidth().heightIn(min = 180.dp).padding(20.dp), contentAlignment = Alignment.Center) {
                     if (!ready && !failed) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = colors.accentGreen)
@@ -301,8 +279,20 @@ internal fun CajuzUpdatesFeed(
             }
         }
     }
-    if (showSettings) AlertDialog(
-        onDismissRequest = { showSettings = false },
+}
+
+/** Same Feed-only settings, now entered from Profile → Media rather than the Feed. */
+@Composable
+internal fun CajuzFeedMediaSettingsDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val colors = LocalWaColors.current
+    var preferences by remember(context) { mutableStateOf(FeedMediaSettings.read(context)) }
+    fun changePreferences(value: FeedMediaPreferences) {
+        FeedMediaSettings.write(context, value)
+        preferences = value
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.carluz_feed_settings)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -319,7 +309,7 @@ internal fun CajuzUpdatesFeed(
                 Text(stringResource(R.string.carluz_feed_settings_hint), color = colors.textSecondary, fontSize = 12.sp)
             }
         },
-        confirmButton = { TextButton(onClick = { showSettings = false }) { Text(stringResource(R.string.carluz_feed_done)) } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.carluz_feed_done)) } }
     )
 }
 

@@ -91,7 +91,7 @@ internal fun GoogleDriveEntry(
 
 
 @Composable
-private fun rememberValidatedDriveConnection(context: Context): Boolean {
+internal fun rememberValidatedDriveConnection(context: Context): Boolean {
     val manager = remember(context) { context.getSystemService(ConnectivityManager::class.java) }
     fun validated(): Boolean = manager?.let {
         it.getNetworkCapabilities(it.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)

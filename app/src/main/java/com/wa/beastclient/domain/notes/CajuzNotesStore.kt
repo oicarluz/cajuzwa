@@ -23,8 +23,13 @@ internal data class CajuzNote(val id: String, val title: String, val body: Strin
     override fun toString(): String = "CajuzNote(redacted)"
 }
 
+internal interface LegacyNoteStore {
+    fun load(account: String): Result<List<CajuzNote>>
+    fun update(account: String, edit: (List<CajuzNote>) -> List<CajuzNote>): Result<List<CajuzNote>>
+}
+
 /** Personal to this app account and this device, encrypted local notes. */
-internal class CajuzNotesStore(context: Context) {
+internal class CajuzNotesStore(context: Context) : LegacyNoteStore {
     private val dir = context.applicationContext.noBackupFilesDir
 
     private fun alias(account: String): String {
@@ -44,7 +49,7 @@ internal class CajuzNotesStore(context: Context) {
         }.generateKey()
     }
 
-    fun load(account: String): Result<List<CajuzNote>> = synchronized(lock) { runCatching {
+    override fun load(account: String): Result<List<CajuzNote>> = synchronized(lock) { runCatching {
         val name = alias(account)
         val file = AtomicFile(File(dir, name))
         val sealed = try {
@@ -75,7 +80,7 @@ internal class CajuzNotesStore(context: Context) {
         } finally { plain.fill(0) }
     } }
 
-    fun update(account: String, edit: (List<CajuzNote>) -> List<CajuzNote>): Result<List<CajuzNote>> = synchronized(lock) { runCatching {
+    override fun update(account: String, edit: (List<CajuzNote>) -> List<CajuzNote>): Result<List<CajuzNote>> = synchronized(lock) { runCatching {
         val data = edit(load(account).getOrThrow())
         require(data.size <= maxNotes)
         val name = alias(account)

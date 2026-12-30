@@ -2,6 +2,11 @@ package com.wa.beastclient.domain.appearance
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.content.SharedPreferences
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** Feed-only device preferences; do not change conversation download policy. */
 internal data class FeedMediaPreferences(
@@ -16,6 +21,17 @@ internal object FeedMediaSettings {
         return FeedMediaPreferences(prefs.getBoolean("download", true),
             prefs.getBoolean("play", true), prefs.getBoolean("metered", true))
     }
+    /** Observe the same persisted settings from Feed and the general settings screen. */
+    fun observe(context: Context): Flow<FeedMediaPreferences> = callbackFlow {
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            trySend(read(context))
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        trySend(read(context))
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.distinctUntilChanged()
+
     fun write(context: Context, value: FeedMediaPreferences) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putBoolean("download", value.autoDownload)

@@ -331,6 +331,15 @@ open class MainActivity : FragmentActivity() {
             val updateState by vm.updateState.collectAsStateWithLifecycle()
             val showUpdatePrompt by vm.showUpdatePrompt.collectAsStateWithLifecycle()
             var setupDone by remember { mutableStateOf(initialSetupDone) }
+            if (setupDone && bridgeStatus.isLoggedIn && !isSwitchingAccount && !isAppLocked) {
+                com.wa.beastclient.ui.screens.NotesPendingSyncEffect(
+                    activeAccountId, accountGeneration,
+                    isCurrent = {
+                        vm.activeAccountId.value == activeAccountId && vm.accountGeneration.value == accountGeneration &&
+                            !vm.isAppLocked.value && !vm.isSwitchingAccount.value
+                    }
+                )
+            }
             var notificationAccessDismissed by rememberSaveable { mutableStateOf(false) }
             val backStack = rememberNavBackStack(WuppRoute.Home)
             // Tell the slow-frame log which screen is showing.

@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
 import androidx.compose.runtime.*
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.testTag
@@ -16,6 +18,7 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.SemanticsActions
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -62,15 +65,22 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
         composeRule.setContent {
             WuppTheme(themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
                 assetManager = LocalContext.current.assets) {
-                Box(Modifier.fillMaxSize().background(LocalWaColors.current.appSurface)) {
-                    CajuzUpdatesFeed(posts = listOf(story, post), listState = rememberLazyListState(),
-                        bottomPadding = 72.dp, ready = true, failed = false, ownJid = "me",
-                        hideAvatars = false, hideChannels = false, playbackAllowed = false,
-                        storiesStrip = {
-                            CajuzFeedStatusStrip(listOf(story.status), emptyList(), emptyList(), emptySet(),
-                                emptyMap(), "me", false, onOpen = { opened += "status:${it.id}" }, onAdd = {})
-                        },
-                        onOpenDirectory = { directoryOpens++ }, onOpenChannel = { opened += it.key })
+                Column(Modifier.fillMaxSize().background(LocalWaColors.current.appSurface)) {
+                    CajuzHomeHeaderRow {
+                        Text("Feed", modifier = Modifier.weight(1f))
+                        CajuzHomeSecondaryHeaderAction(titleTab = 12, onChannelDirectory = { directoryOpens++ })
+                        Box(Modifier.size(48.dp).testTag("fixture-profile"))
+                    }
+                    Box(Modifier.weight(1f)) {
+                        CajuzUpdatesFeed(posts = listOf(story, post), listState = rememberLazyListState(),
+                            bottomPadding = 72.dp, ready = true, failed = false, ownJid = "me",
+                            hideAvatars = false, hideChannels = false, playbackAllowed = false,
+                            storiesStrip = {
+                                CajuzFeedStatusStrip(listOf(story.status), emptyList(), emptyList(), emptySet(),
+                                    emptyMap(), "me", false, onOpen = { opened += "status:${it.id}" }, onAdd = {})
+                            },
+                            onOpenChannel = { opened += it.key })
+                    }
                 }
             }
         }
@@ -84,21 +94,87 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
         composeRule.onNodeWithTag("feed-channel-directory").performClick()
         assertEquals(1, directoryOpens)
         composeRule.onNodeWithTag("feed-social").assertDoesNotExist()
-        composeRule.onNodeWithTag("feed-media-settings").performClick()
-        composeRule.onNodeWithText("Mídias do Feed").assertExists()
+        composeRule.onNodeWithTag("feed-media-settings").assertDoesNotExist()
+        composeRule.onNodeWithText("Canais", substring = false).assertDoesNotExist()
+        val directory = composeRule.onNodeWithTag("feed-channel-directory").getBoundsInRoot()
+        val profile = composeRule.onNodeWithTag("fixture-profile").getBoundsInRoot()
+        assertTrue(directory.right <= profile.left)
+        assertTrue(directory.top < media.top)
+        composeRule.onNodeWithText("Marina Campos").performClick()
+        assertEquals(listOf("status:daily"), opened)
+    }
+
+    @Test fun feedSettingsRemainPersistedAndObservedFromProfile() {
+        RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
+        com.wa.beastclient.core.i18n.AppStrings.init(RuntimeEnvironment.getApplication())
+        composeRule.setContent {
+            WuppTheme(themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
+                assetManager = LocalContext.current.assets) {
+                val context = LocalContext.current
+                val settings = com.wa.beastclient.domain.appearance.FeedMediaSettings
+                val prefs by produceState(settings.read(context), context) { settings.observe(context).collect { value = it } }
+                var open by remember { mutableStateOf(false) }
+                Column {
+                    Text("Autoplay: ${prefs.autoplay}")
+                    Button(onClick = { open = true }) { Text("Mídias do Feed") }
+                }
+                if (open) CajuzFeedMediaSettingsDialog { open = false }
+            }
+        }
+        composeRule.onNodeWithText("Mídias do Feed").performClick()
         composeRule.onNodeWithText("Baixar mídias automaticamente").assertExists()
         composeRule.onNodeWithText("Reproduzir vídeos automaticamente").assertExists()
         val context = RuntimeEnvironment.getApplication()
         val settings = com.wa.beastclient.domain.appearance.FeedMediaSettings
         val original = settings.read(context)
         // Toggle the autoplay switch (second visible switch) and verify durable settings.
-        composeRule.onAllNodes(isToggleable())[1].performClick()
-        composeRule.runOnIdle { assertEquals(!original.autoplay, settings.read(context).autoplay) }
-        composeRule.onAllNodes(isToggleable())[1].performClick()
-        composeRule.runOnIdle { assertEquals(original, settings.read(context)) }
-        composeRule.onNodeWithText("Concluir").performClick()
-        composeRule.onNodeWithText("Marina Campos").performClick()
-        assertEquals(listOf(story.key), opened)
+        try {
+            composeRule.onAllNodes(isToggleable())[1].performClick()
+            composeRule.runOnIdle { assertEquals(!original.autoplay, settings.read(context).autoplay) }
+            composeRule.onNodeWithText("Concluir").performClick()
+            composeRule.onNodeWithText("Autoplay: ${!original.autoplay}").assertExists()
+            composeRule.onNodeWithText("Mídias do Feed").performClick()
+            composeRule.onAllNodes(isToggleable())[1].performClick()
+            composeRule.runOnIdle { assertEquals(original, settings.read(context)) }
+            composeRule.onNodeWithText("Concluir").performClick()
+            composeRule.onNodeWithText("Autoplay: ${original.autoplay}").assertExists()
+        } finally { settings.write(context, original) }
+    }
+
+    @Test fun callHistoryHeaderActionBesideOverflow() {
+        RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
+        composeRule.setContent {
+            WuppTheme(themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
+                assetManager = LocalContext.current.assets) {
+                var page by remember { mutableIntStateOf(0) }
+                Column(Modifier.fillMaxSize()) {
+                    CajuzHomeHeaderRow {
+                        if (page == 5) CajuzHomeCallHistoryBackAction { page = 0 }
+                        Text(if (page == 0) "Conversas" else "Histórico de chamadas", modifier = Modifier.weight(1f))
+                        CajuzHomeSecondaryHeaderAction(titleTab = page, onCallHistory = { page = 5 })
+                        if (page == 0) CajuzConversationOverflow(listOf(CajuzConversationAction("Arquivadas")))
+                    }
+                    Box(Modifier.weight(1f))
+                    com.wa.beastclient.ui.components.WuppGlassNavBar(
+                        currentTab = conversationModuleTab(page), unreadChatsCount = 0,
+                        onSelectTab = { page = it }, includeProfile = false, activeLabelOnly = true,
+                        chatsLabel = "Conversas", callsLabel = "Chamadas",
+                        pagerTabOrder = resolveHomeTabOrder(false, mergeStatus = true, mergeFeed = true, mergeCalls = true),
+                        reducedMotion = true,
+                    )
+                }
+            }
+        }
+        val calls = composeRule.onNodeWithTag("cajuz-open-call-history").getBoundsInRoot()
+        val overflow = composeRule.onNodeWithTag("cajuz-conversation-overflow").getBoundsInRoot()
+        assertTrue(calls.right <= overflow.left)
+        composeRule.onNodeWithTag("cajuz-open-call-history").performClick()
+        composeRule.onNodeWithText("Histórico de chamadas").assertExists()
+        composeRule.onNodeWithTag("cajuz-open-call-history").assertDoesNotExist()
+        composeRule.onNode(hasContentDescription("Conversas") and isSelected()).assertExists()
+        composeRule.onNodeWithContentDescription("Chamadas").assertDoesNotExist()
+        composeRule.onNodeWithTag("cajuz-call-history-back").performClick()
+        composeRule.onNodeWithTag("cajuz-open-call-history").assertExists()
     }
 
     @Test fun linkAndReactionInteractWithoutOpeningChannel() {

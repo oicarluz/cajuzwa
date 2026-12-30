@@ -130,6 +130,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
@@ -453,6 +454,7 @@ internal fun resolveHomeTabOrder(
     navTabOrder: List<Int> = DEFAULT_NAV_TAB_ORDER,
     mergeStatus: Boolean = false,
     mergeFeed: Boolean = false,
+    mergeCalls: Boolean = false,
 ): List<Int> {
     val sorted = sanitizeNavTabOrder(navTabOrder)
     val full = (if (mergeStatus && sorted == DEFAULT_NAV_TAB_ORDER) listOf(0, 4, 5, 6, 2, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, 3) else sorted).filter { id ->
@@ -463,15 +465,20 @@ internal fun resolveHomeTabOrder(
             else -> true
         }
     }
-    val filtered = full.filterNot { (mergeFeed && it in listOf(1, 6, CAJUZ_FEED_TAB_ID)) || (it != CAJUZ_PROFILE_TAB_ID && it in hiddenNavTabs) }
+    val filtered = full.filterNot { (mergeFeed && it in listOf(1, 6, CAJUZ_FEED_TAB_ID)) ||
+        (mergeCalls && it == 5) || (it != CAJUZ_PROFILE_TAB_ID && it in hiddenNavTabs) }
     return filtered.ifEmpty { listOf(0) }
 }
 
-/** Feed is a secondary Conversations page, never a bottom navigation destination. */
-internal fun conversationFeedPagerOrder(bottomTabs: List<Int>): List<Int> =
-    bottomTabs.flatMap { if (it == 0) listOf(CAJUZ_FEED_TAB_ID, 0) else listOf(it) }
+/** Feed and call history are secondary Conversations pages, not bottom navigation destinations. */
+internal fun conversationFeedPagerOrder(bottomTabs: List<Int>, includeCallHistory: Boolean = false): List<Int> =
+    bottomTabs.flatMap {
+        if (it == 0) listOf(CAJUZ_FEED_TAB_ID, 0) +
+            (if (includeCallHistory && 5 !in bottomTabs) listOf(5) else emptyList())
+        else listOf(it)
+    }
 
-internal fun conversationModuleTab(tab: Int): Int = if (tab == CAJUZ_FEED_TAB_ID) 0 else tab
+internal fun conversationModuleTab(tab: Int): Int = if (tab == CAJUZ_FEED_TAB_ID || tab == 5) 0 else tab
 
 internal fun conversationFeedSwipeTarget(tab: Int, step: Int, destination: ConversationDestination?): Int? = when {
     tab == 0 && step == -1 && destination == ConversationDestination.Inbox -> CAJUZ_FEED_TAB_ID
@@ -1134,9 +1141,10 @@ fun HomeScreen(
             navTabOrder = homeAppearance.navTabOrder,
             mergeStatus = true,
             mergeFeed = true,
+            mergeCalls = true,
         )
     }
-    val activeTabOrder = remember(bottomTabOrder) { conversationFeedPagerOrder(bottomTabOrder) }
+    val activeTabOrder = remember(bottomTabOrder) { conversationFeedPagerOrder(bottomTabOrder, includeCallHistory = true) }
     LaunchedEffect(activeTabOrder, currentTab) {
         if (currentTab !in activeTabOrder) {
             onSelectTab(if (0 in activeTabOrder) 0 else activeTabOrder.first())
@@ -1252,6 +1260,7 @@ fun HomeScreen(
             onDismiss = { showNavBarEditor = false },
             mergeStatus = true,
             mergeFeed = true,
+            mergeCalls = true,
         )
     }
     val isReducedMotion = remember(homeAppearance.reducedMotion, context) {
@@ -1642,6 +1651,13 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                            if (titleTab == 5) {
+                                CajuzHomeCallHistoryBackAction {
+                                    closeHomeStatusSearch()
+                                    viewModel.updateHomeSearch("")
+                                    onSelectTab(0)
+                                }
+                            }
                             if (homeAppearance.layoutPreset == HomeLayoutPreset.CLASSIC) {
                                 WuppBrandMark(accent = homeAccent, size = 26.dp)
                             }
@@ -1688,6 +1704,17 @@ fun HomeScreen(
                                         }
                                     }
                                 }
+                                CajuzHomeSecondaryHeaderAction(
+                                    titleTab = titleTab,
+                                    onCallHistory = if (titleTab == 0 && !homeSearchBlocked && homeSearchTab == null &&
+                                        !lockedChatsRevealed) ({
+                                            closeHomeStatusSearch()
+                                            viewModel.updateHomeSearch("")
+                                            onSelectTab(5)
+                                        }) else null,
+                                    onChannelDirectory = if (titleTab == CAJUZ_FEED_TAB_ID && !stealth.hideChannels &&
+                                        !homeSearchBlocked) ({ channelDirectoryOpen = !channelDirectoryOpen }) else null,
+                                )
                                 if ((titleTab == 0 || (titleTab == 4 && !stealth.separateGroupsAndChats)) && homeSearchTab == null) {
                                     CajuzConversationOverflow(conversationActions)
                                 }
@@ -2282,7 +2309,6 @@ fun HomeScreen(
                                     hideChannels = stealth.hideChannels,
                                     playbackAllowed = currentTab == CAJUZ_FEED_TAB_ID && pagerState.settledPage == pageIndex &&
                                         feedSelection == null && activeStatusViewer == null && statusComposerInitialMode == null,
-                                    onOpenDirectory = if (stealth.hideChannels) null else ({ channelDirectoryOpen = true }),
                                     observeMyReaction = viewModel::observeMyReaction,
                                     onReact = { row, emoji, finished ->
                                         if (currentTab == CAJUZ_FEED_TAB_ID && viewModel.accountGeneration.value == pinAccountGeneration &&
@@ -3166,6 +3192,35 @@ private fun rememberFabClickWithLongPress(
         {
             if (longPressFired[0]) longPressFired[0] = false else latestClick()
         }
+    }
+}
+
+@Composable
+internal fun CajuzHomeCallHistoryBackAction(onBack: () -> Unit) {
+    val colors = LocalWaColors.current
+    IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("cajuz-call-history-back")) {
+        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.nav_chats),
+            tint = colors.textPrimary, modifier = Modifier.size(24.dp))
+    }
+}
+
+/** Secondary pages open explicitly from their owning header, never through the bottom dock. */
+@Composable
+internal fun CajuzHomeSecondaryHeaderAction(
+    titleTab: Int,
+    onCallHistory: (() -> Unit)? = null,
+    onChannelDirectory: (() -> Unit)? = null,
+) {
+    val colors = LocalWaColors.current
+    when {
+        titleTab == 0 && onCallHistory != null -> IconButton(
+            onClick = onCallHistory,
+            modifier = Modifier.size(48.dp).testTag("cajuz-open-call-history")
+        ) { Icon(Icons.Rounded.Call, stringResource(R.string.nav_calls), tint = colors.textPrimary) }
+        titleTab == CAJUZ_FEED_TAB_ID && onChannelDirectory != null -> IconButton(
+            onClick = onChannelDirectory,
+            modifier = Modifier.size(48.dp).testTag("feed-channel-directory")
+        ) { Icon(Icons.Rounded.List, stringResource(R.string.nav_channels), tint = colors.textPrimary) }
     }
 }
 
@@ -7159,6 +7214,8 @@ private fun ToolsVaultTab(
     var showBlockedContactsDialog by remember { mutableStateOf(false) }
     var showCompanionScopeDialog by remember { mutableStateOf(false) }
     var showStorageUsageDialog by remember { mutableStateOf(false) }
+    var showFeedSettingsDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(isTabActive) { if (!isTabActive) showFeedSettingsDialog = false }
     var showFontSizeDialog by remember { mutableStateOf(false) }
     var editingAutoDlNetwork by remember { mutableStateOf<AutoDownloadNetwork?>(null) }
     var showGalleryContactsDialog by remember { mutableStateOf(false) }
@@ -7367,7 +7424,9 @@ private fun ToolsVaultTab(
             matchesSearch("deleted", "edited", "history", "histórico", "sticker studio", "figurinhas")
             )
         val showMediaSection = showCategory(SettingsCategory.MEDIA) && (
-            matchesSearch(stringResource(R.string.settings_manage_storage_title), stringResource(R.string.settings_in_app_camera_title), "storage", "cache", "auto-download", "mobile data", "wifi", "roaming", "media visibility", "gallery", "hide contact media", "camera", "photo", "video")
+            matchesSearch(stringResource(R.string.settings_manage_storage_title), stringResource(R.string.settings_in_app_camera_title),
+                stringResource(R.string.carluz_feed_settings), stringResource(R.string.carluz_feed_download_auto),
+                stringResource(R.string.carluz_feed_play_auto), stringResource(R.string.carluz_feed_mobile_data), "feed", "storage", "cache", "auto-download", "mobile data", "wifi", "roaming", "media visibility", "gallery", "hide contact media", "camera", "photo", "video")
             )
         val showAppearanceSection = showCategory(SettingsCategory.APPEARANCE) && (
             matchesSearch(stringResource(R.string.settings_theme_title), "aparência", "cores", "conversas", "theme", "accent", "bubble", "font", "tamanho", "wallpaper", "papel de parede", "language", "idioma", "enter sends", "sticker", "figurinhas")
@@ -8027,6 +8086,12 @@ private fun ToolsVaultTab(
                             position = ExpressiveSegmentPosition.TOP,
                             onClick = { showStorageUsageDialog = true }
                         )
+                        ExpressiveSegmentedActionRow(
+                            icon = Icons.Rounded.Settings,
+                            title = stringResource(R.string.carluz_feed_settings),
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onClick = { showFeedSettingsDialog = true }
+                        )
                         ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.AttachCamera,
                             title = stringResource(R.string.settings_in_app_camera_title),
@@ -8277,13 +8342,13 @@ private fun ToolsVaultTab(
                         val navOrderAll = resolveHomeTabOrder(
                             separateGroupsAndChats = stealth.separateGroupsAndChats,
                             separateChannelsTab = false,
-                            mergeStatus = true, mergeFeed = true,
+                            mergeStatus = true, mergeFeed = true, mergeCalls = true,
                             hiddenNavTabs = emptySet()
                         )
                         val navOrderVisible = resolveHomeTabOrder(
                             separateGroupsAndChats = stealth.separateGroupsAndChats,
                             separateChannelsTab = false,
-                            mergeStatus = true, mergeFeed = true,
+                            mergeStatus = true, mergeFeed = true, mergeCalls = true,
                             hiddenNavTabs = navAppearance.hiddenNavTabs
                         )
                         ExpressiveSegmentedActionRow(
@@ -8650,6 +8715,10 @@ private fun ToolsVaultTab(
             onSetBlocked = { jid, blk -> viewModel.setContactBlocked(jid, blk) },
             onDismiss = { showBlockedContactsDialog = false }
         )
+    }
+
+    if (showFeedSettingsDialog && isTabActive) {
+        CajuzFeedMediaSettingsDialog(onDismiss = { showFeedSettingsDialog = false })
     }
 
     if (showStorageUsageDialog) {

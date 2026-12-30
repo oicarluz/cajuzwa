@@ -1,26 +1,20 @@
 package com.wa.beastclient.ui.screens
 
-import com.wa.beastclient.ui.components.CajuzFab
-import com.wa.beastclient.ui.components.cajuzFabInset
-
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import android.widget.Toast
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.notes.CajuzNote
 import com.wa.beastclient.domain.notes.CajuzNotesStore
-import com.wa.beastclient.domain.google.DriveNoteStyle
+import com.wa.beastclient.domain.google.*
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,6 +38,14 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
         val store = remember(context) { CajuzNotesStore(context) }
         val scope = rememberCoroutineScope()
         var notes by remember { mutableStateOf<List<CajuzNote>>(emptyList()) }
+        var boundOwner by remember { mutableStateOf<String?>(null) }
+        var knownDriveIds by remember { mutableStateOf(emptySet<String>()) }
+        // A retired local migration copy must never be resurrected when Drive is disabled.
+        fun visibleLocal(rows: List<CajuzNote>) = rows.filter { note ->
+            note.id !in knownDriveIds && (note.driveOwner == null || note.driveOwner == boundOwner)
+        }
+        val binding = remember(context, account) { GoogleOwnerBinding(context, account) }
+        val online = rememberValidatedDriveConnection(context)
         var loaded by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
@@ -53,8 +55,20 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
 
         LaunchedEffect(attempt) {
             busy = true
-            val result = withContext(Dispatchers.IO) { store.load(account) }
-            result.onSuccess { notes = it.filter { note -> note.driveOwner == null }; loaded = true }.onFailure { failed = true }
+            val result: Result<List<CajuzNote>> = try {
+                boundOwner = binding.load()?.subject
+                knownDriveIds = withContext(Dispatchers.IO) {
+                    boundOwner?.let { owner ->
+                        EncryptedDriveJournal(context, account, owner).records().map { it.op.entityId }.toSet()
+                    }.orEmpty()
+                }
+                withContext(Dispatchers.IO) { store.load(account) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            result.onSuccess { notes = visibleLocal(it); loaded = true }.onFailure { failed = true }
             busy = false
         }
 
@@ -64,7 +78,7 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                 failed = false
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { store.update(account, edit) }
-                    result.onSuccess { notes = it.filter { note -> note.driveOwner == null }; editor = null }.onFailure { failed = true }
+                    result.onSuccess { notes = visibleLocal(it); editor = null }.onFailure { failed = true }
                     busy = false
                 }
             }
@@ -76,7 +90,7 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                 val existing = notes.any { it.id == note.id }
                 var style by remember { mutableStateOf(DriveNoteStyle(tone = note.tone, pinned = note.pinned)) }
                 CajuzCompactNoteEditor(
-                    title, body, style, 120, 3800, busy,
+                    title, body, style, 300, 100_000, busy,
                     onTitle = { title = it }, onBody = { body = it }, onStyle = { style = it },
                     onBack = {
                         val clean = cleanNoteBody(body)
@@ -108,19 +122,20 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
         val byId = notes.associateBy { it.id }
         CajuzNotesWall(
             notes = notes.sortedByDescending { it.updated }.map {
-                CajuzWallNote(it.id, it.title, it.body, DriveNoteStyle(tone = it.tone, pinned = it.pinned))
+                CajuzWallNote(it.id, it.title, it.body, DriveNoteStyle(tone = it.tone, pinned = it.pinned),
+                    if (online) NoteDriveStatus.STALLED else NoteDriveStatus.OFFLINE)
             },
             bottom = bottomPadding, ready = loaded, busy = busy,
             onNew = { list ->
                 failed = false
-                editor = CajuzNote(UUID.randomUUID().toString(), "", if (list) "- [ ] " else "", false, 0L)
+                editor = CajuzNote(UUID.randomUUID().toString(), "", if (list) "- [ ] " else "", false, 0L, driveOwner = boundOwner)
             },
             onOpen = { failed = false; editor = byId[it.id] },
             onPin = { note ->
                 commit { list -> list.map { if (it.id == note.id) it.copy(pinned = !it.pinned) else it } }
             },
             onToggle = { note, body ->
-                if (body.length <= 3800) commit { list ->
+                if (body.length <= 100_000) commit { list ->
                     list.map { if (it.id == note.id) it.copy(body = body, updated = System.currentTimeMillis()) else it }
                 }
             },
@@ -136,97 +151,100 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
     }
 }
 
+/** Capture into the same note journal and the same full-screen editor used by Notas. */
 @Composable
 internal fun CajuzNoteFromMessageDialog(
-    account: String, message: String, onClose: () -> Unit,
+    account: String, message: String, isCurrent: () -> Boolean, onClose: () -> Unit,
 ) {
     key(account, message) {
         val app = LocalContext.current.applicationContext
         val store = remember(app) { CajuzNotesStore(app) }
-        CajuzNoteSaveDialog(
-            initialBody = message,
-            initialTitle = message.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(65),
-            localOnly = true,
-            onClose = onClose,
-            onSaved = {
-                Toast.makeText(app, R.string.cajuz_notes_saved_local, Toast.LENGTH_SHORT).show()
-            },
-            save = { id, title, body ->
+        val binding = remember(app, account) { GoogleOwnerBinding(app, account) }
+        val current by rememberUpdatedState(isCurrent)
+        var configuration by remember { mutableStateOf<GoogleIntegrationSettings?>(null) }
+        var configured by remember { mutableStateOf(false) }
+        var configError by remember { mutableStateOf(false) }
+        var retry by remember { mutableIntStateOf(0) }
+        LaunchedEffect(binding, retry) {
+            try {
+                check(current())
+                configuration = binding.settings()
+                check(current())
+                configured = true
+                configError = false
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { configError = true }
+        }
+        CapturedMessageNoteEditor(message, ready = configured || configError,
+            configurationError = configError, onRetry = { configError = false; retry++ },
+            onClose = onClose, save = { id, title, body, style ->
                 withContext(Dispatchers.IO) {
-                    store.update(account) { old ->
-                        listOf(CajuzNote(id, title, body, false, System.currentTimeMillis())) + old.filterNot { it.id == id }
-                    }.isSuccess
+                    val captured = configuration
+                    suspend fun guard() {
+                        check(current())
+                        val latest = binding.settings()
+                        check(latest?.owner?.subject == captured?.owner?.subject &&
+                            (latest?.modules?.contains(GoogleModule.DRIVE) == true) ==
+                            (captured?.modules?.contains(GoogleModule.DRIVE) == true))
+                        check(current())
+                    }
+                    guard()
+                    if (captured != null && GoogleModule.DRIVE in captured.modules) {
+                        val journal = EncryptedDriveJournal(app, account, captured.owner.subject)
+                        DriveSync(journal).createCapturedNote(id, title, body, style, ::guard)
+                        NotesPendingSync.changed()
+                    } else {
+                        // No Drive authorization: encrypted local note, adopt only to this profile's bound owner.
+                        store.update(account) { old ->
+                            val prior = old.firstOrNull { it.id == id }
+                            check(prior == null || prior.driveOwner == captured?.owner?.subject)
+                            listOf(CajuzNote(id, title, body, style.pinned, System.currentTimeMillis(),
+                                driveOwner = captured?.owner?.subject, tone = style.tone)) + old.filterNot { it.id == id }
+                        }.getOrThrow()
+                        NotesPendingSync.changed()
+                    }
+                    true
                 }
-            },
-        )
+            })
     }
 }
 
+/** Unlike a normal blank note, the selected message is already a draft worth saving. */
 @Composable
-internal fun CajuzNoteSaveDialog(
-    initialBody: String,
-    initialTitle: String,
-    save: suspend (id: String, title: String, body: String) -> Boolean,
-    onClose: () -> Unit,
-    onSaved: () -> Unit,
-    noteId: String? = null,
-    localOnly: Boolean = true,
-    displayInDialog: Boolean = true,
+internal fun CapturedMessageNoteEditor(
+    message: String, ready: Boolean = true, configurationError: Boolean = false,
+    onRetry: () -> Unit = {}, onClose: () -> Unit,
+    save: suspend (id: String, title: String, body: String, style: DriveNoteStyle) -> Boolean,
 ) {
     val scope = rememberCoroutineScope()
-    val limit = 3800
-    var title by remember { mutableStateOf(initialTitle.take(120)) }
-    var body by remember { mutableStateOf(initialBody) }
+    val id = remember { UUID.randomUUID().toString() }
+    var title by remember { mutableStateOf(message.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(65)) }
+    var body by remember { mutableStateOf(message) }
+    var style by remember { mutableStateOf(DriveNoteStyle()) }
     var saving by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf(false) }
-    val id = remember(noteId) { noteId ?: UUID.randomUUID().toString() }
-    val fields: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (localOnly) Text(stringResource(R.string.cajuz_notes_local_notice),
-                style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(title, { title = it.take(120) }, enabled = !saving,
-                label = { Text(stringResource(R.string.cajuz_notes_title)) }, singleLine = true)
-            OutlinedTextField(body, { body = it }, enabled = !saving,
-                label = { Text(stringResource(R.string.cajuz_notes_body)) }, minLines = 3, maxLines = 6,
-                modifier = Modifier.testTag("cajuz-message-note-body"), isError = body.length > limit)
-            if (body.length > limit) Text(stringResource(R.string.cajuz_notes_too_long, limit),
-                color = MaterialTheme.colorScheme.error)
-            if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (failure) Text(stringResource(R.string.cajuz_notes_problem), color = MaterialTheme.colorScheme.error)
-        }
-    }
-    val submit: @Composable () -> Unit = {
-        TextButton(enabled = !saving && body.length <= limit && (title.isNotBlank() || body.isNotBlank()), onClick = {
-            if (!saving) {
-                val subject = title.trim()
-                val content = body.trim()
-                saving = true
-                failure = false
-                scope.launch {
-                    val saved = save(id, subject, content)
-                    saving = false
-                    if (saved) {
-                        onClose()
-                        onSaved()
-                    } else failure = true
+    var failed by remember { mutableStateOf(false) }
+    CajuzCompactNoteEditor(title, body, style, 300, 100_000, saving || !ready,
+        onTitle = { title = it }, onBody = { body = it }, onStyle = { style = it },
+        onBack = {
+            if (configurationError) onRetry()
+            else if (ready && !saving) {
+                val clean = cleanNoteBody(body)
+                if (title.isBlank() && clean.isBlank()) onClose()
+                else if (clean.length > 100_000) failed = true
+                else {
+                    saving = true
+                    failed = false
+                    scope.launch {
+                        try {
+                            if (save(id, title.trim(), clean, style)) onClose()
+                            else failed = true
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { failed = true }
+                        finally { saving = false }
+                    }
                 }
             }
-        }) {
-            Text(stringResource(R.string.cajuz_notes_save_local))
-        }
-    }
-    val heading: @Composable () -> Unit = { Text(stringResource(R.string.cajuz_notes_from_message)) }
-    val cancel: @Composable () -> Unit = {
-        TextButton(enabled = !saving, onClick = onClose) { Text(stringResource(R.string.common_cancel)) }
-    }
-    if (displayInDialog) {
-        AlertDialog(onDismissRequest = { if (!saving) onClose() },
-            title = heading, text = fields, confirmButton = submit, dismissButton = cancel)
-    } else {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            heading()
-            fields()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { cancel(); submit() }
-        }
-    }
+        },
+        onDelete = onClose, error = failed || configurationError,
+    )
 }

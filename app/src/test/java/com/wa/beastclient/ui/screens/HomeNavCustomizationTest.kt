@@ -41,6 +41,23 @@ class HomeNavCustomizationTest {
         assertEquals(null, conversationFeedSwipeTarget(2, -1, ConversationDestination.Inbox))
     }
 
+    @Test fun callHistoryIsHeaderOnlyEvenWithSavedOrHiddenCallTab() {
+        for (hidden in listOf(emptySet(), setOf(5), setOf(2, 5))) {
+            val tabs = resolveHomeTabOrder(false, true, hidden, listOf(12, 5, 0, 6, 2, 3),
+                mergeStatus = true, mergeFeed = true, mergeCalls = true)
+            assertFalse(5 in tabs)
+            assertTrue(0 in tabs)
+            val pages = conversationFeedPagerOrder(tabs, includeCallHistory = true)
+            assertEquals(listOf(12, 0, 5), pages.subList(pages.indexOf(0) - 1, pages.indexOf(0) + 2))
+            assertEquals(tabs, pages.filterNot { it in listOf(5, 12) })
+            assertEquals(0, conversationModuleTab(5))
+            assertEquals(null, conversationFeedSwipeTarget(5, -1, ConversationDestination.Inbox))
+            assertEquals(null, conversationFeedSwipeTarget(2, -1, ConversationDestination.Inbox))
+            assertEquals(null, conversationFeedSwipeTarget(11, 1, ConversationDestination.Inbox))
+            assertEquals(5, resolveTabIdForPagerIndex(pages, resolvePagerIndexForTab(pages, 5)))
+        }
+    }
+
     @Test
     fun expressiveNavigationSharesWidthWithoutLosingAnyDestination() {
         for (width in listOf(304, 344, 391, 600)) {
