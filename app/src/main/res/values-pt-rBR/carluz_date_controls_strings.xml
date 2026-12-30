@@ -2,4 +2,5 @@
 <resources>
     <string name="carluz_picker_date">Data</string>
     <string name="carluz_picker_time">Hora</string>
+    <string name="carluz_picker_today">Hoje</string>
 </resources>

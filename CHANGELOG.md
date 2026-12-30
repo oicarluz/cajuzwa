@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.158] - 2026-12-30
+
+- Replace the old shared date dialog with a responsive Material expressive calendar bottom panel, with day/month/year navigation, date bounds, today shortcut, Brazilian formatting and explicit confirmation.
+- Finance month selection uses a true month/year grid, with no arbitrary day; Agenda prevents end-day selection before start.
+- Add real UI regression captures for light/dark/large text and verify cancellation and date-range rules.
+
 ## [0.1.157] - 2026-12-30
 
 - Add one global search action to the bottom navigation with grouped results, module filters and direct routes into messages, contacts, Calendar, Kanban, Notes, Finance and Settings.

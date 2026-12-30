@@ -363,6 +363,7 @@ internal fun GoogleCalendarEditor(
                 title = label,
                 enabled = canEdit,
                 pickerModifier = Modifier.testTag("agenda-event-date-picker"),
+                minDate = if (isStart) null else schedule.startDate,
                 onDismiss = { picker = null },
                 onDate = { newDay ->
                     if (isStart) {

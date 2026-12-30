@@ -712,9 +712,9 @@ internal fun FinanceMonth(month: YearMonth, locale: Locale, compact: Boolean = f
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.carluz_finance_next), tint = ink)
         }
     }
-    if(pickMonth)CajuzMaterialDateDialog(month.atDay(1),stringResource(R.string.carluz_finance_month_select),
-        onDismiss={pickMonth=false},onDate={change(YearMonth.from(it))},
-        pickerModifier=Modifier.testTag("finance-month-calendar"),minDate=financeDateMin,maxDate=financeDateMax)
+    if(pickMonth)CajuzMaterialMonthDialog(month,stringResource(R.string.carluz_finance_month_select),
+        onDismiss={pickMonth=false},onMonth=change,
+        pickerModifier=Modifier.testTag("finance-month-calendar"),minMonth=YearMonth.from(financeDateMin),maxMonth=YearMonth.from(financeDateMax))
 }
 
 // Keep text readable on themed finance cards even with a customized palette.
