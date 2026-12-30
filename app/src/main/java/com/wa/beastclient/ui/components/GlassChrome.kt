@@ -125,7 +125,6 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Tune
 import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
-import com.wa.beastclient.domain.appearance.CAJUZ_TRAVEL_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_FINANCE_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_NOTES_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_FEED_TAB_ID
@@ -863,7 +862,6 @@ fun WuppGlassNavBar(
     updatesLabel: String = appString(R.string.nav_updates),
     channelsLabel: String = appString(R.string.nav_channels),
     agendaLabel: String = appString(R.string.cajuz_nav_agenda),
-    travelLabel: String = appString(R.string.carluz_travel),
     callsLabel: String = appString(R.string.nav_calls),
     youLabel: String = appString(R.string.cajuz_nav_profile),
     trailingActionIcon: ImageVector? = null,
@@ -911,7 +909,6 @@ fun WuppGlassNavBar(
         updatesLabel,
         channelsLabel,
         agendaLabel,
-        travelLabel,
         financeLabel,
         notesLabel,
         feedLabel,
@@ -920,7 +917,7 @@ fun WuppGlassNavBar(
         youLabel,
         includeProfile
     ) {
-        val visible = pagerTabOrder.ifEmpty { sanitizeNavTabOrder(navTabOrder) }.mapNotNull { id ->
+        val visible = pagerTabOrder.ifEmpty { sanitizeNavTabOrder(navTabOrder) }.filter { it != 9 }.mapNotNull { id ->
             val available = when (id) {
                 4 -> separateGroupsAndChats
                 6 -> separateChannelsTab
@@ -932,7 +929,6 @@ fun WuppGlassNavBar(
                 1 -> updatesLabel
                 6 -> channelsLabel
                 2 -> agendaLabel
-                CAJUZ_TRAVEL_TAB_ID -> travelLabel
                 CAJUZ_FINANCE_TAB_ID -> financeLabel
                 CAJUZ_NOTES_TAB_ID -> notesLabel
                 CAJUZ_FEED_TAB_ID -> feedLabel

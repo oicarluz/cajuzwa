@@ -11,3 +11,10 @@ for path in root.rglob("*"):
 if hits:
     raise SystemExit("Retired integration references:\n" + "\n".join(hits))
 print("No retired integration references matched in app/src/main text files.")
+
+# Travel is retired from the app; compatibility wire data remains untouched.
+ui = root / "java/com/wa/beastclient/ui"
+assert not list((ui / "screens").glob("*Travel*.kt"))
+assert "CAJUZ_TRAVEL_TAB_ID" not in (ui / "screens/HomeScreen.kt").read_text()
+assert "TravelDrivePane" not in (ui / "screens/GoogleDriveEntry.kt").read_text()
+assert "BrazilianDateButton" in (ui / "screens/CajuzFinanceScreen.kt").read_text()

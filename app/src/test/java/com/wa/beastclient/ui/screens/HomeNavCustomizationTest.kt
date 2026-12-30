@@ -65,10 +65,10 @@ class HomeNavCustomizationTest {
 
     @Test
     fun statusMovesIntoCallsWithoutAddingASearchTab() {
-        assertEquals(listOf(0, 5, 2, 9, 10, 11, 12, 3), resolveHomeTabOrder(false, mergeStatus = true))
-        assertEquals(listOf(3, 5, 0, 2, 9, 10, 11, 12), resolveHomeTabOrder(false,
+        assertEquals(listOf(0, 5, 2, 10, 11, 12, 3), resolveHomeTabOrder(false, mergeStatus = true))
+        assertEquals(listOf(3, 5, 0, 2, 10, 11, 12), resolveHomeTabOrder(false,
             navTabOrder = listOf(3, 1, 5, 0, 2), mergeStatus = true))
-        assertEquals(listOf(0, 5, 6, 2, 9, 10, 11, 12, 3), resolveHomeTabOrder(false, true, mergeStatus = true))
+        assertEquals(listOf(0, 5, 6, 2, 10, 11, 12, 3), resolveHomeTabOrder(false, true, mergeStatus = true))
     }
 
     @Test
@@ -78,7 +78,7 @@ class HomeNavCustomizationTest {
             separateChannelsTab = false,
             hiddenNavTabs = setOf(2, 5) // hide Communities and Calls
         )
-        assertEquals(listOf(0, 4, 1, 9, 10, 11, 12, 3), order)
+        assertEquals(listOf(0, 4, 1, 10, 11, 12, 3), order)
     }
 
     @Test
@@ -88,7 +88,7 @@ class HomeNavCustomizationTest {
             separateChannelsTab = false,
             hiddenNavTabs = setOf(0, 4, 1, 2, 5, 3, 8)
         )
-        assertEquals(listOf(9, 10, 11, 12, 3), order)
+        assertEquals(listOf(10, 11, 12, 3), order)
     }
 
     @Test
@@ -116,7 +116,7 @@ class HomeNavCustomizationTest {
             separateChannelsTab = false,
             navTabOrder = listOf(3, 5, 0, 4, 1, 6, 2)
         )
-        assertEquals(listOf(3, 5, 0, 4, 1, 2, 9, 10, 11, 12), order)
+        assertEquals(listOf(3, 5, 0, 4, 1, 2, 10, 11, 12), order)
     }
 
     @Test
@@ -127,12 +127,12 @@ class HomeNavCustomizationTest {
             hiddenNavTabs = setOf(5),
             navTabOrder = listOf(6, 4, 0, 1, 2, 5, 3)
         )
-        assertEquals(listOf(6, 0, 1, 2, 3, 9, 10, 11, 12), order)
+        assertEquals(listOf(6, 0, 1, 2, 3, 10, 11, 12), order)
     }
 
     @Test
     fun sanitizeNavTabOrderDropsUnknownAndDuplicateIdsAndAppendsMissingOnes() {
-        assertEquals(listOf(5, 0, 4, 1, 6, 2, 9, 10, 3, 11, 12), sanitizeNavTabOrder(listOf(5, 99, 5, 0)))
+        assertEquals(listOf(5, 0, 4, 1, 6, 2, 10, 3, 11, 12), sanitizeNavTabOrder(listOf(5, 99, 5, 0)))
         assertEquals(DEFAULT_NAV_TAB_ORDER, sanitizeNavTabOrder(emptyList()))
     }
 
@@ -141,8 +141,8 @@ class HomeNavCustomizationTest {
         // Updates (1) and Channels (6) are hidden/unavailable, so Groups (4) moving later lands past them.
         val visible = listOf(0, 4, 2, 5, 3)
         val moved = moveNavTab(DEFAULT_NAV_TAB_ORDER, visible, tabId = 4, step = 1)
-        assertEquals(listOf(0, 2, 1, 6, 4, 5, 9, 10, 11, 12, 3), moved)
-        assertEquals(listOf(0, 2, 4, 5, 9, 10, 11, 12, 3), resolveHomeTabOrder(true, false, setOf(1), moved))
+        assertEquals(listOf(0, 2, 1, 6, 4, 5, 10, 11, 12, 3), moved)
+        assertEquals(listOf(0, 2, 4, 5, 10, 11, 12, 3), resolveHomeTabOrder(true, false, setOf(1), moved))
     }
 
     @Test
@@ -156,12 +156,12 @@ class HomeNavCustomizationTest {
     fun mergeNavTabSubsetKeepsTabsOutsideTheSubsetInPlace() {
         // Editor without Channels (6): reordering its rows must not move Channels.
         val merged = mergeNavTabSubset(DEFAULT_NAV_TAB_ORDER, listOf(3, 0, 4, 1, 2, 5))
-        assertEquals(listOf(3, 0, 4, 6, 1, 2, 9, 10, 11, 12, 5), merged)
+        assertEquals(listOf(3, 0, 4, 6, 1, 2, 10, 11, 12, 5), merged)
     }
 
     @Test
     fun navTabOrderSurvivesSaveAndSettingsExport() {
-        val cfg = HomeAppearanceConfig(navTabOrder = listOf(5, 3, 0, 4, 1, 6, 2, 9, 10, 11, 12))
+        val cfg = HomeAppearanceConfig(navTabOrder = listOf(5, 3, 0, 4, 1, 6, 2, 10, 11, 12))
         assertEquals(cfg.navTabOrder, deserializeHomeAppearance(serializeHomeAppearance(cfg)).navTabOrder)
         assertEquals(cfg.navTabOrder, homeAppearanceFromMap(homeAppearanceToMap(cfg)).navTabOrder)
     }
@@ -173,18 +173,18 @@ class HomeNavCustomizationTest {
             separateChannelsTab = false,
             navTabOrder = listOf(3, 7, 0, 2, 5, 1, 4, 6)
         )
-        assertEquals(listOf(3, 0, 2, 5, 1, 9, 10, 11, 12), order)
+        assertEquals(listOf(3, 0, 2, 5, 1, 10, 11, 12), order)
         assertFalse(7 in sanitizeHiddenNavTabs(setOf(7)))
     }
 
     @Test
     fun retiredMailCannotReturnThroughSavedOrHiddenNavigation() {
-        assertEquals(listOf(0, 5, 2, 9, 10, 11, 12, 3),
+        assertEquals(listOf(0, 5, 2, 10, 11, 12, 3),
             resolveHomeTabOrder(false, hiddenNavTabs = setOf(8), mergeStatus = true))
         val legacy = listOf(0, 4, 1, 6, 2, 5, 8, 3)
         assertEquals(DEFAULT_NAV_TAB_ORDER, sanitizeNavTabOrder(legacy))
-        assertEquals(listOf(0, 5, 2, 9, 10, 11, 12, 3), resolveHomeTabOrder(false, navTabOrder = legacy, mergeStatus = true))
-        assertEquals(listOf(3, 5, 0, 4, 1, 6, 2, 9, 10, 11, 12),
+        assertEquals(listOf(0, 5, 2, 10, 11, 12, 3), resolveHomeTabOrder(false, navTabOrder = legacy, mergeStatus = true))
+        assertEquals(listOf(3, 5, 0, 4, 1, 6, 2, 10, 11, 12),
             sanitizeNavTabOrder(listOf(8, 3, 5, 0, 8)))
     }
 
@@ -192,8 +192,16 @@ class HomeNavCustomizationTest {
     fun upgradesThePreviousDefaultWithoutMovingExistingTabs() {
         val beforeFinance = listOf(0, 4, 1, 6, 2, 5, 9, 3)
         assertEquals(DEFAULT_NAV_TAB_ORDER, sanitizeNavTabOrder(beforeFinance))
-        assertEquals(listOf(0, 5, 2, 9, 10, 11, 12, 3),
+        assertEquals(listOf(0, 5, 2, 10, 11, 12, 3),
             resolveHomeTabOrder(false, navTabOrder = beforeFinance, mergeStatus = true))
+    }
+
+    @Test fun retiredTravelNeverReturnsFromLegacyNavigation() {
+        val saved = listOf(5, 9, 3, 0, 4, 1, 6, 2, 10, 11, 12)
+        assertEquals(saved.filterNot { it == 9 }, sanitizeNavTabOrder(saved))
+        assertFalse(9 in sanitizeHiddenNavTabs(setOf(9)))
+        assertFalse(9 in resolveHomeTabOrder(false, navTabOrder = saved, mergeStatus = true, mergeFeed = true))
+        assertEquals(saved.filterNot { it == 9 }, deserializeHomeAppearance(serializeHomeAppearance(HomeAppearanceConfig(navTabOrder = saved))).navTabOrder)
     }
 
     @Test

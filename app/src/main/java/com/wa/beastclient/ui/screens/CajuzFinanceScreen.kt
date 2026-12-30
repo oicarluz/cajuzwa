@@ -395,7 +395,7 @@ internal fun FinancePersonalPane(
                 if(conflict){
                     item{Text(stringResource(R.string.carluz_fin_ledger_incomplete),color=MaterialTheme.colorScheme.error)}
                     items(view.divergent.flatten(),key={it.entityId}){o->
-                        ListItem(headlineContent={Text(o.ledgerField("title"))},supportingContent={Text(travelDateLabel(o.ledgerField("day")) ?: o.ledgerField("day"))},
+                        ListItem(headlineContent={Text(o.ledgerField("title"))},supportingContent={Text(brazilianDateLabel(o.ledgerField("day")) ?: o.ledgerField("day"))},
                             trailingContent={TextButton(onClick={startLedger(LedgerEditor("financeConfirmation",o))}){Text(stringResource(R.string.carluz_fin_ledger_review))}})
                     }
                 }else if(managementOnly) when(management){
@@ -861,7 +861,7 @@ private fun FinanceEntryRow(entry: FinanceItem, target: String?, amount: (Long) 
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
                 Text(entry.title,style=MaterialTheme.typography.bodyLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
-                Text(listOfNotNull(travelDateLabel(entry.field("day")),target).joinToString(" · "),style=MaterialTheme.typography.bodySmall,color=financeReadableInk(scheme.onSurfaceVariant,scheme.surfaceContainer,scheme.onSurface),maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text(listOfNotNull(brazilianDateLabel(entry.field("day")),target).joinToString(" · "),style=MaterialTheme.typography.bodySmall,color=financeReadableInk(scheme.onSurfaceVariant,scheme.surfaceContainer,scheme.onSurface),maxLines=2,overflow=TextOverflow.Ellipsis)
             }
             Text(amount(entry.signedCents),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold,color=financeReadableInk(tone,scheme.surfaceContainer,scheme.onSurface))
         }
@@ -1024,7 +1024,7 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
                         OutlinedTextField(tags,{tags=it},enabled=!busy,label={Text(stringResource(R.string.carluz_fin_tags))},
                             isError=parseFinanceTags(tags)==null,modifier=Modifier.fillMaxWidth())
                     }
-                    TravelDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth())
+                    BrazilianDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth())
                     if((transfer&&cash.size<2)||(!transfer&&(if(credit)cards else banks).isEmpty()))
                         Text(stringResource(R.string.carluz_fin_launch_no_accounts),color=MaterialTheme.colorScheme.onSurfaceVariant)
                     if(impacts.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically){
@@ -1117,7 +1117,7 @@ private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, tar
                     OutlinedTextField(title, { title = it.take(200) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.carluz_finance_title)) })
                     FinancePicker(R.string.carluz_fin_ledger_category,category,categories.map{it.name to it.label}){category=it}
-                    TravelDateButton(day, R.string.carluz_finance_day, !busy, { day = it }, Modifier.fillMaxWidth())
+                    BrazilianDateButton(day, R.string.carluz_finance_day, !busy, { day = it }, Modifier.fillMaxWidth())
                     OutlinedTextField(tags,{tags=it},label={Text(stringResource(R.string.carluz_fin_tags))},isError=parseFinanceTags(tags)==null,modifier=Modifier.fillMaxWidth())
                 }else{
                     OutlinedTextField(title, { title = it.take(200) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -1482,7 +1482,7 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
             else if(isConfirm){
                 Text(series?.ledgerField("title").orEmpty())
                 Text(occurrence?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")).orEmpty())
-                TravelDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth())
+                BrazilianDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth())
             }else{
                 OutlinedTextField(value,{value=it.take(24)},label={Text(stringResource(if(isInstall)R.string.carluz_fin_ledger_total else R.string.carluz_finance_amount))},
                     textStyle=MaterialTheme.typography.headlineMedium,isError=value.isNotBlank()&&cents==null,
@@ -1513,11 +1513,11 @@ private fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:Li
                 if(isInstall)OutlinedTextField(count,{count=it.filter(Char::isDigit).take(3)},label={Text(stringResource(R.string.carluz_fin_ledger_count))},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth())
                 if(isRecurring){
                     FinancePicker(R.string.carluz_fin_ledger_frequency,frequency,listOf("monthly" to stringResource(R.string.carluz_fin_ledger_monthly),"weekly" to stringResource(R.string.carluz_fin_ledger_weekly),"yearly" to stringResource(R.string.carluz_fin_ledger_yearly))){frequency=it}
-                    TravelDateButton(start,R.string.carluz_fin_ledger_start,!busy,{start=it},Modifier.fillMaxWidth())
+                    BrazilianDateButton(start,R.string.carluz_fin_ledger_start,!busy,{start=it},Modifier.fillMaxWidth())
                     Row(verticalAlignment=Alignment.CenterVertically){Checkbox(hasEnd,{hasEnd=it});Text(stringResource(R.string.carluz_fin_ledger_end))}
-                    if(hasEnd)TravelDateButton(end,R.string.carluz_fin_ledger_end,!busy,{end=it},Modifier.fillMaxWidth())
+                    if(hasEnd)BrazilianDateButton(end,R.string.carluz_fin_ledger_end,!busy,{end=it},Modifier.fillMaxWidth())
                     Text(stringResource(R.string.carluz_fin_ledger_planned_warning),style=MaterialTheme.typography.bodySmall)
-                }else TravelDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth())
+                }else BrazilianDateButton(day,R.string.carluz_finance_day,!busy,{day=it},Modifier.fillMaxWidth())
             }
             if(failed)Text(stringResource(R.string.carluz_finance_save_error),color=MaterialTheme.colorScheme.error)
         }
@@ -1610,7 +1610,7 @@ private fun FinanceConflictDialog(review:FinanceConflictReview,today:LocalDate,a
                             }else{
                                 val signed=op.ledgerField("cents").toLong()*(if(op.ledgerField("direction")=="income")1 else -1)
                                 Text(op.ledgerField("title")+" · "+amount(signed))
-                                Text(v.account.orEmpty()+" · "+op.ledgerField("wallet")+" · "+(travelDateLabel(op.ledgerField("day"))?:op.ledgerField("day")))
+                                Text(v.account.orEmpty()+" · "+op.ledgerField("wallet")+" · "+(brazilianDateLabel(op.ledgerField("day"))?:op.ledgerField("day")))
                                 Text(v.category?:stringResource(R.string.carluz_fin_ledger_uncategorized))
                                 if(v.tags.isNotEmpty())Text(v.tags.joinToString(" · "))
                                 Text(if(LocalDate.parse(op.ledgerField("day"))>today)stringResource(R.string.carluz_fin_future)else stringResource(R.string.carluz_fin_conflict_impact,amount(signed)),style=MaterialTheme.typography.bodySmall)

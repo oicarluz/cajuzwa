@@ -47,7 +47,7 @@ class HomeTabFilterTest {
     @Test
     fun homeTabPagerMapping_handlesUnifiedAndSeparatedLayouts() {
         val unified = resolveHomeTabOrder(separateGroupsAndChats = false)
-        assertEquals(listOf(0, 1, 2, 5, 9, 10, 11, 12, 3), unified)
+        assertEquals(listOf(0, 1, 2, 5, 10, 11, 12, 3), unified)
         assertEquals(1, resolvePagerIndexForTab(unified, 1))
         assertEquals(0, resolvePagerIndexForTab(unified, 4))
         assertEquals(3, resolvePagerIndexForTab(unified, 5))
@@ -63,7 +63,7 @@ class HomeTabFilterTest {
         assertEquals(0, resolveTabIdForPagerIndex(unified, 99))
 
         val separated = resolveHomeTabOrder(separateGroupsAndChats = true)
-        assertEquals(listOf(0, 4, 1, 2, 5, 9, 10, 11, 12, 3), separated)
+        assertEquals(listOf(0, 4, 1, 2, 5, 10, 11, 12, 3), separated)
         assertEquals(1, resolvePagerIndexForTab(separated, 4))
         assertEquals(2, resolvePagerIndexForTab(separated, 1))
         assertEquals(4, resolvePagerIndexForTab(separated, 5))
@@ -84,7 +84,7 @@ class HomeTabFilterTest {
             separateGroupsAndChats = true,
             separateChannelsTab = true
         )
-        assertEquals(listOf(0, 4, 1, 6, 2, 5, 9, 10, 11, 12, 3), separatedBoth)
+        assertEquals(listOf(0, 4, 1, 6, 2, 5, 10, 11, 12, 3), separatedBoth)
         assertEquals(3, resolvePagerIndexForTab(separatedBoth, 6))
         assertEquals(6, resolveTabIdForPagerIndex(separatedBoth, 3))
     }

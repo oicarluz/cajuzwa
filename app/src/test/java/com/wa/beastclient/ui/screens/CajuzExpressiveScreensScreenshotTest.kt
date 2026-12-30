@@ -113,7 +113,7 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
                         CajuzHomeSearchFab(colors.accentGreen, true) { searchClicks++ }
                     }
                     WuppGlassNavBar(0, 3, {}, includeProfile = false, showLabels = true,
-                        pagerTabOrder = listOf(0, 5, 2, 9, 10, 11, 12),
+                        pagerTabOrder = listOf(0, 5, 2, 10, 11, 12),
                         activeLabelOnly = true, reducedMotion = true)
                 }
             }
@@ -137,7 +137,7 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
                         currentTab = selectedModule, unreadChatsCount = 56,
                         onSelectTab = { selectedModule = it }, includeProfile = false,
                         chatsLabel = "Conversas", callsLabel = "Chamadas", agendaLabel = "Agenda",
-                        pagerTabOrder = listOf(0, 5, 2, 9, 10, 11, 12),
+                        pagerTabOrder = listOf(0, 5, 2, 10, 11, 12),
                         activeLabelOnly = true, reducedMotion = false
                     )
                 }

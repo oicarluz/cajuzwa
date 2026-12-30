@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.sp
 import sh.calvin.reorderable.ReorderableColumn
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
-import com.wa.beastclient.domain.appearance.CAJUZ_TRAVEL_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_FINANCE_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_NOTES_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_FEED_TAB_ID
@@ -76,7 +75,6 @@ internal fun navTabIcon(tabId: Int): ImageVector = when (tabId) {
     1 -> Icons.Rounded.DataUsage
     6 -> Icons.Rounded.Campaign
     2 -> Icons.Rounded.CalendarToday
-    CAJUZ_TRAVEL_TAB_ID -> Icons.Rounded.Flight
     CAJUZ_FINANCE_TAB_ID -> Icons.Rounded.AccountBalanceWallet
     CAJUZ_NOTES_TAB_ID -> Icons.Rounded.EditNote
     CAJUZ_FEED_TAB_ID -> Icons.Rounded.ViewStream
@@ -91,7 +89,6 @@ internal fun navTabLabel(tabId: Int): String = when (tabId) {
     1 -> stringResource(R.string.nav_updates)
     6 -> stringResource(R.string.nav_channels)
     2 -> stringResource(R.string.cajuz_nav_agenda)
-    CAJUZ_TRAVEL_TAB_ID -> stringResource(R.string.carluz_travel)
     CAJUZ_FINANCE_TAB_ID -> stringResource(R.string.carluz_finance)
     CAJUZ_NOTES_TAB_ID -> stringResource(R.string.cajuz_notes)
     CAJUZ_FEED_TAB_ID -> stringResource(R.string.carluz_feed)
@@ -133,7 +130,7 @@ fun NavBarEditorDialog(
     val appearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
 
     val storedOrder = sanitizeNavTabOrder(appearance.navTabOrder)
-    val ordered = if (mergeStatus && storedOrder == sanitizeNavTabOrder(emptyList())) listOf(0, 5, 6, 2, CAJUZ_TRAVEL_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, 3) else storedOrder
+    val ordered = if (mergeStatus && storedOrder == sanitizeNavTabOrder(emptyList())) listOf(0, 5, 6, 2, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, 3) else storedOrder
     val savedRows = ordered.filter { it != CAJUZ_PROFILE_TAB_ID && it != 4 && (!mergeStatus || it != 1) && (it != 6 || channelsAvailable) && (!mergeFeed || it !in listOf(1, 6, CAJUZ_FEED_TAB_ID)) }
     var rows by remember { mutableStateOf(savedRows) }
     var dragging by remember { mutableStateOf(false) }
