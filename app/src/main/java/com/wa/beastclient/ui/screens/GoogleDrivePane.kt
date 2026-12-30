@@ -176,7 +176,7 @@ internal fun GoogleDrivePane(
         val id = draft.basis.firstOrNull()?.entityId ?: return draft.local != null
         return when (draft.kind) {
             // The anchor's lineage retains the catalog even with no live stages.
-            "board" -> id!=stageSnapshot?.anchor?.entityId && heads.flatten().none { !it.deleted && it.field("boardId") == id } && !workspaceIndex.referencesWorkspace(id,heads.flatten())
+            "board" -> !boardCarriesSharedKanbanCatalog(operations,id) && heads.flatten().none { !it.deleted && it.field("boardId") == id } && !workspaceIndex.referencesWorkspace(id,heads.flatten())
             "column" -> heads.flatten().none { !it.deleted && it.field("columnId") == id }
             else -> true
         }
@@ -537,7 +537,9 @@ internal fun GoogleDrivePane(
             title = { Text(stringResource(R.string.carluz_drive_conflict)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    versions.forEach { selected ->
+                    val stageConflict=versions.firstOrNull()?.kind=="board" && divergentSharedKanbanCatalogs(operations,versions)
+                    if(stageConflict) Text(stringResource(R.string.carluz_kanban_catalog_conflict),style=MaterialTheme.typography.bodyMedium)
+                    else versions.forEach { selected ->
                         TextButton(onClick = {
                             conflict = null
                             val draft = DriveEdit(selected.kind, selected.data.orEmpty(), versions, selected.noteStyle ?: DriveNoteStyle(),

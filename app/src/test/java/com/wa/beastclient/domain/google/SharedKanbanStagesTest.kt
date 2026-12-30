@@ -111,6 +111,19 @@ class SharedKanbanStagesTest {
         assertTrue(planSharedKanban(base+gone,defaults).isEmpty())
     }
 
+    @Test fun incompatibleSharedCatalogHeadsRemainInConflictInsteadOfGenericTitleSelection() {
+        val boardId=UUID.randomUUID().toString()
+        val base=change(emptyList(),SharedKanbanChange.NewBoard("A",boardId))
+        val left=planSharedKanban(base,defaults,SharedKanbanChange.Add("Uma"))
+        val right=planSharedKanban(base,defaults,SharedKanbanChange.Add("Outra"))
+        val all=base+left+right
+        val versions=driveHeads(all).single{it.first().kind=="board"}
+        assertTrue(divergentSharedKanbanCatalogs(all,versions))
+        assertTrue(boardCarriesSharedKanbanCatalog(all,boardId))
+        assertTrue(sharedKanbanSnapshot(all).blocked)
+        assertTrue(planSharedKanban(all,defaults).isEmpty())
+    }
+
     private class Journal:DriveJournal {
         private val rows=linkedMapOf<String,DriveRecord>()
         override fun records()=rows.values.toList()

@@ -2,4 +2,5 @@
     <string name="carluz_kanban_global_stages">Kanban stages · All workspaces</string>
     <string name="carluz_kanban_refresh_stages">Connect to Google and resolve pending conflicts before editing shared stages.</string>
     <string name="carluz_kanban_remove_global_stage">Remove this stage from all workspaces?</string>
+    <string name="carluz_kanban_catalog_conflict">Conflicting versions of the shared stages were retained. They cannot be replaced by choosing a workspace name.</string>
 </resources>

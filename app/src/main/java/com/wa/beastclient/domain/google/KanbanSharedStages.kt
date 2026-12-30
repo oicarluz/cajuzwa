@@ -66,6 +66,31 @@ internal data class SharedKanbanSnapshot(
     val columns: List<DriveOp>, val occupied: Set<String>, val blocked: Boolean,
 )
 
+/** The catalog anchor may be conflicted or deleted; do not permit generic board
+ * deletion or selection to erase its metadata lineage. */
+internal fun boardCarriesSharedKanbanCatalog(ops:List<DriveOp>,boardId:String):Boolean =
+    ops.any { it.kind=="board" && it.entityId==boardId && it.json().has("kanbanStages") }
+
+private fun inheritedSharedKanbanCatalogs(ops: List<DriveOp>, roots:List<DriveOp>): List<SharedKanbanCatalog> {
+    val byId = ops.associateBy { it.opId }
+    val pending = ArrayDeque<DriveOp>(); roots.forEach { pending.add(it) }
+    val visited = hashSetOf<String>()
+    val candidates = mutableListOf<SharedKanbanCatalog>()
+    while (pending.isNotEmpty()) {
+        val op = pending.removeFirst()
+        if (!visited.add(op.opId)) continue
+        val json = op.json()
+        if (json.has("kanbanStages")) candidates += SharedKanbanCatalog.read(json.getJSONObject("kanbanStages"))
+        else op.parents.mapNotNull(byId::get).forEach { pending.add(it) }
+    }
+    return candidates.distinct()
+}
+
+/** Generic title conflict selection may proceed only when stage versions agree.
+ * A genuinely divergent catalog needs explicit structural resolution. */
+internal fun divergentSharedKanbanCatalogs(ops:List<DriveOp>,versions:List<DriveOp>):Boolean =
+    runCatching { inheritedSharedKanbanCatalogs(ops,versions).size>1 }.getOrDefault(true)
+
 internal fun sharedKanbanSnapshot(ops: List<DriveOp>): SharedKanbanSnapshot {
     val relevant = driveHeads(ops).filter { it.first().kind in kanbanKinds }
     val ids = ops.map { it.opId }.toSet()
@@ -80,19 +105,8 @@ internal fun sharedKanbanSnapshot(ops: List<DriveOp>): SharedKanbanSnapshot {
     val catalog = if (anchorIds.size == 1 && anchor != null) {
         // Old clients can omit metadata when renaming a board. Inherit it
         // through ancestry; conflicting or partial histories cannot be edited.
-        val byId = ops.associateBy { it.opId }
-        val pending = ArrayDeque<DriveOp>(); pending.add(anchor)
-        val visited = hashSetOf<String>()
-        val candidates = mutableListOf<SharedKanbanCatalog>()
         try {
-            while (pending.isNotEmpty()) {
-                val op = pending.removeFirst()
-                if (!visited.add(op.opId)) continue
-                val json = op.json()
-                if (json.has("kanbanStages")) candidates += SharedKanbanCatalog.read(json.getJSONObject("kanbanStages"))
-                else op.parents.mapNotNull(byId::get).forEach { pending.add(it) }
-            }
-            val unique = candidates.distinct()
+            val unique = inheritedSharedKanbanCatalogs(ops,listOf(anchor))
             if (unique.size != 1) { blocked = true; null } else unique.single()
         } catch (_: Exception) { blocked = true; null }
     } else null
