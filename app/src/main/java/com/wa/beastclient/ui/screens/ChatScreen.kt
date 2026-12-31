@@ -169,6 +169,7 @@ import androidx.compose.material3.HorizontalDivider
 import com.wa.beastclient.ui.icons.Icon
 import com.wa.beastclient.ui.icons.WuppGlyphs
 import com.wa.beastclient.ui.components.TypingBubble
+import com.wa.beastclient.ui.components.cajuzAttachmentPull
 import com.wa.beastclient.ui.components.MediaOrigins
 import com.wa.beastclient.ui.components.trackMediaOrigin
 import com.wa.beastclient.ui.components.typingKindOf
@@ -386,6 +387,7 @@ import com.wa.beastclient.ui.components.SendContactPreviewDialog
 import com.wa.beastclient.ui.components.SharedContactPreview
 import com.wa.beastclient.ui.components.isContactMessage
 import com.wa.beastclient.ui.theme.LocalWaColors
+import com.wa.beastclient.ui.theme.WaColors
 import com.wa.beastclient.ui.theme.LocalWuppStickerSizeDp
 import com.wa.beastclient.ui.theme.LocalWaMonoFamily
 import com.wa.beastclient.ui.theme.LocalWuppBubbleRadiusDp
@@ -1225,7 +1227,7 @@ fun ChatScreen(
         }
     }
     var qualityMode by remember { mutableStateOf(OutboundQualityMode.HD) }
-    var showAttachTray by remember { mutableStateOf(false) }
+    var showAttachTray by remember(chatJid) { mutableStateOf(false) }
     var showEmojiPicker by remember(chatJid) { mutableStateOf(false) }
     var holdDockForIme by remember(chatJid) { mutableStateOf(false) }
     val recentStickers by viewModel.recentStickers.collectAsStateWithLifecycle()
@@ -2567,6 +2569,18 @@ fun ChatScreen(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
+                            .cajuzAttachmentPull(
+                                enabled = !isChannel && !isGroupComposerBlocked && canSendOutbound &&
+                                    !isAppLocked && !isRecordingVoice && !showAttachTray && !showEmojiPicker &&
+                                    !holdDockForIme && !messageImeVisible && imeExclusivePx == 0 &&
+                                    !showSearchInChat && actionMenuTarget == null && selectedMessages.isEmpty() &&
+                                    pagedItems.itemCount > 0,
+                                listState = listState,
+                                onOpen = {
+                                    keyboardController?.hide()
+                                    showAttachTray = true
+                                }
+                            )
                             .cajuzChatMessageInsets(imeVisible = messageImeVisible)
                             // Keep the header readable; the floating composer sits over the
                             // same wallpaper and message viewport, not over a clipped strip.
@@ -4693,96 +4707,16 @@ fun ChatScreen(
                     enter = fadeIn(trayMotion.fastEffectsSpec()) + expandVertically(trayMotion.fastSpatialSpec()),
                     exit = fadeOut(trayMotion.fastEffectsSpec()) + shrinkVertically(trayMotion.fastSpatialSpec())
                 ) {
-                    val sheetBg = colors.appSurface
-                    val tileBg = colors.elevatedBar
-                    val tileBorder = colors.divider
-                    val labelColor = colors.textSecondary
+                    val qualityShort = when (qualityMode) {
+                        OutboundQualityMode.HD -> appString(R.string.chat_hd_quality)
+                        OutboundQualityMode.ORIGINAL -> appString(R.string.chat_quality_original_short)
+                        OutboundQualityMode.STANDARD -> appString(R.string.chat_quality_standard_short)
+                        else -> qualityMode.label
+                    }
+                    val qualityTint = if (qualityMode == OutboundQualityMode.STANDARD) AttachTint.Idle else AttachTint.Quality
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(sheetBg)
-                            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
-                    ) {
-                        // Top row: three quick tools, a round button with its name underneath.
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            // Pill 1: Schedule message
-                            ComposerQuickPill(
-                                icon = Icons.Rounded.Schedule,
-                                iconTint = AttachTint.Schedule,
-                                label = appString(R.string.chat_schedule_nmessage),
-                                pillBg = tileBg,
-                                pillBorder = tileBorder,
-                                labelColor = labelColor,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    showAttachTray = false
-                                    editingScheduledMessage = null
-                                    showScheduleDialog = true
-                                }
-                            )
-                            // Pill 2: Media Quality toggle (HD / Original / Standard)
-                            val qualityShort = when (qualityMode) {
-                                OutboundQualityMode.HD -> appString(R.string.chat_hd_quality)
-                                OutboundQualityMode.ORIGINAL -> appString(R.string.chat_quality_original_short)
-                                OutboundQualityMode.STANDARD -> appString(R.string.chat_quality_standard_short)
-                                else -> qualityMode.label
-                            }
-                            val qualityTint = if (qualityMode == OutboundQualityMode.STANDARD) AttachTint.Idle else AttachTint.Quality
-                            ComposerQuickPill(
-                                icon = Icons.Rounded.HighQuality,
-                                iconTint = qualityTint,
-                                label = qualityShort,
-                                pillBg = tileBg,
-                                pillBorder = if (qualityMode != OutboundQualityMode.STANDARD) qualityTint.copy(alpha = 0.45f) else tileBorder,
-                                labelColor = labelColor,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    qualityMode = when (qualityMode) {
-                                        OutboundQualityMode.HD -> OutboundQualityMode.ORIGINAL
-                                        OutboundQualityMode.ORIGINAL -> OutboundQualityMode.STANDARD
-                                        else -> OutboundQualityMode.HD
-                                    }
-                                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_media_quality, qualityMode.label), Toast.LENGTH_SHORT).show()
-                                }
-                            )
-                            // Pill 3: Group @everyone silent mention OR Scheduled list
-                            if (chat?.isGroup == true) {
-                                ComposerQuickPill(
-                                    icon = Icons.Rounded.AlternateEmail,
-                                    iconTint = if (ghostMentionEveryone) colors.accentGreen else AttachTint.Idle,
-                                    label = appString(R.string.chat_silent_everyone),
-                                    pillBg = tileBg,
-                                    pillBorder = if (ghostMentionEveryone) colors.accentGreen.copy(alpha = 0.50f) else tileBorder,
-                                    labelColor = labelColor,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { ghostMentionEveryone = !ghostMentionEveryone }
-                                )
-                            } else {
-                                ComposerQuickPill(
-                                    icon = Icons.Rounded.EventNote,
-                                    iconTint = AttachTint.Scheduled,
-                                    label = appString(R.string.chat_scheduled_nqueue),
-                                    pillBg = tileBg,
-                                    pillBorder = tileBorder,
-                                    labelColor = labelColor,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        showAttachTray = false
-                                        showScheduledSheet = true
-                                    }
-                                )
-                            }
-                        }
-
-                        // Attachments: four per row, each with its own color.
-                        val attachItems = listOf(
-                            ComposerAttachItem(WuppGlyphs.AttachGallery, appString(R.string.chat_gallery), AttachTint.Gallery) {
+                    val attachItems = listOf(
+                            ComposerAttachItem(Icons.Rounded.Collections, appString(R.string.chat_gallery), AttachTint.Gallery) {
                                 showAttachTray = false
                                 AppLockManager.suspendNextBackgroundLock()
                                 pickVisualMediaLauncher.launch(
@@ -4790,23 +4724,23 @@ fun ChatScreen(
                                 )
                             },
                             ComposerAttachItem(
-                                WuppGlyphs.AttachCamera,
+                                Icons.Rounded.PhotoCamera,
                                 appString(R.string.chat_camera),
                                 AttachTint.Camera,
                                 onLongClick = { openCameraOrRequestPermission(video = true) }
                             ) { openCameraOrRequestPermission() },
-                            ComposerAttachItem(WuppGlyphs.AttachDocument, appString(R.string.contact_info_document), AttachTint.Document) {
-                                showAttachTray = false
-                                AppLockManager.suspendNextBackgroundLock()
-                                pickMediaLauncher.launch("*/*")
-                            },
-                            ComposerAttachItem(WuppGlyphs.AttachLocation, appString(R.string.chat_location), AttachTint.Location) {
+                            ComposerAttachItem(Icons.Rounded.LocationOn, appString(R.string.chat_location), AttachTint.Location) {
                                 showAttachTray = false
                                 showShareLocationSheet = true
                             },
-                            ComposerAttachItem(WuppGlyphs.AttachContact, appString(R.string.chat_attach_contact), AttachTint.Contact) {
+                            ComposerAttachItem(Icons.Rounded.Person, appString(R.string.chat_attach_contact), AttachTint.Contact) {
                                 showAttachTray = false
                                 showInAppContactPicker = true
+                            },
+                            ComposerAttachItem(Icons.Rounded.Description, appString(R.string.contact_info_document), AttachTint.Document) {
+                                showAttachTray = false
+                                AppLockManager.suspendNextBackgroundLock()
+                                pickMediaLauncher.launch("*/*")
                             },
                             ComposerAttachItem(WuppGlyphs.AttachPoll, appString(R.string.poll_label), AttachTint.Poll) {
                                 showAttachTray = false
@@ -4830,29 +4764,34 @@ fun ChatScreen(
                             ComposerAttachItem(WuppGlyphs.AttachPrivacy, appString(R.string.chat_privacy), AttachTint.Privacy) {
                                 showAttachTray = false
                                 showGhostOverrideSheet = true
+                            },
+                            ComposerAttachItem(Icons.Rounded.Schedule, appString(R.string.chat_schedule_nmessage), AttachTint.Schedule) {
+                                showAttachTray = false
+                                editingScheduledMessage = null
+                                showScheduleDialog = true
+                            },
+                            ComposerAttachItem(Icons.Rounded.HighQuality, qualityShort, qualityTint,
+                                active = qualityMode != OutboundQualityMode.STANDARD) {
+                                qualityMode = when (qualityMode) {
+                                    OutboundQualityMode.HD -> OutboundQualityMode.ORIGINAL
+                                    OutboundQualityMode.ORIGINAL -> OutboundQualityMode.STANDARD
+                                    else -> OutboundQualityMode.HD
+                                }
+                                CajuzActionToast.makeText(context, appString(R.string.chat_media_quality, qualityMode.label), Toast.LENGTH_SHORT).show()
+                            },
+                            if (chat?.isGroup == true) {
+                                ComposerAttachItem(Icons.Rounded.AlternateEmail, appString(R.string.chat_silent_everyone),
+                                    if (ghostMentionEveryone) colors.accentGreen else AttachTint.Idle, active = ghostMentionEveryone) {
+                                    ghostMentionEveryone = !ghostMentionEveryone
+                                }
+                            } else {
+                                ComposerAttachItem(Icons.Rounded.EventNote, appString(R.string.chat_scheduled_nqueue), AttachTint.Scheduled) {
+                                    showAttachTray = false
+                                    showScheduledSheet = true
+                                }
                             }
                         )
-                        attachItems.chunked(ATTACH_TILES_PER_ROW).forEach { rowItems ->
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                rowItems.forEach { item ->
-                                    ComposerAttachTile(
-                                        icon = item.icon,
-                                        iconTint = item.tint,
-                                        label = item.label,
-                                        tileBg = tileBg,
-                                        tileBorder = tileBorder,
-                                        labelColor = labelColor,
-                                        modifier = Modifier.weight(1f),
-                                        onLongClick = item.onLongClick,
-                                        onClick = item.onClick
-                                    )
-                                }
-                                repeat(ATTACH_TILES_PER_ROW - rowItems.size) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
+                    ComposerAttachmentGrid(attachItems, colors)
                 }
 
                 // Native Keyboard-Height Emoji & Sticker Dock (with WhatsApp vertical stretch expansion)
@@ -8672,7 +8611,7 @@ private const val ATTACH_TILES_PER_ROW = 4
 
 /** Icon colors for the attach tray. Bright enough for dark and light themes. */
 private object AttachTint {
-    val Gallery = Color(0xFF22C55E)
+    val Gallery = Color(0xFF0A84FF)
     val Camera = Color(0xFFF43F5E)
     val Document = Color(0xFF8B5CF6)
     val Location = Color(0xFF10B981)
@@ -8700,65 +8639,40 @@ private val EXTRA_REACTION_EMOJIS = listOf(
     "🫢", "🫣", "😬", "🙃", "😇", "🤩"
 )
 
-private class ComposerAttachItem(
+internal class ComposerAttachItem(
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val label: String,
     val tint: Color,
     val onLongClick: (() -> Unit)? = null,
+    val active: Boolean = false,
     val onClick: () -> Unit
 )
 
-/** A quick tool in the attach tray: a wide round button with the icon, its name underneath. */
 @Composable
-private fun ComposerQuickPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconTint: Color,
-    label: String,
-    pillBg: Color,
-    pillBorder: Color,
-    labelColor: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val oneLine = label.replace('\n', ' ').trim()
+internal fun ComposerAttachmentGrid(items: List<ComposerAttachItem>, colors: WaColors) {
     Column(
-        modifier = modifier
-            .expressivePressScale(interaction, pressedScale = 0.95f)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick
-            )
-            .semantics(mergeDescendants = true) {},
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(colors.appSurface)
+            .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.58f).dp)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier
-                .width(72.dp)
-                .height(38.dp)
-                .clip(CircleShape)
-                .background(pillBg)
-                .border(0.8.dp, pillBorder, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(22.dp)
-            )
+        Box(Modifier.width(32.dp).height(4.dp).clip(CircleShape)
+            .background(colors.textSecondary.copy(alpha = 0.65f)))
+        items.chunked(ATTACH_TILES_PER_ROW).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                rowItems.forEach { item ->
+                    ComposerAttachTile(icon = item.icon, iconTint = item.tint, label = item.label,
+                        tileBorder = colors.divider, labelColor = colors.textSecondary, active = item.active,
+                        modifier = Modifier.weight(1f), onLongClick = item.onLongClick, onClick = item.onClick)
+                }
+                repeat(ATTACH_TILES_PER_ROW - rowItems.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
-        Text(
-            text = oneLine,
-            color = labelColor,
-            fontSize = WuppTextSize.BodySmall,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            lineHeight = 16.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -8767,9 +8681,9 @@ private fun ComposerAttachTile(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     iconTint: Color,
     label: String,
-    tileBg: Color,
     tileBorder: Color,
     labelColor: Color,
+    active: Boolean = false,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
@@ -8777,6 +8691,8 @@ private fun ComposerAttachTile(
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
+            .heightIn(min = 60.dp)
+            .padding(horizontal = 2.dp)
             .expressivePressScale(interaction, pressedScale = 0.92f)
             .combinedClickable(
                 interactionSource = interaction,
@@ -8785,29 +8701,31 @@ private fun ComposerAttachTile(
                 onLongClick = onLongClick
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(58.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(tileBg)
-                .border(0.5.dp, tileBorder.copy(alpha = 0.6f), RoundedCornerShape(18.dp)),
+                .width(64.dp)
+                .height(34.dp)
+                .clip(CircleShape)
+                .background(if (active) iconTint.copy(alpha = 0.10f) else Color.Transparent)
+                .border(0.6.dp, if (active) iconTint.copy(alpha = 0.65f) else tileBorder.copy(alpha = 0.75f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = label,
+                contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
         Text(
-            text = label,
+            text = label.replace('\n', ' ').trim(),
             color = labelColor,
-            fontSize = WuppTextSize.BodySmall,
+            fontSize = WuppTextSize.Label,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            maxLines = 1,
+            maxLines = 2,
+            lineHeight = 14.sp,
             overflow = TextOverflow.Ellipsis
         )
     }

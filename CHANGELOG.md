@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.178] - 2026-12-31
+
+- Conversas: menu de anexos compacto com pílulas e gesto elástico no fim da lista.
+
 ## [0.1.177] - 2026-12-31
 
 - Conversas: fotos e vídeos enviados como arquivos ganham miniaturas laterais, mantendo o arquivo original e suas informações.
