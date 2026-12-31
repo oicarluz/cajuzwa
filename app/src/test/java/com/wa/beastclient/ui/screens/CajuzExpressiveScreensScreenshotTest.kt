@@ -367,17 +367,19 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
                 // Synthetic 3-button navigation and IME insets exercise the same
                 // production modifier even on a headless device with zero real insets.
                 val navigationDp = 48.dp
-                val imeDp = if (keyboardOpen) 260.dp else 0.dp
+                // Model OEM-reported bottom IME equal to navigation height after closing.
+                val imeDp = if (keyboardOpen) 260.dp else navigationDp
+                val effectiveImeDp = if (keyboardOpen) imeDp else 0.dp
                 val navigationInsets = WindowInsets(bottom = with(density) { navigationDp.roundToPx() })
                 val imeInsets = WindowInsets(bottom = with(density) { imeDp.roundToPx() })
                 Box(Modifier.fillMaxSize().background(wallpaper).testTag("floating-chat")) {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize().cajuzChatMessageInsets(imeInsets, navigationInsets)
+                        modifier = Modifier.fillMaxSize().cajuzChatMessageInsets(imeInsets, navigationInsets, imeVisible = keyboardOpen)
                             .cajuzChatMessageViewport({ 0.dp }, softEdges = !dark)
                             .testTag("floating-list"),
                         reverseLayout = true,
                         contentPadding = cajuzChatMessagePadding(0.dp, overlayInset,
-                            cajuzChatNavigationReserve(navigationDp, imeDp)),
+                            cajuzChatNavigationReserve(navigationDp, effectiveImeDp)),
                         state = state
                     ) {
                         items(50) { index ->
@@ -470,6 +472,10 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
                 android.graphics.Color.red(pixel) > android.graphics.Color.blue(pixel) + 50
         }
         assertTrue("Scrolled rows paint behind the navigation area", navHasMessage)
+        val veryBottom = image.getPixel(image.width / 2, image.height - 2)
+        assertTrue("Bottom edge does not fade message content to transparent",
+            android.graphics.Color.red(veryBottom) > 160 &&
+                android.graphics.Color.red(veryBottom) > android.graphics.Color.blue(veryBottom) + 50)
         root.captureRoboImage("build/outputs/roborazzi/cajuz_floating_composer_$modeName.png")
         composeRule.onNodeWithTag("floating-camera").performClick()
         assertEquals(2, attachClicks)

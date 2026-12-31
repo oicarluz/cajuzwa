@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.ime
@@ -99,18 +102,29 @@ internal fun CajuzFloatingComposer(content: @Composable () -> Unit) {
 internal fun Modifier.cajuzChatMessageViewport(
     topEdge: () -> Dp,
     softEdges: Boolean
-): Modifier = scrollEdgeFade(topEdge = topEdge, bottomEdge = { 0.dp }, softEdges = softEdges)
+): Modifier = scrollEdgeFade(topEdge = topEdge, bottomEdge = { 0.dp }, softEdges = softEdges, fadeBottom = false)
 
 /**
  * Keep the list edge-to-edge behind the bottom system navigation bar. The IME and
  * landscape side bars remain actual viewport insets; touch controls use safe insets.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Modifier.cajuzChatMessageInsets(
     ime: WindowInsets = WindowInsets.ime,
-    navigation: WindowInsets = WindowInsets.navigationBars
-): Modifier = windowInsetsPadding(ime)
-    .windowInsetsPadding(navigation.only(WindowInsetsSides.Horizontal))
+    navigation: WindowInsets = WindowInsets.navigationBars,
+    imeVisible: Boolean = WindowInsets.isImeVisible
+): Modifier {
+    val density = LocalDensity.current
+    val effective = cajuzEffectiveImeBottomPx(ime.getBottom(density), navigation.getBottom(density), imeVisible)
+    // A hidden keyboard can report the navigation height on OEM builds; this must
+    // not turn into viewport padding. Keep real keyboard animation insets.
+    return windowInsetsPadding(WindowInsets(bottom = effective))
+        .windowInsetsPadding(navigation.only(WindowInsetsSides.Horizontal))
+}
+
+internal fun cajuzEffectiveImeBottomPx(imeBottom: Int, navigationBottom: Int, imeVisible: Boolean): Int =
+    if (imeVisible || imeBottom > navigationBottom) imeBottom.coerceAtLeast(0) else 0
 
 /** Only the navigation inset not already covered by the IME belongs in scroll padding. */
 internal fun cajuzChatNavigationReserve(navigationBottom: Dp, imeBottom: Dp): Dp =

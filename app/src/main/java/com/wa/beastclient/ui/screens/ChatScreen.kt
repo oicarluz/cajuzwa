@@ -72,6 +72,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -1244,6 +1245,8 @@ fun ChatScreen(
     val maxLandscapeDockDp = (LocalConfiguration.current.screenHeightDp * 0.48f).dp
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val navBarBottomPx = WindowInsets.navigationBars.getBottom(density)
+    val messageImeVisible = WindowInsets.isImeVisible
+    val messageImeBottomPx = cajuzEffectiveImeBottomPx(imeBottomPx, navBarBottomPx, messageImeVisible)
     val imeExclusivePx = (imeBottomPx - navBarBottomPx).coerceAtLeast(0)
     val imeExclusiveDp = with(density) { imeExclusivePx.toDp() }
     val uiPrefs = remember(context) {
@@ -2564,7 +2567,7 @@ fun ChatScreen(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
-                            .cajuzChatMessageInsets()
+                            .cajuzChatMessageInsets(imeVisible = messageImeVisible)
                             // Keep the header readable; the floating composer sits over the
                             // same wallpaper and message viewport, not over a clipped strip.
                             .cajuzChatMessageViewport(
@@ -2578,7 +2581,7 @@ fun ChatScreen(
                             bottomOverlayInsetDp,
                             cajuzChatNavigationReserve(
                                 with(density) { navBarBottomPx.toDp() },
-                                with(density) { imeBottomPx.toDp() }
+                                with(density) { messageImeBottomPx.toDp() }
                             )
                         )
                     ) {

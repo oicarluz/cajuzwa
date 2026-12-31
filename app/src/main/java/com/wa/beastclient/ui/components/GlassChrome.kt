@@ -258,12 +258,14 @@ internal fun scrollEdgeFadeStops(
     heightPx: Float,
     topEdgePx: Float,
     bottomEdgePx: Float,
-    fadePx: Float
+    fadePx: Float,
+    fadeBottom: Boolean = true
 ): List<Pair<Float, Float>> {
     if (heightPx <= 0f) return listOf(0f to 1f, 1f to 1f)
     fun frac(y: Float) = (y / heightPx).coerceIn(0f, 1f)
     val topClear = frac(topEdgePx - fadePx * 0.15f)
     val topSolid = frac(topEdgePx + fadePx).coerceAtLeast(topClear)
+    if (!fadeBottom) return listOf(0f to 0f, topClear to 0f, topSolid to 1f, 1f to 1f)
     val bottomSolid = frac(heightPx - bottomEdgePx - fadePx * 0.15f).coerceAtLeast(topSolid)
     val bottomClear = frac(heightPx - bottomEdgePx + fadePx).coerceAtLeast(bottomSolid)
     return listOf(
@@ -286,7 +288,8 @@ fun Modifier.scrollEdgeFade(
     topEdge: () -> Dp,
     bottomEdge: () -> Dp,
     softEdges: Boolean,
-    fade: Dp = 14.dp
+    fade: Dp = 14.dp,
+    fadeBottom: Boolean = true
 ): Modifier = if (!softEdges) {
     drawWithContent {
         val top = topEdge().toPx().coerceIn(0f, size.height)
@@ -301,7 +304,8 @@ fun Modifier.scrollEdgeFade(
                 heightPx = size.height,
                 topEdgePx = topEdge().toPx(),
                 bottomEdgePx = bottomEdge().toPx(),
-                fadePx = fade.toPx()
+                fadePx = fade.toPx(),
+                fadeBottom = fadeBottom
             ).map { (at, alpha) -> at to Color.Black.copy(alpha = alpha) }.toTypedArray()
             drawRect(brush = Brush.verticalGradient(*stops), blendMode = BlendMode.DstIn)
         }

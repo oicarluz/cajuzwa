@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.167] - 2026-12-30
+
+- Conversas: após teste do usuário no Samsung, remove máscara de contraste da barra Android enquanto a conversa está ativa, restaura ao sair. Evita inset de teclado residual com IME oculto e mantém desenho visível até a borda inferior. Controles continuam acima dos botões/teclado; proteção de capturas intacta.
+
 ## [0.1.166] - 2026-12-30
 
 - Busca global: a lupa agora é item configurável da barra inferior, com mover, ocultar e restaurar. Mantém a posição em preferências e não se torna página no gesto de deslize.

@@ -73,6 +73,7 @@ import com.wa.beastclient.ui.components.openTelegramCommunity
 import com.wa.beastclient.ui.components.shouldHighlightTelegramInSettings
 import com.wa.beastclient.ui.components.shouldPromptTelegramCommunity
 import com.wa.beastclient.ui.screens.ChatScreen
+import com.wa.beastclient.ui.screens.beginCajuzConversationNavigation
 import com.wa.beastclient.ui.screens.ContactInfoScreen
 import com.wa.beastclient.ui.screens.FirstInstallSetupScreen
 import com.wa.beastclient.ui.screens.HomeScreen
@@ -395,6 +396,15 @@ open class MainActivity : FragmentActivity() {
                 } else {
                     telegramPromptReady = false
                 }
+            }
+
+            // Chat scrolling extends through the system bar. Android's three-button contrast
+            // scrim can mask this on real devices, even when Compose lays out edge-to-edge.
+            val chatNavigation = setupDone && bridgeStatus.engineReady && bridgeStatus.isLoggedIn &&
+                !isSwitchingAccount && !isAppLocked && backStack.lastOrNull() is WuppRoute.Chat
+            DisposableEffect(chatNavigation) {
+                val restoreNavigation = if (chatNavigation) window.beginCajuzConversationNavigation() else null
+                onDispose { restoreNavigation?.invoke() }
             }
 
             LaunchedEffect(accountGeneration) {
