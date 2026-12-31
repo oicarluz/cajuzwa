@@ -391,7 +391,8 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
             android.graphics.Color.red(gapWhileScrolled) > 160 &&
                 android.graphics.Color.red(gapWhileScrolled) > android.graphics.Color.blue(gapWhileScrolled) + 50)
         val image = root.captureToImage().asAndroidBitmap()
-        val navigationTop = ((canvas.height.value - 48f) / canvas.height.value * image.height).toInt()
+        val canvasHeightDp = canvas.bottom.value - canvas.top.value
+        val navigationTop = ((canvasHeightDp - 48f) / canvasHeightDp * image.height).toInt()
         val navHasMessage = (navigationTop until image.height).any { y ->
             val pixel = image.getPixel(image.width / 2, y)
             android.graphics.Color.red(pixel) > 160 &&
