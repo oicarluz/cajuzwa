@@ -46,7 +46,7 @@ internal fun ChatReminderDialog(
     fun submit(time: Long) {
         if (!ChatReminderTimes.valid(System.currentTimeMillis(), time)) {
             error = null
-            Toast.makeText(context, appString(R.string.cajuz_reminder_future), Toast.LENGTH_SHORT).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.cajuz_reminder_future), Toast.LENGTH_SHORT).show()
             return
         }
         error = if (!ChatReminderStore.notificationsAllowed(context)) R.string.cajuz_reminder_notifications_off else null

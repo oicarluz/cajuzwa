@@ -345,7 +345,7 @@ internal fun MessageInfoContent(
                 .fillMaxWidth()
                 .clickable {
                     clipboard.setText(AnnotatedString(msg.id))
-                    Toast.makeText(context, appString(R.string.message_info_message_id_copied), Toast.LENGTH_SHORT).show()
+                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.message_info_message_id_copied), Toast.LENGTH_SHORT).show()
                 }
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {

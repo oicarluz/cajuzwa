@@ -857,7 +857,7 @@ fun StorageUsageDialog(
                     val freed = onDeleteDownloadedMedia()
                     stats = onLoadStats()
                     downloadedMediaBytes = onLoadDownloadedMediaBytes?.invoke() ?: 0L
-                    Toast.makeText(
+                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                         context,
                         appString(R.string.storage_downloaded_media_deleted, formatBytesCompact(freed)),
                         Toast.LENGTH_SHORT
@@ -949,7 +949,7 @@ fun StorageUsageDialog(
                     scope.launch {
                         val freed = onClearTempCache()
                         stats = onLoadStats()
-                        Toast.makeText(
+                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                             context,
                             appString(R.string.whats_app_settings_cleared_cache, formatBytesCompact(freed)),
                             Toast.LENGTH_SHORT

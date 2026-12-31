@@ -676,5 +676,5 @@ private fun copyInteractiveCode(context: Context, label: String, code: String) {
 }
 
 private fun showShortToast(context: Context, @StringRes resId: Int) {
-    Toast.makeText(context, appString(resId), Toast.LENGTH_SHORT).show()
+    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(resId), Toast.LENGTH_SHORT).show()
 }

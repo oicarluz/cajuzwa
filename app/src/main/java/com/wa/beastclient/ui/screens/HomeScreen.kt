@@ -776,7 +776,7 @@ fun HomeScreen(
                 }
             }
             if (stealth.offlineMode) {
-                Toast.makeText(context, appString(R.string.chat_disable_offline_mode_to_place_calls), Toast.LENGTH_SHORT).show()
+                com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_disable_offline_mode_to_place_calls), Toast.LENGTH_SHORT).show()
                 return@launch
             }
             if (stealth.callBackendMode == CallBackendMode.OFF) {
@@ -784,7 +784,7 @@ fun HomeScreen(
                 return@launch
             }
             if (!isGroup && digits.isEmpty()) {
-                Toast.makeText(context, appString(R.string.chat_unable_to_resolve_contact_phone_number), Toast.LENGTH_SHORT).show()
+                com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_unable_to_resolve_contact_phone_number), Toast.LENGTH_SHORT).show()
                 return@launch
             }
             CallStateManager.startOutgoingCall(
@@ -811,7 +811,7 @@ fun HomeScreen(
         if (micGranted && camGranted) {
             startResolvedHomeCall(req)
         } else {
-            Toast.makeText(
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                 context,
                 if (req.isVideo) appString(R.string.chat_microphone_amp_camera_permissions_are_required)
                 else appString(R.string.chat_microphone_permission_is_required_for_voice),
@@ -822,9 +822,9 @@ fun HomeScreen(
 
     val launchHomeCall: (String, String, String?, Boolean) -> Unit = { peerJid, peerName, avatarPath, isVideo ->
         if (com.wa.beastclient.core.calling.isMetaAiCallBlocked(peerJid)) {
-            Toast.makeText(context, appString(R.string.chat_this_chat_doesn_t_support_whatsapp), Toast.LENGTH_SHORT).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_this_chat_doesn_t_support_whatsapp), Toast.LENGTH_SHORT).show()
         } else if (stealth.offlineMode) {
-            Toast.makeText(context, appString(R.string.chat_disable_offline_mode_to_place_calls), Toast.LENGTH_SHORT).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_disable_offline_mode_to_place_calls), Toast.LENGTH_SHORT).show()
         } else if (stealth.callBackendMode == CallBackendMode.OFF) {
             showHomeCallingSetupDialog = true
         } else {
@@ -935,7 +935,7 @@ fun HomeScreen(
             androidx.biometric.BiometricManager.from(host).canAuthenticate(credential) !=
             androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
         ) {
-            Toast.makeText(context, appString(R.string.cajuz_locked_pin_enrollment_required), Toast.LENGTH_LONG).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.cajuz_locked_pin_enrollment_required), Toast.LENGTH_LONG).show()
             return
         }
         val generation = viewModel.accountGeneration.value
@@ -967,7 +967,7 @@ fun HomeScreen(
                 .build())
         }.onFailure {
             lockedPinEnrollmentBusy = false
-            Toast.makeText(context, appString(R.string.cajuz_locked_pin_unavailable), Toast.LENGTH_LONG).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.cajuz_locked_pin_unavailable), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -7281,7 +7281,7 @@ private fun ToolsVaultTab(
         if (granted) {
             viewModel.setLocalContactFallbackEnabled(true)
         } else {
-            Toast.makeText(
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                 context,
                 appString(R.string.home_contacts_permission_not_granted_showing_server),
                 Toast.LENGTH_SHORT
@@ -8085,7 +8085,7 @@ private fun ToolsVaultTab(
                                     messageNotificationAccess = WaRealtimeService.readMessageNotificationAccess(context)
                                     if (messageNotificationAccess == WaRealtimeService.Companion.MessageNotificationAccess.READY) {
                                         if (!WaRealtimeService.postMessageNotificationTest(context)) {
-                                            Toast.makeText(context, appString(R.string.carluz_message_alert_test_failed), Toast.LENGTH_SHORT).show()
+                                            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.carluz_message_alert_test_failed), Toast.LENGTH_SHORT).show()
                                         }
                                     } else {
                                         WaRealtimeService.openMessageNotificationSettings(context)
@@ -8842,7 +8842,7 @@ private fun NewChatPickerDialog(
                                         type = ContactsContract.RawContacts.CONTENT_TYPE
                                     }
                                     runCatching { pickerContext.startActivity(insertIntent) }.onFailure {
-                                        Toast.makeText(pickerContext, appString(R.string.chat_no_contacts_app_available), Toast.LENGTH_SHORT).show()
+                                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(pickerContext, appString(R.string.chat_no_contacts_app_available), Toast.LENGTH_SHORT).show()
                                     }
                                 }
                                 .padding(vertical = 8.dp),

@@ -123,7 +123,7 @@ fun SettingsBackupDialog(
     val canUpdateLast = remember(lastBackup) { lastBackup?.let { isUriWritable(context, it.uri) } == true }
 
     fun toast(text: String, long: Boolean = false) {
-        Toast.makeText(context, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
     }
 
     fun checkJson(raw: String) {

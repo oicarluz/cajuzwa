@@ -220,7 +220,7 @@ fun openLocationInMaps(context: Context, payload: ParsedLocationPayload) {
         runCatching {
             context.startActivity(webIntent)
         }.onFailure {
-            Toast.makeText(context, appString(R.string.location_message_helper_no_maps_app_found_on_this), Toast.LENGTH_SHORT).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.location_message_helper_no_maps_app_found_on_this), Toast.LENGTH_SHORT).show()
         }
     }
 }

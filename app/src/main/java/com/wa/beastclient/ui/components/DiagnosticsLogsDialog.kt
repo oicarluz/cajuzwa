@@ -111,7 +111,7 @@ fun DiagnosticsLogsDialog(
                     } ?: error(appString(R.string.diagnostics_logs_unable_to_open_destination_file))
                 }
             }
-            Toast.makeText(
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                 context,
                 result.fold(
                     onSuccess = { appString(R.string.diagnostics_logs_saved_log_file_successfully) },
@@ -197,10 +197,10 @@ fun DiagnosticsLogsDialog(
                                     .onSuccess { ver ->
                                         expVersionInput = ver
                                         refreshNonce++
-                                        Toast.makeText(context, appString(R.string.diagnostics_logs_version_set_to_reconnecting, ver), Toast.LENGTH_SHORT).show()
+                                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.diagnostics_logs_version_set_to_reconnecting, ver), Toast.LENGTH_SHORT).show()
                                     }
                                     .onFailure { err ->
-                                        Toast.makeText(context, err.message ?: appString(R.string.diagnostics_logs_invalid_version), Toast.LENGTH_SHORT).show()
+                                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, err.message ?: appString(R.string.diagnostics_logs_invalid_version), Toast.LENGTH_SHORT).show()
                                     }
                             },
                             colors = ButtonDefaults.buttonColors(
@@ -246,9 +246,9 @@ fun DiagnosticsLogsDialog(
                                 }
                                 res.onSuccess { path ->
                                     AppLogManager.dismissCrashNotice(context)
-                                    Toast.makeText(context, appString(R.string.media_vault_saved_to, path), Toast.LENGTH_LONG).show()
+                                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.media_vault_saved_to, path), Toast.LENGTH_LONG).show()
                                 }.onFailure { err ->
-                                    Toast.makeText(context, err.message ?: appString(R.string.diagnostics_logs_unable_to_save), Toast.LENGTH_SHORT).show()
+                                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, err.message ?: appString(R.string.diagnostics_logs_unable_to_save), Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },
@@ -283,10 +283,10 @@ fun DiagnosticsLogsDialog(
                                 runCatching {
                                     context.startActivity(Intent.createChooser(shareIntent, appString(R.string.diagnostics_logs_share_wupp_logs)))
                                 }.onFailure {
-                                    Toast.makeText(context, appString(R.string.diagnostics_logs_no_app_available_to_share_file), Toast.LENGTH_SHORT).show()
+                                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.diagnostics_logs_no_app_available_to_share_file), Toast.LENGTH_SHORT).show()
                                 }
                             } else {
-                                Toast.makeText(context, appString(R.string.diagnostics_logs_unable_to_create_shareable_log_file), Toast.LENGTH_SHORT).show()
+                                com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.diagnostics_logs_unable_to_create_shareable_log_file), Toast.LENGTH_SHORT).show()
                             }
                         }
                     },
@@ -313,7 +313,7 @@ fun DiagnosticsLogsDialog(
                 AppLogManager.clearLogs(context)
                 onLogsCleared()
                 refreshNonce++
-                Toast.makeText(context, appString(R.string.diagnostics_logs_logs_cleared), Toast.LENGTH_SHORT).show()
+                com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.diagnostics_logs_logs_cleared), Toast.LENGTH_SHORT).show()
             }) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = colors.antiDeleteRed, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))

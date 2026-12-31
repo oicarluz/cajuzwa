@@ -272,13 +272,13 @@ fun GitHubFeedbackDialog(
                                         AppLogManager.buildShareLogsIntent(context)
                                     }
                                     if (shareIntent == null) {
-                                        Toast.makeText(context, appString(R.string.diagnostics_logs_unable_to_create_shareable_log_file), Toast.LENGTH_SHORT).show()
+                                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.diagnostics_logs_unable_to_create_shareable_log_file), Toast.LENGTH_SHORT).show()
                                         return@launch
                                     }
                                     runCatching {
                                         context.startActivity(Intent.createChooser(shareIntent, appString(R.string.diagnostics_logs_share_wupp_logs)))
                                     }.onFailure {
-                                        Toast.makeText(context, appString(R.string.diagnostics_logs_no_app_available_to_share_file), Toast.LENGTH_SHORT).show()
+                                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.diagnostics_logs_no_app_available_to_share_file), Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
@@ -314,7 +314,7 @@ fun GitHubFeedbackDialog(
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(issueUrl)))
                         onDismiss()
                     }.onFailure {
-                        Toast.makeText(context, appString(R.string.git_hub_could_not_open_browser), Toast.LENGTH_SHORT).show()
+                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.git_hub_could_not_open_browser), Toast.LENGTH_SHORT).show()
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
@@ -337,7 +337,7 @@ fun GitHubFeedbackDialog(
                             appendLine(buildFullBody())
                         }
                         clipboard.setText(AnnotatedString(markdown))
-                        Toast.makeText(context, appString(R.string.git_hub_copied_report_to_clipboard), Toast.LENGTH_SHORT).show()
+                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.git_hub_copied_report_to_clipboard), Toast.LENGTH_SHORT).show()
                     }
                 ) {
                     Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))

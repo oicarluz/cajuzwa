@@ -161,7 +161,7 @@ open class MainActivity : FragmentActivity() {
                 startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(pkg))
             }.isSuccess
             if (opened) {
-                android.widget.Toast.makeText(this, appString(R.string.links_opened_in_whatsapp), android.widget.Toast.LENGTH_SHORT).show()
+                com.wa.beastclient.ui.screens.CajuzActionToast.makeText(this, appString(R.string.links_opened_in_whatsapp), android.widget.Toast.LENGTH_SHORT).show()
                 return
             }
         }
@@ -171,7 +171,7 @@ open class MainActivity : FragmentActivity() {
             }
             startActivity(chooser)
         }.onFailure {
-            android.widget.Toast.makeText(this, appString(R.string.links_cannot_open), android.widget.Toast.LENGTH_SHORT).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(this, appString(R.string.links_cannot_open), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -470,7 +470,7 @@ open class MainActivity : FragmentActivity() {
                             pendingOpenChatOnTop.value=false
                             pendingOpenChatJid.value=null
                             pendingOpenChatAccountId.value=null
-                            android.widget.Toast.makeText(this@MainActivity,appString(R.string.carluz_inactive_session_notice),android.widget.Toast.LENGTH_SHORT).show()
+                            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(this@MainActivity,appString(R.string.carluz_inactive_session_notice),android.widget.Toast.LENGTH_SHORT).show()
                         }
                         return@LaunchedEffect
                     }
@@ -484,7 +484,7 @@ open class MainActivity : FragmentActivity() {
                     )
                     if (chat == null || hidden) {
                         WuppBackStackOps.resetToHome(backStack)
-                        android.widget.Toast.makeText(
+                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                             this@MainActivity,
                             appString(R.string.main_unlock_locked_chats_to_open_this),
                             android.widget.Toast.LENGTH_SHORT
@@ -526,7 +526,7 @@ open class MainActivity : FragmentActivity() {
                     }
                 } else {
                     WuppBackStackOps.resetToHome(backStack)
-                    android.widget.Toast.makeText(this@MainActivity, appString(R.string.cajuz_reminder_chat_unavailable),
+                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(this@MainActivity, appString(R.string.cajuz_reminder_chat_unavailable),
                         android.widget.Toast.LENGTH_SHORT).show()
                 }
             }

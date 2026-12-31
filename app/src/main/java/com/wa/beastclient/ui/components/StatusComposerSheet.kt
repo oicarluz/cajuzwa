@@ -432,7 +432,7 @@ fun StatusComposerSheet(
                             }
                         }
                         if (!launchedDirectly) {
-                            Toast.makeText(context, noWaFallbackText, Toast.LENGTH_SHORT).show()
+                            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, noWaFallbackText, Toast.LENGTH_SHORT).show()
                         }
                         isSharing = false
                         onDismiss()

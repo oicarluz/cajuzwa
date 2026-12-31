@@ -563,7 +563,7 @@ fun LinkDeviceScreen(
                                         .background(colors.appSurface.copy(alpha = 0.6f))
                                         .clickable {
                                             clipboard.setText(AnnotatedString(activePairCode))
-                                            Toast.makeText(context, appString(R.string.link_device_linking_code_copied), Toast.LENGTH_SHORT).show()
+                                            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.link_device_linking_code_copied), Toast.LENGTH_SHORT).show()
                                         }
                                         .padding(horizontal = 14.dp, vertical = 7.dp)
                                 ) {

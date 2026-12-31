@@ -220,7 +220,7 @@ fun MediaVaultSheet(
                 val imported = EagerMediaVault.importUriToVaultFolder(context, uri, dir)
                 if (imported != null) {
                     folderRefreshTick++
-                    Toast.makeText(context, appString(R.string.media_vault_saved_to, customTarget.folderName), Toast.LENGTH_SHORT).show()
+                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.media_vault_saved_to, customTarget.folderName), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -573,7 +573,7 @@ fun MediaVaultSheet(
                                                         activeAudioPath = file.absolutePath
                                                         isAudioPlaying = true
                                                     }.onFailure {
-                                                        Toast.makeText(context, appString(R.string.media_vault_unable_to_play_recording), Toast.LENGTH_SHORT).show()
+                                                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.media_vault_unable_to_play_recording), Toast.LENGTH_SHORT).show()
                                                     }
                                                 }
                                             },

@@ -560,7 +560,7 @@ fun ContactInfoScreen(
                                         com.wa.beastclient.domain.security.AppLockManager.suspendNextBackgroundLock()
                                         val opened = runCatching { editContactLauncher.launch(intent) }.isSuccess
                                         if (!opened) {
-                                            Toast.makeText(context, appString(R.string.contact_info_no_contacts_app), Toast.LENGTH_SHORT).show()
+                                            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_no_contacts_app), Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 )
@@ -596,7 +596,7 @@ fun ContactInfoScreen(
                                             chat = pinMenuChat
                                         )
                                         if (!pinned) {
-                                            Toast.makeText(context, appString(R.string.contact_info_pin_shortcut_failed), Toast.LENGTH_SHORT).show()
+                                            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_pin_shortcut_failed), Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 )
@@ -696,7 +696,7 @@ fun ContactInfoScreen(
                                     .clip(RoundedCornerShape(WuppRadius.Small))
                                     .clickable(onClickLabel = appString(R.string.username_copy)) {
                                         clipboard.setText(androidx.compose.ui.text.AnnotatedString("@$handle"))
-                                        android.widget.Toast.makeText(
+                                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                                             context,
                                             appString(R.string.username_copied),
                                             android.widget.Toast.LENGTH_SHORT
@@ -747,7 +747,7 @@ fun ContactInfoScreen(
                                 icon = Icons.Rounded.GraphicEq,
                                 label = appString(R.string.contact_info_voice_chat),
                                 onClick = {
-                                    Toast.makeText(context, appString(R.string.contact_info_voice_chat_requires_official_whatsapp_app), Toast.LENGTH_SHORT).show()
+                                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_voice_chat_requires_official_whatsapp_app), Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.weight(1f)
                             )
@@ -756,7 +756,7 @@ fun ContactInfoScreen(
                                 icon = Icons.Rounded.Call,
                                 label = appString(R.string.ui_contact_info_audio),
                                 onClick = {
-                                    Toast.makeText(context, appString(R.string.contact_info_calls_require_official_whatsapp_app), Toast.LENGTH_SHORT).show()
+                                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_calls_require_official_whatsapp_app), Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.weight(1f)
                             )
@@ -765,7 +765,7 @@ fun ContactInfoScreen(
                                 icon = Icons.Rounded.Videocam,
                                 label = "Video",
                                 onClick = {
-                                    Toast.makeText(context, appString(R.string.contact_info_calls_require_official_whatsapp_app), Toast.LENGTH_SHORT).show()
+                                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_calls_require_official_whatsapp_app), Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.weight(1f)
                             )
@@ -874,7 +874,7 @@ fun ContactInfoScreen(
                                     .fillMaxWidth()
                                     .background(colors.appSurface)
                                     .clickable {
-                                        Toast.makeText(context, appString(R.string.contact_info_this_is_your_account), Toast.LENGTH_SHORT).show()
+                                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_this_is_your_account), Toast.LENGTH_SHORT).show()
                                     }
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -1010,7 +1010,7 @@ fun ContactInfoScreen(
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier
                                         .clickable {
-                                            Toast.makeText(context, appString(R.string.contact_info_no_recent_participant_changes), Toast.LENGTH_SHORT).show()
+                                            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_no_recent_participant_changes), Toast.LENGTH_SHORT).show()
                                         }
                                         .padding(vertical = 6.dp)
                                 )
@@ -1039,7 +1039,7 @@ fun ContactInfoScreen(
                                     IconButton(onClick = {
                                         val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         cb.setPrimaryClip(ClipData.newPlainText("phone", "+$phone"))
-                                        Toast.makeText(context, appString(R.string.contact_info_phone_number_copied), Toast.LENGTH_SHORT).show()
+                                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_phone_number_copied), Toast.LENGTH_SHORT).show()
                                     }) {
                                         Icon(Icons.Rounded.ContentCopy, appString(R.string.ui_git_hub_copy), tint = colors.accentGreen)
                                     }
@@ -1391,7 +1391,7 @@ fun ContactInfoScreen(
                                                         }
                                                     )
                                                 }.onFailure {
-                                                    Toast.makeText(context, appString(R.string.contact_info_no_app_available_to_open_link), Toast.LENGTH_SHORT).show()
+                                                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_no_app_available_to_open_link), Toast.LENGTH_SHORT).show()
                                                 }
                                             }
                                             .padding(horizontal = 16.dp, vertical = 11.dp),
@@ -1461,7 +1461,7 @@ fun ContactInfoScreen(
                             icon = Icons.Rounded.Folder,
                             colors = colors,
                             onClick = {
-                                Toast.makeText(context, appString(R.string.contact_info_storage_used_by_this_chat, formattedSize), Toast.LENGTH_SHORT).show()
+                                com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_storage_used_by_this_chat, formattedSize), Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
@@ -1522,7 +1522,7 @@ fun ContactInfoScreen(
                             icon = Icons.Rounded.Lock,
                             colors = colors,
                             onClick = {
-                                Toast.makeText(context, appString(R.string.contact_info_signals_end_to_end_encrypted_protocol), Toast.LENGTH_SHORT).show()
+                                com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_signals_end_to_end_encrypted_protocol), Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
@@ -1561,7 +1561,7 @@ fun ContactInfoScreen(
                             icon = Icons.Rounded.Shield,
                             colors = colors,
                             onClick = {
-                                Toast.makeText(context, appString(R.string.contact_info_restricted_chat_is_off), Toast.LENGTH_SHORT).show()
+                                com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_restricted_chat_is_off), Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
@@ -1610,7 +1610,7 @@ fun ContactInfoScreen(
                             icon = Icons.Rounded.PlaylistAdd,
                             colors = colors,
                             onClick = {
-                                Toast.makeText(context, appString(R.string.contact_info_custom_chat_lists_coming_soon), Toast.LENGTH_SHORT).show()
+                                com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_custom_chat_lists_coming_soon), Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
@@ -1672,7 +1672,7 @@ fun ContactInfoScreen(
                                         chat = pinCardChat
                                     )
                                     if (!pinned) {
-                                        Toast.makeText(context, appString(R.string.contact_info_pin_shortcut_failed), Toast.LENGTH_SHORT).show()
+                                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_pin_shortcut_failed), Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             )
@@ -1821,7 +1821,7 @@ fun ContactInfoScreen(
                             activeMemberActionTarget = null
                             val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cb.setPrimaryClip(ClipData.newPlainText("phone", pPhone))
-                            Toast.makeText(context, appString(R.string.contact_info_phone_number_copied), Toast.LENGTH_SHORT).show()
+                            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_phone_number_copied), Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -1839,7 +1839,7 @@ fun ContactInfoScreen(
                 TextButton(
                     onClick = {
                         activeMemberActionTarget = null
-                        Toast.makeText(context, appString(R.string.contact_info_calls_require_official_whatsapp_app), Toast.LENGTH_SHORT).show()
+                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_calls_require_official_whatsapp_app), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1859,7 +1859,7 @@ fun ContactInfoScreen(
     deleteMediaSizeBytes?.let { bytes ->
         if (bytes <= 0L) {
             LaunchedEffect(bytes) {
-                Toast.makeText(context, appString(R.string.storage_no_downloaded_media), Toast.LENGTH_SHORT).show()
+                com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.storage_no_downloaded_media), Toast.LENGTH_SHORT).show()
                 deleteMediaSizeBytes = null
             }
         } else {
@@ -1870,7 +1870,7 @@ fun ContactInfoScreen(
                     deleteMediaSizeBytes = null
                     mediaScope.launch {
                         val freed = viewModel.deleteDownloadedMedia(chatJid)
-                        Toast.makeText(
+                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                             context,
                             appString(R.string.storage_downloaded_media_deleted, com.wa.beastclient.ui.components.formatBytesCompact(freed)),
                             Toast.LENGTH_SHORT
@@ -1905,7 +1905,7 @@ fun ContactInfoScreen(
                     onClick = {
                         viewModel.clearChatMessages(chatJid)
                         showClearChatDialog = false
-                        Toast.makeText(context, appString(R.string.contact_info_chat_cleared), Toast.LENGTH_SHORT).show()
+                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_info_chat_cleared), Toast.LENGTH_SHORT).show()
                     }
                 ) {
                     Text(stringResource(R.string.ui_contact_info_clear_chat), color = colors.antiDeleteRed, fontWeight = FontWeight.Bold)

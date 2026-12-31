@@ -265,6 +265,32 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
         }
     }
 
+    @Test fun inverseActionToastMatchesThemeAndHasNoAppLogo() {
+        configure()
+        composeRule.setContent {
+            Theme {
+                val context = LocalContext.current
+                val palette = cajuzToastPalette(context, if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT)
+                Box(Modifier.fillMaxWidth().height(200.dp).background(LocalWaColors.current.appSurface).padding(12.dp),
+                    contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        androidx.compose.ui.viewinterop.AndroidView(factory = {
+                            createCajuzToastView(it, "Alteração salva", palette, CajuzToastTone.SUCCESS)
+                        })
+                        androidx.compose.ui.viewinterop.AndroidView(factory = {
+                            createCajuzToastView(it, "Sincronização pendente", palette, CajuzToastTone.PENDING)
+                        })
+                        androidx.compose.ui.viewinterop.AndroidView(factory = {
+                            createCajuzToastView(it, "Não foi possível salvar", palette, CajuzToastTone.WARNING)
+                        })
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_toast_$modeName.png")
+    }
+
     @Test fun conversationOpen() {
         configure()
         val messages = listOf(

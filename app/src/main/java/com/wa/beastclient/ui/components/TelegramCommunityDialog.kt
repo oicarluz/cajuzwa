@@ -74,7 +74,7 @@ fun openTelegramCommunity(context: Context) {
             }
         )
     }.onFailure {
-        Toast.makeText(
+        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
             context,
             appString(R.string.telegram_community_unable_to_open_link_visit, TELEGRAM_COMMUNITY_URL),
             Toast.LENGTH_LONG

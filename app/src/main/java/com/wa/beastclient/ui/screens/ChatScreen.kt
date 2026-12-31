@@ -625,7 +625,7 @@ fun ChatScreen(
             scope.launch {
                 val digits = if (isGroupPeer) "" else resolvePhoneDigitsForJid(peerJid)
                 if (stealthConfig.offlineMode) {
-                    Toast.makeText(context, appString(R.string.chat_disable_offline_mode_to_place_calls), Toast.LENGTH_SHORT).show()
+                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_disable_offline_mode_to_place_calls), Toast.LENGTH_SHORT).show()
                     return@launch
                 }
                 if (stealthConfig.callBackendMode == CallBackendMode.OFF) {
@@ -634,7 +634,7 @@ fun ChatScreen(
                     return@launch
                 }
                 if (!isGroupPeer && digits.isEmpty()) {
-                    Toast.makeText(context, appString(R.string.chat_unable_to_resolve_contact_phone_number), Toast.LENGTH_SHORT).show()
+                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_unable_to_resolve_contact_phone_number), Toast.LENGTH_SHORT).show()
                     return@launch
                 }
                 CallStateManager.startOutgoingCall(
@@ -693,7 +693,7 @@ fun ChatScreen(
             proceedWithGuardsAndCall(requestedVideo)
         } else {
             pendingParticipantCall = null
-            Toast.makeText(
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                 context,
                 if (requestedVideo) appString(R.string.chat_microphone_amp_camera_permissions_are_required)
                 else appString(R.string.chat_microphone_permission_is_required_for_voice),
@@ -705,9 +705,9 @@ fun ChatScreen(
     val initiateCallFor: (ParticipantPopupTarget?, Boolean) -> Unit = { participantTarget, isVideo ->
         val targetJid = participantTarget?.jid ?: chatJid
         if (com.wa.beastclient.core.calling.isMetaAiCallBlocked(targetJid)) {
-            Toast.makeText(context, appString(R.string.chat_this_chat_doesn_t_support_whatsapp), Toast.LENGTH_SHORT).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_this_chat_doesn_t_support_whatsapp), Toast.LENGTH_SHORT).show()
         } else if (stealthConfig.offlineMode) {
-            Toast.makeText(context, appString(R.string.chat_disable_offline_mode_to_place_calls), Toast.LENGTH_SHORT).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_disable_offline_mode_to_place_calls), Toast.LENGTH_SHORT).show()
         } else if (stealthConfig.callBackendMode == CallBackendMode.OFF) {
             scope.launch {
                 pendingSetupOfficialFallbackDigits = if (targetJid.endsWith("@g.us")) "" else resolvePhoneDigitsForJid(targetJid)
@@ -788,7 +788,7 @@ fun ChatScreen(
 
                 val existsInChat = viewModel.findMessageExistsInChat(chatJid, qid)
                 if (!existsInChat) {
-                    Toast.makeText(context, quotedNotFoundLabel, Toast.LENGTH_SHORT).show()
+                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, quotedNotFoundLabel, Toast.LENGTH_SHORT).show()
                     return@launch
                 }
 
@@ -827,7 +827,7 @@ fun ChatScreen(
                     }
                     highlightedMessageId = qid
                 } else {
-                    Toast.makeText(context, quotedNotFoundLabel, Toast.LENGTH_SHORT).show()
+                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, quotedNotFoundLabel, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -1587,7 +1587,7 @@ fun ChatScreen(
                 viewModel.toggleVoiceRecording(chatJid, true, allowUnsavedColdStart = allowUnsavedColdStartFlag)
             }
         } else {
-            Toast.makeText(context, appString(R.string.chat_microphone_permission_required_to_record_voice), Toast.LENGTH_SHORT).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_microphone_permission_required_to_record_voice), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1646,7 +1646,7 @@ fun ChatScreen(
                         }
                         reminderBusy = false
                         if (saved) reminderOpen = false
-                        Toast.makeText(context, appString(if (saved) R.string.cajuz_reminder_saved
+                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(if (saved) R.string.cajuz_reminder_saved
                             else R.string.cajuz_reminder_failed), Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -1660,7 +1660,7 @@ fun ChatScreen(
             text = target.body,
             onCopyAll = {
                 clipboard.setText(AnnotatedString(target.body))
-                Toast.makeText(context, appString(R.string.chat_message_copied), Toast.LENGTH_SHORT).show()
+                com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_message_copied), Toast.LENGTH_SHORT).show()
                 selectTextTarget = null
             },
             onDismiss = { selectTextTarget = null }
@@ -1695,7 +1695,7 @@ fun ChatScreen(
                 if (localReady) {
                     forwardTarget = selectedMsg
                 } else {
-                    Toast.makeText(context, appString(R.string.chat_downloading_media_before_forwarding), Toast.LENGTH_SHORT).show()
+                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_downloading_media_before_forwarding), Toast.LENGTH_SHORT).show()
                     viewModel.requestMediaDownload(selectedMsg, userInitiated = true)
                 }
                 actionMenuTarget = null
@@ -1717,7 +1717,7 @@ fun ChatScreen(
             }
             SelectionBarAction.COPY -> {
                 clipboard.setText(AnnotatedString(selectedMsg.body))
-                Toast.makeText(context, appString(R.string.chat_message_copied), Toast.LENGTH_SHORT).show()
+                com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_message_copied), Toast.LENGTH_SHORT).show()
                 actionMenuTarget = null
                 showMoreReactionEmojis = false
             }
@@ -1902,7 +1902,7 @@ fun ChatScreen(
                                             val text = msgs.sortedBy { it.timestamp }
                                                 .joinToString("\n") { it.body }
                                             clipboard.setText(AnnotatedString(text))
-                                            Toast.makeText(context, if (msgs.size == 1) appString(R.string.chat_one_message_copied) else appString(R.string.chat_messages_copied, msgs.size), Toast.LENGTH_SHORT).show()
+                                            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, if (msgs.size == 1) appString(R.string.chat_one_message_copied) else appString(R.string.chat_messages_copied, msgs.size), Toast.LENGTH_SHORT).show()
                                             selectedMessages = emptyMap()
                                         },
                                         modifier = Modifier.size(40.dp)
@@ -2019,7 +2019,7 @@ fun ChatScreen(
                                 Box(
                                     modifier = Modifier.clickable {
                                         if (stealthConfig.hidesDpsIn(chatJid)) {
-                                            Toast.makeText(
+                                            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                                                 context,
                                                 appString(R.string.chat_profile_pictures_hidden_in_privacy_mode),
                                                 Toast.LENGTH_SHORT
@@ -4748,7 +4748,7 @@ fun ChatScreen(
                                         OutboundQualityMode.ORIGINAL -> OutboundQualityMode.STANDARD
                                         else -> OutboundQualityMode.HD
                                     }
-                                    Toast.makeText(context, appString(R.string.chat_media_quality, qualityMode.label), Toast.LENGTH_SHORT).show()
+                                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_media_quality, qualityMode.label), Toast.LENGTH_SHORT).show()
                                 }
                             )
                             // Pill 3: Group @everyone silent mention OR Scheduled list
@@ -5191,7 +5191,7 @@ fun ChatScreen(
                         )
                     )
                     updateDraft(androidx.compose.ui.text.input.TextFieldValue(""))
-                    Toast.makeText(
+                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                         context,
                         appString(
                             R.string.quick_schedule_done,
@@ -6066,7 +6066,7 @@ fun ChatScreen(
                     }
                 }
                 runCatching { context.startActivity(insertIntent) }.onFailure {
-                    Toast.makeText(context, appString(R.string.chat_no_contacts_app_available), Toast.LENGTH_SHORT).show()
+                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_no_contacts_app_available), Toast.LENGTH_SHORT).show()
                 }
             },
             onViewProfilePhoto = {
@@ -6290,7 +6290,7 @@ fun ChatScreen(
                         if (ghostGuardDontAskAgain) {
                             ghostGuardDontAskAgain = false
                             viewModel.updateGlobalStealth { c -> c.copy(ghostOutboundGuardPrompt = false) }
-                            Toast.makeText(context, appString(R.string.ghost_guard_turned_off_hint), Toast.LENGTH_LONG).show()
+                            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.ghost_guard_turned_off_hint), Toast.LENGTH_LONG).show()
                         }
                         act?.invoke()
                     }
@@ -6864,25 +6864,25 @@ internal fun MessageBubbleRow(
             !isViewOnceOpened && hasVaultFile -> onOpenMedia()
             !isViewOnceOpened && !viewOnceDownloadAllowed -> {
                 if (!com.wa.beastclient.core.calling.OfficialWhatsAppHelper.openChat(context, msg.chatJid)) {
-                    Toast.makeText(
+                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                         context,
                         appString(R.string.chat_official_whatsapp_not_installed),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
             }
-            !isViewOnceOpened && isDownloadingMedia -> Toast.makeText(
+            !isViewOnceOpened && isDownloadingMedia -> com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                 context,
                 appString(R.string.chat_downloading_view_once_media),
                 Toast.LENGTH_SHORT
             ).show()
             !isViewOnceOpened -> onPromptViewOnceDownload()
-            hasVaultFile -> Toast.makeText(
+            hasVaultFile -> com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                 context,
                 appString(R.string.chat_opened_saved_in_gallery_amp_media),
                 Toast.LENGTH_SHORT
             ).show()
-            else -> Toast.makeText(
+            else -> com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
                 context,
                 appString(R.string.chat_already_opened_on_phone),
                 Toast.LENGTH_SHORT
@@ -10023,7 +10023,7 @@ private fun maybeShowHoldForVideoHint(context: android.content.Context) {
     val shown = prefs.getInt("camera_hold_video_hint", 0)
     if (shown >= 2) return
     prefs.edit().putInt("camera_hold_video_hint", shown + 1).apply()
-    Toast.makeText(context, appString(R.string.chat_camera_hold_for_video_hint), Toast.LENGTH_SHORT).show()
+    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.chat_camera_hold_for_video_hint), Toast.LENGTH_SHORT).show()
 }
 
 /** Text for a thread reply with no body (photo, sticker...). */

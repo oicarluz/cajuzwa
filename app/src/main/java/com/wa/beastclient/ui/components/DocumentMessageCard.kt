@@ -277,7 +277,7 @@ fun openDocumentNatively(
     if (isApk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
         !context.packageManager.canRequestPackageInstalls()
     ) {
-        Toast.makeText(
+        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(
             context,
             appString(R.string.document_message_card_allow_install_unknown_apps_for_wupp),
             Toast.LENGTH_LONG
@@ -309,7 +309,7 @@ fun openDocumentNatively(
         if (isPdf) {
             onFallbackPdfViewer(localFile)
         } else {
-            Toast.makeText(context, context.getString(R.string.chat_doc_no_viewer), Toast.LENGTH_SHORT).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, context.getString(R.string.chat_doc_no_viewer), Toast.LENGTH_SHORT).show()
         }
         return
     }
@@ -326,10 +326,10 @@ fun openDocumentNatively(
         if (isPdf) {
             onFallbackPdfViewer(localFile)
         } else {
-            Toast.makeText(context, context.getString(R.string.chat_doc_no_viewer), Toast.LENGTH_SHORT).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, context.getString(R.string.chat_doc_no_viewer), Toast.LENGTH_SHORT).show()
         }
     } catch (_: SecurityException) {
-        Toast.makeText(context, context.getString(R.string.chat_doc_no_viewer), Toast.LENGTH_SHORT).show()
+        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, context.getString(R.string.chat_doc_no_viewer), Toast.LENGTH_SHORT).show()
     }
 }
 

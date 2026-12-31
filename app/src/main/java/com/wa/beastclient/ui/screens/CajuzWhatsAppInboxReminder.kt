@@ -95,7 +95,7 @@ internal fun rememberOfficialWhatsAppReminder(accountId: String, generation: Lon
         if (!sameAccount()) return@open
         acceptedAt = if (OfficialWhatsAppHelper.openStandardApp(context)) SystemClock.elapsedRealtime()
         else {
-            Toast.makeText(context, R.string.carluz_whatsapp_standard_unavailable, Toast.LENGTH_SHORT).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, R.string.carluz_whatsapp_standard_unavailable, Toast.LENGTH_SHORT).show()
             null
         }
     }

@@ -22,7 +22,7 @@ internal fun CajuzLinkSetupSheet(onDismiss: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { snapshot=readLinkSetup(context) }
     CajuzLinkSetupContent(snapshot,context.packageName,onDismiss) { target ->
         if(!openLinkDefaultsSettings(context,target)) {
-            Toast.makeText(context,R.string.carluz_link_settings_unavailable,Toast.LENGTH_SHORT).show()
+            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context,R.string.carluz_link_settings_unavailable,Toast.LENGTH_SHORT).show()
         }
     }
 }

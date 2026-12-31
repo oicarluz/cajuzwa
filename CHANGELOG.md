@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.168] - 2026-12-30
+
+- Confirmação de ações: modelo 3 aprovado, superfície inversa, ícones sem logo; distingue sucesso local/nuvem, pendência, aviso e informação. Mantém Toast de sistema fora de atividade em primeiro plano e não altera confirmações críticas.
+
 ## [0.1.167] - 2026-12-30
 
 - Conversas: após teste do usuário no Samsung, remove máscara de contraste da barra Android enquanto a conversa está ativa, restaura ao sair. Evita inset de teclado residual com IME oculto e mantém desenho visível até a borda inferior. Controles continuam acima dos botões/teclado; proteção de capturas intacta.

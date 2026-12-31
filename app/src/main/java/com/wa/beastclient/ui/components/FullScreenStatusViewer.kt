@@ -797,7 +797,7 @@ private fun StatusGroupPage(
                                     markedViewedLocally = true
                                     onStatusViewed(current)
                                 } else {
-                                    Toast.makeText(context, appString(R.string.full_screen_status_viewer_already_marked_as_viewed), Toast.LENGTH_SHORT).show()
+                                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.full_screen_status_viewer_already_marked_as_viewed), Toast.LENGTH_SHORT).show()
                                 }
                             }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -1091,7 +1091,7 @@ private fun StatusGroupPage(
                                     .background(Color(0xFF212A30).copy(alpha = 0.92f))
                                     .clickable {
                                         onSendReaction?.invoke(current, emoji)
-                                        Toast.makeText(context, appString(R.string.full_screen_status_viewer_reacted_to_status_2, emoji), Toast.LENGTH_SHORT).show()
+                                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.full_screen_status_viewer_reacted_to_status_2, emoji), Toast.LENGTH_SHORT).show()
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1108,7 +1108,7 @@ private fun StatusGroupPage(
                                     val emoji = if (liked) "❤️" else ""
                                     onSendReaction?.invoke(current, emoji)
                                     if (liked) {
-                                        Toast.makeText(context, appString(R.string.full_screen_status_viewer_reacted_to_status), Toast.LENGTH_SHORT).show()
+                                        com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.full_screen_status_viewer_reacted_to_status), Toast.LENGTH_SHORT).show()
                                     }
                                 },
                             contentAlignment = Alignment.Center

@@ -490,7 +490,7 @@ fun ContactQrCodeSheet(
                             onClick = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText("Wupp QR Link", myQrLink))
-                                Toast.makeText(context, appString(R.string.contact_qr_code_copied_contact_link), Toast.LENGTH_SHORT).show()
+                                com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_qr_code_copied_contact_link), Toast.LENGTH_SHORT).show()
                             },
                             shape = RoundedCornerShape(WuppRadius.Large),
                             modifier = Modifier.weight(1f)
@@ -508,7 +508,7 @@ fun ContactQrCodeSheet(
                                 runCatching {
                                     context.startActivity(Intent.createChooser(sendIntent, appString(R.string.contact_qr_code_share_contact_link)))
                                 }.onFailure {
-                                    Toast.makeText(context, appString(R.string.contact_qr_code_unable_to_share_link), Toast.LENGTH_SHORT).show()
+                                    com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_qr_code_unable_to_share_link), Toast.LENGTH_SHORT).show()
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(
@@ -571,7 +571,7 @@ fun ContactQrCodeSheet(
                                             }
                                         }
                                         runCatching { context.startActivity(insert) }.onFailure {
-                                            Toast.makeText(context, appString(R.string.contact_qr_code_no_contacts_app_found), Toast.LENGTH_SHORT).show()
+                                            com.wa.beastclient.ui.screens.CajuzActionToast.makeText(context, appString(R.string.contact_qr_code_no_contacts_app_found), Toast.LENGTH_SHORT).show()
                                         }
                                     },
                                     shape = RoundedCornerShape(WuppRadius.Large),
