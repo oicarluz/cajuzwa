@@ -46,7 +46,7 @@ internal class GoogleDriveTransport(private val bearer: String, finance: Boolean
     }
 
     private suspend fun request(path: List<String>, parameters: Map<String, String>,
-                                body: RequestBody? = null): JSONObject? = withContext(Dispatchers.IO) {
+                                body: RequestBody? = null, oversizedPage: Boolean = false): JSONObject? = withContext(Dispatchers.IO) {
         val url = host.toHttpUrl().newBuilder().apply {
             path.forEach { addPathSegment(it) }
             parameters.forEach { (name, value) -> addQueryParameter(name, value) }
@@ -58,28 +58,20 @@ internal class GoogleDriveTransport(private val bearer: String, finance: Boolean
             if (body != null && response.code == 409) return@withContext null
             if (!response.isSuccessful) throw DriveHttpException(response.code)
             val source = response.body.source()
-            if (source.request(maxBytes + 1)) throw DriveIntegrityException()
+            if (source.request(maxBytes + 1)) {
+                if (oversizedPage) throw DriveListPageTooLarge()
+                throw DriveIntegrityException()
+            }
             JSONObject(source.readUtf8())
         }
     }
 
     private val files = listOf("drive", "v3", "files")
 
-    override suspend fun list(page: String?): DrivePage {
-        val query = mutableMapOf(
-            "spaces" to "appDataFolder", "pageSize" to "100",
-            "q" to "appProperties has { key='carluzSchema' and value='${namespace.schema}' } and trashed = false",
-            "fields" to "nextPageToken,files(id,appProperties)",
-        )
-        page?.let { query["pageToken"] = it }
-        val result = requireNotNull(request(files, query))
-        val entries = result.optJSONArray("files")
-        return DrivePage((0 until (entries?.length() ?: 0)).map {
-            val one = checkNotNull(entries).getJSONObject(it)
-            DriveRemoteFile(one.getString("id"), one.optJSONObject("appProperties")
-                ?.opt("carluzOpId")?.let { claimed -> claimed as? String ?: throw DriveIntegrityException() })
-        }, result.optString("nextPageToken").takeIf { it.isNotBlank() })
-    }
+    override suspend fun list(page: String?): DrivePage =
+        readDriveListPage(namespace, page) { query ->
+            requireNotNull(request(files, query, oversizedPage = true))
+        }
 
     override suspend fun fetch(fileId: String): DriveOp =
         DriveOp.read(requireNotNull(request(files + fileId, mapOf("alt" to "media")))).also(::checkNamespace)
@@ -106,4 +98,29 @@ internal class GoogleDriveTransport(private val bearer: String, finance: Boolean
         if (result.optString("id") != fileId) throw DriveIntegrityException()
         return true
     }
+}
+
+/** A distinct transport size failure lets listing retry the same cursor with a smaller page. */
+internal class DriveListPageTooLarge : IllegalStateException("Drive list page exceeded size bound")
+
+/** Larger metadata-only pages cut round trips without weakening a fresh full scan.
+ * Google files.list supports up to 1000; the cursor is kept across size changes.
+ * Never treat an incomplete search or a partial page as a confirmed full listing.
+ */
+internal suspend fun readDriveListPage(namespace: DriveNamespace, page: String?,
+                                       request: suspend (Map<String, String>) -> JSONObject): DrivePage {
+    fun query(size: Int) = mutableMapOf(
+        "spaces" to "appDataFolder", "pageSize" to size.toString(),
+        "q" to "appProperties has { key='carluzSchema' and value='${namespace.schema}' } and trashed = false",
+        "fields" to "nextPageToken,incompleteSearch,files(id,appProperties)",
+    ).apply { page?.let { put("pageToken", it) } }
+    val result = try { request(query(500)) } catch (_: DriveListPageTooLarge) { request(query(100)) }
+    if (result.has("incompleteSearch") && result.opt("incompleteSearch") != false) throw DriveIntegrityException()
+    val entries = result.optJSONArray("files")
+    if (result.has("files") && entries == null) throw DriveIntegrityException()
+    return DrivePage((0 until (entries?.length() ?: 0)).map {
+        val one = checkNotNull(entries).getJSONObject(it)
+        DriveRemoteFile(one.getString("id"), one.optJSONObject("appProperties")
+            ?.opt("carluzOpId")?.let { claimed -> claimed as? String ?: throw DriveIntegrityException() })
+    }, result.optString("nextPageToken").takeIf { it.isNotBlank() })
 }

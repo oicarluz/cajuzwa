@@ -68,8 +68,9 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
     suspend fun editFinanceValidated(remote: DriveRemote?, op: DriveOp, checkAccount: suspend () -> Unit, validateAdditional:suspend (List<DriveRecord>)->Unit) = mutex.withLock {
         checkAccount()
         if (remote != null) syncLocked(remote, checkAccount)
-        validateFinanceEdit(journal.records(), op)
-        validateAdditional(journal.records())
+        val latest = journal.records()
+        validateFinanceEdit(latest, op)
+        validateAdditional(latest)
         currentCoroutineContext().ensureActive()
         checkAccount()
         journal.put(DriveRecord(op, pending = true))
@@ -326,11 +327,13 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
     ) = mutex.withLock {
         currentCoroutineContext().ensureActive()
         checkAccount()
-        val before = journal.records()
-        val eligible = eligibleLegacyNotes(localStore.load(profile).getOrThrow(), owner)
-        if (pendingOnly && !workspacePending(before) &&
-            legacyNotesNotInDrive(eligible, before.map { it.op.entityId }.toSet()).isEmpty() &&
-            eligible.none { it.driveOwner == null }) return@withLock
+        if (pendingOnly) {
+            val before = journal.records()
+            val eligible = eligibleLegacyNotes(localStore.load(profile).getOrThrow(), owner)
+            if (!workspacePending(before) &&
+                legacyNotesNotInDrive(eligible, before.map { it.op.entityId }.toSet()).isEmpty() &&
+                eligible.none { it.driveOwner == null }) return@withLock
+        }
         syncLocked(remote, checkAccount)
         currentCoroutineContext().ensureActive()
         checkAccount()

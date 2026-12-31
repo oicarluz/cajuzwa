@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.173] - 2026-12-31
+
+- Sincronização: consultas completas de metadados com até 500 registros por página, fallback para 100 em resposta acima do limite e rejeição de buscas incompletas. Preserva verificação de todas as páginas, conta, histórico imutável e conflitos. Evita leituras redundantes na validação financeira e na sincronização normal de notas. A sincronização incremental por token de alterações permanece adiada até provar paridade e revogação em conta real.
+
 ## [0.1.172] - 2026-12-31
 
 - Desempenho: diário criptografado resolve a chave uma vez por leitura não vazia, em vez de cada registro, e serializa acesso apenas entre handles do mesmo namespace. Sem alteração de formato, dados, contrato Drive ou cache de plaintext. Testes de 150 registros, fila vazia, integridade e isolamento entre namespaces.
