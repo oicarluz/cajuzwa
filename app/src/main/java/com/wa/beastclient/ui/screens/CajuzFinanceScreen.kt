@@ -132,8 +132,13 @@ internal fun FinancePersonalPane(
     online: Boolean, onGoogle: () -> Unit, isCurrent: suspend (GoogleOwner) -> Boolean,
     monthState: MutableState<YearMonth>, managementOnly: Boolean = false, managementStart: FinanceManagementSection = FinanceManagementSection.BANKS, onManage: (FinanceManagementSection) -> Unit = {},
     searchTarget:GlobalSearchTarget?=null,onSearchTargetConsumed:()->Unit={},
+    onRenewAuthorization: () -> Unit = {},
 ) {
     val context = LocalContext.current.applicationContext
+    DisposableEffect(account, owner.subject) {
+        val release = PersonalDriveForeground.presence.enter(account, owner.subject, PersonalDriveLane.FINANCE)
+        onDispose { release() }
+    }
     val legacy = remember(account, owner.subject) { EncryptedDriveJournal(context, account, owner.subject, DriveNamespace.FINANCE) }
     val journal = remember(account, owner.subject) { EncryptedDriveJournal(context, account, owner.subject, DriveNamespace.FINANCE_WALLETS) }
     val moneyJournal = remember(account, owner.subject) { EncryptedDriveJournal(context, account, owner.subject, DriveNamespace.FINANCE_LEDGER) }
@@ -171,8 +176,11 @@ internal fun FinancePersonalPane(
     val currency = remember(uiLocale) { NumberFormat.getCurrencyInstance(uiLocale).apply { currency = java.util.Currency.getInstance("BRL") } }
     fun amount(value: Long) = currency.format(BigDecimal.valueOf(value, 2))
     suspend fun checkAccount() { check(guard(owner)) }
+    suspend fun <T> financeIo(block: suspend () -> T): T = withContext(Dispatchers.IO) {
+        PersonalDriveForeground.finance(account, owner.subject) { checkAccount(); block() }
+    }
     suspend fun reload() {
-        val result = withContext(Dispatchers.IO) {
+        val result = financeIo {
             checkAccount()
             FinanceLoaded(journal.records(),legacy.records(),moneyJournal.records(),categoriesJournal.records()).also { r ->
                 if (r.base.any { !DriveNamespace.FINANCE_WALLETS.accepts(it.op.kind) } ||
@@ -190,7 +198,7 @@ internal fun FinancePersonalPane(
         if (remote == null || access == null || ledgerRemote == null || categoryRemote == null || busy) return false
         busy = true
         try {
-            withContext(Dispatchers.IO) {
+            financeIo {
                 sync.sync(remote, ::checkAccount)
                 legacySync.sync(GoogleDriveTransport(access.token, finance = true), ::checkAccount)
                 moneySync.sync(ledgerRemote, ::checkAccount)
@@ -202,7 +210,7 @@ internal fun FinancePersonalPane(
             if(notify&&complete)syncNotice++
             return complete
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = true;return false }
+        catch (e: Exception) { error = true; if(e is DriveHttpException && e.status==401) onRenewAuthorization(); return false }
         finally { busy = false }
     }
     // One notification per successful edit: confirmed sync uses the existing toast-style notice;
@@ -218,9 +226,13 @@ internal fun FinancePersonalPane(
         try { reload() }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = true }
-        if (remote != null) while (true) {
-            if (editor == null && ledgerEditor == null && launchEditor == null && categoryEditor == null && financeReview == null) push()
-            delay(30_000L)
+        if (remote != null) {
+            var retry = 2_000L
+            while (true) {
+                if (editor == null && ledgerEditor == null && launchEditor == null && categoryEditor == null && financeReview == null) push()
+                delay(if (error) retry else 30_000L)
+                retry = if (error) (retry * 2).coerceAtMost(60_000L) else 2_000L
+            }
         }
     }
     val loaded = records
@@ -307,7 +319,7 @@ internal fun FinancePersonalPane(
                 val op = DriveOp.create(edit.kind, edit.existing?.id ?: UUID.randomUUID().toString(),
                     edit.existing?.let { listOf(it.op.opId) }.orEmpty(), clean,
                     financeCategory = data["__category"] as? String, financeArchived = data["__archived"] as? Boolean, financeGoal = data["__goal"] as? String, financeBrand = data["__brand"] as? String, financeTags = (data["__tags"] as? String)?.let(::parseFinanceTags))
-                withContext(Dispatchers.IO) {
+                financeIo {
                     if(ledgerRemote!=null) moneySync.sync(ledgerRemote,::checkAccount)
                     sync.editFinanceValidated(remote,op,::checkAccount){latestBase->
                         val latestLedger=moneyJournal.records()
@@ -334,7 +346,7 @@ internal fun FinancePersonalPane(
             busy=true;saveError=false
             try {
                 val op=DriveOp.create(item.kind,item.id,listOf(item.op.opId),data=null)
-                withContext(Dispatchers.IO){
+                financeIo{
                     if(legacyEntry) legacySync.deleteLegacyFinance(access?.takeIf{online&&it.owner.subject==owner.subject}?.let{GoogleDriveTransport(it.token,finance=true)},op,::checkAccount)
                     else {
                         if(ledgerRemote!=null)moneySync.sync(ledgerRemote,::checkAccount)
@@ -352,7 +364,7 @@ internal fun FinancePersonalPane(
             busy=true;saveError=false
             try{
                 val op=DriveOp.create(edit.kind,edit.existing?.entityId?:UUID.randomUUID().toString(),edit.existing?.let{listOf(it.opId)}.orEmpty(),data?.filterKeys{!it.startsWith("__")},financeTags=(data?.get("__tags") as? String)?.let(::parseFinanceTags) ?: if(data!=null&&edit.kind=="financeConfirmation")edit.template?.let{tags(it)} else null)
-                withContext(Dispatchers.IO){
+                financeIo{
                     if(remote!=null)sync.sync(remote,::checkAccount)
                     moneySync.editFinanceLedger(ledgerRemote,journal.records(),op,today,::checkAccount)
                 }
@@ -373,7 +385,7 @@ internal fun FinancePersonalPane(
             if(busy||remote==null||categoryRemote==null||option.reason!=null)return@launch
             busy=true;saveError=false
             try{
-                withContext(Dispatchers.IO){
+                financeIo{
                     if(review.kind=="financeCategoryCatalog")categoriesSync.resolveFinanceConflict(categoryRemote,review.kind,review.entityId,option.op.opId,review.token,option.op.deleted,::checkAccount)
                     else sync.resolveFinanceConflict(remote,review.kind,review.entityId,option.op.opId,review.token,option.op.deleted,::checkAccount)
                 }
@@ -390,7 +402,7 @@ internal fun FinancePersonalPane(
                 val source=item.source
                 val op=DriveOp.create("financeCategoryCatalog",source?.entityId?:UUID.randomUUID().toString(),source?.let{listOf(it.opId)}.orEmpty(),
                     mapOf("wallet" to (source?.ledgerField("wallet")?:"personal"),"name" to item.name.ifEmpty{label},"label" to label,"archived" to if(archived)"yes" else "no"))
-                withContext(Dispatchers.IO){categoriesSync.editFinanceCategory(categoryRemote,op,::checkAccount)}
+                financeIo{categoriesSync.editFinanceCategory(categoryRemote,op,::checkAccount)}
                 reload();categoryEditor=null
             }catch(e:CancellationException){throw e}catch(_:Exception){notifySaveFailed()}finally{busy=false}
             if(categoryEditor==null&&!saveError)notifySaved()

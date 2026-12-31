@@ -15,11 +15,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The queue also drains while Conversations is open, without opening Notas.
- *  Only actual pending note operations trigger Google authorization or remote I/O.
- */
+/** Drain durable pending work while another screen is open. No interactive
+ * consent, no remote work without pending operations, no extra pane polling. */
 @Composable
-internal fun NotesPendingSyncEffect(profile: String, generation: Long, isCurrent: () -> Boolean) {
+internal fun PersonalDrivePendingSyncEffect(profile: String, generation: Long, isCurrent: () -> Boolean) {
     if (profile.isBlank()) return
     val context = LocalContext.current
     val app = context.applicationContext
@@ -29,6 +28,7 @@ internal fun NotesPendingSyncEffect(profile: String, generation: Long, isCurrent
     val binding = remember(app, profile) { GoogleOwnerBinding(app, profile) }
     val auth = remember(activity) { activity?.let(::GoogleAccess) }
     val current by rememberUpdatedState(isCurrent)
+
     LaunchedEffect(profile, generation, lifecycle, online, auth) {
         if (!online || auth == null) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -46,26 +46,63 @@ internal fun NotesPendingSyncEffect(profile: String, generation: Long, isCurrent
                             check(latest?.owner?.subject == owner.subject && GoogleModule.DRIVE in latest.modules)
                             check(current())
                         }
+                        fun hidden(lane: PersonalDriveLane) =
+                            !PersonalDriveForeground.presence.visible(profile, owner.subject, lane)
                         val journal = EncryptedDriveJournal(app, profile, owner.subject)
                         val localStore = CajuzNotesStore(app)
-                        val pending = withContext(Dispatchers.IO) {
-                            guard()
-                            val records = journal.records()
-                            val eligible = eligibleLegacyNotes(localStore.load(profile).getOrThrow(), owner.subject)
-                            records.any { it.pending && it.op.kind == "note" } ||
-                                eligible.any { it.driveOwner == null } ||
-                                legacyNotesNotInDrive(eligible, records.map { it.op.entityId }.toSet()).isNotEmpty()
+                        val finance = activeFinanceNamespaces.associateWith { namespace ->
+                            EncryptedDriveJournal(app, profile, owner.subject, namespace)
                         }
-                        if (pending) {
+
+                        // A fault in one lane must not starve the other lane.
+                        val hasWorkspacePending = if (!hidden(PersonalDriveLane.NOTES)) false else try {
+                            withContext(Dispatchers.IO) {
+                                guard()
+                                val records = journal.records()
+                                val eligible = eligibleLegacyNotes(localStore.load(profile).getOrThrow(), owner.subject)
+                                (hidden(PersonalDriveLane.KANBAN) && workspacePending(records)) || eligible.any { it.driveOwner == null } ||
+                                    legacyNotesNotInDrive(eligible, records.map { it.op.entityId }.toSet()).isNotEmpty()
+                            }
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { failed = true; false }
+                        val financePending = if (!hidden(PersonalDriveLane.FINANCE)) false else try {
+                            withContext(Dispatchers.IO) {
+                                PersonalDriveForeground.finance(profile, owner.subject) {
+                                    guard()
+                                    finance.any { (namespace, journal) ->
+                                        journal.records().also { rows ->
+                                            if (rows.any { !namespace.accepts(it.op.kind) }) throw DriveIntegrityException()
+                                        }.any { it.pending }
+                                    }
+                                }
+                            }
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { failed = true; false }
+
+                        if (hasWorkspacePending || financePending) {
                             guard()
                             val requested = auth.request(GoogleModule.DRIVE, owner)
                             val verified = if (requested.hasResolution()) null else auth.verified(requested, owner)
                             if (verified == null) failed = true
-                            else withContext(Dispatchers.IO) {
-                                guard()
-                                // Both the Notes pane and this foreground queue share the namespace mutex.
-                                DriveSync(journal).syncNotesAndImportLegacy(GoogleDriveTransport(verified.token), localStore,
-                                    profile, owner.subject, pendingOnly = true, checkAccount = ::guard)
+                            else {
+                                if (hasWorkspacePending && hidden(PersonalDriveLane.NOTES)) try {
+                                    withContext(Dispatchers.IO) {
+                                        guard()
+                                        DriveSync(journal).syncNotesAndImportLegacy(GoogleDriveTransport(verified.token), localStore,
+                                            profile, owner.subject, pendingOnly = true, checkAccount = ::guard)
+                                    }
+                                } catch (e: CancellationException) { throw e }
+                                catch (_: Exception) { failed = true }
+                                if (financePending && hidden(PersonalDriveLane.FINANCE)) try {
+                                    withContext(Dispatchers.IO) {
+                                        PersonalDriveForeground.finance(profile, owner.subject) {
+                                            guard()
+                                            if (hidden(PersonalDriveLane.FINANCE)) drainPendingFinance(finance,
+                                                { financeNamespaceRemote(verified.token, it) }, ::guard)
+                                        }
+                                    }
+                                } catch (e: CancellationException) { throw e }
+                                catch (_: Exception) { failed = true }
                             }
                         }
                     }
@@ -77,7 +114,6 @@ internal fun NotesPendingSyncEffect(profile: String, generation: Long, isCurrent
                     retry = (retry * 2).coerceAtMost(60_000L)
                 } else {
                     retry = 2_000L
-                    // A save, a resumed app or a reconnected network wakes the queue.
                     NotesPendingSync.changes.first { it != signal }
                 }
             }

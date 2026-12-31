@@ -333,7 +333,7 @@ open class MainActivity : FragmentActivity() {
             val showUpdatePrompt by vm.showUpdatePrompt.collectAsStateWithLifecycle()
             var setupDone by remember { mutableStateOf(initialSetupDone) }
             if (setupDone && bridgeStatus.isLoggedIn && !isSwitchingAccount && !isAppLocked) {
-                com.wa.beastclient.ui.screens.NotesPendingSyncEffect(
+                com.wa.beastclient.ui.screens.PersonalDrivePendingSyncEffect(
                     activeAccountId, accountGeneration,
                     isCurrent = {
                         vm.activeAccountId.value == activeAccountId && vm.accountGeneration.value == accountGeneration &&

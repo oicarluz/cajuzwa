@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.171] - 2026-12-31
+
+- Sincronização pessoal: pendências de Notas, Kanban e Finanças são drenadas com o app aberto, inclusive fora das abas, após gravação local, retorno ao primeiro plano ou reconexão. Não inicia consentimento sozinho nem consulta a nuvem quando não há pendências. O módulo visível mantém a sincronização de tela e a fila compartilha os locks do diário; Finanças serializa os quatro namespaces por conta.
+
 ## [0.1.170] - 2026-12-31
 
 - Agenda, Entrada e busca: leitura local dos meses previamente sincronizados, isolada por perfil e conta Google, com indicação de snapshot e proteção contra edição com revisão antiga. Uma falha parcial mantém somente a última leitura da fonte afetada; calendários removidos e resultados vazios válidos não são restaurados.

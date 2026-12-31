@@ -11,7 +11,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Foreground wake signal; contains no note, account, or credential data. */
+/** Foreground wake signal for personal Drive work; contains no entity, account, or credential data. */
 internal object NotesPendingSync {
     val changes = MutableStateFlow(0L)
     fun changed() { changes.update { it + 1 } }
@@ -328,7 +328,7 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         checkAccount()
         val before = journal.records()
         val eligible = eligibleLegacyNotes(localStore.load(profile).getOrThrow(), owner)
-        if (pendingOnly && before.none { it.pending && it.op.kind == "note" } &&
+        if (pendingOnly && !workspacePending(before) &&
             legacyNotesNotInDrive(eligible, before.map { it.op.entityId }.toSet()).isEmpty() &&
             eligible.none { it.driveOwner == null }) return@withLock
         syncLocked(remote, checkAccount)

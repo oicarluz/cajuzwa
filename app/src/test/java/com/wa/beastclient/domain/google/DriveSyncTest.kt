@@ -276,4 +276,87 @@ class DriveSyncTest {
         assertTrue(runCatching { sync.sync(remote) {} }.exceptionOrNull() is DriveIntegrityException)
         assertTrue(journal.records().single().op.sameContent(op))
     }
+
+    @Test fun hiddenWorkspaceDrainsKanbanAndSkipsCleanQueue() = runBlocking {
+        val journal = Journal(); val cloud = Cloud(); val local = Local()
+        val board = DriveOp.create("board", data = mapOf("title" to "Trabalho"))
+        DriveSync(journal).enqueue(board)
+        assertTrue(workspacePending(journal.records()))
+        DriveSync(journal).syncNotesAndImportLegacy(cloud, local, "profile", "owner", pendingOnly = true) {}
+        assertFalse(workspacePending(journal.records()))
+        assertEquals(1, cloud.files.size)
+        assertEquals(1, cloud.lists)
+        DriveSync(journal).syncNotesAndImportLegacy(cloud, local, "profile", "owner", pendingOnly = true) {}
+        assertEquals(1, cloud.lists)
+    }
+
+    @Test fun hiddenFinanceUsesOneOrderedPassAndNeverPollsCleanQueue() = runBlocking {
+        val journals = activeFinanceNamespaces.associateWith { Journal() }
+        val remotes = activeFinanceNamespaces.associateWith { Cloud() }
+        val calls = mutableListOf<DriveNamespace>()
+        val remote: (DriveNamespace) -> DriveRemote = { namespace -> calls += namespace; remotes.getValue(namespace) }
+        assertFalse(drainPendingFinance(journals, remote) {})
+        assertTrue(calls.isEmpty())
+        val category = DriveOp.create("financeCategoryCatalog", data = mapOf("wallet" to "personal",
+            "name" to "transporte", "label" to "Transporte", "archived" to "no"))
+        DriveSync(journals.getValue(DriveNamespace.FINANCE_CATEGORIES)).enqueue(category)
+        assertTrue(drainPendingFinance(journals, remote) {})
+        assertEquals(activeFinanceNamespaces, calls)
+        assertFalse(journals.values.flatMap { it.records() }.any { it.pending })
+        assertTrue(remotes.getValue(DriveNamespace.FINANCE_CATEGORIES).files.values.single().sameContent(category))
+        calls.clear()
+        assertFalse(drainPendingFinance(journals, remote) {})
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun financeLaneKeepsPendingOnIdentityChangeAndInterruptedUpload() = runBlocking {
+        val journals = activeFinanceNamespaces.associateWith { Journal() }
+        val remotes = activeFinanceNamespaces.associateWith { Cloud() }
+        val category = DriveOp.create("financeCategoryCatalog", data = mapOf("wallet" to "personal",
+            "name" to "casa", "label" to "Casa", "archived" to "no"))
+        val journal = journals.getValue(DriveNamespace.FINANCE_CATEGORIES)
+        val cloud = remotes.getValue(DriveNamespace.FINANCE_CATEGORIES)
+        DriveSync(journal).enqueue(category)
+        assertTrue(runCatching { drainPendingFinance(journals, { remotes.getValue(it) }) { error("owner changed") } }.isFailure)
+        assertTrue(remotes.values.all { it.lists == 0 })
+        assertTrue(journal.records().single().pending)
+        cloud.loseFirstResult = true
+        assertTrue(runCatching { drainPendingFinance(journals, { remotes.getValue(it) }) {} }.isFailure)
+        assertTrue(journal.records().single().pending)
+        assertNotNull(journal.records().single().fileId)
+        assertTrue(drainPendingFinance(journals, { remotes.getValue(it) }) {})
+        assertEquals(1, cloud.files.size)
+        assertEquals(1, cloud.reservations)
+        assertFalse(journal.records().single().pending)
+    }
+
+    @Test fun presenceIsOwnerScopedAndReleaseIsIdempotent() {
+        var wakes = 0
+        val presence = PersonalDrivePresence { wakes++ }
+        val closeOne = presence.enter("profile", "google", PersonalDriveLane.FINANCE)
+        val closeTwo = presence.enter("profile", "google", PersonalDriveLane.FINANCE)
+        assertTrue(presence.visible("profile", "google", PersonalDriveLane.FINANCE))
+        assertFalse(presence.visible("profile", "second", PersonalDriveLane.FINANCE))
+        assertFalse(presence.visible("second", "google", PersonalDriveLane.FINANCE))
+        assertFalse(presence.visible("profile", "google", PersonalDriveLane.NOTES))
+        closeOne(); closeOne()
+        assertTrue(presence.visible("profile", "google", PersonalDriveLane.FINANCE))
+        closeTwo()
+        assertFalse(presence.visible("profile", "google", PersonalDriveLane.FINANCE))
+        assertEquals(4, wakes)
+    }
+
+    @Test fun financePaneAndQueueSerializePerOwnerButNotAcrossAccounts() = runBlocking {
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val first = async { PersonalDriveForeground.finance("profile", "owner") { entered.complete(Unit); release.await() } }
+        entered.await()
+        val second = async { PersonalDriveForeground.finance("profile", "owner") { "queued" } }
+        val other = async { PersonalDriveForeground.finance("profile", "other") { "independent" } }
+        assertEquals("independent", other.await())
+        assertFalse(second.isCompleted)
+        release.complete(Unit)
+        first.await()
+        assertEquals("queued", second.await())
+    }
 }

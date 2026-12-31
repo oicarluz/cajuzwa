@@ -53,7 +53,7 @@ internal fun GoogleDriveEntry(
                 return@LaunchedEffect
             }
             var wait = 2_000L
-            if (renewal > 0) delay(2_000L)
+            if (renewal > 0) { token = null; delay(2_000L) }
             while (true) {
                 try {
                     val result = auth.request(GoogleModule.DRIVE, selected.owner)
@@ -87,7 +87,7 @@ internal fun GoogleDriveEntry(
                     }
                     when {
                         finance -> FinancePersonalPane(account, selected.owner, bottom, token, online,
-                            onOpenSettings, isCurrent, requireNotNull(financeMonth), financeManagement, financeManagementStart, onFinanceManage,searchTarget,onSearchTargetConsumed)
+                            onOpenSettings, isCurrent, requireNotNull(financeMonth), financeManagement, financeManagementStart, onFinanceManage,searchTarget,onSearchTargetConsumed, onRenewAuthorization = { renewal++ })
                         else -> GoogleDrivePane(account, selected.owner, notes, bottom, onOpenSettings,
                             token, online, { renewal++ }, isCurrent,workspaces,manageWorkspaces,onManageWorkspaces,searchTarget,onSearchTargetConsumed,openStagesInitially)
                     }

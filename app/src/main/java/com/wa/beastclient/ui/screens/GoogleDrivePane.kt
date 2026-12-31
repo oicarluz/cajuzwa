@@ -61,6 +61,10 @@ internal fun GoogleDrivePane(
     searchTarget:GlobalSearchTarget?=null,onSearchTargetConsumed:()->Unit={},openStagesInitially:Boolean=false,
 ) {
     val context = LocalContext.current.applicationContext
+    DisposableEffect(accountScope, owner.subject, notes) {
+        val release = PersonalDriveForeground.presence.enter(accountScope, owner.subject, if (notes) PersonalDriveLane.NOTES else PersonalDriveLane.KANBAN)
+        onDispose { release() }
+    }
     val scope = rememberCoroutineScope()
     val currentAccount by rememberUpdatedState(isCurrent)
     val journal = remember(accountScope, owner.subject) { EncryptedDriveJournal(context, accountScope, owner.subject) }

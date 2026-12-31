@@ -82,6 +82,9 @@ internal class EncryptedDriveJournal private constructor(
         val output = file.startWrite()
         try { output.write(sealed); file.finishWrite(output) }
         catch (error: Exception) { file.failWrite(output); throw error }
+        // Signal only a newly journaled pending operation; reservation and confirmation do not loop the queue.
+        if (record.pending && record.fileId == null) NotesPendingSync.changed()
+        Unit
     }
 
     companion object {
