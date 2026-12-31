@@ -13,4 +13,5 @@
     <string name="carluz_drive_delete">Delete</string>
     <string name="carluz_drive_delete_question">Delete this item?</string>
     <string name="carluz_drive_save">Save</string>
+    <string name="carluz_notes_loading">Loading notes…</string>
 </resources>

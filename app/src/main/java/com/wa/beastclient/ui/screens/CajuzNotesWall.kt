@@ -133,6 +133,22 @@ internal fun cleanNoteBody(body: String): String = body.lineSequence().filter { 
     item == null || item.groupValues[2].isNotBlank()
 }.joinToString("\n").trimEnd()
 
+/** Explicit first-read state: cached cards are never replaced by a remote loading state. */
+@Composable
+internal fun CajuzNotesLoadState(failed: Boolean, onRetry: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp)
+            .testTag(if (failed) "notes-load-error" else "notes-loading"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (!failed) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+        Text(stringResource(if (failed) R.string.cajuz_notes_problem else R.string.carluz_notes_loading),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (failed) TextButton(onClick = onRetry) { Text(stringResource(R.string.cajuz_mail_retry)) }
+    }
+}
+
 @Composable
 internal fun CajuzNotesWall(
     notes: List<CajuzWallNote>,
@@ -144,6 +160,8 @@ internal fun CajuzNotesWall(
     onPin: ((CajuzWallNote) -> Unit)? = null,
     onToggle: ((CajuzWallNote, String) -> Unit)? = null,
     showSearch:Boolean=true,
+    loadFailed: Boolean = false,
+    onRetry: () -> Unit = {},
     above: LazyStaggeredGridScope.() -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -215,6 +233,9 @@ internal fun CajuzNotesWall(
                 stringResource(R.string.cajuz_wall_search), Modifier.fillMaxWidth())
         }
         above()
+        if (!ready || loadFailed) item("initial-note-state", span = StaggeredGridItemSpan.FullLine) {
+            CajuzNotesLoadState(loadFailed, onRetry)
+        }
         if (pinned.isNotEmpty()) {
             item("pinned", span = StaggeredGridItemSpan.FullLine) {
                 Text(stringResource(R.string.cajuz_wall_pinned), color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
@@ -227,12 +248,12 @@ internal fun CajuzNotesWall(
             }
         }
         items(others, key = { it.id }, itemContent = { card(it) })
-        if (ready && results.isEmpty()) item("empty", span = StaggeredGridItemSpan.FullLine) {
+        if (ready && !loadFailed && results.isEmpty()) item("empty", span = StaggeredGridItemSpan.FullLine) {
             Text(stringResource(if (searchKey.isBlank()) R.string.cajuz_wall_empty else R.string.cajuz_wall_no_results),
                 Modifier.padding(10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    if (ready && !busy) Box(Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottom)) {
+    if (ready && !busy && !loadFailed) Box(Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottom)) {
         CajuzFab(onClick = { createMenu = true }) {
             Icon(Icons.Rounded.Add, stringResource(R.string.carluz_drive_new_note))
         }

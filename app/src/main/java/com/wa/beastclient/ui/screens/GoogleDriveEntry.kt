@@ -40,10 +40,14 @@ internal fun GoogleDriveEntry(
         var error by remember { mutableStateOf(false) }
         val online = rememberValidatedDriveConnection(context)
         var renewal by remember(binding) { mutableIntStateOf(0) }
-        LaunchedEffect(binding) {
+        var configError by remember(binding) { mutableStateOf(false) }
+        var configAttempt by remember(binding) { mutableIntStateOf(0) }
+        LaunchedEffect(binding, configAttempt) {
+            ready = false
+            configError = false
             try { config = binding.settings() }
             catch (e: CancellationException) { throw e }
-            catch (_: Exception) { error = true }
+            catch (_: Exception) { configError = true; error = true }
             finally { ready = true }
         }
         LaunchedEffect(binding, auth, online, config, renewal) {
@@ -77,8 +81,13 @@ internal fun GoogleDriveEntry(
             if(ready)workspaces?.bind(selected?.takeIf{GoogleModule.DRIVE in it.modules}?.owner?.subject)
         }
         Column(Modifier.fillMaxSize()) {
-            if (!ready) CajuzSyncInline(CajuzSyncTone.WORKING)
-            else if (selected != null && GoogleModule.DRIVE in selected.modules) {
+            if (!ready) {
+                if (notes) CajuzNotesLoadState(false) {} else CajuzSyncInline(CajuzSyncTone.WORKING)
+            } else if (notes && configError) {
+                // A failed identity read is not proof that Drive is unconfigured.
+                // Keep the account boundary intact and let the user retry locally.
+                CajuzNotesLoadState(true) { configAttempt++ }
+            } else if (selected != null && GoogleModule.DRIVE in selected.modules) {
                 if (error && !notes) Text(stringResource(R.string.carluz_drive_error))
                 Box(Modifier.weight(1f)) {
                     val isCurrent: suspend (GoogleOwner) -> Boolean = { expected ->

@@ -2340,7 +2340,9 @@ fun HomeScreen(
                             )
 
                             tabIndex == CAJUZ_NOTES_TAB_ID -> {
-                                if (currentTab == CAJUZ_NOTES_TAB_ID) CajuzNotesPane(
+                                // Compose the destination while navigating, just as the visible header does.
+                                if (currentTab == CAJUZ_NOTES_TAB_ID || pagerState.currentPage == pageIndex ||
+                                    pagerState.targetPage == pageIndex) CajuzNotesPane(
                                     followUpAccount.orEmpty(), pinAccountGeneration, contentBottomPad,
                                     onOpenProfile = { openIntegrationProfile(SettingsCategory.GOOGLE) },
                                     workspaces=workspaceFilters,

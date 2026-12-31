@@ -95,6 +95,35 @@ class NoteWorkspaceUiTest(private val dark: Boolean) {
         composeRule.runOnIdle { assertEquals(1, clicks) }
     }
 
+    @Test fun initialReadNeverShowsBlankOrFalseEmptyStateAndCanRetry() {
+        RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
+        com.wa.beastclient.core.i18n.AppStrings.init(RuntimeEnvironment.getApplication())
+        var ready by mutableStateOf(false)
+        var failed by mutableStateOf(false)
+        var notes by mutableStateOf(emptyList<CajuzWallNote>())
+        var retries = 0
+        var opened = ""
+        composeRule.setContent {
+            MaterialTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    CajuzNotesWall(notes, 0.dp, ready, busy = false, showSearch = false,
+                        loadFailed = failed, onRetry = { retries++; failed = false },
+                        onNew = {}, onOpen = { opened = it.id })
+                }
+            }
+        }
+        composeRule.onNodeWithTag("notes-loading").assertIsDisplayed()
+        val empty = RuntimeEnvironment.getApplication().getString(R.string.cajuz_wall_empty)
+        composeRule.onNodeWithText(empty).assertDoesNotExist()
+        composeRule.runOnIdle { failed = true }
+        composeRule.onNodeWithTag("notes-load-error").assertIsDisplayed()
+        composeRule.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.cajuz_mail_retry)).performClick()
+        composeRule.runOnIdle { assertEquals(1, retries); notes = listOf(CajuzWallNote("cached", "Nota local", "Texto")); ready = true }
+        composeRule.onNodeWithTag("notes-loading").assertDoesNotExist()
+        composeRule.onNodeWithText("Nota local").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals("cached", opened) }
+    }
+
     @Test fun notesMainWallUsesAdaptiveGridWithoutEmptyToolbar() {
         RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
         com.wa.beastclient.core.i18n.AppStrings.init(RuntimeEnvironment.getApplication())

@@ -72,6 +72,13 @@ internal fun GoogleDrivePane(
     var records by remember(journal) { mutableStateOf<List<DriveRecord>?>(null) }
     var error by remember(journal) { mutableStateOf(false) }
     var busy by remember(journal) { mutableStateOf(false) }
+    // Loading the local encrypted snapshot must not depend on the OAuth/network effect.
+    var noteReadAttempt by remember(journal) { mutableIntStateOf(0) }
+    var noteReadFailed by remember(journal) { mutableStateOf(false) }
+    var noteReading by remember(journal) { mutableStateOf(true) }
+    var noteSyncing by remember(journal) { mutableStateOf(false) }
+    var noteRefreshRequest by remember(journal) { mutableIntStateOf(0) }
+    var noteManualRequest by remember(journal) { mutableIntStateOf(-1) }
     var syncNotice by remember(journal){mutableIntStateOf(0)}
     val localFilters=remember(journal){CajuzWorkspaceFilterState()}
     val filters=workspaces?:localFilters
@@ -99,14 +106,17 @@ internal fun GoogleDrivePane(
         }
     }
     suspend fun reload() {
-        records = withContext(Dispatchers.IO) {
+        val snapshot = withContext(Dispatchers.IO) {
             guard()
-            journal.records().also { driveHeads(it.map(DriveRecord::op)) }
-        }
-        if (notes) legacyNotes = withContext(Dispatchers.IO) {
+            val rows = journal.records().also { driveHeads(it.map(DriveRecord::op)) }
+            val local = if (notes) localStore.load(accountScope).getOrThrow()
+                .filter { it.driveOwner == null || it.driveOwner == owner.subject } else emptyList()
             guard()
-            localStore.load(accountScope).getOrThrow().filter { it.driveOwner == null || it.driveOwner == owner.subject }
+            rows to local
         }
+        // Publish both together; never show a transient empty wall between reads.
+        records = snapshot.first
+        if (notes) legacyNotes = snapshot.second
     }
     suspend fun refresh(access: VerifiedGoogleAccess?) {
         busy = true
@@ -123,16 +133,59 @@ internal fun GoogleDrivePane(
         }
         finally { busy = false }
     }
-    LaunchedEffect(sync, verified, online) {
-        // Keep offline journal usable; reconnect and token renewal each request an immediate sync.
-        if (!busy) refresh(verified.takeIf { online })
-        if (online && verified != null) {
+    if (notes) {
+        LaunchedEffect(journal, noteReadAttempt) {
+            noteReading = true
+            noteReadFailed = false
+            try { reload() }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { noteReadFailed = true }
+            finally { noteReading = false }
+        }
+        val blockedByEditor = busy || edit != null || deletion != null || conflict != null
+        val readyForSync = records != null && !noteReading && !noteReadFailed
+        LaunchedEffect(sync, verified, online, readyForSync, blockedByEditor, noteRefreshRequest) {
+            if (!readyForSync || blockedByEditor || !online || verified == null) {
+                if (noteManualRequest == noteRefreshRequest) noteManualRequest = -1
+                return@LaunchedEffect
+            }
+            val runningRequest = noteRefreshRequest
             var retry = 2_000L
+            // A token refresh or connectivity change cancels only the remote worker,
+            // not the independent local snapshot. Do not hide/disable cached notes.
             while (true) {
+                noteSyncing = true
+                error = false
+                try {
+                    update(verified)
+                    reload()
+                    if (noteManualRequest == runningRequest && records.orEmpty().none { it.pending } &&
+                        driveHeads(records.orEmpty().map(DriveRecord::op)).none { it.size > 1 }) syncNotice++
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    error = true
+                    if (e is DriveHttpException && e.status == 401) onRenewAuthorization()
+                } finally {
+                    noteSyncing = false
+                    if (noteManualRequest == runningRequest) noteManualRequest = -1
+                }
+                if (!error) retry = 2_000L
                 delay(if (error) retry else 30_000L)
-                if (!busy && edit == null && deletion == null && conflict == null) {
-                    refresh(verified)
-                    retry = if (error) (retry * 2).coerceAtMost(60_000L) else 2_000L
+                if (error) retry = (retry * 2).coerceAtMost(60_000L)
+            }
+        }
+    } else {
+        LaunchedEffect(sync, verified, online) {
+            // Keep offline journal usable; reconnect and token renewal each request an immediate sync.
+            if (!busy) refresh(verified.takeIf { online })
+            if (online && verified != null) {
+                var retry = 2_000L
+                while (true) {
+                    delay(if (error) retry else 30_000L)
+                    if (!busy && edit == null && deletion == null && conflict == null) {
+                        refresh(verified)
+                        retry = if (error) (retry * 2).coerceAtMost(60_000L) else 2_000L
+                    }
                 }
             }
         }
@@ -203,9 +256,9 @@ internal fun GoogleDrivePane(
                     stored=true
                     edit = null
                     deletion = null
-                    refresh(verified.takeIf { online })
-                    cajuzToast(context,context.getString(if(error || records.orEmpty().any{it.pending} || !online || verified==null)
-                        R.string.carluz_toast_saved_pending else R.string.carluz_toast_saved))
+                    reload()
+                    noteRefreshRequest++
+                    cajuzToast(context, context.getString(R.string.carluz_toast_saved_pending))
                     return@launch
                 }
                 if (draft.kind=="shared-stage" || (draft.kind=="board" && draft.basis.isEmpty() && data!=null)) {
@@ -246,10 +299,15 @@ internal fun GoogleDrivePane(
                 deletion = null
                 conflict = null
                 reload()
-                update(verified.takeIf { online })
-                reload()
-                cajuzToast(context,context.getString(if(records.orEmpty().any{it.pending} || !online || verified==null)
-                    R.string.carluz_toast_saved_pending else R.string.carluz_toast_saved))
+                if (notes) {
+                    noteRefreshRequest++
+                    cajuzToast(context, context.getString(R.string.carluz_toast_saved_pending))
+                } else {
+                    update(verified.takeIf { online })
+                    reload()
+                    cajuzToast(context,context.getString(if(records.orEmpty().any{it.pending} || !online || verified==null)
+                        R.string.carluz_toast_saved_pending else R.string.carluz_toast_saved))
+                }
             } catch (e: CancellationException) { throw e }
             catch (_: SharedKanbanOccupiedException) {
                 deletion=null
@@ -293,7 +351,17 @@ internal fun GoogleDrivePane(
         onSearchTargetConsumed()
     }
     val refreshFromScreen = {
-        if (verified == null || error) onConnect() else if(!busy&&online) scope.launch {
+        if (notes) {
+            if (!busy) {
+                when {
+                    records == null || noteReadFailed || !online -> {
+                        if (!noteReading) { noteReading = true; noteReadAttempt++ }
+                    }
+                    verified == null -> onConnect()
+                    else -> { noteRefreshRequest++; noteManualRequest = noteRefreshRequest }
+                }
+            }
+        } else if (verified == null || error) onConnect() else if(!busy&&online) scope.launch {
             refresh(verified)
             if (online&&!error&&runCatching{records?.let{rows->rows.none{it.pending}&&driveHeads(rows.map(DriveRecord::op)).none{it.size>1}}==true}.getOrDefault(false))syncNotice++
         }
@@ -301,7 +369,7 @@ internal fun GoogleDrivePane(
     }
 
     Box(Modifier.fillMaxSize()) {
-        CajuzPullRefreshBox(busy, !busy, refreshFromScreen, Modifier.fillMaxSize()) {
+        CajuzPullRefreshBox(busy || (notes && noteSyncing && noteManualRequest == noteRefreshRequest), !busy, refreshFromScreen, Modifier.fillMaxSize()) {
             if (manageWorkspaces) {
                 Column(Modifier.fillMaxSize().padding(bottom=bottomPadding+8.dp)) {
                     if (!online || busy || pending) CajuzSyncInline(if(!online)CajuzSyncTone.OFFLINE else if(busy)CajuzSyncTone.WORKING else CajuzSyncTone.PENDING, Modifier.padding(horizontal=16.dp))
@@ -336,7 +404,8 @@ internal fun GoogleDrivePane(
                         CajuzWallNote(note.id, note.title, note.body, DriveNoteStyle(tone = note.tone, pinned = note.pinned),
                             if (online) NoteDriveStatus.PENDING else NoteDriveStatus.OFFLINE)
                     },
-                    bottom = bottomPadding, ready = records != null, busy = busy,showSearch=false,
+                    bottom = bottomPadding, ready = records != null, busy = busy || noteReading || noteReadFailed,showSearch=false,
+                    loadFailed = noteReadFailed, onRetry = { if (!noteReading) { noteReading = true; noteReadAttempt++ } },
                     onNew = { checklist -> edit = DriveEdit("note", mapOf("title" to "", "body" to if (checklist) "- [ ] " else ""), workspaceId=selectedBoard?.entityId) },
                     onOpen = { edit = noteDraft(it.id) },
                     onPin = {
@@ -348,15 +417,15 @@ internal fun GoogleDrivePane(
                         commit(draft, draft.data + ("body" to body), item.style)
                     },
                 ) {
-                if (!online || busy || pending) item("note-loading", span = StaggeredGridItemSpan.FullLine) {
-                        CajuzSyncInline(if(!online)CajuzSyncTone.OFFLINE else if(busy)CajuzSyncTone.WORKING else CajuzSyncTone.PENDING)
+                    if (records != null && (!online || busy || noteSyncing || pending)) item("note-loading", span = StaggeredGridItemSpan.FullLine) {
+                        CajuzSyncInline(if(!online)CajuzSyncTone.OFFLINE else if(busy || noteSyncing)CajuzSyncTone.WORKING else CajuzSyncTone.PENDING)
                     }
-                    if (error || (online && verified == null)) item("note-state", span = StaggeredGridItemSpan.FullLine) {
+                    if (records != null && (error || (online && verified == null && !noteSyncing))) item("note-state", span = StaggeredGridItemSpan.FullLine) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(if (error) R.string.carluz_drive_error else R.string.carluz_drive_pending),
                                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                             TextButton(onClick = refreshFromScreen, enabled = !busy) {
-                                Text(stringResource(if (verified == null || error) R.string.carluz_drive_connect else R.string.carluz_drive_sync))
+                                Text(stringResource(if (verified == null) R.string.carluz_drive_connect else R.string.carluz_drive_sync))
                             }
                         }
                     }

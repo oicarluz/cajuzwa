@@ -143,6 +143,7 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                     if (online) NoteDriveStatus.STALLED else NoteDriveStatus.OFFLINE)
             },
             bottom = bottomPadding, ready = loaded, busy = busy,showSearch=false,
+            loadFailed = failed && !loaded, onRetry = { failed = false; attempt++ },
             onNew = { list ->
                 failed = false
                 editor = CajuzNote(UUID.randomUUID().toString(), "", if (list) "- [ ] " else "", false, 0L, driveOwner = boundOwner)
@@ -157,8 +158,7 @@ internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPaddin
                 }
             },
         ) {
-            if (busy && !loaded) item(span = StaggeredGridItemSpan.FullLine) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            if (failed && editor == null) item(span = StaggeredGridItemSpan.FullLine) {
+            if (failed && loaded && editor == null) item(span = StaggeredGridItemSpan.FullLine) {
                 Column {
                     Text(stringResource(R.string.cajuz_notes_problem))
                     TextButton(onClick = { failed = false; attempt++ }, enabled = !busy) { Text(stringResource(R.string.cajuz_mail_retry)) }
