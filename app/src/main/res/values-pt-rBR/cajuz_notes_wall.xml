@@ -1,7 +1,6 @@
 <resources>
     <string name="cajuz_wall_search">Buscar nas anotações</string>
     <string name="cajuz_wall_layout">Alternar entre mural e lista</string>
-    <string name="cajuz_wall_capture">Escreva uma anotação…</string>
     <string name="cajuz_wall_new_list">Lista</string>
     <string name="cajuz_wall_no_results">Nenhuma anotação encontrada.</string>
     <string name="cajuz_wall_title">Notas</string>
@@ -17,12 +16,6 @@
     <string name="cajuz_wall_lilac">Lilás</string>
     <string name="cajuz_wall_mint">Menta</string>
     <string name="cajuz_wall_sand">Areia</string>
-    <string name="carluz_notes_copy_local">Copiar anotações deste aparelho</string>
-    <string name="carluz_notes_copy_explain">Copia só as anotações ainda não registradas nesta conta Google. Os originais ficam no aparelho.</string>
-    <string name="carluz_notes_copy_action">Copiar</string>
-    <string name="carluz_notes_copy_result">Anotações copiadas: %1$d</string>
-    <string name="carluz_notes_show_local">Neste aparelho</string>
-    <string name="carluz_notes_show_drive">Voltar ao Google Drive</string>
     <string name="carluz_note_synced">Salva no Google Drive</string>
     <string name="carluz_note_pending">Aguardando sincronização</string>
     <string name="carluz_note_stalled">Sincronização não confirmada</string>

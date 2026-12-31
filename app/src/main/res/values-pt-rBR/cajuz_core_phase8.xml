@@ -17,10 +17,7 @@
     <string name="ui_home_select_all">Selecionar tudo</string>
     <string name="ui_home_linked_devices">Dispositivos conectados</string>
     <string name="ui_home_starred_messages">Mensagens favoritas</string>
-    <string name="ui_home_check_for_updates">Verificar atualizações</string>
-    <string name="ui_home_report_bug_feedback">Relatar erro / Feedback</string>
     <string name="ui_home_message_history">Histórico de mensagens</string>
-    <string name="ui_home_media_vault">Cofre de mídia</string>
     <string name="ui_home_sticker_studio">Estúdio de figurinhas</string>
     <string name="ui_home_crash_log_captured">Registro de falha capturado</string>
     <string name="ui_home_wupp_saved_a_crash_report">O Carluz WA salvou um relatório de falha da sessão anterior para que você possa salvá-lo ou compartilhá-lo com os desenvolvedores.</string>
@@ -33,12 +30,8 @@
     <string name="ui_home_14_day_primary_heartbeat_alert">Aviso de atividade do aparelho principal a cada 14 dias</string>
     <string name="ui_home_your_synced_conversations_will_appear">Suas conversas sincronizadas aparecerão aqui automaticamente.</string>
     <string name="ui_home_status">Status</string>
-    <string name="ui_home_search_settings">Buscar configurações</string>
     <string name="ui_home_clear_search">Limpar busca</string>
     <string name="ui_home_anti_call_protection">Proteção contra chamadas</string>
-    <string name="ui_home_time_format">Formato de horário</string>
-    <string name="ui_home_customize_navigation_bar">Personalizar barra de navegação</string>
-    <string name="ui_home_choose_which_tabs_appear_on">Escolha quais abas aparecem na barra inferior. Pelo menos uma aba deve permanecer visível.</string>
     <string name="ui_home_hide_constant_banner">Ocultar aviso persistente</string>
     <string name="ui_home_android_requires_a_background_service">O Android exige um serviço em segundo plano para sincronização contínua do WhatsApp e não permite que aplicativos silenciem automaticamente essa notificação.</string>
     <string name="ui_home_on_the_next_screen_1">Na próxima tela (1 toque):</string>
@@ -111,7 +104,6 @@
     <string name="whats_app_settings_at_work">No trabalho</string>
     <string name="whats_app_settings_busy">Ocupado</string>
     <string name="whats_app_settings_available">Disponível</string>
-    <string name="whats_app_settings_what_s_new">O que há de novo?</string>
     <string name="whats_app_settings_medium">Médio</string>
     <string name="whats_app_settings_90_days">90 dias</string>
     <string name="whats_app_settings_silence_unknown_callers">Silenciar chamadas de desconhecidos</string>

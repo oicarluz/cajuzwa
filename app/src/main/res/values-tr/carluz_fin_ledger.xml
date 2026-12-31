@@ -22,7 +22,6 @@
     <string name="carluz_fin_ledger_incomplete">Çakışan finans kayıtları var. Bakiyeleri kullanmadan önce eşitleyin veya inceleyin.</string>
     <string name="carluz_fin_ledger_installment">Taksitli alışveriş</string>
     <string name="carluz_fin_ledger_invoice_balance">Kalan %1$s · Toplam %2$s · Ödenen %3$s</string>
-    <string name="carluz_fin_ledger_limit_estimated">Tahmini kullanılabilir limit: %1$s / %2$s</string>
     <string name="carluz_fin_ledger_monthly">Aylık</string>
     <string name="carluz_fin_ledger_open">Açık</string>
     <string name="carluz_fin_ledger_overdue">Gecikmiş</string>
@@ -31,7 +30,6 @@
     <string name="carluz_fin_ledger_pay_invoice">Ekstreyi öde</string>
     <string name="carluz_fin_ledger_payment">Ekstre ödemesi</string>
     <string name="carluz_fin_ledger_payments">Ekstre ödemeleri</string>
-    <string name="carluz_fin_ledger_planned">Bu ay planlananlar</string>
     <string name="carluz_fin_ledger_planned_warning">Ödeme veya tahsilat gerçekleştiğinde onaylayın.</string>
     <string name="carluz_fin_ledger_reactivate">Yeniden etkinleştir</string>
     <string name="carluz_fin_ledger_recurring">Tekrarlayanlar</string>

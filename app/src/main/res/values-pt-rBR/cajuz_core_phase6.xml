@@ -55,7 +55,6 @@
     <string name="ui_telegram_community_join_telegram">Participar no Telegram</string>
     <string name="ui_telegram_community_not_now">Agora não</string>
     <string name="ui_whats_app_settings_account_read_receipts">Confirmações de leitura da conta</string>
-    <string name="ui_whats_app_settings_account_privacy_last_seen_online">• Privacidade da conta (visto por último, online, foto, grupos, silenciar desconhecidos, duração padrão)\n• Contatos bloqueados, nome e recado do perfil\n• Modo Fantasma, antiexclusão, visualização única e download automático de mídia\n• Enviar com Enter, tamanho da fonte, papel de parede, bloqueio do aplicativo, notificações e cache</string>
     <string name="ui_chat_notify_all_group_members">Notificar todos os membros do grupo</string>
     <string name="ui_contact_info_wallpaper_sound">Papel de parede e som</string>
     <string name="ui_contact_info_privacy_overrides">Exceções de privacidade</string>
@@ -78,12 +77,10 @@
     <string name="ui_contact_info_documents">Documentos</string>
     <string name="ui_contact_info_reset_to_global">Restaurar configuração geral</string>
     <string name="ui_contact_info_group_admin">Administrador do grupo</string>
-    <string name="ui_home_switch_account">Alternar conta</string>
     <string name="ui_home_subscribed_channels_will_appear_here">Os canais que você segue aparecerão aqui após a sincronização.</string>
     <string name="ui_home_new_community">Nova comunidade</string>
     <string name="ui_home_stay_connected_with_a_community">Mantenha-se conectado a uma comunidade</string>
     <string name="ui_home_communities_bring_members_together_in">As comunidades reúnem membros em grupos temáticos e facilitam o recebimento de avisos dos administradores.</string>
-    <string name="ui_home_restore_default">Restaurar padrão</string>
     <string name="restore_dialog_title">Restaurar configurações</string>
     <string name="restore_intro">Selecione um arquivo de backup ou cole seu conteúdo. Você verá o que ele contém antes de qualquer alteração.</string>
     <string name="restore_choose_file">Selecionar arquivo de backup…</string>

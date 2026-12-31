@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="carluz_feed">Feed</string>
-    <string name="carluz_feed_all">All</string>
     <string name="carluz_feed_status">Status</string>
     <string name="carluz_feed_channel">Channel</string>
     <string name="carluz_feed_failed">Could not load the feed.</string>

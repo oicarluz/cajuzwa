@@ -22,7 +22,6 @@
     <string name="carluz_fin_ledger_incomplete">توجد سجلات مالية متعارضة. زامنها أو راجعها قبل استخدام الأرصدة.</string>
     <string name="carluz_fin_ledger_installment">شراء بالتقسيط</string>
     <string name="carluz_fin_ledger_invoice_balance">المتبقي %1$s · الإجمالي %2$s · المدفوع %3$s</string>
-    <string name="carluz_fin_ledger_limit_estimated">الحد المتاح تقديريًا: %1$s / %2$s</string>
     <string name="carluz_fin_ledger_monthly">شهري</string>
     <string name="carluz_fin_ledger_open">مفتوحة</string>
     <string name="carluz_fin_ledger_overdue">متأخرة</string>
@@ -31,7 +30,6 @@
     <string name="carluz_fin_ledger_pay_invoice">دفع الفاتورة</string>
     <string name="carluz_fin_ledger_payment">دفع فاتورة</string>
     <string name="carluz_fin_ledger_payments">مدفوعات الفاتورة</string>
-    <string name="carluz_fin_ledger_planned">المخطط هذا الشهر</string>
     <string name="carluz_fin_ledger_planned_warning">أكد عند تنفيذ الدفع أو استلام المبلغ.</string>
     <string name="carluz_fin_ledger_reactivate">إعادة تفعيل</string>
     <string name="carluz_fin_ledger_recurring">المعاملات المتكررة</string>

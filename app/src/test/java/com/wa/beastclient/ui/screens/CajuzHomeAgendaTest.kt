@@ -40,37 +40,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR-w360dp-h640dp")
 class CajuzHomeAgendaTest {
-    @Test fun instagramNativeParserRejectsWrongThreadAndFiltersMalformedIds() {
-        fun obj(value: String) = kotlinx.serialization.json.Json.parseToJsonElement(value)
-            as kotlinx.serialization.json.JsonObject
-        val inbox = parseCajuzIgInbox(obj("""
-            {"viewer":{"pk":"9"},"inbox":{"threads":[
-              {"thread_id":"not-an-id","thread_title":"Invalid"},
-              {"thread_id":"123","thread_title":"Teste","last_activity_at":101,"read_state":1,
-               "items":[{"item_id":"101","timestamp":101,"text":"Olá"}]}
-            ]}}
-        """.trimIndent()))
-        assertEquals("9", inbox?.viewer)
-        assertEquals(listOf("123"), inbox?.threads?.map { it.id })
-        assertEquals("Olá", inbox?.threads?.single()?.preview)
-        val thread = obj("""{"thread":{"thread_id":"123","items":[
-          {"item_id":"2","timestamp":102,"text":"Segundo"},
-          {"item_id":"1","timestamp":101,"text":"Primeiro"}
-        ]}}""")
-        assertNull(parseCajuzIgThread(thread, "999"))
-        assertEquals(listOf("Primeiro", "Segundo"), parseCajuzIgThread(thread, "123")?.map { it.text })
-    }
 
-    @Test fun instagramUsesOnlyHttpsInstagramOrigins() {
-        val ids = listOf("123")
-        assertEquals(ConversationDestination.Label("123"), conversationSwipeTarget(ConversationDestination.Groups, ids, 1))
-        org.junit.Assert.assertTrue(isCajuzInstagramPage("https://www.instagram.com/direct/inbox/"))
-        for (bad in listOf("http://www.instagram.com", "https://www.instagram.com.evil.example", "https://www.instagram.com@evil.example", "javascript:void(0)", "https://www.instagram.com:444")) {
-            org.junit.Assert.assertFalse(bad, isCajuzInstagramPage(bad))
-        }
-    }
-
-    @get:Rule val ui = createComposeRule()
 
     @Test fun chipTapDirectionMatchesSwipeOrderWithWhatsappLabels() {
         val group = ConversationDestination.Groups

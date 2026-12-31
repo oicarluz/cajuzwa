@@ -315,7 +315,6 @@ open class MainActivity : FragmentActivity() {
             }
             val vm: MainViewModel = viewModel()
             val stealth by vm.stealthConfig.collectAsStateWithLifecycle()
-            val emojiFontNonce by com.wa.beastclient.data.emoji.EmojiFontManager.fontVersion.collectAsStateWithLifecycle()
             androidx.compose.runtime.LaunchedEffect(stealth.highRefreshRate) {
                 com.wa.beastclient.ui.theme.applyHighRefreshRate(this@MainActivity, stealth.highRefreshRate)
             }
@@ -550,9 +549,6 @@ open class MainActivity : FragmentActivity() {
                 use24HourFormat = StealthMatrixManager.is24HourEnabled(this, stealth.clockFormat),
                 chatFontScale = stealth.chatFontScale,
                 stickerSizeDp = stealth.stickerSizeDp,
-                emojiFontPath = remember(stealth.emojiStyle, emojiFontNonce) {
-                    com.wa.beastclient.data.emoji.EmojiFontManager.activeFontPath(this, stealth.emojiStyle)
-                },
                 classicUi = stealth.classicFlatLook,
                 smoothMode = com.wa.beastclient.core.perf.DevicePerformance.smoothModeActive(this, stealth.smoothMode),
                 iconPack = stealth.iconPack,

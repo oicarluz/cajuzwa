@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="channel_realtime_name">Gerçek Zamanlı Senkronizasyon</string>
-    <string name="channel_realtime_desc">Şifreli bağlı cihaz oturumunu ve yerel medya kasasını açık tutar</string>
 
     <!-- Common -->
     <string name="common_cancel">İptal</string>
@@ -11,7 +10,6 @@
     <string name="common_close">Kapat</string>
     <string name="common_reset">Sıfırla</string>
     <string name="common_enabled">Açık</string>
-    <string name="common_disabled">Kapalı</string>
 
     <!-- Navigation & Home -->
     <string name="nav_chats">Sohbetler</string>
@@ -33,26 +31,19 @@
     <string name="nav_tab_move_right">Sağa taşı</string>
     <string name="nav_tab_hide">Sekmeyi gizle</string>
     <string name="nav_tab_edit_bar">Gezinme çubuğunu düzenle…</string>
-    <string name="home_search_placeholder">Sohbet veya kişi ara…</string>
     <string name="home_archived_chats">Arşivlenmiş</string>
-    <string name="home_archived_row_title">Arşivlenmiş (%1$d)</string>
     <string name="home_archived_empty">Arşivlenmiş sohbet yok</string>
     <string name="home_archived_groups">Arşivlenmiş gruplar</string>
     <string name="home_archived_groups_empty">Arşivlenmiş grup yok</string>
-    <string name="home_locked_chats_banner">Kilitli sohbetler (%1$d gizli)</string>
-    <string name="home_locked_chats_unlock_action">Görmek için aç</string>
     <string name="home_locked_chats_unlocked_banner">Kilitli sohbetler görünür (gizlemek için dokunun)</string>
     <string name="home_filter_all">Tümü</string>
     <string name="home_filter_unread">Okunmamış</string>
     <string name="home_filter_groups">Gruplar</string>
     <string name="home_filter_contacts">Kişiler</string>
-    <string name="home_filter_channels">Kanallar</string>
     <string name="home_filter_favorites">Favoriler</string>
     <string name="home_filter_locked">Kilitli</string>
     <string name="home_empty_chats">Henüz sohbet yok</string>
-    <string name="home_empty_archived">Arşivlenmiş sohbet yok</string>
     <string name="home_empty_updates">Henüz durum güncellemesi yok</string>
-    <string name="home_empty_communities">Henüz topluluk yok</string>
 
     <!-- Chat Actions -->
     <string name="chat_action_pin">Sohbeti sabitle</string>
@@ -69,7 +60,6 @@
     <string name="chat_action_unmute">Bildirimlerin sesini aç</string>
     <string name="chat_action_archive">Yerel olarak arşivle</string>
     <string name="chat_action_unarchive">Arşivden çıkar</string>
-    <string name="chat_action_delete_local">Yerel kopyayı sil</string>
     <string name="chat_peek_open">Aç</string>
     <string name="chat_peek_mark_read">Okundu olarak işaretle</string>
     <string name="chat_peek_mark_unread">Okunmadı olarak işaretle</string>
@@ -81,7 +71,6 @@
     <string name="chat_input_placeholder">Mesaj</string>
     <string name="chat_announce_only_hint">Yalnızca yöneticiler mesaj gönderebilir</string>
     <string name="chat_no_messages">Bu sohbette henüz senkronize mesaj yok</string>
-    <string name="chat_replying_to">%1$s yanıtlanıyor</string>
     <string name="chat_status_online">çevrimiçi</string>
     <string name="chat_status_typing">yazıyor…</string>
     <string name="chat_status_recording">ses kaydediyor…</string>
@@ -89,15 +78,12 @@
     <string name="chat_status_member_recording">%1$s ses kaydediyor…</string>
     <string name="chat_switch_to_emoji">Emoji</string>
     <string name="chat_switch_to_keyboard">Klavye</string>
-    <string name="chat_emoji_panel_title">Emoji</string>
     <string name="chat_emoji_backspace">Sil</string>
     <string name="chat_doc_save_downloads">İndirilenlere Kaydet</string>
     <string name="chat_doc_open_with">Dosyayı aç</string>
     <string name="chat_doc_download">%1$s indir</string>
     <string name="chat_doc_no_viewer">Bu dosyayı açacak uygulama bulunamadı</string>
     <string name="chat_media_add_caption">Açıklama ekle…</string>
-    <string name="chat_attach_gallery">Galeri (Fotoğraf ve Video)</string>
-    <string name="chat_attach_document">Belge / Dosya</string>
 
     <!-- Reaction Customizer (#24) -->
     <string name="reaction_dialog_title">Hızlı Tepki Emojileri</string>
@@ -150,7 +136,6 @@
     <string name="language_arabic">العربية (Arapça)</string>
 
     <!-- Settings / Appearance / Looks (#14, #16, #17, #18, #21, #24) -->
-    <string name="settings_section_security">GÜVENLİK VE KİLİT</string>
     <string name="settings_applock_row_title">Uygulama Kilidi ve Kilitli Sohbetler</string>
     <string name="settings_applock_row_subtitle_off">Kapalı · Uygulama Kilidi veya Gizli Kod ayarlamak için dokunun</string>
     <string name="settings_applock_row_subtitle_device">Cihaz Kilidi aktif · Yerel koruma</string>
@@ -161,42 +146,10 @@
     <string name="settings_section_appearance">GÖRÜNÜM VE STİL</string>
     <string name="settings_theme_title">Uygulama Teması</string>
     <string name="settings_wallpaper_title">Sohbet Duvar Kağıdı ve Konumu</string>
-    <string name="settings_wallpaper_subtitle">Görsel seçin, yakınlaştırıp hizalayın, karartma ve desen</string>
-    <string name="settings_system_font_title">Sistem Yazı Tipini Kullan</string>
-    <string name="settings_system_font_subtitle">Paket içi Roboto yerine cihazınızın Android yazı tipini kullanır</string>
-    <string name="settings_reactions_title">Hızlı Tepki Emojileri</string>
-    <string name="settings_reactions_subtitle">Sohbetlerde görünen 7 hızlı tepki emojisini özelleştirin</string>
     <string name="settings_language_title">Uygulama Dili</string>
 
-    <string name="settings_section_looks">GÖRÜNÜM AYARLARI</string>
-    <string name="settings_look_vertical_status_title">Dikey Durum Düzeni</string>
-    <string name="settings_look_vertical_status_subtitle">Güncellemeler sekmesinde durumları yatay kartlar yerine dikey liste halinde gösterir</string>
-    <string name="settings_look_always_bio_title">Önbellekteki Hakkında\'yı Her Zaman Göster</string>
-    <string name="settings_look_always_bio_subtitle">Sohbet üst çubuğu ve profil önizlemesinde senkronize Hakkında yazısını gösterir (ekstra sunucu sorgusu yok)</string>
-    <string name="settings_look_classic_ui_title">Klasik Düz Stil</string>
-    <string name="settings_look_classic_ui_subtitle">Üst çubuklar, alt gezinme ve sohbet kutusundaki yüzen cam kapsülleri düz, sade çubuklarla değiştirir</string>
-    <string name="settings_look_smooth_mode_title">Akıcı mod</string>
-    <string name="settings_look_smooth_mode_subtitle">Kaydırmanın akıcı kalması için canlı cam bulanıklığını kapatır. Wupp bunu daha düşük donanımlı telefonlarda kendisi açar.</string>
-    <string name="settings_look_compact_rows_title">Sıkıştırılmış Sohbet Listesi</string>
-    <string name="settings_look_compact_rows_subtitle">Ekrana daha fazla sohbet sığması için satır boşluğunu azaltır</string>
-    <string name="settings_look_seconds_title">Saatlerde Saniyeyi Göster</string>
-    <string name="settings_look_seconds_subtitle">Mesajlarda ve sohbet satırlarında SS:DD:sn biçimini gösterir</string>
-    <string name="settings_look_refresh_title">Akıcı kaydırma (yüksek yenileme hızı)</string>
-    <string name="settings_look_refresh_subtitle">Ekranınızın desteklediği en yüksek yenileme hızını (90 veya 120 Hz gibi) kullanır. Biraz daha fazla pil harcayabilir. Kapatırsanız sistem varsayılanı kullanılır.</string>
-    <string name="settings_look_hide_camera_title">Ana Sayfa Kamera Kısayolunu Gizle</string>
-    <string name="settings_look_hide_camera_subtitle">Sohbetler sekmesindeki üst çubuğu sadeleştirir</string>
-    <string name="settings_look_hide_badges_title">Gizlilik Durum Rozetlerini Gizle</string>
-    <string name="settings_look_hide_badges_subtitle">Stok görünüm için Ana Ekrandaki Hayalet / Çevrimiçi rozetlerini gizler</string>
-    <string name="settings_look_separate_groups_title">Sohbet ve Grupları Ayır</string>
-    <string name="settings_look_separate_groups_subtitle">Grupları Sohbetler ile karıştırmak yerine Ana Ekranda ayrı Gruplar sekmesi gösterir</string>
-    <string name="settings_look_separate_channels_title">Ayrı Kanallar Sekmesi</string>
-    <string name="settings_look_separate_channels_subtitle">Takip edilen Kanalları Güncellemeler sekmesinden ayrı bir sekmeye taşır</string>
-    <string name="settings_look_hide_channels_title">Kanalları Gizle</string>
-    <string name="settings_look_hide_channels_subtitle">Güncellemeler sekmesinde Kanallar bölümünü gizler</string>
 
     <!-- Wallpaper Positioning (#21) -->
-    <string name="wallpaper_zoom_label">Yakınlaştırma (%1$.2fx)</string>
-    <string name="wallpaper_pan_hint">Fotoğrafı hizalamak için yukarıdaki önizlemeyi sürükleyin veya yakınlaştırın</string>
     <string name="wallpaper_reset_fit">Hizalamayı sıfırla</string>
 
     <!-- Onboarding & Device Linking (#17) -->
@@ -235,14 +188,9 @@
     <string name="chat_delete_from_device">Cihazdan sil</string>
 
     <!-- WhatsApp Daily-Driver Settings (#36) -->
-    <string name="settings_section_account_privacy">HESAP VE GİZLİLİK</string>
-    <string name="settings_section_chats">SOHBETLER VE YAZIM</string>
     <string name="settings_wa_privacy_title">WhatsApp Hesap Gizliliği</string>
-    <string name="settings_wa_privacy_subtitle">Son görülme, profil fotoğrafı, hakkımda, gruplar, bilinmeyenleri sessize alma ve süre</string>
     <string name="settings_blocked_contacts_title">Engellenen Kişiler</string>
-    <string name="settings_blocked_contacts_subtitle">WhatsApp hesabınızda engellenen kişileri yönetin</string>
     <string name="settings_account_limits_title">Bağlı Cihaz Kapsamı</string>
-    <string name="settings_account_limits_subtitle">İki adımlı doğrulama, numara değiştirme ve Drive yedekleri resmi WhatsApp\'ta kalır</string>
     <string name="settings_enter_sends_title">Enter Tuşuyla Gönder</string>
     <string name="settings_enter_sends_subtitle">Klavyedeki Enter tuşu mesajı hemen gönderir</string>
     <string name="settings_font_size_title">Sohbet Yazı Boyutu</string>
@@ -349,39 +297,13 @@
     <string name="whats_app_settings_at_work">İşte</string>
     <string name="whats_app_settings_busy">Meşgul</string>
     <string name="whats_app_settings_available">Müsait</string>
-    <string name="whats_app_settings_what_s_new">Neler yeni?</string>
     <string name="whats_app_settings_my_account">Hesabım</string>
     <string name="whats_app_settings_medium">Orta</string>
     <string name="whats_app_settings_90_days">90 gün</string>
     <string name="whats_app_settings_silence_unknown_callers">Bilinmeyen arayanları sessize al</string>
     <string name="whats_app_settings_only_share_with">Yalnızca şunlarla paylaş…</string>
     <string name="whats_app_settings_my_contacts_except">Kişilerim, şunlar hariç…</string>
-    <string name="home_appearance_minimize_tab_badge_and_row_transitions">Sekme, rozet ve satır geçişlerini azaltır (Android sistem ayarını da izler)</string>
-    <string name="home_appearance_reduced_motion">Azaltılmış hareket</string>
-    <string name="home_appearance_display_text_under_navigation_icons">Gezinme simgelerinin altında metin gösterir</string>
-    <string name="home_appearance_show_tab_labels">Sekme adlarını göster</string>
-    <string name="home_appearance_all_unread_favorites_and_groups">Tümü, Okunmamış, Favoriler ve Gruplar</string>
-    <string name="home_appearance_show_filter_chips">Filtreleri göster</string>
-    <string name="home_appearance_keep_inline_search_visible_at_the">Aramayı üstte görünür tutar</string>
-    <string name="home_appearance_show_search_bar">Arama çubuğunu göster</string>
-    <string name="home_appearance_show_thin_separators_between_chats">Sohbetler arasında ince ayırıcılar gösterir</string>
-    <string name="home_appearance_subtle_row_dividers">Hafif satır ayırıcıları</string>
-    <string name="home_appearance_2_lines">2 satır</string>
-    <string name="home_appearance_1_line">1 satır</string>
-    <string name="home_appearance_makes_unread_chats_stand_out_faster">Okunmamış sohbetlerin daha çok öne çıkmasını sağlar</string>
-    <string name="home_appearance_bold_unread_chat_names">Okunmamış sohbet adları kalın</string>
     <string name="home_appearance_selected">Seçildi</string>
-    <string name="home_appearance_sara_uploaded_the_new_rounded_icons">Sara: Yeni yuvarlak simgeleri yükledim</string>
-    <string name="home_appearance_draft_let_s_meet_at_5pm">Taslak: Saat 17\'de parkın yanında buluşalım</string>
-    <string name="home_appearance_unread_3">Okunmamış 3</string>
-    <string name="home_appearance_preset_live_preview">%1$s düzeni · canlı önizleme</string>
-    <string name="home_appearance_motion">Hareket</string>
-    <string name="home_appearance_nav_amp">Gezinme ve +</string>
-    <string name="home_appearance_order">Sıra</string>
-    <string name="home_appearance_rows">Satırlar</string>
-    <string name="home_appearance_type">Yazı</string>
-    <string name="home_appearance_colors">Renkler</string>
-    <string name="home_appearance_layout">Düzen</string>
     <string name="theme_picker_overlay_dimness">Karartma (%%%1$s)</string>
     <string name="theme_picker_default">Varsayılan</string>
     <string name="theme_picker_use_global">Geneli kullan</string>
@@ -392,21 +314,7 @@
     <string name="theme_picker_this_chat">Bu sohbet</string>
     <string name="theme_picker_chat_wallpaper">Sohbet duvar kağıdı</string>
     <string name="theme_picker_wallpaper_for">%1$s için duvar kağıdı</string>
-    <string name="theme_picker_import_ttf_otf">.ttf/.otf içe aktar</string>
-    <string name="theme_picker_replace_ttf">.ttf değiştir</string>
-    <string name="theme_picker_typography">Yazı tipi · %1$s</string>
-    <string name="theme_picker_accent_color">Vurgu rengi · %1$s</string>
-    <string name="theme_picker_accent_color_material_you_dynamic_active">Vurgu rengi · Material You dinamik (etkin)</string>
-    <string name="theme_picker_requires_android_12_or_newer">Android 12 veya üstü gerekir</string>
-    <string name="theme_picker_syncs_backgrounds_buttons_bubbles_amp_accents">Arka planları, düğmeleri, balonları ve vurguları telefon duvar kağıdıyla uyumlu hale getirir</string>
-    <string name="theme_picker_pitch">Zifiri</string>
-    <string name="theme_picker_slate">Arduvaz</string>
-    <string name="theme_picker_bronze">Bronz</string>
-    <string name="theme_picker_rose">Gül</string>
-    <string name="theme_picker_plum">Mürdüm</string>
-    <string name="theme_picker_indigo">Çivit</string>
     <string name="theme_picker_emerald">Zümrüt</string>
-    <string name="theme_picker_theme">Tema</string>
     <string name="git_hub_view_release">Sürümü görüntüle</string>
     <string name="git_hub_install_here">Burada yükle</string>
     <string name="git_hub_downloading_update">Güncelleme indiriliyor</string>
@@ -782,8 +690,6 @@
     <string name="chat_tap_to_play">%1$s · Oynatmak için dokunun</string>
     <string name="chat_opened">Açıldı%1$s</string>
     <string name="chat_view_once_opened">Tek seferlik açıldı</string>
-    <string name="chat_opened_on_phone">Telefonda açıldı</string>
-    <string name="chat_opened_saved">Açıldı · Kaydedildi</string>
     <string name="chat_photo_2">" · Fotoğraf"</string>
     <string name="chat_voice_message">" · Sesli mesaj"</string>
     <string name="chat_video">" · Video"</string>
@@ -829,7 +735,6 @@
     <string name="chat_hd_quality">HD kalite</string>
     <string name="chat_schedule_nmessage">Mesaj\nplanla</string>
     <string name="chat_record_voice_note">Sesli not kaydet</string>
-    <string name="chat_take_photo">Fotoğraf çek</string>
     <string name="chat_cancel_reply">Yanıtı iptal et</string>
     <string name="chat_attach">Ekle</string>
     <string name="chat_show_keyboard">Klavyeyi göster</string>
@@ -876,7 +781,6 @@
     <string name="home_pair_code">Eşleştirme kodu: %1$s</string>
     <string name="home_engine">Motor: %1$s</string>
     <string name="home_start_chat_with">+%1$s ile sohbet başlat</string>
-    <string name="home_scan_or_show_qr_code">QR kod tara veya göster</string>
     <string name="home_message_yourself">Kendine mesaj gönder</string>
     <string name="home_self_chat_title">%1$s (Sen)</string>
     <string name="home_verified_badge">Doğrulanmış</string>
@@ -892,21 +796,12 @@
     <string name="home_to_receive_and_save_view_once">Tek seferlik fotoğraf, video ve sesli notları almak ve kaydetmek için hesabınızı Android cihaz olarak yeniden bağlamanız gerekir.\n\n</string>
     <string name="home_turn_off_view_once_media">Tek Seferlik Medya kapatılsın mı?</string>
     <string name="home_enable_view_once_media">Tek Seferlik Medya açılsın mı?</string>
-    <string name="home_github_repository">GitHub deposu</string>
-    <string name="home_chat_with_users_share_ideas_and">Kullanıcılarla sohbet edin, fikir paylaşın ve sürüm haberlerini alın</string>
-    <string name="home_join_telegram_community">Telegram topluluğuna katıl</string>
     <string name="home_crash_log">Çökme günlüğü</string>
     <string name="home_save_or_share_app_and_runtime">Uygulama ve çalışma zamanı günlüklerini kaydedin veya paylaşın</string>
     <string name="home_view_once_mode_active_save_logs">Tek Seferlik modu etkin · Günlükleri kaydedin veya sürümü ayarlayın</string>
     <string name="home_crash_report_available_save_or_share">Çökme raporu mevcut: kaydedin veya geliştiricilerle paylaşın</string>
     <string name="home_share_thoughts_on_github">Düşüncelerinizi GitHub\'da paylaşın</string>
     <string name="home_give_feedback">Geri bildirim ver</string>
-    <string name="home_suggest_improvements_on_github">GitHub\'da iyileştirme önerin</string>
-    <string name="home_request_a_feature">Özellik iste</string>
-    <string name="home_open_a_pre_filled_bug_report">GitHub\'da önceden doldurulmuş bir hata raporu açın</string>
-    <string name="home_report_a_bug_issue">Hata bildir</string>
-    <string name="home_tester_channel_fetches_github_pre_releases">Test kanalı: GitHub ön sürümlerini herkese açık yayından önce alır.</string>
-    <string name="home_receive_pre_release_updates">Ön sürüm güncellemelerini al</string>
     <string name="home_check_for_updates">Güncellemeleri denetle</string>
     <string name="home_updates_amp_github_support">Güncellemeler ve GitHub desteği</string>
     <string name="home_installed_v">v%1$s yüklü</string>
@@ -929,52 +824,25 @@
     <string name="home_play_audio_effects_for_incoming_and_2">Gelen ve giden sohbet mesajları için ses efektleri çalar</string>
     <string name="home_notifications_amp_background_sync">Bildirimler ve arka plan senkronizasyonu</string>
     <string name="home_of_tabs_visible">%2$s sekmeden %1$s tanesi görünür</string>
-    <string name="home_turn_on_local_contact_names_fallback">Rehberi senkronize etmek için Yerel Kişi Adları\'nı açın</string>
-    <string name="home_re_scan_your_device_contacts_and">Cihaz kişilerini yeniden tarar ve sohbet adlarını günceller</string>
     <string name="home_refresh_phonebook_contacts">Rehber kişilerini yenile</string>
-    <string name="home_shows_the_saved_name_from_your">WhatsApp\'ın gönderdiği ad yerine telefon Kişiler\'inde kayıtlı adı gösterir.</string>
-    <string name="home_prefer_phonebook_contact_names">Rehberdeki kişi adlarını tercih et</string>
-    <string name="home_reads_your_phone_s_contacts_locally">WhatsApp yalnızca numara verdiğinde ad göstermek için telefon Kişiler\'ini yerel olarak okur (asla yüklenmez). Yalnızca sunucu adlarını kullanmak için istediğiniz zaman kapatın.</string>
-    <string name="home_local_contact_names_fallback">Yerel kişi adları</string>
-    <string name="home_12_hour_2_30_pm">12 saat (2:30 ÖS)</string>
-    <string name="home_24_hour_14_30">24 saat (14:30)</string>
-    <string name="home_long_pressing_a_chat_opens_a">Bir sohbete uzun basmak, doğrudan çoklu seçimi başlatmak yerine hızlı işlemlerle yüzen bir önizleme açar. Yalnızca yerel mesajları okur; okundu bilgisi veya çevrimiçi durumu göndermez.</string>
-    <string name="home_chat_preview_on_long_press">Uzun basınca sohbet önizlemesi</string>
     <string name="home_keep_specific_contacts_or_groups_out">Belirli kişileri veya grupları galerinin dışında tutun</string>
     <string name="home_all_media_is_already_hidden_from">Tüm medya zaten galeriden gizli</string>
     <string name="home_hide_contact_media_from_gallery">Kişi medyasını galeriden gizle</string>
     <string name="home_shows_newly_downloaded_media_in_your">Yeni indirilen medyayı cihazınızın galeri uygulamasında gösterir.</string>
-    <string name="home_turn_on_media_auto_download_to">Ayarlamak için Medya otomatik indirme\'yi açın</string>
     <string name="home_when_roaming">Dolaşımdayken</string>
     <string name="home_when_connected_on_wi_fi">Wi-Fi\'a bağlıyken</string>
     <string name="home_when_using_mobile_data">Mobil veri kullanırken</string>
-    <string name="home_automatically_downloads_incoming_photos_audio_videos">Gelen fotoğrafları, sesleri, videoları ve dosyaları aşağıdaki ağ kurallarına göre otomatik indirir.</string>
     <string name="home_storage_amp_media">Depolama ve medya</string>
-    <string name="home_create_transparent_webp_stickers">Şeffaf WebP çıkartmaları oluşturun</string>
-    <string name="home_private_folders_for_view_once_statuses">Tek seferlikler, durumlar ve aramalar için özel klasörler</string>
-    <string name="home_media_vault_amp_call_recordings">Medya kasası ve arama kayıtları</string>
-    <string name="home_recovered_deleted_messages_and_edit_timelines">Kurtarılan silinmiş mesajlar ve düzenleme geçmişi</string>
-    <string name="home_deleted_amp_edited_message_history">Silinmiş ve düzenlenmiş mesaj geçmişi</string>
-    <string name="home_saved_items">Kaydedilen öğeler</string>
     <string name="home_automatically_saves_dual_sided_call_audio">Aramanın iki tarafının sesini otomatik olarak medya kasanıza kaydeder.</string>
     <string name="home_auto_record_in_app_calls">Uygulama içi aramaları otomatik kaydet</string>
     <string name="home_flip">Çevir</string>
     <string name="home_swap">Yer değiştir</string>
     <string name="home_video_preview_tap_action">Video önizlemeye dokunma işlemi</string>
-    <string name="home_enables_whatsapp_s_official_silence_unknown">Wupp\'ın yerel filtresiyle birlikte WhatsApp\'ın resmi Bilinmeyen arayanları sessize al ayarını tüm hesabınızda açar. Kayıtsız numaralar asla çalmaz veya açılır pencere göstermez, reddedilmez ve ulaşılamaz olarak görünmez; kayıtlı kişiler normal şekilde çalar.</string>
-    <string name="home_quietly_silence_unsaved_numbers_without_declining">Kayıtsız numaraları reddetmeden sessizce susturur; kayıtlı kişiler normal şekilde çalar</string>
-    <string name="home_silences_wupp_s_incoming_ringtone_and">Bu telefonda resmi WhatsApp yüklüyse Wupp\'ın gelen arama zil sesini ve açılır penceresini susturur.</string>
-    <string name="home_let_official_whatsapp_ring_instead">Bunun yerine resmi WhatsApp çalsın</string>
     <string name="home_in_app_calling_setup_amp_mode">Uygulama içi arama kurulumu ve modu</string>
     <string name="home_active_backend">Etkin altyapı: %1$s</string>
     <string name="home_paused_while_offline_mode_is_enabled">Çevrimdışı mod açıkken duraklatıldı</string>
     <string name="home_official_app">Resmi uygulama</string>
     <string name="home_native_voip">Yerel VoIP</string>
-    <string name="home_hides_contact_and_participant_profile_photos">Sohbet başlığında ve grup mesaj balonlarında kişi ve katılımcı profil fotoğraflarını gizler.</string>
-    <string name="home_hide_profile_pictures_dps_in_chats">Sohbetlerde profil fotoğraflarını gizle</string>
-    <string name="home_replaces_contact_group_and_sender_names">Açık sohbet ekranlarında kişi, grup ve gönderen adlarını nötr etiketlerle değiştirir.</string>
-    <string name="home_hide_contact_names_in_chats">Sohbetlerde kişi adlarını gizle</string>
-    <string name="home_turns_on_both_contact_name_masking">Sohbetlerde hem ad gizlemeyi hem de profil fotoğrafı gizlemeyi açar.</string>
     <string name="home_prevents_ephemeral_timers_from_expiring_messages">Süreli mesajları sayaç bittikten sonra da saklar. Kapatırsanız, mesaj geçmişinde tutulanlar dahil zamanında kaybolurlar.</string>
     <string name="home_disappearing_message_immunity">Süreli mesaj bağışıklığı</string>
     <string name="home_receives_opens_and_saves_view_once">Tek seferlik fotoğraf, video ve sesli notları alır, açar ve kaydeder. Açıp kapatmak hesabınızı yeniden bağlamayı gerektirir.</string>
@@ -985,10 +853,6 @@
     <string name="home_hide_typing_amp_recording">Yazıyor ve kaydediyor\'u gizle</string>
     <string name="home_play_voice_notes_and_audio_messages">Sesli notları ve ses mesajlarını dinlendi olarak işaretlemeden oynatın.</string>
     <string name="home_hide_played_receipts">Dinlendi bilgisini gizle</string>
-    <string name="home_keep_received_messages_unread_when_opening">Bir sohbeti açtığınızda gelen mesajları okunmamış tutar ve yanıt verdiğinizde mavi tikleri otomatik gönderir.</string>
-    <string name="home_blue_ticks_after_reply">Yanıttan sonra mavi tik</string>
-    <string name="home_read_incoming_messages_privately_without_sending">Gelen mesajları gönderene mavi tik göndermeden gizlice okuyun.</string>
-    <string name="home_hide_read_receipts">Okundu bilgisini gizle</string>
     <string name="home_asks_for_confirmation_before_sending_messages">Hayalet Mod açıkken mesaj, medya veya tepki göndermeden önce onay ister.</string>
     <string name="home_outbound_activity_confirmation">Giden etkinlik onayı</string>
     <string name="home_keeps_your_online_status_typing_indicator">Mesaj gönderseniz bile çevrimiçi durumunuzu, yazıyor göstergenizi ve son görülmenizi gizli tutar. Wupp arka planda pasif kaldığı için resmi WhatsApp uygulamanız çevrimdışıysa gönderenler tek tik görebilir.</string>
@@ -997,13 +861,9 @@
     <string name="home_offline_mode_pause_sync">Çevrimdışı mod (senkronizasyonu duraklat)</string>
     <string name="home_privacy_stealth_amp_security">Gizlilik, Gizli Mod ve Güvenlik</string>
     <string name="home_switch_or_add_whatsapp_account">WhatsApp hesabı değiştir veya ekle</string>
-    <string name="home_accounts">%1$s hesap</string>
-    <string name="home_1_account_tap_to_add">1 hesap · Eklemek için dokunun</string>
     <string name="home_no_settings_match">\"%1$s\" ile eşleşen ayar yok</string>
-    <string name="home_my_qr_code_amp_scan">QR kodum ve tarama</string>
     <string name="home_sticker_studio">Çıkartma stüdyosu (%1$s)</string>
     <string name="home_message_history">Mesaj geçmişi (%1$s)</string>
-    <string name="home_back_to_all_settings">Tüm ayarlara dön</string>
     <string name="home_contacts_permission_not_granted_showing_server">Kişiler izni verilmedi: yalnızca sunucu adları ve numaraları gösteriliyor</string>
     <string name="home_unread_mention">Okunmamış bahsetme</string>
     <string name="home_announcements">Duyurular</string>
@@ -1026,21 +886,14 @@
     <string name="home_your_chats_will_appear_here">Sohbetleriniz burada görünecek</string>
     <string name="home_syncing_your_conversations">Sohbetleriniz senkronize ediliyor…</string>
     <string name="home_message_matches">Mesaj eşleşmeleri (%1$s)</string>
-    <string name="home_more_filters">Daha fazla filtre</string>
     <string name="home_d_elapsed_d_h_before_meta">%1$s gün geçti · Meta bağlı cihazların bağlantısını kesmeden önce %2$s gün (%3$s sa) kaldı. Ana cihazda resmi WhatsApp\'ı açın.</string>
     <string name="home_no_recent_calls_yet_tap_any">Henüz son arama yok. Arama başlatmak için aşağıdan bir kişiye dokunun.</string>
     <string name="home_no_matching_call_history">Eşleşen arama geçmişi yok</string>
-    <string name="home_recent_favorites">Son favoriler</string>
     <string name="home_setup">Kurulum</string>
     <string name="home_delete_chats">%1$s sohbet silinsin mi?</string>
     <string name="home_delete_this_chat">Bu sohbet silinsin mi?</string>
     <string name="home_offline_mode">Çevrimdışı mod</string>
-    <string name="home_edit_profile">Profili düzenle</string>
-    <string name="home_new_call">Yeni arama</string>
     <string name="home_new_chat">Yeni sohbet</string>
-    <string name="home_theme">Tema · %1$s</string>
-    <string name="home_home_appearance">Ana sayfa görünümü · %1$s</string>
-    <string name="home_menu">Menü</string>
     <string name="home_more_actions">Diğer işlemler</string>
     <string name="home_delete_locally">Yerel olarak sil</string>
     <string name="home_archive">Arşivle</string>
@@ -1129,13 +982,10 @@
     <string name="main_view_model_channel_muted">Kanal sessize alındı</string>
     <string name="main_view_model_chats_deleted_on_whatsapp">WhatsApp\'ta %1$s sohbet silindi</string>
     <string name="main_view_model_chat_deleted_on_whatsapp">Sohbet WhatsApp\'ta silindi</string>
-    <string name="main_view_model_you_can_only_pin_up_to">En fazla %1$s sohbet sabitleyebilirsiniz</string>
     <string name="main_view_model_whatsapp_chat_with_n_n">%1$s ile WhatsApp sohbeti\n\n</string>
     <string name="main_view_model_sticker_deleted_from_my_stickers">Çıkartma Çıkartmalarım\'dan silindi</string>
     <string name="main_view_model_failed_to_save_sticker">Çıkartma kaydedilemedi: %1$s</string>
     <string name="main_view_model_saved_sticker_to_my_stickers">Çıkartma Çıkartmalarım\'a kaydedildi</string>
-    <string name="main_view_model_unsupported_font_file_use_ttf_or">Desteklenmeyen yazı tipi dosyası (.ttf veya .otf kullanın)</string>
-    <string name="main_view_model_custom_font_applied">Özel yazı tipi uygulandı</string>
     <string name="main_view_model_turned_off_in_wupp_whatsapp_account">Wupp\'ta kapatıldı (WhatsApp hesap senkronizasyonu başarısız)</string>
     <string name="main_view_model_silencing_unknown_callers_in_wupp_whatsapp">Bilinmeyen arayanlar Wupp\'ta susturuluyor (WhatsApp hesap senkronizasyonu bekleniyor)</string>
     <string name="main_view_model_silence_unknown_callers_turned_off">Bilinmeyen arayanları sessize alma kapatıldı</string>
@@ -1316,7 +1166,6 @@
     <string name="settings_category_appearance_label">Görünüm</string>
     <string name="settings_category_appearance_subtitle">Temalar, duvar kağıdı, gezinme çubuğu</string>
     <string name="settings_category_alerts_subtitle">Bildirimler, önizlemeler, titreşim</string>
-    <string name="settings_category_updates_label">Yardım ve güncellemeler</string>
     <string name="settings_category_updates_subtitle">Uygulama güncellemeleri, geri bildirim, tanılama</string>
     <string name="sticker_studio_source_text_label">Metin ve emoji</string>
     <string name="sticker_cut_shape_square_label">Tam</string>
@@ -1337,7 +1186,6 @@
     <string name="full_screen_media_viewer_audio_message">Ses mesajı</string>
     <string name="profile_photo_lightbox_channel_icon">Kanal simgesi</string>
     <string name="profile_photo_lightbox_group_icon">Grup simgesi</string>
-    <string name="chat_opened_saved_in_gallery">Açıldı · Galeriye kaydedildi</string>
     <string name="chat_member">Üye</string>
     <string name="home_view_contact">Kişiyi görüntüle</string>
     <string name="home_channel_info">Kanal bilgisi</string>
@@ -1449,17 +1297,12 @@
     <string name="home_delete_chat_local_many">Bu sohbetlerdeki mesajlar yalnızca Wupp\'ın yerel önbelleğinden kaldırılacak.</string>
     <string name="home_one_chat_hidden">1 sohbet gizli</string>
     <string name="home_chats_hidden">%1$s sohbet gizli</string>
-    <string name="home_follow_device_clock">Cihazı izle (%1$s)</string>
-    <string name="link_device_account_switch">%1$s · Değiştir (%2$s)</string>
     <!-- END generated: new -->
     <!-- BEGIN generated: trmiss -->
     <string name="chat_sticker_panel_title">Çıkartmalar</string>
-    <string name="chat_sticker_empty_title">Henüz çıkartma yok</string>
-    <string name="chat_sticker_empty_desc">WhatsApp sohbetlerinde alınan veya gönderilen çıkartmalar burada otomatik olarak görünür.</string>
     <string name="chat_sticker_favorites_title">Favoriler</string>
     <string name="chat_sticker_recent_title">Son kullanılanlar</string>
     <string name="chat_sticker_create_title">Çıkartma oluştur</string>
-    <string name="chat_sticker_empty_favorites">Henüz favori çıkartma yok.\nFavorilere eklemek için bir çıkartmaya uzun basın.</string>
     <string name="chat_sticker_add_favorite">Favorilere ekle</string>
     <string name="chat_sticker_remove_favorite">Favorilerden çıkar</string>
     <string name="chat_sticker_send">Gönder</string>
@@ -1561,21 +1404,9 @@
     <string name="ui_git_hub_if_google_play_protect_shows">Google Play Protect Wupp için uyarı gösterirse \"Uygulamayı tara\" seçeneğine ya da \"Diğer ayrıntılar\" ve ardından \"Yine de yükleyin\" seçeneğine dokunun. GitHub\'dan yüklenen uygulamalar için bu normaldir.</string>
     <string name="ui_git_hub_download_to_device">Cihaza indir</string>
     <string name="ui_git_hub_open_the_web">Web\'i aç</string>
-    <string name="ui_home_appearance_home_appearance">Ana sayfa görünümü</string>
     <string name="ui_home_appearance_search">Ara</string>
-    <string name="ui_home_appearance_new_chat">Yeni sohbet</string>
-    <string name="ui_home_appearance_choose_a_home_layout">Bir ana sayfa düzeni seçin</string>
-    <string name="ui_home_appearance_accent_tint">Vurgu tonu</string>
-    <string name="ui_home_appearance_unread_badge">Okunmamış rozeti</string>
-    <string name="ui_home_appearance_surface_tone">Yüzey tonu</string>
     <string name="ui_home_appearance_chat_title_size">Sohbet başlığı boyutu</string>
     <string name="ui_home_appearance_message_preview_size">Mesaj önizleme boyutu</string>
-    <string name="ui_home_appearance_row_spacing">Satır aralığı</string>
-    <string name="ui_home_appearance_avatar_size">Profil fotoğrafı boyutu</string>
-    <string name="ui_home_appearance_preview_lines">Önizleme satırları</string>
-    <string name="ui_home_appearance_section_order">Bölüm sırası</string>
-    <string name="ui_home_appearance_navigation_bar">Gezinme çubuğu</string>
-    <string name="ui_home_appearance_new_chat_button">Yeni sohbet düğmesi</string>
     <string name="ui_in_app_contact_picker_search_name_or_number">Ad veya numara ara…</string>
     <string name="ui_in_app_contact_picker_tap_to_include_phonebook_contacts">Rehberdeki kişileri dahil etmek için dokunun</string>
     <string name="ui_location_message_helper_maps">Haritalar</string>
@@ -1641,15 +1472,6 @@
     <string name="ui_scheduled_messages_no_scheduled_messages">Planlanan mesaj yok</string>
     <string name="ui_scheduled_messages_compose_a_message_and_set">Bir mesaj yazın ve istediğiniz tarihte ya da düzenli aralıklarla otomatik gönderilmesini ayarlayın.</string>
     <string name="ui_scheduled_messages_schedule_a_message">Mesaj planla</string>
-    <string name="ui_settings_backup_export_import_settings">Ayarları dışa / içe aktar</string>
-    <string name="ui_settings_backup_save_your_current_settings_as">Mevcut ayarlarınızı bir JSON dosyası olarak kaydedin veya bir dosyadan ayar yükleyin.</string>
-    <string name="ui_settings_backup_save_file">Dosyayı kaydet</string>
-    <string name="ui_settings_backup_copy_json">JSON\'u kopyala</string>
-    <string name="ui_settings_backup_choose_json_file">JSON dosyası seç</string>
-    <string name="ui_settings_backup_or_paste_settings_json">Ya da ayar JSON\'unu yapıştırın</string>
-    <string name="ui_settings_backup_import_pasted_json">Yapıştırılan JSON\'u içe aktar</string>
-    <string name="ui_settings_backup_replace_your_settings">Ayarlarınız değiştirilsin mi?</string>
-    <string name="ui_settings_backup_replace">Değiştir</string>
     <string name="ui_sticker_studio_sticker_studio">Çıkartma stüdyosu</string>
     <string name="ui_sticker_studio_make_transparent_stickers_right_on">Şeffaf çıkartmaları doğrudan telefonunuzda yapın</string>
     <string name="ui_sticker_studio_tap_to_choose_photo">Fotoğraf seçmek için dokunun</string>
@@ -1668,12 +1490,10 @@
     <string name="ui_telegram_community_not_now">Şimdi değil</string>
     <string name="ui_theme_picker_material_you_dynamic_colors">Material You dinamik renkleri</string>
     <string name="ui_theme_picker_pure_black_oled_mode">Saf siyah OLED modu</string>
-    <string name="ui_theme_picker_true_000000_black_surfaces_chrome">Gerçek #000000 siyah yüzeyler ve çubuklar</string>
     <string name="ui_theme_picker_outgoing_bubble_tint">Giden balon rengi</string>
     <string name="ui_theme_picker_bubble_corner_roundness">Balon köşe yuvarlaklığı</string>
     <string name="ui_theme_picker_bubble_tails">Balon kuyrukları</string>
     <string name="ui_theme_picker_point_the_last_bubble_in">Bir dizideki son balonu göndereninin tarafına doğru yönlendir</string>
-    <string name="ui_theme_picker_themes_oled_fonts">Temalar, OLED ve yazı tipleri</string>
     <string name="ui_theme_picker_from_gallery">Galeriden</string>
     <string name="ui_theme_picker_presets">Hazır ayarlar</string>
     <string name="ui_theme_picker_show_doodle_overlay">Desen katmanını göster</string>
@@ -1698,11 +1518,6 @@
     <string name="ui_whats_app_settings_storage_cache">Depolama ve önbellek</string>
     <string name="ui_whats_app_settings_clearing_temp_cache_frees_temporary">Geçici önbelleği temizlemek, mesajlarınıza veya kayıtlı kasanıza dokunmadan geçici PDF önizlemelerini ve paylaşılan medya kopyalarını siler.</string>
     <string name="ui_whats_app_settings_clear_temp_cache">Geçici önbelleği temizle</string>
-    <string name="ui_whats_app_settings_linked_companion_settings_scope">Bağlı cihazın ayar kapsamı</string>
-    <string name="ui_whats_app_settings_managed_directly_inside_wupp">Doğrudan Wupp içinde yönetilenler:</string>
-    <string name="ui_whats_app_settings_account_privacy_last_seen_online">• Hesap gizliliği (son görülme, çevrimiçi, fotoğraf, gruplar, bilinmeyen arayanları sessize alma, varsayılan süre)\n• Engellenen kişiler ve profil adı / Hakkımda\n• Hayalet Mod, Silme Koruması, Tek Seferlik ve medya otomatik indirme\n• Enter ile gönderme, sohbet yazı boyutu, duvar kağıdı, uygulama kilidi, bildirimler ve depolama önbelleği</string>
-    <string name="ui_whats_app_settings_requires_official_whatsapp_primary_dev">Resmi WhatsApp gerektirenler (ana cihaz kilidi):</string>
-    <string name="ui_whats_app_settings_two_step_verification_pin_passkeys">• İki adımlı doğrulama PIN\'i ve geçiş anahtarları\n• Telefon numarası değiştirme / hesap silme\n• Google Drive bulut yedekleri ve yerel sesli/görüntülü aramalar</string>
     <string name="ui_whats_app_settings_got_it">Anladım</string>
     <string name="ui_chat_1_selected">1 seçildi</string>
     <string name="ui_chat_quick_controls_privacy">Hızlı kontroller ve gizlilik</string>
@@ -1760,12 +1575,8 @@
     <string name="ui_first_install_setup_denied_a_prompt_by_mistake">Bir izni yanlışlıkla mı reddettiniz? Uygulama ayarlarını açın</string>
     <string name="ui_home_select_all">Tümünü seç</string>
     <string name="ui_home_linked_devices">Bağlı cihazlar</string>
-    <string name="ui_home_switch_account">Hesap değiştir</string>
     <string name="ui_home_starred_messages">Yıldızlı mesajlar</string>
-    <string name="ui_home_check_for_updates">Güncellemeleri denetle</string>
-    <string name="ui_home_report_bug_feedback">Hata bildir / Geri bildirim</string>
     <string name="ui_home_message_history">Mesaj geçmişi</string>
-    <string name="ui_home_media_vault">Medya kasası</string>
     <string name="ui_home_sticker_studio">Çıkartma stüdyosu</string>
     <string name="ui_home_crash_log_captured">Çökme günlüğü kaydedildi</string>
     <string name="ui_home_wupp_saved_a_crash_report">Wupp önceki oturumunuzdan bir çökme raporu kaydetti; kaydedebilir veya geliştiricilerle paylaşabilirsiniz.</string>
@@ -1782,13 +1593,8 @@
     <string name="ui_home_new_community">Yeni topluluk</string>
     <string name="ui_home_stay_connected_with_a_community">Bir toplulukla bağlantıda kalın</string>
     <string name="ui_home_communities_bring_members_together_in">Topluluklar üyeleri konu bazlı gruplarda bir araya getirir ve yönetici duyurularını almayı kolaylaştırır.</string>
-    <string name="ui_home_search_settings">Ayarlarda ara</string>
     <string name="ui_home_clear_search">Aramayı temizle</string>
     <string name="ui_home_anti_call_protection">Arama engelleme koruması</string>
-    <string name="ui_home_time_format">Saat biçimi</string>
-    <string name="ui_home_customize_navigation_bar">Gezinme çubuğunu özelleştir</string>
-    <string name="ui_home_choose_which_tabs_appear_on">Alt gezinme çubuğunda hangi sekmelerin görüneceğini seçin. En az bir sekme görünür kalmalıdır.</string>
-    <string name="ui_home_restore_default">Varsayılana dön</string>
     <string name="ui_home_hide_constant_banner">Sabit bildirimi gizle</string>
     <string name="ui_home_android_requires_a_background_service">Android, 7/24 WhatsApp senkronizasyonu için bir arka plan hizmeti gerektirir ve uygulamaların bu durum bildirimini otomatik olarak susturmasına izin vermez.</string>
     <string name="ui_home_on_the_next_screen_1">Sonraki ekranda (1 dokunuş):</string>
@@ -1823,9 +1629,7 @@
     <string name="chat_preview_deleted_message">Silinen mesaj</string>
     <string name="chat_preview_waiting_message">Bu mesaj bekleniyor</string>
     <string name="settings_read_popup_title">Okundu Bildirimi</string>
-    <string name="settings_read_popup_subtitle">Biri mesajınızı okuduğunda bir bildirim gösterir</string>
     <string name="settings_read_popup_position_title">Bildirim Konumu</string>
-    <string name="settings_read_popup_position_subtitle">Okundu bildiriminin sohbette göründüğü yer</string>
     <string name="settings_read_popup_scope_both">Sohbetler ve gruplar</string>
     <string name="settings_read_popup_scope_chats">Yalnızca sohbetler</string>
     <string name="settings_read_popup_scope_groups">Yalnızca gruplar</string>
@@ -1876,7 +1680,6 @@
     <string name="call_log_no_missed">Cevapsız arama yok</string>
     <string name="call_log_call_back">Geri ara</string>
     <string name="links_settings_title">WhatsApp bağlantılarını Wupp\'ta aç</string>
-    <string name="links_settings_subtitle">Dokunun, ardından Varsayılan olarak aç altında WhatsApp bağlantılarını açın</string>
     <string name="links_opened_in_whatsapp">Wupp bu tür bağlantıları henüz açamıyor, bu yüzden WhatsApp\'ta açıldı</string>
     <string name="links_cannot_open">Bu bağlantıyı açacak uygulama yok</string>
     <plurals name="invite_link_followers">
@@ -1887,8 +1690,6 @@
         <item quantity="one">%1$s üye</item>
         <item quantity="other">%1$s üye</item>
     </plurals>
-    <string name="links_settings_off">Kapalı. Bu bağlantılar hâlâ WhatsApp\'ta açılıyor. Dokun, Bağlantı ekle\'yi aç ve hepsini seç</string>
-    <string name="links_settings_partial">%2$d bağlantı türünün %1$d tanesi için açık. Kalanları eklemek için dokun</string>
     <string name="links_settings_on">Açık. WhatsApp bağlantıları Wupp\'ta açılır</string>
     <string name="invite_link_channel">Kanal</string>
     <string name="invite_link_group">Grup</string>
@@ -1918,11 +1719,6 @@
     <string name="ghost_profile_ghost">Hayalet</string>
     <string name="ghost_profile_switched_visible">Görünür profil açık</string>
     <string name="ghost_profile_switched_ghost">Hayalet profil açık</string>
-    <string name="hide_read_receipts_still_see_others">WhatsApp gizlilik ayarlarında okundu bilgisi açık olduğu sürece, başkaları mesajlarınızı okuyunca mavi tikleri görmeye devam edersiniz. Wupp yalnızca sizinkileri göndermeyi durdurur.</string>
-    <string name="settings_confirm_sticker_title">Çıkartmaları onayla</string>
-    <string name="settings_confirm_sticker_subtitle">Dokunulan çıkartmayı göndermeden önce önizleme göster ve sor.</string>
-    <string name="settings_status_auto_advance_title">Durumları otomatik geç</string>
-    <string name="settings_status_auto_advance_subtitle">Sonraki duruma kendiliğinden geç. Kapatırsanız her durum siz dokunana kadar kalır.</string>
     <string name="settings_notify_group_bundle_title">Bildirimleri grupla</string>
     <string name="settings_notify_group_bundle_subtitle">Sohbet bildirimlerini WhatsApp gibi tek bir yığında topla.</string>
     <string name="local_pin_added">Yalnızca Wupp\'ta sabitlendi. WhatsApp en fazla %1$d sabit sohbeti eşitler.</string>
@@ -2050,7 +1846,6 @@
     <string name="chat_lists_save">Kaydet</string>
     <string name="chat_lists_delete_confirm_title">“%1$s” silinsin mi?</string>
     <string name="chat_lists_delete_confirm_body">Yalnızca liste silinir. Sohbetleriniz olduğu gibi kalır.</string>
-    <string name="chat_lists_new_chip">Yeni liste</string>
     <string name="chat_lists_limit_reached">En fazla %1$d liste oluşturabilirsiniz</string>
     <string name="history_clear_on_close_title">Wupp kapanınca geçmişi temizle</string>
     <string name="history_clear_on_close_desc">Silinen, düzenlenen ve saklanan süreli mesajlar Wupp’u kapatıp yeniden açana kadar görünür. Sonra temizlenir.</string>
@@ -2100,10 +1895,6 @@
     <string name="username_search">Ara</string>
     <string name="settings_sticker_size_title">Çıkartma boyutu</string>
     <string name="settings_sticker_size_value">%%%1$d</string>
-    <string name="settings_composer_swap_camera_title">Kamera solda</string>
-    <string name="settings_composer_swap_camera_subtitle">Mesaj çubuğundaki kamera ve ekle (+) düğmelerinin yerini değiştirir.</string>
-    <string name="settings_composer_attach_inside_title">Ekle düğmesi mesaj kutusunda</string>
-    <string name="settings_composer_attach_inside_subtitle">Ekle (+) düğmesini mesaj kutusunun içine, çıkartma düğmesinin yanına taşır.</string>
     <string name="home_open_locked_chats">Kilitli sohbetleri aç</string>
     <string name="chat_select_text">Metni seç</string>
     <string name="chat_select_text_hint">Kelimeleri seçmek için basılı tutun, sonra kopyalayın veya paylaşın.</string>
@@ -2120,24 +1911,10 @@
     <string name="storage_delete_downloaded_media_confirm">Sil</string>
     <string name="storage_downloaded_media_deleted">%1$s boşaltıldı</string>
     <string name="storage_no_downloaded_media">Bu sohbette indirilen medya yok</string>
-    <string name="emoji_style_title">Emoji stili</string>
-    <string name="emoji_style_system">Telefon varsayılanı</string>
-    <string name="emoji_style_custom">Kendi yazı tipin</string>
-    <string name="emoji_style_noto_credit">Google · SIL Open Font License 1.1</string>
-    <string name="emoji_style_openmoji_credit">OpenMoji, açık kaynak emoji projesi · CC BY-SA 4.0</string>
-    <string name="emoji_style_custom_hint">Sahip olduğun bir emoji .ttf dosyasını içe aktar</string>
-    <string name="emoji_style_download_size">İndirmek için dokun (%1$s)</string>
-    <string name="emoji_style_downloading">İndiriliyor…</string>
-    <string name="emoji_style_download_failed">İndirme başarısız. Bağlantını kontrol edip tekrar dene.</string>
-    <string name="emoji_style_import_failed">Bu dosya Wupp’un kullanabileceği bir yazı tipi değil.</string>
-    <string name="emoji_style_import_other">Başka bir yazı tipi içe aktar</string>
-    <string name="emoji_style_remove">Yazı tipini kaldır</string>
-    <string name="emoji_style_note">Bu telefondaki mesajlarda ve sohbet listesinde emojileri değiştirir. Yazı tipleri WhatsApp’tan değil, yapımcılarından gelir. Diğer kişiler kendi emojilerini görmeye devam eder.</string>
     <string name="chat_quality_original_short">Orijinal</string>
     <string name="chat_quality_standard_short">Standart</string>
     <string name="chat_silent_everyone">Sessiz \@everyone</string>
     <string name="quick_schedule_title">Mesaj planla</string>
-    <string name="quick_schedule_today">Bugün</string>
     <string name="quick_schedule_send_today">Bugün %1$s saatinde gönder</string>
     <string name="quick_schedule_send_on">%1$s %2$s saatinde gönder</string>
     <string name="quick_schedule_pick_future">Şu andan sonraki bir saat seçin</string>
@@ -2148,8 +1925,6 @@
     <string name="message_info_delivered_to">İletilenler</string>
     <string name="interactive_message_label">İşletme mesajı</string>
     <string name="interactive_view_options">Seçenekleri gör</string>
-    <string name="interactive_reply_on_phone">Bu düğmeyle telefonunuzdan yanıt verin</string>
-    <string name="interactive_button_on_phone">Bu düğme yalnızca telefonunuzda çalışır</string>
     <string name="interactive_open_on_phone_note">Tamamını görmek için bu mesajı telefonunuzda açın</string>
     <string name="interactive_pick_on_phone">Telefonunuzdan bir seçenek seçin</string>
     <string name="interactive_code_copied">Kod kopyalandı</string>

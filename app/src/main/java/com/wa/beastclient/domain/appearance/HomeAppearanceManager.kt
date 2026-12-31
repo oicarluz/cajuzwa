@@ -538,15 +538,6 @@ object HomeAppearanceManager {
         return recognized.size
     }
 
-    fun applyLayoutPreset(preset: HomeLayoutPreset) {
-        val defaults = presetDefaultsFor(preset)
-        update { cur -> defaults.copy(hiddenNavTabs = cur.hiddenNavTabs, navTabOrder = cur.navTabOrder) }
-    }
-
-    fun resetCurrentLayout() {
-        applyLayoutPreset(_config.value.layoutPreset)
-    }
-
     fun isReducedMotionEffective(context: Context, cfg: HomeAppearanceConfig = _config.value): Boolean {
         if (cfg.reducedMotion) return true
         val animScale = runCatching {

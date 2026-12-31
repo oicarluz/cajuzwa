@@ -1,5 +1,4 @@
 <resources>
-    <string name="carluz_finance_company">Azienda</string>
     <string name="carluz_finance_statement">Estratto</string>
     <string name="carluz_finance_banks">Banche</string>
     <string name="carluz_finance_cards">Carte di credito</string>
@@ -18,14 +17,7 @@
     <string name="carluz_finance_due">Giorno di scadenza (1–31)</string>
     <string name="carluz_finance_target">Conto o carta</string>
     <string name="carluz_finance_unassigned">Senza conto</string>
-    <string name="carluz_finance_no_banks">Aggiungi la prima banca con +.</string>
-    <string name="carluz_finance_no_cards">Aggiungi una banca e una carta.</string>
-    <string name="carluz_finance_card_limit_value">Limite: %1$s</string>
     <string name="carluz_finance_card_days">Chiusura %1$d · Scadenza %2$d</string>
-    <string name="carluz_finance_invoice_purchases">Acquisti registrati: %1$s</string>
-    <string name="carluz_finance_invoice_dates">Chiusura %1$s · Scadenza %2$s</string>
     <string name="carluz_finance_month_net">Movimenti netti del mese</string>
-    <string name="carluz_finance_couple_private">Il portafoglio Coppia è privato di questo account Google.</string>
-    <string name="carluz_finance_conflict">Modifiche in conflitto. Alcuni dati sono nascosti.</string>
     <string name="carluz_finance_save_error">Impossibile salvare. Controlla i dati o riprova.</string>
 </resources>

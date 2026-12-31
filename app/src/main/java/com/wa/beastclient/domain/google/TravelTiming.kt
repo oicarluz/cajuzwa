@@ -87,25 +87,6 @@ internal fun plannedReturn(trip: DriveTrip, order: DriveStopOrder, keys: Set<Dri
     order.editable && (order.versions.isNotEmpty() ||
         travelReturnLegs(trip, order).orEmpty().any { it.key in keys })
 
-internal class ReturnStopsInUseException : IllegalStateException()
-
-/** A changed route must not hide an existing flight or strand a hotel/activity at a removed stop. */
-internal fun validateReturnStopChange(trip: DriveTrip, outbound: DriveStopOrder, previous: List<DriveStop>,
-    next: List<DriveStop>, timings: List<DriveLegTiming>, transportKeys: Set<DriveLegKey>, agenda: List<DriveAgendaItem>) {
-    fun order(stops: List<DriveStop>) = DriveStopOrder(listOf(DriveStopVersion("", stops, false)), false)
-    val old = travelReturnLegs(trip, order(previous)) ?: throw DriveTripStaleException()
-    val future = travelReturnLegs(trip, order(next)) ?: throw DriveTripStaleException()
-    val removed = old.map { it.key }.toSet() - future.map { it.key }.toSet()
-    val removedStops = previous.map { it.id }.toSet() - next.map { it.id }.toSet()
-    if (timings.any { it.key in removed } || transportKeys.any { it in removed } || agenda.any { it.stopId in removedStops })
-        throw ReturnStopsInUseException()
-    val route = travelRouteWithReturn(trip, outbound, order(next)) ?: throw DriveTripStaleException()
-    val oldRoute = travelRouteWithReturn(trip, outbound, order(previous)) ?: throw DriveTripStaleException()
-    val existing = travelScheduleConflicts(agenda, timings, oldRoute).map { setOf(it.first.id, it.second.id) }.toSet()
-    travelScheduleConflicts(agenda, timings, route).firstOrNull { setOf(it.first.id, it.second.id) !in existing }
-        ?.let { throw TravelScheduleConflictException(it) }
-}
-
 internal data class DriveTimingVersion(val opId: String, val legs: List<DriveLegTiming>, val pending: Boolean)
 internal data class DriveTimingOrder(val versions: List<DriveTimingVersion>, val incomplete: Boolean) {
     val editable get() = !incomplete && versions.size <= 1

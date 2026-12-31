@@ -83,8 +83,6 @@
     <string name="chat_tap_to_play">%1$s · Toque para reproduzir</string>
     <string name="chat_opened">Aberta%1$s</string>
     <string name="chat_view_once_opened">Visualização única aberta</string>
-    <string name="chat_opened_on_phone">Aberta no celular</string>
-    <string name="chat_opened_saved">Aberta · Salva</string>
     <string name="chat_photo_2">" · Foto"</string>
     <string name="chat_voice_message">" · Mensagem de voz"</string>
     <string name="chat_video">" · Vídeo"</string>
@@ -136,7 +134,6 @@
     <string name="call_pip_tap_action_swap_layout_subtitle">Alternar entre a tela principal e a janela de prévia pessoal, como no WhatsApp</string>
     <string name="call_pip_tap_action_flip_camera_title">Inverter câmera</string>
     <string name="call_pip_tap_action_flip_camera_subtitle">Alternar entre câmeras frontal e traseira ao tocar na prévia</string>
-    <string name="chat_opened_saved_in_gallery">Aberta · Salva na galeria</string>
     <string name="chat_member">Membro</string>
     <string name="scheduled_message_models_not_set">Não definido</string>
     <string name="scheduled_message_models_every_week">Toda semana</string>

@@ -290,12 +290,9 @@ import com.wa.beastclient.domain.appearance.moveNavTab
 import com.wa.beastclient.ui.components.NavBarEditorDialog
 import com.wa.beastclient.ui.components.setNavTabVisible
 import com.wa.beastclient.domain.appearance.HomeBadgeStyle
-import com.wa.beastclient.domain.appearance.HomeLayoutPreset
-import com.wa.beastclient.domain.appearance.HomeNavStyle
 import com.wa.beastclient.domain.appearance.HomeRowDensity
 import com.wa.beastclient.domain.appearance.HomeSectionKind
 import com.wa.beastclient.domain.appearance.HomeSurfaceTone
-import com.wa.beastclient.ui.components.WuppBrandMark
 import com.wa.beastclient.ui.components.HomeListTextControls
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -1633,19 +1630,11 @@ fun HomeScreen(
                                     onSelectTab(0)
                                 }
                             }
-                            if (homeAppearance.layoutPreset == HomeLayoutPreset.CLASSIC) {
-                                WuppBrandMark(accent = homeAccent, size = 26.dp)
-                            }
                             Text(
                                 text = titleText,
                                 color = colors.textPrimary,
                                 fontSize = if (titleTab == 0) 30.sp else 28.sp,
                                 fontWeight = FontWeight.Normal,
-                                fontFamily = if (homeAppearance.layoutPreset == HomeLayoutPreset.EDITORIAL) {
-                                    androidx.compose.ui.text.font.FontFamily.Serif
-                                } else {
-                                    null
-                                },
                                 letterSpacing = tightLetterSpacing(titleText, (-0.5).sp),
                                 modifier = Modifier.weight(1f, fill = false),
                                 maxLines = 1,
@@ -1747,9 +1736,9 @@ fun HomeScreen(
                 unreadChatsCount = unreadChatsCount,
                 onSelectTab = onSelectTab,
                 backdropState = backdropState,
-                classicMode = stealth.classicFlatLook || homeAppearance.navBarStyle == HomeNavStyle.DOCKED_BAR,
-                showLabels = homeAppearance.showNavLabels && homeAppearance.navBarStyle != HomeNavStyle.COMPACT_ICONS,
-                compactIcons = homeAppearance.navBarStyle == HomeNavStyle.COMPACT_ICONS,
+                classicMode = stealth.classicFlatLook,
+                showLabels = homeAppearance.showNavLabels,
+                compactIcons = false,
                 hiddenNavTabs = homeAppearance.hiddenNavTabs,
                 navTabOrder = homeAppearance.navTabOrder,
                 onMoveTab = { tabId, step ->
@@ -4844,8 +4833,6 @@ internal fun ChatListRow(
     val cozyRows = homeAppearance.rowDensity == HomeRowDensity.COZY
     val titleSize = ((if (compactRows) 15f else 16f) * homeAppearance.titleScale).sp
     val previewSize = (13.5f * homeAppearance.subtitleScale).sp
-    val editorialRows = homeAppearance.layoutPreset == HomeLayoutPreset.EDITORIAL
-    val airyRows = homeAppearance.layoutPreset == HomeLayoutPreset.AIRY
 
     Row(
         modifier = Modifier
@@ -4879,18 +4866,8 @@ internal fun ChatListRow(
             .padding(horizontal = if (selected) 10.dp else 12.dp, vertical = rowVerticalPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (editorialRows) {
-            // Editorial rows have no avatar; a short bar marks unread chats instead.
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(avatarSize * 0.62f)
-                    .clip(RoundedCornerShape(WuppRadius.XSmall))
-                    .background(if (chat.unreadCount > 0 || selected) homeAccent else Color.Transparent)
-            )
-        }
         val avatarMorphShape = com.wa.beastclient.ui.components.rememberAvatarSelectionMorphShape(selected = selected)
-        if (!editorialRows) Box(
+        Box(
             modifier = Modifier
                 .size(avatarSize)
                 .combinedClickable(
@@ -4935,7 +4912,7 @@ internal fun ChatListRow(
             }
         }
 
-        Spacer(modifier = Modifier.width(if (editorialRows) 10.dp else 11.dp))
+        Spacer(modifier = Modifier.width(11.dp))
 
         Column(
             modifier = Modifier.weight(1f),
@@ -4958,11 +4935,9 @@ internal fun ChatListRow(
                         text = if (isSelfChat) selfChatTitle(chat, selfChat) else chatListTitle(chat),
                         color = colors.textPrimary,
                         fontWeight = when {
-                            airyRows -> if (chat.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
                             chat.unreadCount > 0 && homeAppearance.boldUnreadTitles -> FontWeight.Bold
                             else -> FontWeight.Normal
                         },
-                        fontFamily = if (editorialRows) androidx.compose.ui.text.font.FontFamily.Serif else null,
                         fontSize = titleSize,
                         lineHeight = titleSize * 1.25f,
                         maxLines = 1,

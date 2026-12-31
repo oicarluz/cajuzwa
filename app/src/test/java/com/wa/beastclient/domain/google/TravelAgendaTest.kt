@@ -44,25 +44,5 @@ class TravelAgendaTest {
         assertEquals(listOf(undated), tripAgendaDays(listOf(undated), Instant.EPOCH).pastByDay[""])
     }
 
-    @Test fun encryptedJournalOperationsStayOnOwnTripAndNeverOverwriteConflicts() = runBlocking {
-        val rows = linkedMapOf<String, DriveRecord>()
-        val journal = object : DriveJournal {
-            override fun records() = rows.values.toList()
-            override fun put(record: DriveRecord) { rows[record.op.opId] = record }
-        }
-        val sync = DriveSync(journal)
-        sync.editAgenda(null, trip, null, listOf(item())) {}
-        val first = rows.values.single().op
-        sync.editAgenda(null, trip, first.opId, listOf(item("Local"))) {}
-        val local = projectDriveAgenda(journal.records(), trip).versions.single()
-        assertTrue(local.pending)
-        assertEquals("Local", local.items.single().title)
-        val competing = agendaOperation(trip, first.opId, listOf(item("Remota")))
-        journal.put(DriveRecord(competing, false))
-        val conflict = projectDriveAgenda(journal.records(), trip)
-        assertEquals(setOf("Local", "Remota"), conflict.versions.map { it.items.single().title }.toSet())
-        assertFalse(conflict.editable)
-        assertTrue(runCatching { sync.editAgenda(null, trip, local.opId, listOf(item("Não salvar"))) {} }.exceptionOrNull() is DriveTripStaleException)
-        assertTrue(projectDriveAgenda(journal.records(), "10000000-0000-4000-8000-000000000001").versions.isEmpty())
-    }
+
 }

@@ -27,20 +27,5 @@ class TravelCoverTest {
         assertTrue(runCatching { tripCoverOperation(trip, emptyList(), "not-an-id") }.isFailure)
     }
 
-    @Test fun explicitMergeDoesNotReplaceStaleSelections() = runBlocking {
-        val a=tripCoverOperation(trip, emptyList(), photoA)
-        val b=tripCoverOperation(trip, emptyList(), photoB)
-        val rows=mutableListOf(DriveRecord(a, false),DriveRecord(b, false))
-        val journal=object: DriveJournal {
-            override fun records() = rows.toList()
-            override fun put(record: DriveRecord) { rows.add(record) }
-        }
-        val sync = DriveSync(journal)
-        assertNull(projectTripCover(rows, trip).attachmentId)
-        assertTrue(runCatching { sync.editTripCover(null, trip, listOf(a.opId), photoA) {} }.isFailure)
-        sync.editTripCover(null, trip, listOf(a.opId,b.opId), photoA) {}
-        assertEquals(3, rows.size)
-        assertEquals(setOf(a.opId,b.opId), rows.last().op.parents.toSet())
-        assertEquals(photoA, projectTripCover(rows, trip).attachmentId)
-    }
+
 }

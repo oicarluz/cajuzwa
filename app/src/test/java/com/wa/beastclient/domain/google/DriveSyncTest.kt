@@ -138,32 +138,7 @@ class DriveSyncTest {
         assertEquals(3, cloud.files.size)
     }
 
-    @Test fun deletingTripQueuesTombstoneAndSyncsWithoutRecreatingTrip() = runBlocking {
-        val journal = Journal()
-        val cloud = Cloud()
-        val sync = DriveSync(journal)
-        val trip = DriveTrip("Belém", "Aracaju", "Belém").operation()
-        sync.enqueue(trip)
-        sync.sync(cloud) {}
-        sync.deleteTrip(null, trip.entityId, trip.opId) {}
-        assertTrue(projectDriveTrips(journal.records()).isEmpty())
-        assertTrue(journal.records().any { it.pending && it.op.deleted })
-        sync.sync(cloud) {}
-        val second = Journal()
-        DriveSync(second).sync(cloud) {}
-        assertTrue(projectDriveTrips(second.records()).isEmpty())
-        assertTrue(second.records().any { it.op.deleted })
-    }
 
-    @Test fun staleTripCannotBeDeleted() = runBlocking {
-        val journal = Journal()
-        val sync = DriveSync(journal)
-        val trip = DriveTrip("Belém", "Aracaju", "Belém").operation()
-        sync.enqueue(trip)
-        sync.editTrip(null, trip.entityId, trip.opId, DriveTrip("Férias", "Aracaju", "Belém")) {}
-        assertTrue(runCatching { sync.deleteTrip(null, trip.entityId, trip.opId) {} }.exceptionOrNull() is DriveTripStaleException)
-        assertEquals("Férias", projectDriveTrips(journal.records()).single().trip.title)
-    }
 
     @Test fun directReturnKeepsOutboundTimingAndUsesCompatibleWireIds() = runBlocking {
         val trip = DriveTrip("Belém", "Aracaju", "Belém")

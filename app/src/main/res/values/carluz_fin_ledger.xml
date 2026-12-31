@@ -22,7 +22,6 @@
     <string name="carluz_fin_ledger_incomplete">Unresolved financial records. Sync or review before using these balances.</string>
     <string name="carluz_fin_ledger_installment">Installment purchase</string>
     <string name="carluz_fin_ledger_invoice_balance">Remaining %1$s · Total %2$s · Paid %3$s</string>
-    <string name="carluz_fin_ledger_limit_estimated">Estimated available limit: %1$s / %2$s</string>
     <string name="carluz_fin_ledger_monthly">Monthly</string>
     <string name="carluz_fin_ledger_open">Open</string>
     <string name="carluz_fin_ledger_overdue">Overdue</string>
@@ -31,7 +30,6 @@
     <string name="carluz_fin_ledger_pay_invoice">Pay invoice</string>
     <string name="carluz_fin_ledger_payment">Invoice payment</string>
     <string name="carluz_fin_ledger_payments">Invoice payments</string>
-    <string name="carluz_fin_ledger_planned">Planned this month</string>
     <string name="carluz_fin_ledger_planned_warning">Confirm when the payment or receipt actually occurs.</string>
     <string name="carluz_fin_ledger_reactivate">Reactivate</string>
     <string name="carluz_fin_ledger_recurring">Recurrences</string>

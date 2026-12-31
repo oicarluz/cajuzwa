@@ -22,7 +22,6 @@
     <string name="carluz_fin_ledger_incomplete">Hay registros financieros sin resolver. Sincronice o revise antes de usar los saldos.</string>
     <string name="carluz_fin_ledger_installment">Compra a plazos</string>
     <string name="carluz_fin_ledger_invoice_balance">Pendiente %1$s · Total %2$s · Pagado %3$s</string>
-    <string name="carluz_fin_ledger_limit_estimated">Límite disponible estimado: %1$s / %2$s</string>
     <string name="carluz_fin_ledger_monthly">Mensual</string>
     <string name="carluz_fin_ledger_open">Abierta</string>
     <string name="carluz_fin_ledger_overdue">Vencida</string>
@@ -31,7 +30,6 @@
     <string name="carluz_fin_ledger_pay_invoice">Pagar factura</string>
     <string name="carluz_fin_ledger_payment">Pago de factura</string>
     <string name="carluz_fin_ledger_payments">Pagos de factura</string>
-    <string name="carluz_fin_ledger_planned">Previstas este mes</string>
     <string name="carluz_fin_ledger_planned_warning">Confirme cuando se realice el pago o cobro.</string>
     <string name="carluz_fin_ledger_reactivate">Reactivar</string>
     <string name="carluz_fin_ledger_recurring">Recurrentes</string>

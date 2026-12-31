@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cajuz_inbox">Inbox</string>
-    <string name="cajuz_inbox_visibility">Inbox visibility</string>
-    <string name="cajuz_inbox_always">Always show</string>
     <string name="cajuz_inbox_unread">Inbox shows unread chats whether labeled or not. Locked chats are excluded.</string>
-    <string name="cajuz_inbox_never">Never show in inbox</string>
     <string name="cajuz_labels_manage">Manage labels</string>
     <string name="cajuz_labels_empty">No labels yet</string>
     <string name="cajuz_label_counts">%1$d chats · %2$d unread</string>
@@ -42,18 +39,6 @@
     <string name="cajuz_productivity_save_failed">Unable to save. Try again.</string>
     <string name="language_portuguese_brazil">Português (Brasil)</string>
     <string name="cajuz_desktop_select_chat">Select a conversation to get started</string>
-    <string name="cajuz_labels_read_remote">Read WhatsApp labels (test)</string>
-    <string name="cajuz_labels_remote_title">WhatsApp labels</string>
-    <string name="cajuz_labels_remote_preview">Read-only preview of synced custom labels. Counts include visible conversations on this device. No changes to your account or Inbox.</string>
-    <string name="cajuz_labels_remote_loading">Reading labels…</string>
-    <string name="cajuz_labels_remote_incomplete">Label synchronization is incomplete. Refresh after syncing.</string>
-    <string name="cajuz_labels_remote_failed">Unable to read labels. Connect to WhatsApp and try again.</string>
-    <string name="cajuz_labels_remote_empty">Verified snapshot contains no custom labels.</string>
-    <string name="cajuz_labels_remote_verified">Verified local synchronization data.</string>
-    <string name="cajuz_labels_remote_refresh">Refresh</string>
-    <string name="cajuz_labels_remote_policy_help">Unread chats appear in Inbox with or without labels. Read chats stay in All and in their labels, if any. WhatsApp labels are not changed.</string>
-    <string name="cajuz_labels_remote_apply">Apply WhatsApp labels</string>
-    <string name="cajuz_labels_remote_disable">Return to local lists</string>
     <string name="cajuz_filter_tools">Filters and label tools</string>
 
     <string name="cajuz_locked_pin_create">Create a PIN for Locked chats</string>

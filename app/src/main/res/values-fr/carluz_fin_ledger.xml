@@ -22,7 +22,6 @@
     <string name="carluz_fin_ledger_incomplete">Des écritures sont en conflit. Synchronisez ou vérifiez avant de consulter les soldes.</string>
     <string name="carluz_fin_ledger_installment">Achat en plusieurs fois</string>
     <string name="carluz_fin_ledger_invoice_balance">Restant %1$s · Total %2$s · Payé %3$s</string>
-    <string name="carluz_fin_ledger_limit_estimated">Crédit disponible estimé : %1$s / %2$s</string>
     <string name="carluz_fin_ledger_monthly">Mensuel</string>
     <string name="carluz_fin_ledger_open">Ouverte</string>
     <string name="carluz_fin_ledger_overdue">En retard</string>
@@ -31,7 +30,6 @@
     <string name="carluz_fin_ledger_pay_invoice">Payer la facture</string>
     <string name="carluz_fin_ledger_payment">Paiement de facture</string>
     <string name="carluz_fin_ledger_payments">Paiements de facture</string>
-    <string name="carluz_fin_ledger_planned">Prévues ce mois-ci</string>
     <string name="carluz_fin_ledger_planned_warning">Confirmez lorsque le paiement ou le versement a eu lieu.</string>
     <string name="carluz_fin_ledger_reactivate">Réactiver</string>
     <string name="carluz_fin_ledger_recurring">Récurrences</string>

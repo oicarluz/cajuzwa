@@ -7,7 +7,6 @@
     <string name="common_close">Fechar</string>
     <string name="common_reset">Redefinir</string>
     <string name="common_enabled">Ativado</string>
-    <string name="common_disabled">Desativado</string>
     <string name="common_send">Enviar</string>
     <string name="nav_chats">Conversas</string>
     <string name="nav_groups">Grupos</string>
@@ -28,23 +27,19 @@
     <string name="nav_tab_move_right">Mover para a direita</string>
     <string name="nav_tab_hide">Ocultar aba</string>
     <string name="nav_tab_edit_bar">Editar barra de navegação…</string>
-    <string name="home_search_placeholder">Buscar conversas ou contatos…</string>
     <string name="home_filter_all">Todas</string>
     <string name="home_filter_unread">Não lidas</string>
     <string name="home_filter_groups">Grupos</string>
     <string name="home_filter_contacts">Contatos</string>
-    <string name="home_filter_channels">Canais</string>
     <string name="home_filter_favorites">Favoritas</string>
     <string name="home_filter_locked">Trancadas</string>
     <string name="home_filter_with_count">%1$s %2$d</string>
     <string name="home_search_contacts_header">Contatos</string>
     <string name="home_archived_chats">Arquivadas</string>
-    <string name="home_archived_row_title">Arquivadas (%1$d)</string>
     <string name="home_archived_empty">Nenhuma conversa arquivada</string>
     <string name="home_archived_groups">Grupos arquivados</string>
     <string name="home_archived_groups_empty">Nenhum grupo arquivado</string>
     <string name="home_new_chat">Nova conversa</string>
-    <string name="home_new_call">Nova chamada</string>
     <string name="home_new_update_available">Nova atualização disponível: %1$s</string>
     <string name="chat_input_placeholder">Mensagem</string>
     <string name="chat_action_pin">Fixar conversa</string>
@@ -53,7 +48,6 @@
     <string name="chat_action_unmute">Reativar notificações</string>
     <string name="chat_action_archive">Arquivar localmente</string>
     <string name="chat_action_unarchive">Desarquivar conversa</string>
-    <string name="chat_action_delete_local">Excluir cópia local</string>
     <string name="chat_peek_open">Abrir</string>
     <string name="chat_peek_mark_read">Marcar como lida</string>
     <string name="chat_peek_mark_unread">Marcar como não lida</string>
@@ -88,7 +82,6 @@
     <string name="chat_lists_save">Salvar</string>
     <string name="chat_lists_delete_confirm_title">Excluir “%1$s”?</string>
     <string name="chat_lists_delete_confirm_body">Somente a etiqueta será excluída. Suas conversas serão preservadas.</string>
-    <string name="chat_lists_new_chip">Nova etiqueta</string>
     <string name="chat_lists_limit_reached">Você pode criar até %1$d etiquetas</string>
     <string name="setup_welcome_title">Boas-vindas ao Carluz WA</string>
     <string name="setup_welcome_subtitle">Antes de começar, permita que o Carluz WA entregue mensagens, reproduza e salve mídias e permaneça conectado em segundo plano.</string>

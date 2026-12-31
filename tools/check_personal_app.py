@@ -37,3 +37,13 @@ for name in ("CajuzLegacyMailDraftRecovery", "LegacyMailReplyDraft", "legacyRepl
     assert re.search(r"\b" + name + r"\b", sources), "Required preservation: " + name
 assert "require(module in visibleCarluzGoogleModules)" in (root / "java/com/wa/beastclient/domain/google/GoogleAccess.kt").read_text()
 print("Retired interfaces and live transports absent; recovery and native feed preserved.")
+
+for name in ("CajuzInstagramDirectPane", "EmojiStyleDialog", "EmojiFontManager", "TravelSummary",
+             "TravelScheduleConflictException", "resolveTravelConflict", "editTripCover", "WuppBrandMark"):
+    assert not re.search(r"\b" + name + r"\b", sources), "Retired residue: " + name
+for name in ("androidx.webkit:webkit", "com.sun.mail:", "org.jsoup:jsoup"):
+    assert name not in Path("app/build.gradle.kts").read_text(), "Retired dependency: " + name
+for name in ("javax.mail", "javax.activation", "org.jsoup", "androidx.webkit"):
+    assert name not in sources, "Retired library import: " + name
+assert "CajuzLegacyMailDraftRecovery" in sources and "legacyReplyDrafts" in sources
+print("Residue cleanup checked: disabled Direct, mail transports and emoji customization absent.")

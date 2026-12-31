@@ -4,7 +4,6 @@
 
     <string name="cajuz_ical_all_day">Dia inteiro</string>
     <string name="cajuz_ical_untitled">Evento sem título</string>
-    <string name="cajuz_ical_ends">Termina em: %1$s</string>
 
 
 
@@ -50,5 +49,4 @@
 
 
 
-    <string name="cajuz_calendar_filter_all">Todos os calendários</string>
 </resources>

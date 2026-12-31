@@ -208,13 +208,10 @@
     <string name="main_view_model_channel_muted">Canal silenciado</string>
     <string name="main_view_model_chats_deleted_on_whatsapp">%1$s conversas excluídas no WhatsApp</string>
     <string name="main_view_model_chat_deleted_on_whatsapp">Conversa excluída no WhatsApp</string>
-    <string name="main_view_model_you_can_only_pin_up_to">Você só pode fixar até %1$s conversas</string>
     <string name="main_view_model_whatsapp_chat_with_n_n">Conversa do WhatsApp com %1$s\n\n</string>
     <string name="main_view_model_sticker_deleted_from_my_stickers">Figurinha excluída de Minhas figurinhas</string>
     <string name="main_view_model_failed_to_save_sticker">Falha ao salvar figurinha: %1$s</string>
     <string name="main_view_model_saved_sticker_to_my_stickers">Figurinha salva em Minhas figurinhas</string>
-    <string name="main_view_model_unsupported_font_file_use_ttf_or">Arquivo de fonte incompatível (use .ttf ou .otf)</string>
-    <string name="main_view_model_custom_font_applied">Fonte personalizada aplicada</string>
     <string name="main_view_model_turned_off_in_wupp_whatsapp_account">Desativado no Carluz WA (falha na sincronização da conta do WhatsApp)</string>
     <string name="main_view_model_silencing_unknown_callers_in_wupp_whatsapp">Silenciando chamadas de desconhecidos no Carluz WA (sincronização da conta do WhatsApp pendente)</string>
     <string name="main_view_model_silence_unknown_callers_turned_off">Silenciamento de chamadas desconhecidas desativado</string>
