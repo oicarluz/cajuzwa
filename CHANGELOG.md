@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.163] - 2026-12-30
+
+- Consolidate Account into Privacy and Integrations; connection recovery stays in Profile. Merge read-receipt and visual-mask flags into selectors without changing effective legacy behavior.
+- Remove duplicated call backend and ringing controls; keep real setup and call protection. Group download networks, read-popup scope/position, and backup/restore. Hide dependent gallery exceptions when disabled.
+- Remove the orphan composer-attachment setting from UI, retain serialized preference for backup compatibility. Record audit and regression tests.
+
 ## [0.1.162] - 2026-12-30
 
 - Move WhatsApp connection recovery from the Account menu to a compact QR icon beside the phone in the profile editor. Preserve unsaved drafts, disconnected recovery and the global search entry.

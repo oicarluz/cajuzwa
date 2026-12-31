@@ -26,11 +26,14 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk=[35],application=Application::class,qualifiers="pt-rBR-w411dp-h860dp-xxhdpi")
 class CajuzAccountMenuTest {
     @get:Rule val ui=createComposeRule()
-    @Test fun accountKeepsOnlyTheTwoFunctionalSettings() {
+    @Test fun relocatedAccountEntriesRetainTheTwoFunctionalActions() {
         AppStrings.init(RuntimeEnvironment.getApplication())
         val actions=mutableListOf<String>()
         ui.setContent { WuppTheme(themeMode=WuppThemeMode.LIGHT,assetManager=LocalContext.current.assets) {
-            CajuzAccountMenu(1,{actions.add("privacy")},{actions.add("links")})
+            androidx.compose.foundation.layout.Column {
+                CajuzAccountPrivacyEntry{actions.add("privacy")}
+                CajuzLinkPreferenceEntry(1){actions.add("links")}
+            }
         } }
         ui.onNodeWithText("Conexão do WhatsApp").assertDoesNotExist()
         ui.onNodeWithText("Privacidade do WhatsApp").assertIsDisplayed().performClick()
@@ -38,7 +41,7 @@ class CajuzAccountMenuTest {
         ui.onNodeWithText("1 de 10 endereços ativos").assertIsDisplayed()
         ui.onNodeWithText(appString(R.string.settings_account_limits_title)).assertDoesNotExist()
         ui.onNodeWithText(appString(R.string.settings_blocked_contacts_title)).assertDoesNotExist()
-        ui.onNodeWithTag("carluz-account-menu").captureRoboImage("build/outputs/roborazzi/cajuz_account_menu_light.png")
+        ui.onNodeWithText("Links do WhatsApp").assertIsDisplayed()
         ui.runOnIdle{assertEquals(listOf("privacy","links"),actions)}
     }
 

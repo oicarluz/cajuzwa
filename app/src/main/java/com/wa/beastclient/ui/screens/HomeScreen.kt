@@ -7065,15 +7065,15 @@ private enum class SettingsCategory(
 ) {
     ALL(R.string.settings_category_all_label, R.string.settings_category_all_subtitle, WuppGlyphs.CatAll),
     ACCOUNT(R.string.settings_category_account_label, R.string.settings_category_account_subtitle, WuppGlyphs.CatAccount),
-    PRIVACY(R.string.chat_privacy, R.string.settings_category_privacy_subtitle, WuppGlyphs.CatPrivacy, Color(0xFF38BDF8)),
+    PRIVACY(R.string.carluz_privacy_security, R.string.settings_category_privacy_subtitle, WuppGlyphs.CatPrivacy, Color(0xFF38BDF8)),
     CALLS(R.string.nav_calls, R.string.settings_category_calls_subtitle, WuppGlyphs.CatCalls, Color(0xFF10B981)),
     MEDIA(R.string.settings_category_media_label, R.string.settings_category_media_subtitle, WuppGlyphs.CatMedia, Color(0xFFF59E0B)),
     APPEARANCE(R.string.settings_category_appearance_label, R.string.settings_category_appearance_subtitle, WuppGlyphs.CatAppearance, Color(0xFFA855F7)),
     ALERTS(R.string.first_install_setup_notifications, R.string.settings_category_alerts_subtitle, WuppGlyphs.CatAlerts, Color(0xFFEC4899)),
     TOOLS(R.string.cajuz_profile_tools, R.string.cajuz_profile_tools, WuppGlyphs.QuickHistory), // saved-state compatibility only
-    UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4)),
+    UPDATES(R.string.carluz_about_support, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4)),
     AGENDA(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.Settings), // saved-state compatibility only
-    GOOGLE(R.string.cajuz_google_integrations, R.string.cajuz_google_integrations, Icons.Rounded.Settings),
+    GOOGLE(R.string.carluz_integrations_title, R.string.carluz_integrations_subtitle, Icons.Rounded.Settings),
     FINANCE(R.string.carluz_finance, R.string.carluz_finance, Icons.Rounded.AccountBalanceWallet),
     WORKSPACES(R.string.carluz_workspace_manage,R.string.carluz_workspace_manage,Icons.Rounded.Folder);
 
@@ -7189,7 +7189,11 @@ private fun ToolsVaultTab(
             settingsSearchQuery = ""
             if(agendaProfileTarget == SettingsCategory.FINANCE) financeManagementStart = financeProfileTarget
             workspaceStagesRequested=searchSettingAction=="WORKSPACES:stages"
-            selectedCategory = if (agendaProfileTarget == SettingsCategory.AGENDA) SettingsCategory.GOOGLE else agendaProfileTarget
+            selectedCategory = when(agendaProfileTarget) {
+                SettingsCategory.AGENDA -> SettingsCategory.GOOGLE
+                SettingsCategory.ACCOUNT -> SettingsCategory.PRIVACY
+                else -> agendaProfileTarget
+            }
             categoryListState.requestScrollToItem(0)
         }
     }
@@ -7197,6 +7201,7 @@ private fun ToolsVaultTab(
     LaunchedEffect(selectedCategory) {
         if (selectedCategory == SettingsCategory.AGENDA) selectedCategory = SettingsCategory.GOOGLE
         if (selectedCategory == SettingsCategory.TOOLS) selectedCategory = SettingsCategory.ALL
+        if (selectedCategory == SettingsCategory.ACCOUNT) selectedCategory = SettingsCategory.PRIVACY
     }
     LaunchedEffect(isTabActive,selectedCategory) {
         if(isTabActive&&selectedCategory==SettingsCategory.GOOGLE)workspaceFilters.bind(null)
@@ -7228,6 +7233,10 @@ private fun ToolsVaultTab(
     // #349: (feature key, feature name, what to do after Continue)
     var pendingExperimental by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
     var settingsBackupMode by rememberSaveable { mutableStateOf<SettingsBackupMode?>(null) }
+    var showBackupMenu by remember { mutableStateOf(false) }
+    var showMediaDownloadSettings by remember { mutableStateOf(false) }
+    var showReceiptMode by remember { mutableStateOf(false) }
+    var showVisualMaskMode by remember { mutableStateOf(false) }
     var showAccountPrivacyDialog by remember { mutableStateOf(false) }
     var showLinkSetup by rememberSaveable { mutableStateOf(false) }
     var showBlockedContactsDialog by remember { mutableStateOf(false) }
@@ -7245,7 +7254,6 @@ private fun ToolsVaultTab(
     var showCallingSetupDialog by remember { mutableStateOf(false) }
     var showAntiCallDialog by remember { mutableStateOf(false) }
     var showReadPopupScopeDialog by remember { mutableStateOf(false) }
-    var showReadPopupPositionDialog by remember { mutableStateOf(false) }
     var messageNotificationAccess by remember {
         mutableStateOf(WaRealtimeService.readMessageNotificationAccess(context))
     }
@@ -7309,7 +7317,11 @@ private fun ToolsVaultTab(
             "homewallpaper"->showHomeWallpaperDialog=true
             "nav"->onOpenNavBarEditor()
             "readpopup"->showReadPopupScopeDialog=true
-            "readposition"->showReadPopupPositionDialog=true
+            "readposition"->showReadPopupScopeDialog=true
+            "receipts"->showReceiptMode=true
+            "visualmask"->showVisualMaskMode=true
+            "downloads"->showMediaDownloadSettings=true
+            "backups"->showBackupMenu=true
             "font"->showFontSizeDialog=true
             "language"->showLanguageDialog=true
             "storage"->showStorageUsageDialog=true
@@ -7369,15 +7381,8 @@ private fun ToolsVaultTab(
                 }
             }
 
-            val showAccountSection = showCategory(SettingsCategory.ACCOUNT) && (
-                matchesSearch("whatsapp", "account") ||
-                    matchesSearch(stringResource(R.string.settings_wa_privacy_title), "privacy", "last seen", "profile photo") ||
-                    matchesSearch(stringResource(R.string.settings_blocked_contacts_title), "blocked", "contacts") ||
-                    matchesSearch(stringResource(R.string.carluz_account_connection_label), stringResource(R.string.ui_home_linked_devices), "parear", "reconectar", "linked") ||
-                    matchesSearch(stringResource(R.string.links_settings_title), "links", "wa.me", "open by default")
-                )
             val showPrivacySection = showCategory(SettingsCategory.PRIVACY) && (
-                matchesSearch("offline mode", "pause sync", "disconnect") ||
+                matchesSearch("privacidade","WhatsApp",stringResource(R.string.settings_wa_privacy_title),stringResource(R.string.settings_blocked_contacts_title),"offline mode", "pause sync", "disconnect") ||
                     matchesSearch("ghost mode", "freeze last seen", "online", "outbound", "ghost profile", "profiles", "visible") ||
                     matchesSearch("hide read receipts", "blue ticks", "blue ticks after reply", "after reply", "seen") ||
                     matchesSearch("hide played receipts", "voice notes", "audio") ||
@@ -7404,7 +7409,7 @@ private fun ToolsVaultTab(
                 matchesSearch(stringResource(R.string.settings_theme_title), "aparência", "cores", "conversas", "theme", "accent", "bubble", "font", "tamanho", "wallpaper", "papel de parede", "language", "idioma", "enter sends", "sticker", "figurinhas")
                 )
             val showLooksSection = showCategory(SettingsCategory.APPEARANCE) && (
-                matchesSearch("contatos", "local contact names", "phonebook", "navigation bar", "bottom bar", "tabs", "navegação", "abas")
+                matchesSearch("navigation bar", "bottom bar", "tabs", "navegação", "abas")
                 )
             val showAlertsSection = showCategory(SettingsCategory.ALERTS) && (
                 matchesSearch("notifications", "dm", "group", "bundle", "stack", "preview", "vibrate", "conversation sounds", "chat sounds", "sound", "sync banner", "battery", "unrestricted", "24/7", "read", "pop-up", "popup", "seen", "position")
@@ -7413,10 +7418,10 @@ private fun ToolsVaultTab(
                 matchesSearch(SettingsCategory.UPDATES.label, stringResource(R.string.cajuz_profile_upstream), "atualização", "versão", "update", "feedback", "github", "wupp", "version", "about", "log", "diagnostic", "backup", "restore")
                 )
             val integrationLinksVisible = !isSwitchingAccount && (category == SettingsCategory.ALL || isSearching)
-            val showIntegrationSettings = integrationLinksVisible && matchesSearch("Google", "Drive", "Calendar", SettingsCategory.GOOGLE.label)
+            val showIntegrationSettings = integrationLinksVisible && matchesSearch("Google", "Drive", "Calendar", "links", "contatos", SettingsCategory.GOOGLE.label)
             val showFinanceLink = integrationLinksVisible && matchesSearch(SettingsCategory.FINANCE.label, stringResource(R.string.carluz_finance_banks), stringResource(R.string.carluz_finance_cards), stringResource(R.string.carluz_fin_ledger_categories), stringResource(R.string.carluz_fin_ledger_recurring), stringResource(R.string.carluz_finance_pockets))
             val showWorkspaceLink=integrationLinksVisible && matchesSearch(SettingsCategory.WORKSPACES.label,"workspace","Kanban","Notas")
-            val hasAnyVisibleSection = showWorkspaceLink || showFinanceLink || showIntegrationSettings || showAccountSection || showPrivacySection || showCallingSection ||
+            val hasAnyVisibleSection = showWorkspaceLink || showFinanceLink || showIntegrationSettings || showPrivacySection || showCallingSection ||
                 quickTools.isNotEmpty() || showMediaSection || showAppearanceSection ||
                 showLooksSection || showAlertsSection || showUpdatesSection
     
@@ -7471,7 +7476,22 @@ private fun ToolsVaultTab(
                 if (!isSearching && isTabActive && !isSwitchingAccount) {
                     when (category) {
                         SettingsCategory.GOOGLE -> item(key = "cajuz_profile_google_details") {
-                            CajuzGoogleIntegrationSettings(activeAccountId, agendaAccountGeneration)
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                CajuzGoogleIntegrationSettings(activeAccountId, agendaAccountGeneration)
+                                var linkHostCount by remember { mutableIntStateOf(com.wa.beastclient.core.links.enabledLinkHostCount(context)) }
+                                androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                                    linkHostCount = com.wa.beastclient.core.links.enabledLinkHostCount(context)
+                                }
+                                com.wa.beastclient.ui.components.CajuzLinkPreferenceEntry(linkHostCount) { showLinkSetup = true }
+                                val fallbackActive=stealth.localContactFallbackEnabled && hasContactsPermission
+                                ExpressiveSegmentedActionRow(icon=WuppGlyphs.BookRefresh,
+                                    title=appString(R.string.home_refresh_phonebook_contacts),position=ExpressiveSegmentPosition.SINGLE,
+                                    onClick={
+                                        if(!hasContactsPermission) contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                                        else if(!fallbackActive) viewModel.setLocalContactFallbackEnabled(true)
+                                        else viewModel.syncDeviceContactFallbacks(forceRefresh=true,notifyUser=true)
+                                    })
+                            }
                         }
                         else -> Unit
                     }
@@ -7481,8 +7501,7 @@ private fun ToolsVaultTab(
                     item(key = "settings_landing_categories") {
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             CajuzProfileCategoryGroup(
-                                title = stringResource(R.string.cajuz_profile_account_group),
-                                categories = listOf(SettingsCategory.ACCOUNT, SettingsCategory.PRIVACY),
+                                categories = listOf(SettingsCategory.PRIVACY),
                                 onSelect = ::openCategory,
                                 highlights = if (privacyDotActive) setOf(SettingsCategory.PRIVACY) else emptySet()
                             )
@@ -7544,22 +7563,10 @@ private fun ToolsVaultTab(
                     }
                 }
     
-                if (showAccountSection) {
-                    item(key = "patch_section_account_privacy") {
-                        // Only recovery, account privacy and OS link routing belong here.
-                        var linkHostCount by remember { mutableIntStateOf(com.wa.beastclient.core.links.enabledLinkHostCount(context)) }
-                        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                            linkHostCount = com.wa.beastclient.core.links.enabledLinkHostCount(context)
-                        }
-                        com.wa.beastclient.ui.components.CajuzAccountMenu(
-                            linkHostCount = linkHostCount,
-                            onPrivacy = { showAccountPrivacyDialog = true },
-                            onLinks = { showLinkSetup = true }
-                        )
-                    }
-                }
-    
                 if (showPrivacySection) {
+                    item(key = "cajuz_account_privacy_entry") {
+                        com.wa.beastclient.ui.components.CajuzAccountPrivacyEntry { showAccountPrivacyDialog=true }
+                    }
                     item(key = "patch_section_privacy") {
                         val lockSubtitle = when {
                             appLockConfig.mode == AppLockMode.DEVICE -> stringResource(R.string.settings_applock_row_subtitle_device)
@@ -7619,33 +7626,11 @@ private fun ToolsVaultTab(
                                     viewModel.updateGlobalStealth { c -> c.copy(ghostOutboundGuardPrompt = it) }
                                 }
                             )
-                            ExpressiveSegmentedSwitchRow(
-                                icon = WuppGlyphs.TickSlash,
-                                title = appString(R.string.home_hide_read_receipts),
-                                checked = stealth.hideReadReceipts,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onInfoClick = {
-                                    infoDialogContent = appString(R.string.home_hide_read_receipts) to
-                                        (appString(R.string.home_read_incoming_messages_privately_without_sending) +
-                                            "\n\n" + appString(R.string.hide_read_receipts_still_see_others))
-                                },
-                                onCheckedChange = {
-                                    viewModel.updateGlobalStealth { c -> c.copy(hideReadReceipts = it) }
-                                }
-                            )
-                            ExpressiveSegmentedSwitchRow(
-                                icon = WuppGlyphs.ReplyTick,
-                                title = appString(R.string.home_blue_ticks_after_reply),
-                                checked = stealth.blueTicksAfterReply,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onInfoClick = {
-                                    infoDialogContent = appString(R.string.home_blue_ticks_after_reply) to
-                                        appString(R.string.home_keep_received_messages_unread_when_opening)
-                                },
-                                onCheckedChange = {
-                                    viewModel.updateGlobalStealth { c -> c.copy(blueTicksAfterReply = it) }
-                                }
-                            )
+                            val receiptMode=com.wa.beastclient.ui.components.CajuzReceiptMode.fromFlags(stealth.hideReadReceipts,stealth.blueTicksAfterReply)
+                            ExpressiveSegmentedActionRow(icon=WuppGlyphs.ReplyTick,
+                                title=stringResource(R.string.carluz_receipt_mode),
+                                subtitle=stringResource(receiptMode.labelRes),position=ExpressiveSegmentPosition.MIDDLE,
+                                onClick={showReceiptMode=true})
                             ExpressiveSegmentedSwitchRow(
                                 icon = WuppGlyphs.HeadphonesSlash,
                                 title = appString(R.string.home_hide_played_receipts),
@@ -7741,50 +7726,11 @@ private fun ToolsVaultTab(
                                     viewModel.updateGlobalStealth { c -> c.copy(hideForwardedFlag = it) }
                                 }
                             )
-                            ExpressiveSegmentedSwitchRow(
-                                icon = WuppGlyphs.Mask,
-                                title = appString(R.string.ui_per_chat_quick_controls_hide_names_dps_in_chats),
-                                checked = stealth.hideChatContactNames && stealth.hideChatProfilePictures,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onInfoClick = {
-                                    infoDialogContent = appString(R.string.ui_per_chat_quick_controls_hide_names_dps_in_chats) to
-                                        appString(R.string.home_turns_on_both_contact_name_masking)
-                                },
-                                onCheckedChange = { enabled ->
-                                    viewModel.updateGlobalStealth { c ->
-                                        c.copy(
-                                            hideChatContactNames = enabled,
-                                            hideChatProfilePictures = enabled
-                                        )
-                                    }
-                                }
-                            )
-                            ExpressiveSegmentedSwitchRow(
-                                icon = WuppGlyphs.NameTag,
-                                title = appString(R.string.home_hide_contact_names_in_chats),
-                                checked = stealth.hideChatContactNames,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onInfoClick = {
-                                    infoDialogContent = appString(R.string.home_hide_contact_names_in_chats) to
-                                        appString(R.string.home_replaces_contact_group_and_sender_names)
-                                },
-                                onCheckedChange = {
-                                    viewModel.updateGlobalStealth { c -> c.copy(hideChatContactNames = it) }
-                                }
-                            )
-                            ExpressiveSegmentedSwitchRow(
-                                icon = WuppGlyphs.AvatarHidden,
-                                title = appString(R.string.home_hide_profile_pictures_dps_in_chats),
-                                checked = stealth.hideChatProfilePictures,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onInfoClick = {
-                                    infoDialogContent = appString(R.string.home_hide_profile_pictures_dps_in_chats) to
-                                        appString(R.string.home_hides_contact_and_participant_profile_photos)
-                                },
-                                onCheckedChange = {
-                                    viewModel.updateGlobalStealth { c -> c.copy(hideChatProfilePictures = it) }
-                                }
-                            )
+                            val maskMode=com.wa.beastclient.ui.components.CajuzVisualMaskMode.fromFlags(stealth.hideChatContactNames,stealth.hideChatProfilePictures)
+                            ExpressiveSegmentedActionRow(icon=WuppGlyphs.Mask,
+                                title=stringResource(R.string.carluz_visual_mask_mode),
+                                subtitle=stringResource(maskMode.labelRes),position=ExpressiveSegmentPosition.MIDDLE,
+                                onClick={showVisualMaskMode=true})
                             ExpressiveSegmentedActionRow(
                                 icon = WuppGlyphs.Padlock,
                                 title = stringResource(R.string.settings_applock_row_title),
@@ -7856,62 +7802,9 @@ private fun ToolsVaultTab(
                                     onClick = { com.wa.beastclient.core.calling.FullScreenCallAccess.openSettings(context) }
                                 )
                             }
-                            val orderedModes = listOf(CallBackendMode.ALWAYS_READY, CallBackendMode.SMART_WARM, CallBackendMode.OFF)
-                            orderedModes.forEach { mode ->
-                                val selected = stealth.callBackendMode == mode
-                                ExpressiveSegmentedSwitchRow(
-                                    icon = WuppGlyphs.Switches,
-                                    title = mode.title,
-                                    subtitle = mode.subtitle,
-                                    checked = selected,
-                                    position = ExpressiveSegmentPosition.MIDDLE,
-                                    onCheckedChange = { checked ->
-                                        if (checked) {
-                                            viewModel.updateGlobalStealth { c -> c.copy(callBackendMode = mode) }
-                                        } else if (selected && mode != CallBackendMode.OFF) {
-                                            viewModel.updateGlobalStealth { c -> c.copy(callBackendMode = CallBackendMode.OFF) }
-                                        }
-                                    }
-                                )
-                            }
-                            ExpressiveSegmentedSwitchRow(
-                                icon = WuppGlyphs.RingHandoff,
-                                title = appString(R.string.home_let_official_whatsapp_ring_instead),
-                                checked = stealth.suppressIncomingRingWhenOfficialInstalled,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onInfoClick = {
-                                    infoDialogContent = appString(R.string.home_let_official_whatsapp_ring_instead) to
-                                        appString(R.string.home_silences_wupp_s_incoming_ringtone_and)
-                                },
-                                onCheckedChange = { enabled ->
-                                    viewModel.updateGlobalStealth { c ->
-                                        c.copy(
-                                            suppressIncomingRingWhenOfficialInstalled = enabled,
-                                            officialCallMuteConfirmed = if (enabled) false else c.officialCallMuteConfirmed
-                                        )
-                                    }
-                                    com.wa.beastclient.core.calling.CallStateManager.onConfigChanged(
-                                        com.wa.beastclient.domain.stealth.StealthMatrixManager.config.value
-                                    )
-                                }
-                            )
-                            ExpressiveSegmentedSwitchRow(
-                                icon = WuppGlyphs.PhoneQuestion,
-                                title = appString(R.string.ui_whats_app_settings_silence_unknown_callers),
-                                subtitle = appString(R.string.home_quietly_silence_unsaved_numbers_without_declining),
-                                checked = stealth.antiCallMode == AntiCallMode.SILENCE_UNSAVED,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onInfoClick = {
-                                    infoDialogContent = appString(R.string.ui_whats_app_settings_silence_unknown_callers) to
-                                        appString(R.string.home_enables_whatsapp_s_official_silence_unknown)
-                                },
-                                onCheckedChange = { enabled ->
-                                    viewModel.setSilenceUnknownCallers(enabled)
-                                }
-                            )
                             ExpressiveSegmentedActionRow(
                                 icon = WuppGlyphs.PhoneShield,
-                                title = appString(R.string.ui_home_anti_call_protection),
+                                title = stringResource(R.string.carluz_call_protection),
                                 subtitle = stealth.antiCallMode.subtitle,
                                 badgeText = stealth.antiCallMode.badgeLabel.ifBlank { null },
                                 position = ExpressiveSegmentPosition.MIDDLE,
@@ -7985,65 +7878,22 @@ private fun ToolsVaultTab(
                                     viewModel.updateGlobalStealth { c -> c.copy(useInAppCamera = it) }
                                 }
                             )
-                            ExpressiveSegmentedSwitchRow(
-                                icon = WuppGlyphs.DownloadTray,
-                                title = appString(R.string.ui_contact_info_media_auto_download),
-                                checked = stealth.autoDownloadEnabled,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onInfoClick = {
-                                    infoDialogContent = appString(R.string.ui_contact_info_media_auto_download) to
-                                        appString(R.string.home_automatically_downloads_incoming_photos_audio_videos)
-                                },
-                                onCheckedChange = { viewModel.setAutoDownloadEnabled(it) }
-                            )
-                            ExpressiveSegmentedActionRow(
-                                icon = WuppGlyphs.Signal,
-                                title = appString(R.string.home_when_using_mobile_data),
-                                subtitle = if (stealth.autoDownloadEnabled) {
-                                    StealthMatrixManager.formatAutoDownloadSummary(stealth.autoDownloadMobileMask)
-                                } else {
-                                    appString(R.string.home_turn_on_media_auto_download_to)
-                                },
-                                enabled = stealth.autoDownloadEnabled,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onClick = { editingAutoDlNetwork = AutoDownloadNetwork.MOBILE }
-                            )
-                            ExpressiveSegmentedActionRow(
-                                icon = WuppGlyphs.Wifi,
-                                title = appString(R.string.home_when_connected_on_wi_fi),
-                                subtitle = if (stealth.autoDownloadEnabled) {
-                                    StealthMatrixManager.formatAutoDownloadSummary(stealth.autoDownloadWifiMask)
-                                } else {
-                                    appString(R.string.home_turn_on_media_auto_download_to)
-                                },
-                                enabled = stealth.autoDownloadEnabled,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onClick = { editingAutoDlNetwork = AutoDownloadNetwork.WIFI }
-                            )
-                            ExpressiveSegmentedActionRow(
-                                icon = WuppGlyphs.Globe,
-                                title = appString(R.string.home_when_roaming),
-                                subtitle = if (stealth.autoDownloadEnabled) {
-                                    StealthMatrixManager.formatAutoDownloadSummary(stealth.autoDownloadRoamingMask)
-                                } else {
-                                    appString(R.string.home_turn_on_media_auto_download_to)
-                                },
-                                enabled = stealth.autoDownloadEnabled,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onClick = { editingAutoDlNetwork = AutoDownloadNetwork.ROAMING }
-                            )
+                            ExpressiveSegmentedActionRow(icon=WuppGlyphs.DownloadTray,
+                                title=appString(R.string.ui_contact_info_media_auto_download),
+                                subtitle=stringResource(if(stealth.autoDownloadEnabled)R.string.carluz_setting_on else R.string.carluz_setting_off),
+                                position=ExpressiveSegmentPosition.MIDDLE,onClick={showMediaDownloadSettings=true})
                             ExpressiveSegmentedSwitchRow(
                                 icon = WuppGlyphs.PhotoStack,
                                 title = appString(R.string.ui_contact_info_media_visibility),
                                 checked = stealth.mediaVisibilityInGallery,
-                                position = ExpressiveSegmentPosition.MIDDLE,
+                                position = if(stealth.mediaVisibilityInGallery) ExpressiveSegmentPosition.MIDDLE else ExpressiveSegmentPosition.BOTTOM,
                                 onInfoClick = {
                                     infoDialogContent = appString(R.string.ui_contact_info_media_visibility) to
                                         appString(R.string.home_shows_newly_downloaded_media_in_your)
                                 },
                                 onCheckedChange = { viewModel.setMediaVisibilityInGallery(it) }
                             )
-                            ExpressiveSegmentedActionRow(
+                            if(stealth.mediaVisibilityInGallery) ExpressiveSegmentedActionRow(
                                 icon = WuppGlyphs.ImageSlash,
                                 title = appString(R.string.home_hide_contact_media_from_gallery),
                                 subtitle = if (!stealth.mediaVisibilityInGallery) {
@@ -8162,19 +8012,6 @@ private fun ToolsVaultTab(
                                     viewModel.updateGlobalStealth { c -> c.copy(enterIsSend = it) }
                                 }
                             )
-                            ExpressiveSegmentedSwitchRow(
-                                icon = WuppGlyphs.AttachGallery,
-                                title = stringResource(R.string.settings_composer_attach_inside_title),
-                                checked = stealth.composerAttachInsideField,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onInfoClick = {
-                                    infoDialogContent = context.getString(R.string.settings_composer_attach_inside_title) to
-                                        context.getString(R.string.settings_composer_attach_inside_subtitle)
-                                },
-                                onCheckedChange = {
-                                    viewModel.updateGlobalStealth { c -> c.copy(composerAttachInsideField = it) }
-                                }
-                            )
                             ExpressiveSegmentedActionRow(
                                 icon = WuppGlyphs.Language,
                                 title = stringResource(R.string.settings_language_title),
@@ -8202,22 +8039,6 @@ private fun ToolsVaultTab(
                 if (showLooksSection) {
                     item(key = "patch_section_looks") {
                         ExpressiveSegmentedGroup(title = stringResource(R.string.cajuz_personalization_navigation)) {
-                            val fallbackActive = stealth.localContactFallbackEnabled && hasContactsPermission
-                            ExpressiveSegmentedActionRow(
-                                icon = WuppGlyphs.BookRefresh,
-                                title = appString(R.string.home_refresh_phonebook_contacts),
-                                subtitle = appString(R.string.home_re_scan_your_device_contacts_and),
-                                position = ExpressiveSegmentPosition.TOP,
-                                onClick = {
-                                    if (!hasContactsPermission) {
-                                        contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                                    } else if (!fallbackActive) {
-                                        viewModel.setLocalContactFallbackEnabled(true)
-                                    } else {
-                                        viewModel.syncDeviceContactFallbacks(forceRefresh = true, notifyUser = true)
-                                    }
-                                }
-                            )
                             val navAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
                             val navOrderAll = resolveHomeTabOrder(
                                 separateGroupsAndChats = stealth.separateGroupsAndChats,
@@ -8235,7 +8056,7 @@ private fun ToolsVaultTab(
                                 icon = WuppGlyphs.NavBar,
                                 title = appString(R.string.nav_edit_title),
                                 subtitle = appString(R.string.home_of_tabs_visible, navOrderVisible.count { it != CAJUZ_PROFILE_TAB_ID }, navOrderAll.count { it != CAJUZ_PROFILE_TAB_ID }),
-                                position = ExpressiveSegmentPosition.BOTTOM,
+                                position = ExpressiveSegmentPosition.SINGLE,
                                 onClick = { onOpenNavBarEditor() }
                             )
                         }
@@ -8345,29 +8166,11 @@ private fun ToolsVaultTab(
                                     viewModel.updateGlobalStealth { c -> c.copy(chatSoundsEnabled = it) }
                                 }
                             )
-                            ExpressiveSegmentedActionRow(
-                                icon = Icons.Rounded.DoneAll,
-                                title = stringResource(R.string.settings_read_popup_title),
-                                subtitle = stealth.readPopupScope.title,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onInfoClick = {
-                                    infoDialogContent = context.getString(R.string.settings_read_popup_title) to
-                                        context.getString(R.string.settings_read_popup_subtitle)
-                                },
-                                onClick = { showReadPopupScopeDialog = true }
-                            )
-                            ExpressiveSegmentedActionRow(
-                                icon = Icons.Rounded.SwapVert,
-                                title = stringResource(R.string.settings_read_popup_position_title),
-                                subtitle = stealth.readPopupPosition.title,
-                                enabled = stealth.readPopupScope != ReadPopupScope.OFF,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onInfoClick = {
-                                    infoDialogContent = context.getString(R.string.settings_read_popup_position_title) to
-                                        context.getString(R.string.settings_read_popup_position_subtitle)
-                                },
-                                onClick = { showReadPopupPositionDialog = true }
-                            )
+                            ExpressiveSegmentedActionRow(icon=Icons.Rounded.DoneAll,
+                                title=stringResource(R.string.settings_read_popup_title),
+                                subtitle=if(stealth.readPopupScope==ReadPopupScope.OFF)stealth.readPopupScope.title
+                                    else "${stealth.readPopupScope.title} · ${stealth.readPopupPosition.title}",
+                                position=ExpressiveSegmentPosition.MIDDLE,onClick={showReadPopupScopeDialog=true})
                             ExpressiveSegmentedActionRow(
                                 icon = if (isSyncNotifHidden) WuppGlyphs.BannerOff else WuppGlyphs.BannerOn,
                                 title = if (isSyncNotifHidden) appString(R.string.home_persistent_sync_banner) else appString(R.string.home_hide_persistent_sync_banner),
@@ -8443,20 +8246,9 @@ private fun ToolsVaultTab(
                                     }
                                 }
                             )
-                            ExpressiveSegmentedActionRow(
-                                icon = WuppGlyphs.CloudUp,
-                                title = stringResource(R.string.settings_backup_row_title),
-                                subtitle = stringResource(R.string.settings_backup_row_subtitle),
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onClick = { settingsBackupMode = SettingsBackupMode.BACKUP }
-                            )
-                            ExpressiveSegmentedActionRow(
-                                icon = WuppGlyphs.CloudDown,
-                                title = stringResource(R.string.settings_restore_row_title),
-                                subtitle = stringResource(R.string.settings_restore_row_subtitle),
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onClick = { settingsBackupMode = SettingsBackupMode.RESTORE }
-                            )
+                            ExpressiveSegmentedActionRow(icon=WuppGlyphs.CloudUp,
+                                title=stringResource(R.string.carluz_backup_restore_title),position=ExpressiveSegmentPosition.MIDDLE,
+                                onClick={showBackupMenu=true})
                             ExpressiveSegmentedActionRow(
                                 icon = WuppGlyphs.FeedbackStar,
                                 title = appString(R.string.home_give_feedback),
@@ -8548,6 +8340,11 @@ private fun ToolsVaultTab(
         )
     }
 
+    if(showMediaDownloadSettings && editingAutoDlNetwork==null) {
+        com.wa.beastclient.ui.components.CajuzMediaDownloadPanel(stealth,
+            onEnabled={viewModel.setAutoDownloadEnabled(it)},onNetwork={editingAutoDlNetwork=it},
+            onDismiss={showMediaDownloadSettings=false})
+    }
     editingAutoDlNetwork?.let { net ->
         val mask = when (net) {
             AutoDownloadNetwork.MOBILE -> stealth.autoDownloadMobileMask
@@ -8635,27 +8432,33 @@ private fun ToolsVaultTab(
     }
 
     if (showReadPopupScopeDialog) {
-        SettingsChoiceDialog(
-            title = stringResource(R.string.settings_read_popup_title),
-            options = ReadPopupScope.entries.map { it to it.title },
-            selected = stealth.readPopupScope,
-            onSelect = { choice -> viewModel.updateGlobalStealth { c -> c.copy(readPopupScope = choice) } },
-            onDismiss = { showReadPopupScopeDialog = false }
-        )
+        com.wa.beastclient.ui.components.CajuzReadPopupPanel(stealth.readPopupScope,stealth.readPopupPosition,
+            onScope={choice->viewModel.updateGlobalStealth { c -> c.copy(readPopupScope=choice) }},
+            onPosition={choice->viewModel.updateGlobalStealth { c -> c.copy(readPopupPosition=choice) }},
+            onDismiss={showReadPopupScopeDialog=false})
     }
-
-    if (showReadPopupPositionDialog) {
-        SettingsChoiceDialog(
-            title = stringResource(R.string.settings_read_popup_position_title),
-            options = ReadPopupPosition.entries.map { it to it.title },
-            selected = stealth.readPopupPosition,
-            onSelect = { choice -> viewModel.updateGlobalStealth { c -> c.copy(readPopupPosition = choice) } },
-            onDismiss = { showReadPopupPositionDialog = false }
-        )
+    if(showReceiptMode) {
+        val selected=com.wa.beastclient.ui.components.CajuzReceiptMode.fromFlags(stealth.hideReadReceipts,stealth.blueTicksAfterReply)
+        SettingsChoiceDialog(title=stringResource(R.string.carluz_receipt_mode),
+            options=com.wa.beastclient.ui.components.CajuzReceiptMode.entries.map { it to stringResource(it.labelRes) },
+            selected=selected,onSelect={mode->viewModel.updateGlobalStealth { c -> c.copy(hideReadReceipts=mode.hide,blueTicksAfterReply=mode.afterReply) }},
+            onDismiss={showReceiptMode=false})
+    }
+    if(showVisualMaskMode) {
+        val selected=com.wa.beastclient.ui.components.CajuzVisualMaskMode.fromFlags(stealth.hideChatContactNames,stealth.hideChatProfilePictures)
+        SettingsChoiceDialog(title=stringResource(R.string.carluz_visual_mask_mode),
+            options=com.wa.beastclient.ui.components.CajuzVisualMaskMode.entries.map { it to stringResource(it.labelRes) },
+            selected=selected,onSelect={mode->viewModel.updateGlobalStealth { c -> c.copy(hideChatContactNames=mode.names,hideChatProfilePictures=mode.photos) }},
+            onDismiss={showVisualMaskMode=false})
     }
 
     if (showAntiCallDialog) {
         val colors = LocalWaColors.current
+        fun selectProtection(mode:AntiCallMode) {
+            if(mode==AntiCallMode.SILENCE_UNSAVED) viewModel.setSilenceUnknownCallers(true)
+            else if(mode==AntiCallMode.OFF && stealth.antiCallMode==AntiCallMode.SILENCE_UNSAVED) viewModel.setSilenceUnknownCallers(false)
+            else viewModel.setAntiCallMode(mode)
+        }
         com.wa.beastclient.ui.components.CajuzExpandedDialog(
             onDismissRequest = { showAntiCallDialog = false },
             containerColor = colors.elevatedBar,
@@ -8675,7 +8478,7 @@ private fun ToolsVaultTab(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(WuppRadius.Medium))
                                 .clickable {
-                                    viewModel.setAntiCallMode(mode)
+                                    selectProtection(mode)
                                     showAntiCallDialog = false
                                 }
                                 .padding(horizontal = 6.dp, vertical = 8.dp),
@@ -8684,7 +8487,7 @@ private fun ToolsVaultTab(
                             RadioButton(
                                 selected = selected,
                                 onClick = {
-                                    viewModel.setAntiCallMode(mode)
+                                    selectProtection(mode)
                                     showAntiCallDialog = false
                                 },
                                 colors = RadioButtonDefaults.colors(selectedColor = colors.brightGreen)
@@ -8785,6 +8588,9 @@ private fun ToolsVaultTab(
         )
     }
 
+    if(showBackupMenu) com.wa.beastclient.ui.components.CajuzBackupChoicePanel(
+        onSelect={mode->showBackupMenu=false;settingsBackupMode=mode},
+        onDismiss={showBackupMenu=false})
     settingsBackupMode?.let { backupMode ->
         SettingsBackupDialog(
             mode = backupMode,

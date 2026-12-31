@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_privacy_security">Privacidade e segurança</string>
+    <string name="carluz_integrations_title">Integrações</string>
+    <string name="carluz_integrations_subtitle">Google, links e contatos</string>
+    <string name="carluz_about_support">Sobre e suporte</string>
+    <string name="carluz_receipt_mode">Confirmação de leitura</string>
+    <string name="carluz_receipt_normal">Normal</string>
+    <string name="carluz_receipt_after_reply">Após responder</string>
+    <string name="carluz_receipt_never">Nunca</string>
+    <string name="carluz_visual_mask_mode">Privacidade visual</string>
+    <string name="carluz_mask_none">Não ocultar</string>
+    <string name="carluz_mask_names">Ocultar nomes</string>
+    <string name="carluz_mask_photos">Ocultar fotos</string>
+    <string name="carluz_mask_both">Ocultar nomes e fotos</string>
+    <string name="carluz_call_protection">Proteção e silenciamento</string>
+    <string name="carluz_setting_on">Ativado</string>
+    <string name="carluz_setting_off">Desativado</string>
+    <string name="carluz_auto_download_toggle">Download automático</string>
+    <string name="carluz_backup_restore_title">Backup e restauração</string>
+</resources>
