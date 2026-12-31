@@ -40,7 +40,12 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR-w360dp-h640dp")
 class CajuzHomeAgendaTest {
+    @get:Rule val ui = createComposeRule()
 
+    @Test fun groupSwipeReachesExistingWhatsappLabel() {
+        val ids = listOf("123")
+        assertEquals(ConversationDestination.Label("123"), conversationSwipeTarget(ConversationDestination.Groups, ids, 1))
+    }
 
     @Test fun chipTapDirectionMatchesSwipeOrderWithWhatsappLabels() {
         val group = ConversationDestination.Groups
