@@ -14,6 +14,22 @@ expected = {
     b"Lcom/wa/beastclient/ui/screens/CajuzConversationChromeKt;",
     b"Lcom/wa/beastclient/ui/screens/CajuzConversationTabsKt;",
 }
+retired = {
+    b"Lcom/wa/beastclient/ui/screens/CajuzMailScreenKt;",
+    b"Lcom/wa/beastclient/ui/screens/CajuzInboxLaterMailKt;",
+    b"Lcom/wa/beastclient/ui/screens/GoogleNewDraftDialogKt;",
+    b"Lcom/wa/beastclient/domain/google/GoogleGmailSource;",
+    b"Lcom/wa/beastclient/domain/mail/ImapMailSource;",
+    b"Lcom/wa/beastclient/domain/mail/GmailSmtpReplySender;",
+    b"Lcom/wa/beastclient/domain/google/SocialDriveTransport;",
+    b"Lcom/wa/beastclient/domain/google/TravelMapPoint;",
+    b"Lcom/wa/beastclient/domain/google/TravelMediaRemote;",
+}
+expected.update({
+    b"Lcom/wa/beastclient/ui/screens/CajuzLegacyMailDraftRecoveryKt;",
+    b"Lcom/wa/beastclient/domain/mail/OfflineMailCache;",
+    b"Lcom/wa/beastclient/domain/google/DriveNamespace;",
+})
 with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(apk) as archive:
     names = sorted(n for n in archive.namelist() if re.fullmatch(r"classes(?:[0-9]+)?\.dex", n))
     assert names, "Release APK lacks DEX"
@@ -23,6 +39,7 @@ with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(apk) as archive:
         path.write_bytes(data)
         subprocess.run([str(dexdump), "-f", str(path)], check=True, stdout=subprocess.DEVNULL)
         expected = {item for item in expected if item not in data}
+        assert not any(item in data for item in retired), "Retired implementation remains in DEX"
     assert not expected, f"Missing unminified app descriptors: {expected}"
     print(f"Checked {len(names)} release DEX headers; app class names retained; non-minified build confirmed.")
     print("Android runtime startup verification remains necessary.")

@@ -18,3 +18,22 @@ assert not list((ui / "screens").glob("*Travel*.kt"))
 assert "CAJUZ_TRAVEL_TAB_ID" not in (ui / "screens/HomeScreen.kt").read_text()
 assert "TravelDrivePane" not in (ui / "screens/GoogleDriveEntry.kt").read_text()
 assert "BrazilianDateButton" in (ui / "screens/CajuzFinanceScreen.kt").read_text()
+
+# Removed UI/network implementations cannot be revived by legacy preferences.
+# Local draft recovery, parsers and immutable Drive history must remain.
+sources = "\n".join(p.read_text(encoding="utf-8") for p in (root / "java").rglob("*.kt"))
+for name in (
+    "CajuzMailScreen", "CajuzInboxLaterMail", "CajuzMailFolderTabs",
+    "GmailReplyBar", "GoogleMailTaskDialog", "GoogleNewDraftDialog",
+    "GoogleGmailSource", "GoogleMailContacts", "ImapMailSource",
+    "CachedImapMailSource", "GmailSmtpReplySender", "TravelMapPoint",
+    "TravelMediaRemote", "TravelMediaRepository", "SocialDriveTransport",
+    "requestSocial",
+):
+    assert not re.search(r"\b" + name + r"\b", sources), "Retired symbol: " + name
+for name in ("CajuzLegacyMailDraftRecovery", "LegacyMailReplyDraft", "legacyReplyDrafts",
+             "DriveNamespace", "SocialDriveContract", "TravelMediaInfo",
+             "CajuzFeedStatusStrip", "ChannelsTabContent"):
+    assert re.search(r"\b" + name + r"\b", sources), "Required preservation: " + name
+assert "require(module in visibleCarluzGoogleModules)" in (root / "java/com/wa/beastclient/domain/google/GoogleAccess.kt").read_text()
+print("Retired interfaces and live transports absent; recovery and native feed preserved.")

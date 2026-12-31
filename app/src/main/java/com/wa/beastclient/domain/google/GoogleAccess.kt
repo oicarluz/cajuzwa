@@ -34,10 +34,11 @@ internal class GoogleIdentityException(message: String) : IOException(message)
 
 internal class GoogleAccess(private val activity: Activity) {
     private val client get() = Identity.getAuthorizationClient(activity)
-    suspend fun request(module: GoogleModule, owner: GoogleOwner? = null): AuthorizationResult = requestScopes(module.scopes, owner)
-
-    /** Social consent is separate from the existing private app data integration. */
-    suspend fun requestSocial(owner: GoogleOwner?): AuthorizationResult = requestScopes(listOf(SocialDriveContract.SCOPE), owner)
+    suspend fun request(module: GoogleModule, owner: GoogleOwner? = null): AuthorizationResult {
+        // Legacy enum values remain readable for old configuration only.
+        require(module in visibleCarluzGoogleModules)
+        return requestScopes(module.scopes, owner)
+    }
 
     private suspend fun requestScopes(requested: List<String>, owner: GoogleOwner?): AuthorizationResult {
         val scopes = requested + "openid" + "https://www.googleapis.com/auth/userinfo.email"

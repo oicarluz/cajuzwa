@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.174] - 2026-12-31
+
+- Limpeza de módulos aposentados: retiradas telas de e-mail, transportes Gmail/contatos/IMAP/SMTP sem chamadas, mapa de Viagens e transportes antigos de mídia/social. Recuperação local de rascunhos, formatos/validação de histórico, configurações legadas e dados Drive preservados. A autorização aceita apenas Agenda e Drive ativos. Auditoria de código e DEX impede retorno de classes removidas.
+
 ## [0.1.173] - 2026-12-31
 
 - Sincronização: consultas completas de metadados com até 500 registros por página, fallback para 100 em resposta acima do limite e rejeição de buscas incompletas. Preserva verificação de todas as páginas, conta, histórico imutável e conflitos. Evita leituras redundantes na validação financeira e na sincronização normal de notas. A sincronização incremental por token de alterações permanece adiada até provar paridade e revogação em conta real.
