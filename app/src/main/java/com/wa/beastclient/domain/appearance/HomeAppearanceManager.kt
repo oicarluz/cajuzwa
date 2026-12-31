@@ -315,25 +315,29 @@ internal const val CAJUZ_PROFILE_TAB_ID = 3
 internal const val CAJUZ_FINANCE_TAB_ID = 10
 internal const val CAJUZ_NOTES_TAB_ID = 11
 internal const val CAJUZ_FEED_TAB_ID = 12
+// New action ID; retired IDs 7, 8 and 9 are never reused.
+internal const val CAJUZ_SEARCH_ACTION_ID = 13
 
-internal val VALID_NAV_TAB_IDS = setOf(0, 4, 1, 6, 2, 5, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, CAJUZ_PROFILE_TAB_ID)
+internal val VALID_NAV_TAB_IDS = setOf(0, 4, 1, 6, 2, 5, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, CAJUZ_PROFILE_TAB_ID, CAJUZ_SEARCH_ACTION_ID)
 
 /** Bottom bar tab IDs in their default left-to-right order: Chats, Groups, Updates, Channels, Agenda, Calls, Finances, Notes, You. */
-val DEFAULT_NAV_TAB_ORDER: List<Int> = listOf(0, 4, 1, 6, 2, 5, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, CAJUZ_PROFILE_TAB_ID)
+val DEFAULT_NAV_TAB_ORDER: List<Int> = listOf(0, 4, 1, 6, 2, 5, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, CAJUZ_PROFILE_TAB_ID, CAJUZ_SEARCH_ACTION_ID)
 
 /** Keeps known tab IDs once each, in the saved order, and appends any missing ones in default order. */
 internal fun sanitizeNavTabOrder(raw: List<Int>): List<Int> {
     val clean = LinkedHashSet<Int>()
     raw.forEach { if (it in VALID_NAV_TAB_IDS) clean.add(it) }
     val priorDefault = listOf(0, 4, 1, 6, 2, 5, CAJUZ_FINANCE_TAB_ID, CAJUZ_PROFILE_TAB_ID)
-    val beforeFeed = DEFAULT_NAV_TAB_ORDER.filterNot { it == CAJUZ_FEED_TAB_ID }
+    val beforeSearch = DEFAULT_NAV_TAB_ORDER.filterNot { it == CAJUZ_SEARCH_ACTION_ID }
+    val beforeFeed = beforeSearch.filterNot { it == CAJUZ_FEED_TAB_ID }
     val beforeFinance = priorDefault.filterNot { it == CAJUZ_FINANCE_TAB_ID }
-    if (clean.isEmpty() || clean.toList() == beforeFeed || clean.toList() == priorDefault || clean.toList() == beforeFinance) {
+    if (clean.isEmpty() || clean.toList() == beforeSearch || clean.toList() == beforeFeed || clean.toList() == priorDefault || clean.toList() == beforeFinance) {
         return DEFAULT_NAV_TAB_ORDER
     }
     priorDefault.forEach { clean.add(it) }
     clean.add(CAJUZ_NOTES_TAB_ID)
     clean.add(CAJUZ_FEED_TAB_ID)
+    clean.add(CAJUZ_SEARCH_ACTION_ID)
     return clean.toList()
 }
 
@@ -370,7 +374,8 @@ internal fun sanitizeHiddenNavTabs(raw: Set<Int>): Set<Int> {
     val filtered = raw.filterTo(LinkedHashSet()) { it in VALID_NAV_TAB_IDS }
     // Perfil now owns the former overflow; its only entry point must stay available.
     filtered.remove(CAJUZ_PROFILE_TAB_ID)
-    if (filtered.size == VALID_NAV_TAB_IDS.size - 1) filtered.remove(0)
+    // Search is an action, not a content destination. Keep at least one primary module.
+    if (listOf(0, CAJUZ_AGENDA_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID).all { it in filtered }) filtered.remove(0)
     return filtered
 }
 

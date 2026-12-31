@@ -130,6 +130,7 @@ import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
 import com.wa.beastclient.domain.appearance.CAJUZ_FINANCE_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_NOTES_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_FEED_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_SEARCH_ACTION_ID
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
 
 internal enum class ChromeSurfaceStyle {
@@ -889,7 +890,9 @@ fun WuppGlassNavBar(
     profileIcon: (@Composable (Modifier) -> Unit)? = null,
     includeProfile: Boolean = true,
     activeLabelOnly: Boolean = false,
-    reducedMotion: Boolean = false
+    reducedMotion: Boolean = false,
+    navItemOrder: List<Int> = emptyList(),
+    onSearchActionClick: (() -> Unit)? = null
 ) {
     val colors = LocalWaColors.current
     val navIsLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -898,6 +901,10 @@ fun WuppGlassNavBar(
     val financeLabel = stringResource(R.string.carluz_finance)
     val notesLabel = stringResource(R.string.cajuz_notes)
     val feedLabel = stringResource(R.string.carluz_feed)
+    val searchLabel = stringResource(R.string.carluz_search_title)
+    val onNavItemClick: (Int) -> Unit = { id ->
+        if (id == CAJUZ_SEARCH_ACTION_ID) onSearchActionClick?.invoke() else onSelectTab(id)
+    }
     val editBarLabel = stringResource(R.string.nav_tab_edit_bar)
     val tabs = remember(
         separateGroupsAndChats,
@@ -917,10 +924,14 @@ fun WuppGlassNavBar(
         pagerTabOrder,
         callsLabel,
         youLabel,
-        includeProfile
+        includeProfile,
+        navItemOrder,
+        onSearchActionClick != null,
+        searchLabel
     ) {
-        val visible = pagerTabOrder.ifEmpty { sanitizeNavTabOrder(navTabOrder) }.filter { it != 9 }.mapNotNull { id ->
+        val visible = navItemOrder.ifEmpty { pagerTabOrder.ifEmpty { sanitizeNavTabOrder(navTabOrder) } }.filter { it != 9 }.mapNotNull { id ->
             val available = when (id) {
+                CAJUZ_SEARCH_ACTION_ID -> onSearchActionClick != null
                 4 -> separateGroupsAndChats
                 6 -> separateChannelsTab
                 else -> true
@@ -934,6 +945,7 @@ fun WuppGlassNavBar(
                 CAJUZ_FINANCE_TAB_ID -> financeLabel
                 CAJUZ_NOTES_TAB_ID -> notesLabel
                 CAJUZ_FEED_TAB_ID -> feedLabel
+                CAJUZ_SEARCH_ACTION_ID -> searchLabel
                 5 -> callsLabel
                 CAJUZ_PROFILE_TAB_ID -> youLabel
                 else -> chatsLabel
@@ -945,15 +957,15 @@ fun WuppGlassNavBar(
             }
             GlassNavTab(id, label, imageVector = navTabIcon(id), badgeCount = badge)
         }
-        visible.ifEmpty {
-            listOf(GlassNavTab(0, chatsLabel, imageVector = Icons.Rounded.ChatBubble, badgeCount = unreadChatsCount))
-        }
+        if (visible.none { it.index != CAJUZ_SEARCH_ACTION_ID }) {
+            listOf(GlassNavTab(0, chatsLabel, imageVector = Icons.Rounded.ChatBubble, badgeCount = unreadChatsCount)) + visible
+        } else visible
     }
     if (activeLabelOnly && showLabels) {
         CajuzExpressiveModuleNav(
             tabs = tabs,
             currentTab = currentTab,
-            onSelectTab = onSelectTab,
+            onSelectTab = onNavItemClick,
             classicMode = classicMode,
             reducedMotion = reducedMotion,
             livePagerPosition = livePagerPosition,
@@ -1007,9 +1019,10 @@ fun WuppGlassNavBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .semantics { contentDescription = tab.label; this.selected = selected }
+                                .then(if (tab.index == CAJUZ_SEARCH_ACTION_ID) Modifier.testTag("global-search-button") else Modifier)
+                                .semantics { contentDescription = tab.label; if (tab.index != CAJUZ_SEARCH_ACTION_ID) this.selected = selected }
                                 .combinedClickable(
-                                    onClick = { onSelectTab(tab.index) },
+                                    onClick = { onNavItemClick(tab.index) },
                                     onLongClick = if (tabEditingEnabled) {
                                         {
                                             menuTabId = tab.index
@@ -1336,11 +1349,12 @@ fun WuppGlassNavBar(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .semantics { contentDescription = tab.label; this.selected = selected }
+                            .then(if (tab.index == CAJUZ_SEARCH_ACTION_ID) Modifier.testTag("global-search-button") else Modifier)
+                                .semantics { contentDescription = tab.label; if (tab.index != CAJUZ_SEARCH_ACTION_ID) this.selected = selected }
                             .combinedClickable(
                                 interactionSource = interactionSource,
                                 indication = null,
-                                onClick = { onSelectTab(tab.index) },
+                                onClick = { onNavItemClick(tab.index) },
                                 onLongClick = if (tabEditingEnabled) {
                                     {
                                         menuTabId = tab.index
@@ -1585,9 +1599,10 @@ private fun CajuzExpressiveModuleNav(
                         }
                         Box(
                             Modifier.weight(widths[index].value.coerceAtLeast(0.1f)).fillMaxHeight()
-                                .semantics { contentDescription = tab.label; this.selected = isSelected }
+                                .then(if (tab.index == CAJUZ_SEARCH_ACTION_ID) Modifier.testTag("global-search-button") else Modifier)
+                                .semantics { contentDescription = tab.label; if (tab.index != CAJUZ_SEARCH_ACTION_ID) this.selected = isSelected }
                                 .combinedClickable(
-                                    role = androidx.compose.ui.semantics.Role.Tab,
+                                    role = if (tab.index == CAJUZ_SEARCH_ACTION_ID) androidx.compose.ui.semantics.Role.Button else androidx.compose.ui.semantics.Role.Tab,
                                     onClick = { onSelectTab(tab.index) },
                                     onLongClick = if (editEnabled) { { menuId = tab.index } } else null,
                                     onLongClickLabel = if (editEnabled) editLabel else null
@@ -1675,7 +1690,7 @@ private fun NavTabLongPressMenu(
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.nav_tab_hide)) },
                 leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
-                enabled = visibleIds.size > 1,
+                enabled = tabId == CAJUZ_SEARCH_ACTION_ID || visibleIds.count { it != CAJUZ_SEARCH_ACTION_ID } > 1,
                 onClick = {
                     onDismiss()
                     onHideTab(tabId)

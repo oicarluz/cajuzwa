@@ -194,6 +194,77 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_conversation_nav_$modeName.png")
     }
 
+    @Test fun globalSearchBarItemMovesHidesAndKeepsPagerSelection() {
+        configure()
+        val searchId = com.wa.beastclient.domain.appearance.CAJUZ_SEARCH_ACTION_ID
+        val defaults = com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
+        var hidden by mutableStateOf(emptySet<Int>())
+        var order by mutableStateOf(defaults)
+        var selectedModule by mutableIntStateOf(0)
+        var searchClicks = 0
+        var editorClicks = 0
+        composeRule.setContent {
+            Theme {
+                val items = resolveHomeTabOrder(false, hiddenNavTabs = hidden, navTabOrder = order,
+                    mergeStatus = true, mergeFeed = true, mergeCalls = true, includeSearchAction = true)
+                Box(Modifier.fillMaxWidth()) {
+                    WuppGlassNavBar(
+                        currentTab = selectedModule, unreadChatsCount = 0, onSelectTab = { selectedModule = it },
+                        includeProfile = false, activeLabelOnly = true, reducedMotion = true,
+                        pagerTabOrder = items.filterNot { it == searchId }, navItemOrder = items,
+                        hiddenNavTabs = hidden, navTabOrder = order,
+                        onSearchActionClick = { searchClicks++ },
+                        onMoveTab = { id, step -> order = com.wa.beastclient.domain.appearance.moveNavTab(order, items.filterNot { it == 3 }, id, step) },
+                        onHideTab = { hidden = hidden + it }, onEditTabs = { editorClicks++ }
+                    )
+                }
+            }
+        }
+        val search = composeRule.onNodeWithTag("global-search-button")
+        search.assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(1, searchClicks); assertEquals(0, selectedModule) }
+        val original = search.getBoundsInRoot()
+        search.performTouchInput { longClick() }
+        val resources = RuntimeEnvironment.getApplication()
+        composeRule.onNodeWithText(resources.getString(com.wa.beastclient.R.string.nav_tab_move_left)).performClick()
+        composeRule.waitForIdle()
+        assertTrue(search.getBoundsInRoot().left < original.left)
+        search.performTouchInput { longClick() }
+        composeRule.onNodeWithText(resources.getString(com.wa.beastclient.R.string.nav_tab_hide)).performClick()
+        search.assertDoesNotExist()
+        composeRule.runOnIdle { hidden = emptySet() }
+        search.assertIsDisplayed()
+        search.performClick()
+        composeRule.runOnIdle { assertEquals(2, searchClicks); assertEquals(0, selectedModule) }
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_search_nav_$modeName.png")
+    }
+
+    @Test fun searchVisibilityCanBeRestoredFromRealEditor() {
+        configure()
+        val manager = com.wa.beastclient.domain.appearance.HomeAppearanceManager
+        val searchId = com.wa.beastclient.domain.appearance.CAJUZ_SEARCH_ACTION_ID
+        val before = manager.config.value
+        try {
+            manager.update { it.copy(hiddenNavTabs = setOf(searchId), navTabOrder = com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER) }
+            composeRule.setContent {
+                Theme { com.wa.beastclient.ui.components.NavBarEditorDialog(false, false, {}, {},
+                    mergeStatus = true, mergeFeed = true, mergeCalls = true) }
+            }
+            val title = RuntimeEnvironment.getApplication().getString(com.wa.beastclient.R.string.carluz_search_title)
+            composeRule.onNodeWithText(title).assertIsDisplayed().performClick()
+            composeRule.runOnIdle { assertTrue(searchId !in manager.config.value.hiddenNavTabs) }
+            composeRule.onNodeWithText(title).performClick()
+            composeRule.runOnIdle { assertTrue(searchId in manager.config.value.hiddenNavTabs) }
+            composeRule.onNodeWithText(RuntimeEnvironment.getApplication().getString(com.wa.beastclient.R.string.nav_edit_restore)).performClick()
+            composeRule.runOnIdle {
+                assertEquals(emptySet<Int>(), manager.config.value.hiddenNavTabs)
+                assertEquals(com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER, manager.config.value.navTabOrder)
+            }
+        } finally {
+            manager.update { before }
+        }
+    }
+
     @Test fun conversationOpen() {
         configure()
         val messages = listOf(

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.166] - 2026-12-30
+
+- Busca global: a lupa agora é item configurável da barra inferior, com mover, ocultar e restaurar. Mantém a posição em preferências e não se torna página no gesto de deslize.
+
 ## [0.1.165] - 2026-12-30
 
 - Notas: remove o seletor de lista/grade e mantém a grade adaptativa; sem faixa vazia quando a pesquisa está centralizada. Preserva notas, filtros, editor e sincronização.

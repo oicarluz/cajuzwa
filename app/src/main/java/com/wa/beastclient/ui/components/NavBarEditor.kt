@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ViewStream
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import com.wa.beastclient.ui.icons.Icon
 import androidx.compose.material3.Switch
@@ -64,6 +65,7 @@ import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_FINANCE_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_NOTES_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_FEED_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_SEARCH_ACTION_ID
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.appearance.mergeNavTabSubset
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
@@ -78,6 +80,7 @@ internal fun navTabIcon(tabId: Int): ImageVector = when (tabId) {
     CAJUZ_FINANCE_TAB_ID -> Icons.Rounded.AccountBalanceWallet
     CAJUZ_NOTES_TAB_ID -> Icons.Rounded.EditNote
     CAJUZ_FEED_TAB_ID -> Icons.Rounded.ViewStream
+    CAJUZ_SEARCH_ACTION_ID -> Icons.Rounded.Search
     5 -> Icons.Rounded.Call
     CAJUZ_PROFILE_TAB_ID -> Icons.Rounded.AccountCircle
     else -> Icons.Rounded.ChatBubble
@@ -92,6 +95,7 @@ internal fun navTabLabel(tabId: Int): String = when (tabId) {
     CAJUZ_FINANCE_TAB_ID -> stringResource(R.string.carluz_finance)
     CAJUZ_NOTES_TAB_ID -> stringResource(R.string.cajuz_notes)
     CAJUZ_FEED_TAB_ID -> stringResource(R.string.carluz_feed)
+    CAJUZ_SEARCH_ACTION_ID -> stringResource(R.string.carluz_search_title)
     5 -> stringResource(R.string.nav_calls)
     CAJUZ_PROFILE_TAB_ID -> stringResource(R.string.cajuz_nav_profile)
     else -> stringResource(R.string.nav_chats)
@@ -131,7 +135,7 @@ fun NavBarEditorDialog(
     val appearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
 
     val storedOrder = sanitizeNavTabOrder(appearance.navTabOrder)
-    val ordered = if (mergeStatus && storedOrder == sanitizeNavTabOrder(emptyList())) listOf(0, 5, 6, 2, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, 3) else storedOrder
+    val ordered = if (mergeStatus && storedOrder == sanitizeNavTabOrder(emptyList())) listOf(0, 5, 6, 2, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, 3, CAJUZ_SEARCH_ACTION_ID) else storedOrder
     val savedRows = ordered.filter { it != CAJUZ_PROFILE_TAB_ID && it != 4 && (!mergeStatus || it != 1) && (it != 6 || channelsAvailable) && (!mergeFeed || it !in listOf(1, 6, CAJUZ_FEED_TAB_ID)) && (!mergeCalls || it != 5) }
     var rows by remember { mutableStateOf(savedRows) }
     var dragging by remember { mutableStateOf(false) }
@@ -142,7 +146,9 @@ fun NavBarEditorDialog(
     fun isVisible(tabId: Int): Boolean =
         if (tabId == 4) separateGroupsAndChats && 4 !in appearance.hiddenNavTabs else tabId !in appearance.hiddenNavTabs
 
-    val visibleCount = rows.count { isVisible(it) }
+    val visibleDestinationCount = rows.count { it != CAJUZ_SEARCH_ACTION_ID && isVisible(it) }
+    fun canToggle(tabId: Int, visible: Boolean) =
+        tabId != CAJUZ_PROFILE_TAB_ID && (tabId == CAJUZ_SEARCH_ACTION_ID || !visible || visibleDestinationCount > 1)
 
     fun commitRows() {
         val finalRows = rows
@@ -240,7 +246,7 @@ fun NavBarEditorDialog(
                                     .fillMaxHeight()
                                     .toggleable(
                                         value = visible,
-                                        enabled = tabId != CAJUZ_PROFILE_TAB_ID && !(visible && visibleCount <= 1),
+                                        enabled = canToggle(tabId, visible),
                                         role = Role.Switch,
                                         onValueChange = { checked ->
                                             setNavTabVisible(tabId, checked, onSetSeparateGroups)
@@ -264,7 +270,7 @@ fun NavBarEditorDialog(
                                 )
                                 Switch(
                                     checked = visible,
-                                    enabled = tabId != CAJUZ_PROFILE_TAB_ID && !(visible && visibleCount <= 1),
+                                    enabled = canToggle(tabId, visible),
                                     onCheckedChange = null,
                                     colors = SwitchDefaults.colors(
                                         checkedTrackColor = colors.accentGreen,

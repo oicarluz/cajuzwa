@@ -282,6 +282,7 @@ import com.wa.beastclient.domain.appearance.CAJUZ_AGENDA_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_FINANCE_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_NOTES_TAB_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_FEED_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_SEARCH_ACTION_ID
 import com.wa.beastclient.domain.appearance.CAJUZ_PROFILE_TAB_ID
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
@@ -455,10 +456,12 @@ internal fun resolveHomeTabOrder(
     mergeStatus: Boolean = false,
     mergeFeed: Boolean = false,
     mergeCalls: Boolean = false,
+    includeSearchAction: Boolean = false,
 ): List<Int> {
     val sorted = sanitizeNavTabOrder(navTabOrder)
-    val full = (if (mergeStatus && sorted == DEFAULT_NAV_TAB_ORDER) listOf(0, 4, 5, 6, 2, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, 3) else sorted).filter { id ->
+    val full = (if (mergeStatus && sorted == DEFAULT_NAV_TAB_ORDER) listOf(0, 4, 5, 6, 2, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, 3, CAJUZ_SEARCH_ACTION_ID) else sorted).filter { id ->
         when (id) {
+            CAJUZ_SEARCH_ACTION_ID -> includeSearchAction
             1 -> !mergeStatus
             4 -> separateGroupsAndChats
             6 -> separateChannelsTab
@@ -472,7 +475,7 @@ internal fun resolveHomeTabOrder(
 
 /** Feed and call history are secondary Conversations pages, not bottom navigation destinations. */
 internal fun conversationFeedPagerOrder(bottomTabs: List<Int>, includeCallHistory: Boolean = false): List<Int> =
-    bottomTabs.flatMap {
+    bottomTabs.filterNot { it == CAJUZ_SEARCH_ACTION_ID }.flatMap {
         if (it == 0) listOf(CAJUZ_FEED_TAB_ID, 0) +
             (if (includeCallHistory && 5 !in bottomTabs) listOf(5) else emptyList())
         else listOf(it)
@@ -1094,7 +1097,7 @@ fun HomeScreen(
 
     val backdropState = rememberWuppBackdropState()
     val homeAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
-    val bottomTabOrder = remember(
+    val bottomItemOrder = remember(
         showChannelsTab,
         homeAppearance.hiddenNavTabs,
         homeAppearance.navTabOrder
@@ -1107,8 +1110,11 @@ fun HomeScreen(
             mergeStatus = true,
             mergeFeed = true,
             mergeCalls = true,
+            includeSearchAction = true,
         )
     }
+    // Search shares bar order but never enters the swipe pager.
+    val bottomTabOrder = remember(bottomItemOrder) { bottomItemOrder.filterNot { it == CAJUZ_SEARCH_ACTION_ID } }
     val activeTabOrder = remember(bottomTabOrder) { conversationFeedPagerOrder(bottomTabOrder, includeCallHistory = true) }
     LaunchedEffect(activeTabOrder, currentTab) {
         if (currentTab !in activeTabOrder) {
@@ -1748,7 +1754,7 @@ fun HomeScreen(
                 navTabOrder = homeAppearance.navTabOrder,
                 onMoveTab = { tabId, step ->
                     HomeAppearanceManager.update { cfg ->
-                        cfg.copy(navTabOrder = moveNavTab(cfg.navTabOrder, bottomTabOrder.filterNot { it == CAJUZ_PROFILE_TAB_ID }, tabId, step))
+                        cfg.copy(navTabOrder = moveNavTab(cfg.navTabOrder, bottomItemOrder.filterNot { it == CAJUZ_PROFILE_TAB_ID }, tabId, step))
                     }
                 },
                 onHideTab = { tabId ->
@@ -1771,9 +1777,8 @@ fun HomeScreen(
                 livePagerPosition = livePagerPosition,
                 pagerTabOrder = bottomTabOrder,
                 activeLabelOnly = true,
-                trailingActionIcon = Icons.Rounded.Search,
-                trailingActionDescription = stringResource(R.string.carluz_search_title),
-                onTrailingActionClick = if (!homeSearchBlocked && !chatSelectionState.hasAnySelection) ({
+                navItemOrder = bottomItemOrder,
+                onSearchActionClick = if (!homeSearchBlocked && !chatSelectionState.hasAnySelection) ({
                     closeHomeStatusSearch();globalQuery="";globalSearchOpen=true
                 }) else null,
                 reducedMotion = isReducedMotion
@@ -8044,13 +8049,13 @@ private fun ToolsVaultTab(
                                 separateGroupsAndChats = stealth.separateGroupsAndChats,
                                 separateChannelsTab = false,
                                 mergeStatus = true, mergeFeed = true, mergeCalls = true,
-                                hiddenNavTabs = emptySet()
+                                hiddenNavTabs = emptySet(), includeSearchAction = true
                             )
                             val navOrderVisible = resolveHomeTabOrder(
                                 separateGroupsAndChats = stealth.separateGroupsAndChats,
                                 separateChannelsTab = false,
                                 mergeStatus = true, mergeFeed = true, mergeCalls = true,
-                                hiddenNavTabs = navAppearance.hiddenNavTabs
+                                hiddenNavTabs = navAppearance.hiddenNavTabs, includeSearchAction = true
                             )
                             ExpressiveSegmentedActionRow(
                                 icon = WuppGlyphs.NavBar,
