@@ -259,3 +259,63 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
+// Optional release-only pruning of unused generated Material vector classes.
+// The ordinary compiler and debug test classpath remain unchanged. Every other
+// class is copied byte-for-byte, then the existing D8 pipeline handles dexing.
+abstract class TrimMaterialIconsTask : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.InputFiles
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val allJars: org.gradle.api.provider.ListProperty<org.gradle.api.file.RegularFile>
+
+    @get:org.gradle.api.tasks.InputFiles
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val allDirectories: org.gradle.api.provider.ListProperty<org.gradle.api.file.Directory>
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val script: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.Input
+    abstract val pythonCommand: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.OutputFile
+    abstract val output: org.gradle.api.file.RegularFileProperty
+
+    @get:javax.inject.Inject
+    abstract val execOperations: org.gradle.process.ExecOperations
+
+    @org.gradle.api.tasks.TaskAction
+    fun trim() {
+        val paths = allJars.get().map { it.asFile.absolutePath } +
+            allDirectories.get().map { it.asFile.absolutePath }
+        val manifest = temporaryDir.resolve("inputs.txt")
+        manifest.writeText(paths.joinToString("\n"), Charsets.UTF_8)
+        execOperations.exec {
+            commandLine(
+                pythonCommand.get(), script.get().asFile.absolutePath,
+                "--inputs", manifest.absolutePath, "--output", output.get().asFile.absolutePath,
+                "--require-reduction"
+            )
+        }.assertNormalExitValue()
+    }
+}
+
+val trimMaterialIcons = providers.gradleProperty("carluzTrimIcons").map { it.toBoolean() }.orElse(false)
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+    if (trimMaterialIcons.get()) {
+        val task = tasks.register<TrimMaterialIconsTask>("trim${variant.name.replaceFirstChar { it.uppercase() }}MaterialIcons") {
+            script.set(rootProject.layout.projectDirectory.file("tools/trim_material_icons.py"))
+            pythonCommand.set(providers.gradleProperty("carluzPython").orElse("python3"))
+        }
+        variant.artifacts.forScope(com.android.build.api.variant.ScopedArtifacts.Scope.ALL)
+            .use(task)
+            .toTransform(
+                com.android.build.api.artifact.ScopedArtifact.CLASSES,
+                TrimMaterialIconsTask::allJars,
+                TrimMaterialIconsTask::allDirectories,
+                TrimMaterialIconsTask::output
+            )
+    }
+}
+}
