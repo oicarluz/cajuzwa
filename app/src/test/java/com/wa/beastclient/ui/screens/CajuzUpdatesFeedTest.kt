@@ -4,6 +4,7 @@ import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.data.db.MessageEntity
 import com.wa.beastclient.data.db.StatusEntity
 import com.wa.beastclient.domain.appearance.CAJUZ_FEED_TAB_ID
+import com.wa.beastclient.domain.appearance.CAJUZ_SEARCH_ACTION_ID
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
 import org.junit.Assert.*
 import org.junit.Test
@@ -95,7 +96,7 @@ class CajuzUpdatesFeedTest {
 
     @Test fun newTabDoesNotReplaceCallsOrExistingSavedOrder() {
         val old = listOf(5,3,0,4,1,6,2,9,10,11)
-        assertEquals(old.filterNot { it == 9 } + CAJUZ_FEED_TAB_ID, sanitizeNavTabOrder(old))
+        assertEquals(old.filterNot { it == 9 } + CAJUZ_FEED_TAB_ID + CAJUZ_SEARCH_ACTION_ID, sanitizeNavTabOrder(old))
         val default = resolveHomeTabOrder(false, mergeStatus=true)
         assertTrue(5 in default); assertTrue(CAJUZ_FEED_TAB_ID in default)
         assertFalse(CAJUZ_FEED_TAB_ID in resolveHomeTabOrder(false, hiddenNavTabs=setOf(CAJUZ_FEED_TAB_ID), mergeStatus=true))
