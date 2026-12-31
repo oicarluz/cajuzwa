@@ -159,38 +159,55 @@ internal fun GoogleCalendarControl(
     val record = if (creating) null else edit
     val currentOwner = owner
     if (currentCalendar != null && currentOwner != null && (creating || record != null) && currentCalendar.owned) {
-        key(currentCalendar.id, record?.id) {
+        key(currentOwner.subject, currentCalendar.id, record?.id) {
+            // Use the revision the user actually opened, not a newer ETag from a background refresh.
+            val openedTag = remember { record?.let { etags[it.calendarId to it.id] } }
+            var failure by remember { mutableStateOf<AgendaMutationFailure?>(null) }
             GoogleCalendarEditor(record, selectedDay, zone, mutationBusy,
-                close = { setCreating(false); closeEdit() },
+                close = { setCreating(false); closeEdit(); if (failure == AgendaMutationFailure.CONFLICT) changed++ },
                 commit = { draftId, fields, delete ->
-                    val tag = record?.let { etags[it.calendarId to it.id] }
-                    if (record != null && tag == null) {
-                        error = true
-                        cajuzToast(context,context.getString(R.string.carluz_toast_event_failed))
-                    } else {
+                    if (record != null && openedTag == null) {
+                        failure = AgendaMutationFailure.CONFLICT
+                    } else if (!mutationBusy && failure != AgendaMutationFailure.CONFLICT) {
                         mutationBusy = true
+                        failure = null
                         coroutine.launch {
                             try {
-                                val verified = session(currentOwner)
-                                // Re-check the calendar's current ownership, never route by the event ID alone.
-                                val source = readableGoogleCalendars(api.calendars(verified))
-                                    .firstOrNull { it.id == currentCalendar.id && it.owned }
-                                    ?: throw java.io.IOException("Calendar no longer writable")
-                                if (delete && record != null) api.delete(verified, source.id, record.id, requireNotNull(tag))
-                                else if (record != null) api.update(verified, source.id, record.id, requireNotNull(tag), fields)
-                                else api.create(verified, source.id, draftId, fields)
-                                setCreating(false); closeEdit(); changed++
-                                cajuzToast(context,context.getString(if(delete)R.string.carluz_toast_event_deleted else R.string.carluz_toast_event_saved))
-                            } catch (e: CancellationException) { throw e }
-                            catch (_: Exception) {
-                                error = true
-                                cajuzToast(context,context.getString(R.string.carluz_toast_event_failed))
-                                setCreating(false); closeEdit(); changed++
-                            }
-                            finally { mutationBusy = false }
+                                failure = attemptAgendaMutation {
+                                    val verified = session(currentOwner)
+                                    val source = readableGoogleCalendars(api.calendars(verified))
+                                        .firstOrNull { it.id == currentCalendar.id && it.owned }
+                                        ?: throw java.io.IOException("Calendar no longer writable")
+                                    if (delete && record != null) api.delete(verified, source.id, record.id, requireNotNull(openedTag))
+                                    else if (record != null) {
+                                        try {
+                                            api.update(verified, source.id, record.id, requireNotNull(openedTag), fields)
+                                        } catch (e: GoogleApiError) {
+                                            if (e.status != 412 || !agendaFieldsMatch(fields, api.event(verified, source.id, record.id))) throw e
+                                        }
+                                    } else {
+                                        try {
+                                            api.create(verified, source.id, draftId, fields)
+                                        } catch (e: GoogleApiError) {
+                                            // Stable draft ID makes a retry safe even after an interrupted response.
+                                            if (e.status != 409 || !agendaFieldsMatch(fields, api.event(verified, source.id, draftId))) throw e
+                                        }
+                                    }
+                                    val latest = binding.settings()
+                                    if (latest == null || latest.owner.subject != currentOwner.subject || GoogleModule.CALENDAR !in latest.modules)
+                                        throw java.io.IOException("Google account changed")
+                                }
+                                if (failure == null) {
+                                    setCreating(false); closeEdit(); changed++
+                                    cajuzToast(context,context.getString(if(delete)R.string.carluz_toast_event_deleted else R.string.carluz_toast_event_saved))
+                                } else if (failure == AgendaMutationFailure.RETRY) {
+                                    cajuzToast(context,context.getString(R.string.carluz_google_event_retry))
+                                }
+                            } finally { mutationBusy = false }
                         }
                     }
-                }
+                },
+                mutationFailure = failure
             )
         }
     } else if (record != null && !creating) {
@@ -226,6 +243,63 @@ internal data class AgendaEventSchedule(
     }
 }
 
+/** Google all-day ends are exclusive; the editor displays the last included day. */
+internal fun agendaInitialSchedule(event: CajuzCalendarEvent?, day: LocalDate): AgendaEventSchedule {
+    if (event == null) return AgendaEventSchedule(true, day, day)
+    val start = event.start
+    val end = event.end ?: if (event.allDay) start.plusDays(1) else start.plusHours(1)
+    return if (event.allDay) AgendaEventSchedule(true, start.toLocalDate(),
+        end.toLocalDate().minusDays(1).coerceAtLeast(start.toLocalDate()))
+    else AgendaEventSchedule(false, start.toLocalDate(), end.toLocalDate(),
+        start.toLocalTime(), end.toLocalTime())
+}
+
+internal fun agendaScheduleEditableValid(event: CajuzCalendarEvent?, original: AgendaEventSchedule,
+    draft: AgendaEventSchedule, zone: ZoneId): Boolean =
+    (event != null && original == draft) || draft.valid(zone)
+
+internal fun agendaEventFields(event: CajuzCalendarEvent?, original: AgendaEventSchedule,
+    draft: AgendaEventSchedule, zone: ZoneId, title: String, location: String, description: String): JSONObject {
+    val fields = JSONObject().put("summary", title.trim()).put("location", location).put("description", description)
+    // Do not alter original timezone, precision or missing end during a text-only edit.
+    if (event == null || draft != original) {
+        val (start, end) = draft.payload(zone)
+        fields.put("start", start).put("end", end)
+        if (event != null && event.end == null) fields.put("endTimeUnspecified", false)
+    }
+    return fields
+}
+
+internal enum class AgendaMutationFailure { RETRY, CONFLICT }
+internal suspend fun attemptAgendaMutation(block: suspend () -> Unit): AgendaMutationFailure? = try {
+    block(); null
+} catch (e: CancellationException) { throw e }
+catch (e: GoogleApiError) {
+    if (e.status in setOf(404, 409, 410, 412)) AgendaMutationFailure.CONFLICT else AgendaMutationFailure.RETRY
+} catch (_: Exception) { AgendaMutationFailure.RETRY }
+
+/** Verify only submitted fields, treating equivalent RFC3339 offsets as the same instant. */
+internal fun agendaFieldsMatch(wanted: JSONObject, actual: JSONObject): Boolean {
+    if (actual.optString("status") == "cancelled") return false
+    fun sameBoundary(key: String): Boolean {
+        val left = wanted.optJSONObject(key) ?: return false
+        val right = actual.optJSONObject(key) ?: return false
+        return if (left.has("date")) right.has("date") && left.optString("date") == right.optString("date")
+        else runCatching {
+            OffsetDateTime.parse(left.getString("dateTime")).toInstant() ==
+                OffsetDateTime.parse(right.getString("dateTime")).toInstant()
+        }.getOrDefault(false)
+    }
+    return wanted.keys().asSequence().all { key ->
+        when (key) {
+            "start", "end" -> sameBoundary(key)
+            "summary", "location", "description" -> wanted.optString(key) == actual.optString(key)
+            "endTimeUnspecified" -> wanted.optBoolean(key) == actual.optBoolean(key)
+            else -> false
+        }
+    }
+}
+
 internal fun agendaPickerMillis(day: LocalDate): Long = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 internal fun agendaPickerDate(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
 private val agendaTimeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("pt-BR"))
@@ -236,36 +310,36 @@ internal fun agendaTimeLabel(time: LocalTime): String = time.format(agendaTimeFo
 internal fun GoogleCalendarEditor(
     event: CajuzCalendarEvent?, day: LocalDate, zone: ZoneId, busy: Boolean,
     close: () -> Unit, commit: (String, JSONObject, Boolean) -> Unit,
+    mutationFailure: AgendaMutationFailure? = null,
 ) {
     val id = rememberSaveable { java.util.UUID.randomUUID().toString().replace("-", "") }
+    val original = remember { agendaInitialSchedule(event, day) }
     var title by rememberSaveable { mutableStateOf(event?.title.orEmpty()) }
     var location by rememberSaveable { mutableStateOf(event?.location.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(event?.description.orEmpty()) }
-    var allDay by rememberSaveable { mutableStateOf(true) }
-    var startDate by rememberSaveable { mutableStateOf(day.toString()) }
-    var endDate by rememberSaveable { mutableStateOf(day.toString()) }
-    var startTime by rememberSaveable { mutableStateOf("09:00") }
-    var endTime by rememberSaveable { mutableStateOf("10:00") }
+    var allDay by rememberSaveable { mutableStateOf(original.allDay) }
+    var startDate by rememberSaveable { mutableStateOf(original.startDate.toString()) }
+    var endDate by rememberSaveable { mutableStateOf(original.endDate.toString()) }
+    var startTime by rememberSaveable { mutableStateOf(original.startTime.toString()) }
+    var endTime by rememberSaveable { mutableStateOf(original.endTime.toString()) }
     var deletion by rememberSaveable { mutableStateOf(false) }
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
     val schedule = AgendaEventSchedule(allDay, LocalDate.parse(startDate), LocalDate.parse(endDate),
         LocalTime.parse(startTime), LocalTime.parse(endTime))
-    val valid = title.isNotBlank() && (event != null || schedule.valid(zone))
+    val periodValid = agendaScheduleEditableValid(event, original, schedule, zone)
+    val valid = title.isNotBlank() && periodValid
     val colors = MaterialTheme.colorScheme
     val originalTitle = stringResource(if (event == null) R.string.carluz_google_event_new else R.string.carluz_google_event_edit)
     val canEdit = !busy
+    val canCommit = canEdit && mutationFailure != AgendaMutationFailure.CONFLICT
     fun save(delete: Boolean = false) {
-        if (busy || (!delete && !valid)) return
-        val payload = JSONObject().put("summary", title.trim()).put("location", location).put("description", description)
-        if (event == null) {
-            val (start, end) = schedule.payload(zone)
-            payload.put("start", start).put("end", end)
-        }
+        if (!canCommit || (!delete && !valid)) return
+        val payload = if (delete) JSONObject() else agendaEventFields(event, original, schedule, zone, title, location, description)
         commit(id, payload, delete)
     }
 
-    // Same editor structure and theme as Notas; explicit save avoids creating events
-    // simply by pressing Back. Existing occurrences retain their original date/time.
+    // Existing dates use the same controls as new events. The instance ID is patched,
+    // never the parent recurring event.
     Dialog(onDismissRequest = { if (canEdit) close() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().testTag("agenda-event-editor"), color = colors.surface, contentColor = colors.onSurface) {
@@ -275,10 +349,10 @@ internal fun GoogleCalendarEditor(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.carluz_google_event_cancel))
                     }
                     Text(originalTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = { save() }, enabled = canEdit && valid,
+                    IconButton(onClick = { save() }, enabled = canCommit && valid,
                         modifier = Modifier.testTag("agenda-event-save")) {
                         Icon(Icons.Rounded.Check, stringResource(R.string.carluz_google_event_save),
-                            tint = if (canEdit && valid) colors.primary else colors.onSurface.copy(alpha = .38f))
+                            tint = if (canCommit && valid) colors.primary else colors.onSurface.copy(alpha = .38f))
                     }
                 }
                 Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
@@ -293,7 +367,14 @@ internal fun GoogleCalendarEditor(
                         NotePlainField(location, { location = it.take(1000) }, stringResource(R.string.carluz_google_event_location),
                             Modifier.weight(1f).testTag("agenda-event-location"), canEdit)
                     }
-                    if (event == null) {
+                    if (event?.recurringInstance == true) {
+                        Text(stringResource(R.string.carluz_google_event_occurrence_only),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                    if (mutationFailure == AgendaMutationFailure.CONFLICT) {
+                        Text(stringResource(R.string.carluz_google_event_conflict), Modifier.testTag("agenda-event-conflict"),
+                            color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                    }
                         Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainer,
                             modifier = Modifier.fillMaxWidth().testTag("agenda-event-schedule")) {
                             Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -310,23 +391,10 @@ internal fun GoogleCalendarEditor(
                                     allDay, canEdit, "start", onDate = { picker = "start-date" }, onTime = { picker = "start-time" })
                                 AgendaEventBoundary(R.string.carluz_google_event_end, schedule.endDate, schedule.endTime,
                                     allDay, canEdit, "end", onDate = { picker = "end-date" }, onTime = { picker = "end-time" })
-                                if (!schedule.valid(zone)) Text(stringResource(R.string.carluz_google_event_invalid_period),
+                                if (!periodValid) Text(stringResource(R.string.carluz_google_event_invalid_period),
                                     color = colors.error, style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                    } else {
-                        // Existing event dates stay read-only to preserve recurrence and the original Google occurrence.
-                        Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                val startLabel = if (event.allDay) brazilianDateLabel(event.start.toLocalDate().toString())
-                                    else brazilianLocalDateTimeLabel(event.start.toString())
-                                Text(startLabel, style = MaterialTheme.typography.titleMedium)
-                                Text(stringResource(R.string.carluz_google_event_existing_hint),
-                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                            }
-                        }
-                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(Icons.Rounded.Notes, null, tint = colors.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
@@ -338,7 +406,7 @@ internal fun GoogleCalendarEditor(
                 }
                 if (event != null) Row(Modifier.fillMaxWidth()) {
                     Spacer(Modifier.weight(1f))
-                    IconButton(onClick = { deletion = true }, enabled = canEdit) {
+                    IconButton(onClick = { deletion = true }, enabled = canCommit) {
                         Icon(Icons.Rounded.Delete, stringResource(R.string.carluz_google_event_delete), tint = colors.error)
                     }
                 }
@@ -350,11 +418,11 @@ internal fun GoogleCalendarEditor(
         text = { Text(event.title) },
         dismissButton = { TextButton(onClick = { deletion = false }, enabled = canEdit) {
             Text(stringResource(R.string.carluz_google_event_cancel)) } },
-        confirmButton = { TextButton(onClick = { save(delete = true) }, enabled = canEdit) {
+        confirmButton = { TextButton(onClick = { deletion = false; save(delete = true) }, enabled = canCommit) {
             Text(stringResource(R.string.carluz_google_event_delete), color = colors.error) } })
 
     val selection = picker
-    if (selection != null && event == null) key(selection) {
+    if (selection != null) key(selection) {
         val isStart = selection.startsWith("start")
         val label = stringResource(if (isStart) R.string.carluz_google_event_start else R.string.carluz_google_event_end)
         if (selection.endsWith("date")) {
@@ -491,6 +559,6 @@ internal fun googleOccurrence(item: JSONObject, zone: ZoneId, calendar: Pair<Str
     val id = item.optString("id").takeIf(String::isNotBlank) ?: return null
     val (start, allDay) = parse("start") ?: return null
     return CajuzCalendarEvent(id, item.optString("summary"), item.optString("location"),
-        item.optString("description"), start, parse("end")?.first, allDay,
-        calendar.second, "google:${calendar.first}")
+        item.optString("description"), start, if (item.optBoolean("endTimeUnspecified")) null else parse("end")?.first, allDay,
+        calendar.second, "google:${calendar.first}", recurringInstance = (item.opt("recurringEventId") as? String)?.isNotBlank() == true)
 }

@@ -68,4 +68,7 @@
     <string name="cajuz_google_send_check">The draft was created, but delivery was not confirmed. Check Sent and Drafts before trying again.</string>
     <string name="cajuz_google_discard_confirm">Save this email as a draft?</string>
     <string name="cajuz_google_discard">Discard</string>
+    <string name="carluz_google_event_occurrence_only">Only this occurrence will change.</string>
+    <string name="carluz_google_event_conflict">Calendar changed elsewhere. Your draft is still here. Close and reopen to review the current event before saving.</string>
+    <string name="carluz_google_event_retry">Could not save. Your draft is still open; try again.</string>
 </resources>

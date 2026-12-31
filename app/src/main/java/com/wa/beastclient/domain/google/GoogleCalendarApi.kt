@@ -36,6 +36,9 @@ internal class GoogleCalendarApi {
         ))
     }
 
+    suspend fun event(access: VerifiedGoogleAccess, calendar: String, id: String): JSONObject =
+        call(access, listOf("calendars", calendar, "events", id))
+
     suspend fun create(access: VerifiedGoogleAccess, calendar: String, id: String, fields: JSONObject): JSONObject {
         require(id.matches(Regex("[a-v0-9]{5,1024}")))
         val copy = JSONObject(fields.toString()).put("id", id)

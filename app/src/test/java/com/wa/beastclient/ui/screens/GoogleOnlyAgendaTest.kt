@@ -143,4 +143,95 @@ class GoogleOnlyAgendaTest {
         assertEquals(2, reads.take(2).map { it.etagKey("same-event") }.distinct().size)
         assertEquals(2, inboxCalendarEvents(events, LocalDateTime.of(2026,12,30,9,0)).size)
     }
+
+    @Test fun existingTimedEventCanBeRescheduledAndDraftSurvivesFailure() {
+        val day = LocalDate.of(2026, 12, 31)
+        val event = CajuzCalendarEvent("instance-1", "Original", "Sala", "Descrição",
+            day.atTime(15, 30), day.plusDays(1).atTime(9, 15), false, "Pessoal", "google:calendar",
+            recurringInstance = true)
+        var failure by mutableStateOf<AgendaMutationFailure?>(null)
+        var closed = false
+        val ids = mutableListOf<String>()
+        var saved: JSONObject? = null
+        ui.setContent {
+            GoogleCalendarEditor(event, day.minusDays(3), ZoneId.of("America/Maceio"), false,
+                close = { closed = true }, commit = { id, fields, _ ->
+                    ids.add(id); saved = fields; failure = AgendaMutationFailure.RETRY
+                }, mutationFailure = failure)
+        }
+        ui.onNodeWithTag("agenda-event-start-date").assertTextContains("31/12/2026")
+        ui.onNodeWithTag("agenda-event-end-date").assertTextContains("01/01/2027")
+        ui.onNodeWithTag("agenda-event-start-time").assertTextContains("15:30")
+        ui.onNodeWithTag("agenda-event-end-time").assertTextContains("09:15")
+        ui.onNodeWithTag("agenda-event-start-date").performClick()
+        ui.onNodeWithTag("agenda-event-date-picker").assertExists()
+        ui.onNodeWithText("Cancelar").performClick()
+        ui.onNodeWithTag("agenda-event-title").performTextReplacement("Rascunho preservado")
+        ui.onNodeWithTag("agenda-event-all-day").performClick()
+        ui.onNodeWithTag("agenda-event-save").performClick()
+        ui.waitForIdle()
+        ui.onNodeWithTag("agenda-event-editor").assertExists()
+        ui.onNodeWithTag("agenda-event-title").assertTextContains("Rascunho preservado")
+        ui.onNodeWithTag("agenda-event-start-time").assertDoesNotExist()
+        ui.onNodeWithTag("agenda-event-save").assertIsEnabled().performClick()
+        ui.runOnIdle {
+            assertFalse(closed)
+            assertEquals(2, ids.size)
+            assertEquals(ids.first(), ids.last())
+            assertEquals("Rascunho preservado", saved?.getString("summary"))
+            assertEquals("2026-12-31", saved?.getJSONObject("start")?.getString("date"))
+            assertEquals("2027-01-02", saved?.getJSONObject("end")?.getString("date"))
+            assertFalse(saved!!.has("recurrence"))
+            failure = AgendaMutationFailure.CONFLICT
+        }
+        ui.onNodeWithTag("agenda-event-conflict").assertExists()
+        ui.onNodeWithTag("agenda-event-save").assertIsNotEnabled()
+        ui.onNodeWithTag("agenda-event-title").assertTextContains("Rascunho preservado")
+    }
+
+    @Test fun existingAllDayKeepsInclusiveRangeAndUnchangedTextPatchOmitsDates() {
+        val zone = ZoneId.of("America/Maceio")
+        val day = LocalDate.of(2026, 12, 31)
+        val raw = JSONObject("""{"id":"instance-2","recurringEventId":"series","summary":"Férias","start":{"date":"2026-12-31"},"end":{"date":"2027-01-03"}}""")
+        val event = requireNotNull(googleOccurrence(raw, zone, "calendar" to "Pessoal"))
+        assertTrue(event.recurringInstance)
+        val schedule = agendaInitialSchedule(event, day.minusDays(2))
+        assertEquals(day, schedule.startDate)
+        assertEquals(LocalDate.of(2027,1,2), schedule.endDate)
+        val unchanged = agendaEventFields(event, schedule, schedule, zone, "Atualizado", "", "")
+        assertFalse(unchanged.has("start"))
+        assertFalse(unchanged.has("end"))
+        val moved = schedule.copy(startDate = day.plusDays(1), endDate = day.plusDays(3))
+        val payload = agendaEventFields(event, schedule, moved, zone, "Atualizado", "", "")
+        assertEquals("2027-01-01", payload.getJSONObject("start").getString("date"))
+        assertEquals("2027-01-04", payload.getJSONObject("end").getString("date"))
+        assertFalse(payload.has("recurrence"))
+    }
+
+    @Test fun dateTimeRetryComparisonAndMutationFailureAreSafe() = runTest {
+        val wanted = JSONObject("""{"summary":"Reunião","location":"","description":"","start":{"dateTime":"2026-12-31T09:30-03:00"},"end":{"dateTime":"2026-12-31T10:00-03:00"}}""")
+        val remote = JSONObject("""{"summary":"Reunião","start":{"dateTime":"2026-12-31T12:30:00Z"},"end":{"dateTime":"2026-12-31T13:00:00Z"}}""")
+        assertTrue(agendaFieldsMatch(wanted, remote))
+        remote.put("summary", "Outro título")
+        assertFalse(agendaFieldsMatch(wanted, remote))
+        assertEquals(AgendaMutationFailure.RETRY, attemptAgendaMutation { throw java.io.IOException("offline") })
+        assertEquals(AgendaMutationFailure.CONFLICT, attemptAgendaMutation { throw GoogleApiError(412) })
+        assertNull(attemptAgendaMutation { })
+        var cancelled = false
+        try { attemptAgendaMutation { throw kotlinx.coroutines.CancellationException("cancel") } }
+        catch (_: kotlinx.coroutines.CancellationException) { cancelled = true }
+        assertTrue(cancelled)
+    }
+
+    @Test fun unspecifiedGoogleEndRemainsUnspecifiedWhenEditingOnlyText() {
+        val zone = ZoneOffset.UTC
+        val raw = JSONObject("""{"id":"no-end","endTimeUnspecified":true,"summary":"Compromisso","start":{"dateTime":"2026-12-31T10:00:00Z"},"end":{"dateTime":"2026-12-31T11:00:00Z"}}""")
+        val event = requireNotNull(googleOccurrence(raw, zone, "calendar" to "Agenda"))
+        assertNull(event.end)
+        val initial = agendaInitialSchedule(event, LocalDate.of(2026,12,31))
+        val textOnly = agendaEventFields(event, initial, initial, zone, "Novo título", "", "")
+        assertFalse(textOnly.has("end"))
+        val timed = agendaEventFields(event, initial, initial.copy(endTime=LocalTime.of(12,0)), zone, "Novo título", "", "")
+        assertFalse(timed.getBoolean("endTimeUnspecified"))
+    }
 }

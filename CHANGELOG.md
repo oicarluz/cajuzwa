@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.169] - 2026-12-31
+
+- Agenda: editar data e horário de eventos existentes com seletores Material 3. A ocorrência recorrente é isolada, datas sem horário preservam o intervalo inclusivo e edições somente de texto não alteram datas/timezone.
+- Preserva o rascunho e seu ID em falhas; verifica ETag da abertura, não sobrescreve conflito, e só confirma a gravação após resposta válida do Google. Compromissos sem horário de término não expiram pelo horário de término artificial do Google.
+
 ## [0.1.168] - 2026-12-30
 
 - Confirmação de ações: modelo 3 aprovado, superfície inversa, ícones sem logo; distingue sucesso local/nuvem, pendência, aviso e informação. Mantém Toast de sistema fora de atividade em primeiro plano e não altera confirmações críticas.

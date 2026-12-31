@@ -68,4 +68,7 @@
     <string name="cajuz_google_send_check">O rascunho foi criado, mas o envio não foi confirmado. Confira Enviados e Rascunhos antes de tentar novamente.</string>
     <string name="cajuz_google_discard_confirm">Salvar este e-mail como rascunho?</string>
     <string name="cajuz_google_discard">Descartar</string>
+    <string name="carluz_google_event_occurrence_only">Somente esta ocorrência será alterada.</string>
+    <string name="carluz_google_event_conflict">O evento mudou no Google. Seu rascunho continua aqui. Feche e reabra para revisar a versão atual antes de salvar.</string>
+    <string name="carluz_google_event_retry">Não foi possível salvar. Seu rascunho continua aberto; tente novamente.</string>
 </resources>
