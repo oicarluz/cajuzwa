@@ -14,9 +14,11 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.wa.beastclient.R
 import com.wa.beastclient.domain.google.DriveNoteStyle
 import com.wa.beastclient.ui.theme.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -77,6 +79,9 @@ class NoteWorkspaceUiTest(private val dark: Boolean) {
                 }
             }
         }
+        composeRule.onNodeWithContentDescription(
+            RuntimeEnvironment.getApplication().getString(R.string.cajuz_wall_layout)
+        ).assertDoesNotExist()
         composeRule.onNodeWithTag("note-workspace-tagged", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Clube Oficina", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("note-workspace-plain", useUnmergedTree = true).assertDoesNotExist()
@@ -88,5 +93,45 @@ class NoteWorkspaceUiTest(private val dark: Boolean) {
         composeRule.onNodeWithTag("fixture-workspace-picker").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Projeto Estúdio").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(1, clicks) }
+    }
+
+    @Test fun notesMainWallUsesAdaptiveGridWithoutEmptyToolbar() {
+        RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
+        com.wa.beastclient.core.i18n.AppStrings.init(RuntimeEnvironment.getApplication())
+        var opened = ""
+        composeRule.setContent {
+            WuppTheme(
+                themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
+                accentColor = WuppAccentColor.EMERALD,
+                bubbleStyle = WuppBubbleStyle.STACK,
+                use24HourFormat = true,
+                assetManager = LocalContext.current.assets,
+            ) {
+                Surface(Modifier.fillMaxSize().testTag("notes-root"), color = MaterialTheme.colorScheme.surface) {
+                    CajuzNotesWall(
+                        notes = listOf(
+                            CajuzWallNote("a", "Fixada A", "Conteúdo A", DriveNoteStyle(pinned = true)),
+                            CajuzWallNote("b", "Fixada B", "Conteúdo B", DriveNoteStyle(pinned = true)),
+                            CajuzWallNote("c", "Nota C", "Conteúdo C")
+                        ),
+                        bottom = 0.dp, ready = true, busy = false, showSearch = false,
+                        onNew = {}, onOpen = { opened = it.id },
+                    )
+                }
+            }
+        }
+        val context = RuntimeEnvironment.getApplication()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.cajuz_wall_layout)).assertDoesNotExist()
+        composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
+        val root = composeRule.onNodeWithTag("notes-root").getBoundsInRoot()
+        val heading = composeRule.onNodeWithText(context.getString(R.string.cajuz_wall_pinned)).getBoundsInRoot()
+        assertTrue("No empty toolbar before notes", heading.top - root.top <= 14.dp)
+        val first = composeRule.onNodeWithText("Fixada A").getBoundsInRoot()
+        val second = composeRule.onNodeWithText("Fixada B").getBoundsInRoot()
+        assertTrue("Two notes share the same row", kotlin.math.abs((first.top - second.top).value) < 2f)
+        assertTrue("Two distinct adaptive columns", second.left > first.left + 100.dp)
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_notes_grid_${if (dark) "dark" else "light"}.png")
+        composeRule.onNodeWithText("Fixada B").performClick()
+        composeRule.runOnIdle { assertEquals("b", opened) }
     }
 }

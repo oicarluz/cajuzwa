@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.165] - 2026-12-30
+
+- Notas: remove o seletor de lista/grade e mantém a grade adaptativa; sem faixa vazia quando a pesquisa está centralizada. Preserva notas, filtros, editor e sincronização.
+
 ## [0.1.164] - 2026-12-30
 
 - Conversas: a lista de mensagens rola sob a barra de navegação Android, como a caixa de entrada. O compositor permanece acima dos botões e do teclado; a última mensagem mantém espaço para leitura, incluindo anexos e outros controles expandidos.

@@ -24,9 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -149,7 +147,6 @@ internal fun CajuzNotesWall(
     above: LazyStaggeredGridScope.() -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var list by rememberSaveable { mutableStateOf(false) }
     val searchKey = if(showSearch)query.trim().noteSearchKey()else ""
     val results = remember(notes, searchKey) {
         notes.filter { searchKey in (it.title + " " + it.body + " " + it.workspaceTitle.orEmpty()).noteSearchKey() }
@@ -207,22 +204,15 @@ internal fun CajuzNotesWall(
     var createMenu by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
     LazyVerticalStaggeredGrid(
-        columns = if (list) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(146.dp),
+        columns = StaggeredGridCells.Adaptive(146.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = bottom + 88.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp),
         verticalItemSpacing = 10.dp,
     ) {
-        item("search", span = StaggeredGridItemSpan.FullLine) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                if(showSearch)CajuzExpressiveSearchField(query, { query = it },
-                    stringResource(R.string.cajuz_wall_search), Modifier.weight(1f))
-                else Spacer(Modifier.weight(1f))
-                IconToggleButton(list, { list = it }) {
-                    Icon(if (list) Icons.Rounded.ViewList else Icons.Rounded.GridView,
-                        stringResource(R.string.cajuz_wall_layout), tint = colors.onSurfaceVariant)
-                }
-            }
+        if (showSearch) item("search", span = StaggeredGridItemSpan.FullLine) {
+            CajuzExpressiveSearchField(query, { query = it },
+                stringResource(R.string.cajuz_wall_search), Modifier.fillMaxWidth())
         }
         above()
         if (pinned.isNotEmpty()) {
