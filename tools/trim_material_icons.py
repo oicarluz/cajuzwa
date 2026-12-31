@@ -8,6 +8,7 @@ import argparse
 from collections import deque
 from pathlib import Path
 import re
+import struct
 import zipfile
 
 PREFIX = b"androidx/compose/material/icons/"
@@ -27,9 +28,44 @@ def references(data, candidates):
     names.update(m.decode("ascii").replace(".", "/") + ".class" for m in DOTTED_VECTOR.findall(data))
     return names & candidates
 
+def is_jpms_descriptor(name, data):
+    # Java module descriptors are not executable Android classes. A scoped
+    # classes transform flattens jars, each of which may declare its own module.
+    # Only allow the exact module-info path and ACC_MODULE class-file flag.
+    if not re.fullmatch(r"(?:META-INF/versions/[0-9]+/)?module-info\.class", name):
+        return False
+    if data[:4] != b"\xca\xfe\xba\xbe":
+        raise ValueError(f"Invalid module descriptor: {name}")
+    count = struct.unpack_from(">H", data, 8)[0]
+    offset, i = 10, 1
+    sizes = {3: 4, 4: 4, 5: 8, 6: 8, 7: 2, 8: 2, 9: 4, 10: 4,
+             11: 4, 12: 4, 15: 3, 16: 2, 17: 4, 18: 4, 19: 2, 20: 2}
+    while i < count:
+        tag = data[offset]
+        offset += 1
+        if tag == 1:
+            length = struct.unpack_from(">H", data, offset)[0]
+            offset += 2 + length
+        else:
+            offset += sizes[tag]
+        i += 2 if tag in (5, 6) else 1
+    flags = struct.unpack_from(">H", data, offset)[0]
+    if flags != 0x8000:
+        raise ValueError(f"Non-module class at descriptor path: {name}")
+    # ACC_MODULE must have no super class, interfaces, fields or methods.
+    _, _, superclass, interfaces, fields, methods = struct.unpack_from(">6H", data, offset)
+    if superclass or interfaces or fields or methods:
+        raise ValueError(f"Invalid JPMS descriptor structure: {name}")
+    return True
+
 def read_entries(paths):
     entries = {}
+    descriptors = 0
     def add(name, data):
+        nonlocal descriptors
+        if is_jpms_descriptor(name, data):
+            descriptors += 1
+            return
         if name in entries:
             if entries[name] != data and name.endswith(".class"):
                 raise ValueError(f"Conflicting duplicate class: {name}")
@@ -49,6 +85,8 @@ def read_entries(paths):
                 for f in z.infolist():
                     if not f.is_dir():
                         add(f.filename, z.read(f))
+    if descriptors:
+        print(f"Excluded {descriptors} JVM-only module descriptors from Android classes jar")
     return entries
 
 def select(entries):

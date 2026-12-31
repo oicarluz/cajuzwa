@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 import zipfile
-from trim_material_icons import run, select, read_entries
+from trim_material_icons import run, select, read_entries, is_jpms_descriptor
 
 P = "androidx/compose/material/icons/rounded/"
 A, B, C, N = (P + n + "Kt.class" for n in ["Add", "Chain", "Unused", "Nested"])
@@ -46,6 +46,28 @@ class TrimIconsTest(unittest.TestCase):
         entries={APP:b"unrelated",SUPPORT:b"core",C:b"unused","META-INF/LICENSE":b"Apache"}
         keep,_=select(entries)
         self.assertEqual({APP,SUPPORT,"META-INF/LICENSE"},keep)
+    def test_distinct_jvm_modules_are_not_android_classes(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            jars = []
+            for i in (1,2):
+                src = root/f"module{i}"
+                src.mkdir()
+                (src/"module-info.java").write_text(f"module example.module{i} {{}}")
+                subprocess.run(["javac","-d",str(src),str(src/"module-info.java")],check=True)
+                descriptor=(src/"module-info.class").read_bytes()
+                self.assertTrue(is_jpms_descriptor("META-INF/versions/9/module-info.class",descriptor))
+                jar=root/f"{i}.jar"
+                with zipfile.ZipFile(jar,"w") as z:
+                    z.writestr("META-INF/versions/9/module-info.class",descriptor)
+                    z.writestr(f"example/Keep{i}.class",bytes([i]))
+                jars.append(jar)
+            entries=read_entries(jars)
+            self.assertEqual({"example/Keep1.class": b"\x01", "example/Keep2.class": b"\x02"},entries)
+            with self.assertRaises(ValueError):
+                is_jpms_descriptor("module-info.class",b"not a module")
+
     def test_conflicting_duplicates_fail_not_overwrite(self):
         with tempfile.TemporaryDirectory() as temp:
             p=Path(temp)
