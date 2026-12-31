@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.161] - 2026-12-30
+
+- Keep the secure locked-conversations PIN sheet compact; automatically focus the masked field and request the keyboard after opening, preserve credentials, session and rate-limit guards.
+- Simplify Account to WhatsApp connection/recovery, account privacy and link handling. Remove informational companion-scope entry and redundant blocked-contact shortcut; retain blocked contacts inside privacy and global search.
+
 ## [0.1.160] - 2026-12-30
 
 - Show the locked-conversations PIN/enrollment in the standard rising bottom panel, preserving SecureOn, masked credentials, account/generation/lifecycle guards, rate limits and explicit validation.

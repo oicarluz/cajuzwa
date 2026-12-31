@@ -344,7 +344,6 @@ import com.wa.beastclient.ui.components.AppLockConfigDialog
 import com.wa.beastclient.ui.components.AutoDownloadNetworkDialog
 import com.wa.beastclient.ui.components.BlockedContactsDialog
 import com.wa.beastclient.ui.components.ChatFontSizeDialog
-import com.wa.beastclient.ui.components.CompanionScopeInfoDialog
 import com.wa.beastclient.ui.components.CallLogDayHeader
 import com.wa.beastclient.ui.components.CallLogFilterPill
 import com.wa.beastclient.ui.components.CallLogRow
@@ -7232,7 +7231,6 @@ private fun ToolsVaultTab(
     var showAccountPrivacyDialog by remember { mutableStateOf(false) }
     var showLinkSetup by rememberSaveable { mutableStateOf(false) }
     var showBlockedContactsDialog by remember { mutableStateOf(false) }
-    var showCompanionScopeDialog by remember { mutableStateOf(false) }
     var showStorageUsageDialog by remember { mutableStateOf(false) }
     var showFeedSettingsDialog by remember { mutableStateOf(false) }
     LaunchedEffect(isTabActive) { if (!isTabActive) showFeedSettingsDialog = false }
@@ -7375,7 +7373,7 @@ private fun ToolsVaultTab(
                 matchesSearch("whatsapp", "account") ||
                     matchesSearch(stringResource(R.string.settings_wa_privacy_title), "privacy", "last seen", "profile photo") ||
                     matchesSearch(stringResource(R.string.settings_blocked_contacts_title), "blocked", "contacts") ||
-                    matchesSearch(stringResource(R.string.settings_account_limits_title), stringResource(R.string.ui_home_linked_devices), "companion", "limits", "linked") ||
+                    matchesSearch(stringResource(R.string.carluz_account_connection_label), stringResource(R.string.ui_home_linked_devices), "parear", "reconectar", "linked") ||
                     matchesSearch(stringResource(R.string.links_settings_title), "links", "wa.me", "open by default")
                 )
             val showPrivacySection = showCategory(SettingsCategory.PRIVACY) && (
@@ -7548,53 +7546,17 @@ private fun ToolsVaultTab(
     
                 if (showAccountSection) {
                     item(key = "patch_section_account_privacy") {
-                        ExpressiveSegmentedGroup(title = stringResource(R.string.settings_section_account_privacy)) {
-                            ExpressiveSegmentedActionRow(
-                                icon = Icons.Rounded.QrCode2,
-                                title = stringResource(R.string.ui_home_linked_devices),
-                                position = ExpressiveSegmentPosition.TOP,
-                                onClick = onOpenLinkedDevices
-                            )
-                            ExpressiveSegmentedActionRow(
-                                icon = WuppGlyphs.PrivacyKey,
-                                title = stringResource(R.string.settings_wa_privacy_title),
-                                subtitle = stringResource(R.string.settings_wa_privacy_subtitle),
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onClick = { showAccountPrivacyDialog = true }
-                            )
-                            ExpressiveSegmentedActionRow(
-                                icon = WuppGlyphs.BlockedPerson,
-                                title = stringResource(R.string.settings_blocked_contacts_title),
-                                subtitle = stringResource(R.string.settings_blocked_contacts_subtitle),
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onClick = { showBlockedContactsDialog = true }
-                            )
-                            ExpressiveSegmentedActionRow(
-                                icon = WuppGlyphs.Gauge,
-                                title = stringResource(R.string.settings_account_limits_title),
-                                subtitle = stringResource(R.string.settings_account_limits_subtitle),
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onClick = { showCompanionScopeDialog = true }
-                            )
-                            // Re-checked each time the app comes back, e.g. from the Open by default page.
-                            var linkHostCount by remember { mutableIntStateOf(com.wa.beastclient.core.links.enabledLinkHostCount(context)) }
-                            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                                linkHostCount = com.wa.beastclient.core.links.enabledLinkHostCount(context)
-                            }
-                            ExpressiveSegmentedActionRow(
-                                icon = WuppGlyphs.LinkOpen,
-                                title = stringResource(R.string.links_settings_title),
-                                subtitle = when {
-                                    linkHostCount < 0 -> stringResource(R.string.links_settings_subtitle)
-                                    linkHostCount == 0 -> stringResource(R.string.links_settings_off)
-                                    linkHostCount < com.wa.beastclient.core.links.WhatsAppLinks.HOSTS.size ->
-                                        stringResource(R.string.links_settings_partial, linkHostCount, com.wa.beastclient.core.links.WhatsAppLinks.HOSTS.size)
-                                    else -> stringResource(R.string.links_settings_on)
-                                },
-                                position = ExpressiveSegmentPosition.BOTTOM,
-                                onClick = { showLinkSetup = true }
-                            )
+                        // Only recovery, account privacy and OS link routing belong here.
+                        var linkHostCount by remember { mutableIntStateOf(com.wa.beastclient.core.links.enabledLinkHostCount(context)) }
+                        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                            linkHostCount = com.wa.beastclient.core.links.enabledLinkHostCount(context)
                         }
+                        com.wa.beastclient.ui.components.CajuzAccountMenu(
+                            linkHostCount = linkHostCount,
+                            onConnection = onOpenLinkedDevices,
+                            onPrivacy = { showAccountPrivacyDialog = true },
+                            onLinks = { showLinkSetup = true }
+                        )
                     }
                 }
     
@@ -8752,10 +8714,6 @@ private fun ToolsVaultTab(
                 }
             }
         )
-    }
-
-    if (showCompanionScopeDialog) {
-        CompanionScopeInfoDialog(onDismiss = { showCompanionScopeDialog = false })
     }
 
     if (showDiagnosticsLogsDialog) {

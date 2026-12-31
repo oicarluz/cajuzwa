@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.ui.theme.WuppTheme
 import com.wa.beastclient.ui.theme.WuppThemeMode
@@ -40,7 +41,10 @@ class CajuzLockedPinSheetTest {
             if(open) CajuzLockedPinSheet(pin,"","",false,false,busy,null,{pin=it},{},{},
                 {open=false;pin=""},{submitted++;busy=true})
         } }
-        ui.onNodeWithTag("cajuz-expanded-sheet").assertExists()
+        ui.onNodeWithTag("locked-pin-panel").assertExists()
+        ui.onNodeWithTag("locked-pin-input").assertIsFocused()
+        val panel=ui.onNodeWithTag("locked-pin-panel").getBoundsInRoot()
+        assertTrue("Compact login should wrap content, not fill the screen",panel.bottom-panel.top<360.dp)
         ui.onNodeWithTag("locked-pin-input").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
         ui.onNodeWithTag("locked-pin-submit").assertIsNotEnabled()
         ui.onNodeWithTag("locked-pin-input").performTextReplacement("123")

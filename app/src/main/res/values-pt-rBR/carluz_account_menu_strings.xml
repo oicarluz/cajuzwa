@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_account_connection_label">Conexão do WhatsApp</string>
+    <string name="carluz_account_privacy_label">Privacidade do WhatsApp</string>
+    <string name="carluz_account_links_label">Links do WhatsApp</string>
+    <string name="carluz_account_links_unknown">Definir como padrão</string>
+    <string name="carluz_account_links_count">%1$d de %2$d endereços ativos</string>
+</resources>
