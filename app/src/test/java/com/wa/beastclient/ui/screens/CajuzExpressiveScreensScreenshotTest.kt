@@ -286,18 +286,27 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
         var attachClicks = 0
         var cameraClicks = 0
         var expanded by mutableStateOf(false)
+        var keyboardOpen by mutableStateOf(false)
         composeRule.setContent {
             Theme {
                 val density = LocalDensity.current
                 var overlayHeight by remember { mutableIntStateOf(-1) }
                 val overlayInset = if (overlayHeight >= 0) with(density) { overlayHeight.toDp() } else 58.dp
                 val state = rememberLazyListState()
+                // Synthetic 3-button navigation and IME insets exercise the same
+                // production modifier even on a headless device with zero real insets.
+                val navigationDp = 48.dp
+                val imeDp = if (keyboardOpen) 260.dp else 0.dp
+                val navigationInsets = WindowInsets(bottom = with(density) { navigationDp.roundToPx() })
+                val imeInsets = WindowInsets(bottom = with(density) { imeDp.roundToPx() })
                 Box(Modifier.fillMaxSize().background(wallpaper).testTag("floating-chat")) {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize().cajuzChatMessageViewport({ 0.dp }, softEdges = !dark)
+                        modifier = Modifier.fillMaxSize().cajuzChatMessageInsets(imeInsets, navigationInsets)
+                            .cajuzChatMessageViewport({ 0.dp }, softEdges = !dark)
                             .testTag("floating-list"),
                         reverseLayout = true,
-                        contentPadding = cajuzChatMessagePadding(0.dp, overlayInset),
+                        contentPadding = cajuzChatMessagePadding(0.dp, overlayInset,
+                            cajuzChatNavigationReserve(navigationDp, imeDp)),
                         state = state
                     ) {
                         items(50) { index ->
@@ -307,7 +316,9 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
                             }
                         }
                     }
-                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().testTag("floating-overlay")
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .windowInsetsPadding(imeInsets).windowInsetsPadding(navigationInsets)
+                        .testTag("floating-overlay")
                         .onSizeChanged { overlayHeight = it.height }) {
                         CajuzFloatingComposer {
                             CajuzComposerRow {
@@ -346,6 +357,23 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
                 (y * bmp.height).toInt().coerceIn(0, bmp.height - 1))
         }
         assertNewestClearsComposer()
+        val canvas = root.getBoundsInRoot()
+        val list = composeRule.onNodeWithTag("floating-list").getBoundsInRoot()
+        val safeControls = composeRule.onNodeWithTag("floating-overlay").getBoundsInRoot()
+        assertTrue("List extends into navigation bar", kotlin.math.abs((canvas.bottom - list.bottom).value) < 2f)
+        assertTrue("Composer avoids three-button bar", kotlin.math.abs((canvas.bottom - safeControls.bottom).value - 48f) < 2f)
+        assertEquals(24.dp, cajuzChatNavigationReserve(24.dp, 0.dp))
+        assertEquals(0.dp, cajuzChatNavigationReserve(48.dp, 260.dp))
+        composeRule.runOnIdle { keyboardOpen = true }
+        composeRule.waitForIdle()
+        val keyboardList = composeRule.onNodeWithTag("floating-list").getBoundsInRoot()
+        val keyboardControls = composeRule.onNodeWithTag("floating-overlay").getBoundsInRoot()
+        assertTrue("List stops above IME", kotlin.math.abs((canvas.bottom - keyboardList.bottom).value - 260f) < 2f)
+        assertTrue("Composer stops above IME without double navigation padding", kotlin.math.abs((canvas.bottom - keyboardControls.bottom).value - 260f) < 2f)
+        assertNewestClearsComposer()
+        composeRule.runOnIdle { keyboardOpen = false }
+        composeRule.waitForIdle()
+        assertNewestClearsComposer()
         val gapAtRest = colorBetweenControls()
         assertTrue("Wallpaper visible between controls", android.graphics.Color.blue(gapAtRest) > android.graphics.Color.red(gapAtRest))
         // The tray changes the actual overlay height; the newest message remains accessible.
@@ -362,6 +390,14 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
         assertTrue("Scrolled message rows should be visible in the transparent gap behind the composer",
             android.graphics.Color.red(gapWhileScrolled) > 160 &&
                 android.graphics.Color.red(gapWhileScrolled) > android.graphics.Color.blue(gapWhileScrolled) + 50)
+        val image = root.captureToImage().asAndroidBitmap()
+        val navigationTop = ((canvas.height.value - 48f) / canvas.height.value * image.height).toInt()
+        val navHasMessage = (navigationTop until image.height).any { y ->
+            val pixel = image.getPixel(image.width / 2, y)
+            android.graphics.Color.red(pixel) > 160 &&
+                android.graphics.Color.red(pixel) > android.graphics.Color.blue(pixel) + 50
+        }
+        assertTrue("Scrolled rows paint behind the navigation area", navHasMessage)
         root.captureRoboImage("build/outputs/roborazzi/cajuz_floating_composer_$modeName.png")
         composeRule.onNodeWithTag("floating-camera").performClick()
         assertEquals(2, attachClicks)

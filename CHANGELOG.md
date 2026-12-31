@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.164] - 2026-12-30
+
+- Conversas: a lista de mensagens rola sob a barra de navegação Android, como a caixa de entrada. O compositor permanece acima dos botões e do teclado; a última mensagem mantém espaço para leitura, incluindo anexos e outros controles expandidos.
+- Testes da geometria com navegação por três botões, barra de gestos e teclado, incluindo rolagem sob os controles.
+
 ## [0.1.163] - 2026-12-30
 
 - Consolidate Account into Privacy and Integrations; connection recovery stays in Profile. Merge read-receipt and visual-mask flags into selectors without changing effective legacy behavior.

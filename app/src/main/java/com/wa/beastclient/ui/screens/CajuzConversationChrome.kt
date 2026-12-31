@@ -8,6 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -95,9 +101,24 @@ internal fun Modifier.cajuzChatMessageViewport(
     softEdges: Boolean
 ): Modifier = scrollEdgeFade(topEdge = topEdge, bottomEdge = { 0.dp }, softEdges = softEdges)
 
-/** Keep the first/last messages clear of the overlaid controls at rest; never shrink the viewport. */
-internal fun cajuzChatMessagePadding(top: Dp, overlay: Dp): PaddingValues = PaddingValues(
-    start = 12.dp, end = 12.dp, top = top + 18.dp, bottom = overlay + 8.dp
+/**
+ * Keep the list edge-to-edge behind the bottom system navigation bar. The IME and
+ * landscape side bars remain actual viewport insets; touch controls use safe insets.
+ */
+@Composable
+internal fun Modifier.cajuzChatMessageInsets(
+    ime: WindowInsets = WindowInsets.ime,
+    navigation: WindowInsets = WindowInsets.navigationBars
+): Modifier = windowInsetsPadding(ime)
+    .windowInsetsPadding(navigation.only(WindowInsetsSides.Horizontal))
+
+/** Only the navigation inset not already covered by the IME belongs in scroll padding. */
+internal fun cajuzChatNavigationReserve(navigationBottom: Dp, imeBottom: Dp): Dp =
+    (navigationBottom - imeBottom).coerceAtLeast(0.dp)
+
+/** Keep the newest message above the measured controls at rest without clipping while scrolling. */
+internal fun cajuzChatMessagePadding(top: Dp, overlay: Dp, navigationReserve: Dp = 0.dp): PaddingValues = PaddingValues(
+    start = 12.dp, end = 12.dp, top = top + 18.dp, bottom = overlay + navigationReserve + 8.dp
 )
 
 @Composable

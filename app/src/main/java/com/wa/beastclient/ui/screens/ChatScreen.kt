@@ -2564,8 +2564,7 @@ fun ChatScreen(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
-                            .imePadding()
-                            .navigationBarsPadding()
+                            .cajuzChatMessageInsets()
                             // Keep the header readable; the floating composer sits over the
                             // same wallpaper and message viewport, not over a clipped strip.
                             .cajuzChatMessageViewport(
@@ -2574,7 +2573,14 @@ fun ChatScreen(
                             )
                             .drawReadingShift(readingKeeper),
                         reverseLayout = true,
-                        contentPadding = cajuzChatMessagePadding(topBarInsetDp, bottomOverlayInsetDp)
+                        contentPadding = cajuzChatMessagePadding(
+                            topBarInsetDp,
+                            bottomOverlayInsetDp,
+                            cajuzChatNavigationReserve(
+                                with(density) { navBarBottomPx.toDp() },
+                                with(density) { imeBottomPx.toDp() }
+                            )
+                        )
                     ) {
                     items(
                         count = pagedItems.itemCount,
