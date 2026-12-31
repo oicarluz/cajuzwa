@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.170] - 2026-12-31
+
+- Agenda, Entrada e busca: leitura local dos meses previamente sincronizados, isolada por perfil e conta Google, com indicação de snapshot e proteção contra edição com revisão antiga. Uma falha parcial mantém somente a última leitura da fonte afetada; calendários removidos e resultados vazios válidos não são restaurados.
+
 ## [0.1.169] - 2026-12-31
 
 - Agenda: editar data e horário de eventos existentes com seletores Material 3. A ocorrência recorrente é isolada, datas sem horário preservam o intervalo inclusivo e edições somente de texto não alteram datas/timezone.

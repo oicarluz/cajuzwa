@@ -152,25 +152,48 @@ internal fun globalAgendaHit(event:CajuzCalendarEvent,owner:String) = GlobalSear
     listOf(event.description,event.location,event.calendarName,event.start.toString())
 )
 
-internal data class GlobalAgendaIndex(val rows:List<GlobalSearchHit> = emptyList(),val failed:Boolean=false,val disconnected:Boolean=false)
-internal suspend fun findGlobalAgenda(context:Context,profile:String,query:String):GlobalAgendaIndex {
+internal data class GlobalAgendaIndex(val rows:List<GlobalSearchHit> = emptyList(),val failed:Boolean=false,val disconnected:Boolean=false,val cached:Boolean=false)
+internal suspend fun findGlobalAgenda(context:Context,profile:String,query:String,online:Boolean=true):GlobalAgendaIndex {
     if(profile.isBlank()||query.trim().length<2)return GlobalAgendaIndex()
     val binding=GoogleOwnerBinding(context,profile)
     val cfg=binding.settings()?.takeIf{GoogleModule.CALENDAR in it.modules} ?: return GlobalAgendaIndex(disconnected=true)
-    val activity=context.googleActivity()?:return GlobalAgendaIndex(failed=true)
-    val auth=GoogleAccess(activity)
-    val response=auth.request(GoogleModule.CALENDAR,cfg.owner)
-    if(response.hasResolution())return GlobalAgendaIndex(disconnected=true)
-    val access=auth.verified(response,cfg.owner)
-    val api=GoogleCalendarApi()
+    val cache=GoogleAgendaCache(context,profile,cfg.owner.subject)
     val zone=ZoneId.systemDefault()
-    val today=LocalDate.now(zone)
-    val start=today.minusYears(1).atStartOfDay(zone).toInstant()
-    val end=today.plusYears(1).plusDays(1).atStartOfDay(zone).toInstant()
-    val reads=loadGoogleCalendarCollection(readableGoogleCalendars(api.calendars(access))){ source ->
-        api.searchOccurrences(access,source.id,start,end,query.trim())
+    suspend fun sameOwner() = binding.settings()?.let { it.owner.subject == cfg.owner.subject && GoogleModule.CALENDAR in it.modules } == true
+    fun hits(reads:List<GoogleCalendarRead>) = reads.flatMap { r ->
+        r.rows.orEmpty().mapNotNull { googleOccurrence(it,zone,r.source.pair) }
+    }.distinctBy { it.calendarId to it.id }.map { globalAgendaHit(it,cfg.owner.subject) }.filter { it.matchesGlobal(query) }
+    suspend fun offline():GlobalAgendaIndex {
+        val rows=hits(cache.all(zone))
+        if(!sameOwner())return GlobalAgendaIndex(disconnected=true)
+        return GlobalAgendaIndex(rows=rows,failed=true,cached=rows.isNotEmpty())
     }
-    if(binding.settings()!=cfg)throw DriveIntegrityException()
-    return GlobalAgendaIndex(reads.flatMap{r->r.rows.orEmpty().mapNotNull{googleOccurrence(it,zone,r.source.pair)}}.
-        distinctBy{it.calendarId to it.id}.map{globalAgendaHit(it,cfg.owner.subject)},failed=reads.any{it.failed})
+    if(!online)return offline()
+    return cache.serialized { try {
+        val activity=context.googleActivity() ?: return@serialized offline()
+        val auth=GoogleAccess(activity)
+        val response=auth.request(GoogleModule.CALENDAR,cfg.owner)
+        if(response.hasResolution()) { cache.restrict(emptyList()); return@serialized GlobalAgendaIndex(disconnected=true) }
+        val access=auth.verified(response,cfg.owner)
+        val api=GoogleCalendarApi()
+        val today=LocalDate.now(zone)
+        val start=today.minusYears(1).atStartOfDay(zone).toInstant()
+        val end=today.plusYears(1).plusDays(1).atStartOfDay(zone).toInstant()
+        val sources=readableGoogleCalendars(api.calendars(access))
+        val reads=loadGoogleCalendarCollection(sources){ source -> api.searchOccurrences(access,source.id,start,end,query.trim()) }
+        if(!sameOwner())return@serialized GlobalAgendaIndex(disconnected=true)
+        cache.restrict(sources, reads.filter{it.denied}.map{it.source.id}.toSet())
+        val failedSources=reads.filter{it.failed&&!it.denied}.map{it.source.id}.toSet()
+        val saved=hits(cache.all(zone).filter{it.source.id in failedSources})
+        if(!sameOwner())return@serialized GlobalAgendaIndex(disconnected=true)
+        GlobalAgendaIndex(rows=(hits(reads)+saved).distinctBy{it.target},failed=reads.any{it.failed},cached=saved.isNotEmpty())
+    } catch(e:CancellationException){throw e}
+      catch(e:Exception){
+          if(agendaCacheFallback(e))offline()
+          else {
+              if(sameOwner() && (e is GoogleIdentityException || e is GoogleApiError && e.status in setOf(401,403)))cache.restrict(emptyList())
+              GlobalAgendaIndex(failed=true)
+          }
+      }
+    }
 }

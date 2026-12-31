@@ -164,7 +164,7 @@ private fun CajuzAgendaContent(
     var syncNotice by remember { mutableStateOf(0) }
     var googleLoading by remember { mutableStateOf(false) }
     var googleLoaded by remember { mutableStateOf(false) }
-    var detail by remember { mutableStateOf<CajuzCalendarEvent?>(null) }
+    var detail by remember(accountScope, accountGeneration) { mutableStateOf<CajuzCalendarEvent?>(null) }
     var searchReadMonth by remember { mutableStateOf<YearMonth?>(null) }
     fun beginManualRefresh() {
         if (manualAttempt != null || googleLoading) return
@@ -186,7 +186,7 @@ private fun CajuzAgendaContent(
     LaunchedEffect(isActive, section) {
         if (!isActive || section != AgendaSection.CALENDAR) detail = null
     }
-    var googleEvents by remember { mutableStateOf<List<CajuzCalendarEvent>>(emptyList()) }
+    var googleEvents by remember(accountScope, accountGeneration) { mutableStateOf<List<CajuzCalendarEvent>>(emptyList()) }
     var googleWritable by remember(accountScope, accountGeneration) { mutableStateOf(false) }
     var creatingEvent by remember(accountScope, accountGeneration) { mutableStateOf(false) }
     val entries = remember(googleEvents) {
@@ -429,7 +429,7 @@ internal fun AgendaEventCard(
                 if (showCalendar) Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     CalendarDot(tint, size = 6.dp)
-                    Text(event.calendarName.ifBlank { stringResource(R.string.cajuz_ical_legacy_name) },
+                    Text(event.calendarName.ifBlank { stringResource(R.string.cajuz_ical_legacy_name) } + if (event.cached) " · " + stringResource(R.string.carluz_agenda_cached_short) else "",
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = scheme.onSurfaceVariant, fontSize = WuppTextSize.BodySmall)
                 }
@@ -460,7 +460,7 @@ internal fun CajuzCalendarEventDialog(event: CajuzCalendarEvent, sourceTint: Col
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     CalendarDot(sourceTint)
-                    Text(event.calendarName.ifBlank { defaultCalendar }, color = colors.textSecondary)
+                    Text(event.calendarName.ifBlank { defaultCalendar } + if (event.cached) " · " + stringResource(R.string.carluz_agenda_cached_short) else "", color = colors.textSecondary)
                 }
                 if (event.location.isNotBlank()) Text(event.location, color = colors.textPrimary,
                     modifier = Modifier.testTag("cajuz-agenda-detail-location"))

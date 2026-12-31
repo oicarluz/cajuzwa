@@ -27,7 +27,7 @@ internal fun readableGoogleCalendars(items: List<JSONObject>): List<GoogleCalend
 internal fun newEventDestination(sources: List<GoogleCalendarSource>): GoogleCalendarSource? =
     sources.firstOrNull { it.primary && it.owned } ?: sources.filter { it.owned }.singleOrNull()
 
-internal data class GoogleCalendarRead(val source: GoogleCalendarSource, val rows: List<JSONObject>?, val failed: Boolean)
+internal data class GoogleCalendarRead(val source: GoogleCalendarSource, val rows: List<JSONObject>?, val failed: Boolean, val stale: Boolean = false, val denied: Boolean = false)
 
 internal suspend fun loadGoogleCalendarCollection(
     sources: List<GoogleCalendarSource>,
@@ -39,6 +39,7 @@ internal suspend fun loadGoogleCalendarCollection(
             permits.withPermit {
                 try { GoogleCalendarRead(source, fetch(source), false) }
                 catch (cancel: CancellationException) { throw cancel }
+                catch (e: GoogleApiError) { GoogleCalendarRead(source.copy(owned = false), null, true, denied = e.status in setOf(401, 403, 404, 410)) }
                 catch (_: Exception) { GoogleCalendarRead(source, null, true) }
             }
         }

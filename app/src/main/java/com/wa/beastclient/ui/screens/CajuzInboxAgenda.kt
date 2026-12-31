@@ -41,7 +41,8 @@ import com.wa.beastclient.domain.google.GoogleAccess
 import com.wa.beastclient.domain.google.GoogleCalendarApi
 import com.wa.beastclient.domain.google.GoogleModule
 import com.wa.beastclient.domain.google.GoogleOwnerBinding
-import com.wa.beastclient.domain.google.collection
+import com.wa.beastclient.domain.google.*
+import java.time.YearMonth
 import com.wa.beastclient.domain.agenda.inboxCalendarEvents
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTextSize
@@ -67,6 +68,7 @@ internal fun rememberInboxCalendarEvents(
     }
     val auth = remember(activity) { activity?.let(::GoogleAccess) }
     val api = remember { GoogleCalendarApi() }
+    val online = rememberValidatedDriveConnection(context)
     var entries by remember(binding, zone) { mutableStateOf(emptyList<CajuzCalendarEvent>()) }
     val day by produceState(LocalDateTime.now(zone).toLocalDate(), active, foreground, zone) {
         if (active && foreground) while (true) {
@@ -77,19 +79,35 @@ internal fun rememberInboxCalendarEvents(
     }
     // No iCal source or interactive consent in the inbox. Fetch all readable Google calendars
     // on entry, manual refresh, foreground return or midnight. Never expose a different owner.
-    LaunchedEffect(active, foreground, binding, auth, zone, day, refresh) {
+    LaunchedEffect(active, foreground, binding, auth, zone, day, refresh, online) {
         entries = emptyList()
         if (!active || !foreground || binding == null || auth == null) return@LaunchedEffect
         try {
             val config = binding.settings() ?: return@LaunchedEffect
             if (GoogleModule.CALENDAR !in config.modules) return@LaunchedEffect
-            val result = auth.request(GoogleModule.CALENDAR, config.owner)
-            if (result.hasResolution()) return@LaunchedEffect
-            val access = auth.verified(result, config.owner)
-            val reads = api.collection(access, day.atStartOfDay(zone).toInstant(), day.plusDays(1).atStartOfDay(zone).toInstant())
+            val cache = GoogleAgendaCache(context, account, config.owner.subject)
+            val month = YearMonth.from(day)
+            suspend fun sameOwner() = binding.settings()?.let {
+                it.owner.subject == config.owner.subject && GoogleModule.CALENDAR in it.modules
+            } == true
+            val reads = cache.serialized { if (!online) cache.month(month, zone) else try {
+                val result = auth.request(GoogleModule.CALENDAR, config.owner)
+                if (result.hasResolution()) throw GoogleIdentityException("Google Calendar authorization required")
+                val access = auth.verified(result, config.owner)
+                val fetched = api.readMonth(access, month, zone)
+                if (!sameOwner()) throw GoogleIdentityException("Google account changed")
+                cache.merge(month, zone, fetched)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (!agendaCacheFallback(e) || !sameOwner()) {
+                    if (sameOwner() && (e is GoogleIdentityException || e is GoogleApiError && e.status in setOf(401, 403))) cache.restrict(emptyList())
+                    throw e
+                }
+                cache.month(month, zone)
+            } }
             val actual = binding.settings()
             if (actual != null && actual.owner.subject == config.owner.subject && GoogleModule.CALENDAR in actual.modules)
-                entries = reads.flatMap { read -> read.rows.orEmpty().mapNotNull { googleOccurrence(it, zone, read.source.pair) } }
+                entries = reads.flatMap { read -> read.rows.orEmpty().mapNotNull { googleOccurrence(it, zone, read.source.pair)?.copy(cached = read.stale) } }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -143,7 +161,7 @@ internal fun CajuzInboxAgendaRow(
             Text(event.title.ifBlank { stringResource(R.string.cajuz_ical_untitled) },
                 fontSize = WuppTextSize.BodyLarge, fontWeight = FontWeight.Medium,
                 color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOf(time, event.calendarName).filter(String::isNotBlank).joinToString(" · "),
+            Text(listOf(time, event.calendarName, if (event.cached) stringResource(R.string.carluz_agenda_cached_short) else "").filter(String::isNotBlank).joinToString(" · "),
                 fontSize = WuppTextSize.BodySmall, color = colors.textSecondary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

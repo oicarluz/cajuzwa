@@ -76,6 +76,7 @@ internal fun GoogleCalendarControl(
     var sources by remember(binding) { mutableStateOf<List<GoogleCalendarSource>>(emptyList()) }
     var owner by remember(binding) { mutableStateOf<GoogleOwner?>(null) }
     var error by remember { mutableStateOf(false) }
+    var cached by remember(binding) { mutableStateOf(false) }
     var changed by remember { mutableIntStateOf(0) }
     var mutationBusy by remember { mutableStateOf(false) }
     var etags by remember(binding) { mutableStateOf(emptyMap<Pair<String, String>, String>()) }
@@ -84,13 +85,14 @@ internal fun GoogleCalendarControl(
         if (GoogleModule.CALENDAR !in config.modules || config.owner.subject != expected.subject)
             throw java.io.IOException("Google account mismatch")
         val result = auth.request(GoogleModule.CALENDAR, expected)
-        if (result.hasResolution()) throw java.io.IOException("Google Calendar authorization required")
+        if (result.hasResolution()) throw GoogleIdentityException("Google Calendar authorization required")
         return auth.verified(result, expected)
     }
     val month = YearMonth.from(selectedDay)
+    val online = rememberValidatedDriveConnection(context)
     // Fetch the entire visible month with a small buffer for the adjacent-day selector.
     // Day taps within this month only change local selection.
-    LaunchedEffect(binding, show, month, zone, refresh, changed) {
+    LaunchedEffect(binding, show, month, zone, refresh, changed, online) {
         if (!show) {
             onLoading(false)
             return@LaunchedEffect
@@ -98,6 +100,7 @@ internal fun GoogleCalendarControl(
         val nonce = refresh
         onLoading(true)
         error = false
+        cached = false
         try {
             val config = binding.settings()?.takeIf { GoogleModule.CALENDAR in it.modules }
             if (owner?.subject != config?.owner?.subject || config == null) {
@@ -110,16 +113,31 @@ internal fun GoogleCalendarControl(
                 onRefreshResult(nonce, AgendaSyncResult.NO_SOURCE)
                 return@LaunchedEffect
             }
-            val verified = session(config.owner)
-            val begin = month.atDay(1).minusDays(2).atStartOfDay(zone).toInstant()
-            val end = month.plusMonths(1).atDay(1).plusDays(2).atStartOfDay(zone).toInstant()
-            val reads = api.collection(verified, begin, end)
+            val cache = GoogleAgendaCache(context, profile, config.owner.subject)
+            suspend fun sameOwner() = binding.settings()?.let {
+                it.owner.subject == config.owner.subject && GoogleModule.CALENDAR in it.modules
+            } == true
+            var readFailed = !online
+            val reads = cache.serialized { if (!online) cache.month(month, zone) else try {
+                val verified = session(config.owner)
+                val fetched = api.readMonth(verified, month, zone)
+                if (!sameOwner()) throw GoogleIdentityException("Google account changed")
+                cache.merge(month, zone, fetched)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (!agendaCacheFallback(e) || !sameOwner()) {
+                    if (sameOwner() && (e is GoogleIdentityException || e is GoogleApiError && e.status in setOf(401, 403))) cache.restrict(emptyList())
+                    throw e
+                }
+                readFailed = true
+                cache.month(month, zone)
+            } }
             val actual = binding.settings()
             if (actual == null || actual.owner.subject != config.owner.subject || GoogleModule.CALENDAR !in actual.modules)
                 throw java.io.IOException("Google account changed")
             // Never reuse stale rows or mutation tokens from calendars which failed or were removed.
-            sources = reads.map { it.source }
-            etags = reads.flatMap { read ->
+            sources = reads.filterNot { it.failed }.map { it.source }
+            etags = reads.filterNot { it.failed || it.stale }.flatMap { read ->
                 read.rows.orEmpty().mapNotNull {
                     val id = it.optString("id").takeIf(String::isNotBlank) ?: return@mapNotNull null
                     val tag = it.optString("etag").takeIf(String::isNotBlank) ?: return@mapNotNull null
@@ -127,9 +145,10 @@ internal fun GoogleCalendarControl(
                 }
             }.toMap()
             onEvents(reads.flatMap { read ->
-                read.rows.orEmpty().mapNotNull { googleOccurrence(it, zone, read.source.pair) }
+                read.rows.orEmpty().mapNotNull { googleOccurrence(it, zone, read.source.pair)?.copy(cached = read.stale) }
             }.distinctBy { it.calendarId to it.id })
-            error = reads.any { it.failed }
+            cached = reads.any { it.stale }
+            error = readFailed || reads.any { it.failed }
             onRefreshResult(nonce, when {
                 error -> AgendaSyncResult.FAILURE
                 reads.isEmpty() -> AgendaSyncResult.NO_SOURCE
@@ -150,15 +169,22 @@ internal fun GoogleCalendarControl(
     LaunchedEffect(owner, show) { onReady(show && owner != null) }
     if (!show) return
     Row {
-        if (owner == null || error) TextButton(onClick = onOpenGoogleSettings) {
+        if (owner == null || (error && !cached)) TextButton(onClick = onOpenGoogleSettings) {
             Text(stringResource(R.string.cajuz_google_integrations))
         }
     }
-    val currentCalendar = if (creating) newEventDestination(sources)
+    val freshCalendar = if (creating) newEventDestination(sources)
         else sources.firstOrNull { it.reference == edit?.calendarId }
     val record = if (creating) null else edit
     val currentOwner = owner
-    if (currentCalendar != null && currentOwner != null && (creating || record != null) && currentCalendar.owned) {
+    // Keep an already-open draft on a connectivity change. The original revision remains
+    // frozen in the editor and saving still verifies the owner, source and ETag online.
+    var openedSource by remember(binding, currentOwner?.subject, creating, record?.calendarId, record?.id) {
+        mutableStateOf<GoogleCalendarSource?>(null)
+    }
+    SideEffect { if (openedSource == null && freshCalendar != null && (creating || record != null && !record.cached)) openedSource = freshCalendar }
+    val currentCalendar = openedSource ?: freshCalendar
+    if (currentCalendar != null && currentOwner != null && (creating || record != null && !record.cached) && currentCalendar.owned) {
         key(currentOwner.subject, currentCalendar.id, record?.id) {
             // Use the revision the user actually opened, not a newer ETag from a background refresh.
             val openedTag = remember { record?.let { etags[it.calendarId to it.id] } }
@@ -198,6 +224,10 @@ internal fun GoogleCalendarControl(
                                         throw java.io.IOException("Google account changed")
                                 }
                                 if (failure == null) {
+                                    if (record != null) {
+                                        val cache = GoogleAgendaCache(context, profile, currentOwner.subject)
+                                        cache.serialized { cache.removeEvent(currentCalendar.id, record.id) }
+                                    }
                                     setCreating(false); closeEdit(); changed++
                                     cajuzToast(context,context.getString(if(delete)R.string.carluz_toast_event_deleted else R.string.carluz_toast_event_saved))
                                 } else if (failure == AgendaMutationFailure.RETRY) {
@@ -215,10 +245,11 @@ internal fun GoogleCalendarControl(
     } else if (creating) {
         LaunchedEffect(creating) {
             setCreating(false)
-            onOpenGoogleSettings()
+            if (owner == null) onOpenGoogleSettings() else cajuzToast(context, context.getString(R.string.carluz_agenda_online_edit))
         }
     }
-    if (error) Text(stringResource(R.string.carluz_google_calendar_error))
+    if (cached) Text(stringResource(R.string.carluz_agenda_cached), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    else if (error) Text(stringResource(R.string.carluz_google_calendar_error))
 }
 
 /** Keep dates as calendar days and times as local clock values; the picker millis are UTC. */

@@ -120,13 +120,10 @@ internal fun CajuzGlobalSearchPanel(
     val agenda by produceState<GlobalAgendaIndex?>(null,profile,generation,query,selected,online) {
         value=null
         if(query.trim().length>=2&&(selected==null||selected==GlobalSearchModule.AGENDA)){
-            if(!online)value=GlobalAgendaIndex(failed=true)
-            else{
-                delay(350)
-                value=try{findGlobalAgenda(context,profile,query)}
-                catch(e:CancellationException){throw e}
-                catch(_:Exception){GlobalAgendaIndex(failed=true)}
-            }
+            delay(350)
+            value=try{findGlobalAgenda(context,profile,query,online)}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){GlobalAgendaIndex(failed=true)}
         }
     }
     val settings=remember(context){globalSettingsHits(context::getString)}
@@ -189,7 +186,7 @@ internal fun CajuzGlobalSearchPanel(
                 item("local-status"){Text(stringResource(if(local?.failed==true)R.string.carluz_search_local_failed else R.string.carluz_search_local_scope),
                     Modifier.padding(14.dp),style=MaterialTheme.typography.bodySmall,color=LocalWaColors.current.textSecondary)}
             if(query.trim().length>=2&&(selected==null||selected==GlobalSearchModule.AGENDA)&&agenda!=null)item("agenda-status"){
-                Text(stringResource(when{agenda?.disconnected==true->R.string.carluz_search_calendar_connect;agenda?.failed==true->R.string.carluz_search_calendar_failed;else->R.string.carluz_search_calendar_scope}),
+                Text(stringResource(when{agenda?.disconnected==true->R.string.carluz_search_calendar_connect;agenda?.cached==true->R.string.carluz_agenda_cached;agenda?.failed==true->R.string.carluz_search_calendar_failed;else->R.string.carluz_search_calendar_scope}),
                     Modifier.padding(14.dp),style=MaterialTheme.typography.bodySmall,color=LocalWaColors.current.textSecondary)
             }
         }

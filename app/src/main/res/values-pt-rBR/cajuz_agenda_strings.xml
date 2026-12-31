@@ -14,4 +14,7 @@
     <string name="cajuz_agenda_demo_planning_details">Exemplo de um compromisso individual para planejar a semana.</string>
     <string name="cajuz_agenda_demo_review">Revisão de atividades</string>
     <string name="cajuz_agenda_demo_review_details">Exemplo de um compromisso compartilhado para revisar as atividades da semana.</string>
+    <string name="carluz_agenda_cached">Última sincronização disponível · somente leitura</string>
+    <string name="carluz_agenda_cached_short">Em cache</string>
+    <string name="carluz_agenda_online_edit">Conecte-se para alterar a agenda.</string>
 </resources>
