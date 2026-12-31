@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.177] - 2026-12-31
+
+- Conversas: fotos e vídeos enviados como arquivos ganham miniaturas laterais, mantendo o arquivo original e suas informações.
+
 ## [0.1.174] - 2026-12-31
 
 - Limpeza de módulos aposentados: retiradas telas de e-mail, transportes Gmail/contatos/IMAP/SMTP sem chamadas, mapa de Viagens e transportes antigos de mídia/social. Recuperação local de rascunhos, formatos/validação de histórico, configurações legadas e dados Drive preservados. A autorização aceita apenas Agenda e Drive ativos. Auditoria de código e DEX impede retorno de classes removidas.

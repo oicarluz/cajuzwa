@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import com.wa.beastclient.ui.icons.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -60,6 +62,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +74,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import com.wa.beastclient.R
 import com.wa.beastclient.data.db.MessageEntity
+import com.wa.beastclient.data.media.MediaThumbs
 import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.ui.theme.WaColors
 import kotlinx.coroutines.Dispatchers
@@ -157,7 +162,7 @@ internal fun resolveDocumentMimeType(msg: MessageEntity, localFile: File? = null
     if (isPdfDocument(msg, localFile)) return "application/pdf"
     val bodyExt = resolveDocumentTitleLine(msg.body).substringAfterLast('.', "").lowercase(Locale.US)
     val fileExt = localFile?.extension?.lowercase(Locale.US).orEmpty()
-    val ext = bodyExt.takeIf { it in DOC_EXTENSIONS } ?: fileExt
+    val ext = bodyExt.takeIf { it in DOC_EXTENSIONS || it in DOCUMENT_IMAGE_EXTENSIONS || it in DOCUMENT_VIDEO_EXTENSIONS } ?: fileExt
     if (ext.isNotBlank()) {
         MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?.let { return it }
     }
@@ -391,6 +396,18 @@ fun DocumentMessageCard(
         resolveDocumentCaptionLine(msg.body)
     }
     val hasLocalFile = localFile != null
+    val context = LocalContext.current
+    val mediaKind = documentMediaKind(msg, resolvedMime)
+    val embedded = if (mediaKind != null && !msg.isEphemeral) MediaThumbs.file(context, msg.id) else null
+    // Keep one result scoped to this item and file revision; never show a recycled row's preview.
+    val mediaPreview = key(msg.chatJid, msg.id, mediaKind, localFile?.absolutePath, localFile?.length(),
+        localFile?.lastModified(), embedded?.absolutePath, embedded?.lastModified()) {
+        val preview by produceState<DocumentMediaPreview?>(null) {
+            value = if (mediaKind != null) loadDocumentMediaPreview(localFile, embedded, mediaKind) else null
+        }
+        preview
+    }
+    val durationLabel = formatDocumentVideoDuration(mediaPreview?.durationSeconds ?: msg.durationSec)
 
     val pdfPreview by produceState<PdfFirstPagePreview?>(
         initialValue = null,
@@ -457,19 +474,46 @@ fun DocumentMessageCard(
                 .padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val thumbnailSize = if (mediaKind != null) 72.dp else 38.dp
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(thumbnailSize)
                     .clip(RoundedCornerShape(WuppRadius.Medium))
                     .background(badgeColor.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = badgeIcon,
-                    contentDescription = extLabel,
-                    tint = badgeColor,
-                    modifier = Modifier.size(22.dp)
-                )
+                val bitmap = mediaPreview?.bitmap
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().testTag("document_media_preview")
+                    )
+                    if (mediaKind == DocumentMediaKind.VIDEO && hasLocalFile) {
+                        Box(
+                            Modifier.size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.64f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, stringResource(R.string.chat_play_video),
+                                tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    if (mediaKind == DocumentMediaKind.VIDEO && durationLabel.isNotEmpty()) {
+                        Text(durationLabel, color = Color.White, fontSize = WuppTextSize.Micro,
+                            modifier = Modifier.align(Alignment.BottomEnd)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color.Black.copy(alpha = 0.68f))
+                                .padding(horizontal = 4.dp, vertical = 2.dp))
+                    }
+                } else {
+                    Icon(
+                        imageVector = badgeIcon,
+                        contentDescription = extLabel,
+                        tint = badgeColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(10.dp))
@@ -489,7 +533,7 @@ fun DocumentMessageCard(
                     text = metaLine,
                     color = if (errorMsg != null && !isDownloading && !hasLocalFile) colors.warningAmber else colors.textSecondary,
                     fontSize = WuppTextSize.Label,
-                    maxLines = 1,
+                    maxLines = if (mediaKind != null) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }

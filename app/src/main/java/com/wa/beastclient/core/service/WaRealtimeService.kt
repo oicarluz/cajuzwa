@@ -7558,7 +7558,9 @@ class WaRealtimeService : Service() {
             dao: WaDao,
             messageId: String
         ) {
+            val wasDocument = dao.getMessage(messageId)?.msgType == "DOCUMENT"
             val orphanMediaPath = dao.deleteMessagePermanentlyFromDb(messageId)
+            if (wasDocument) com.wa.beastclient.data.media.MediaThumbs.delete(appCtx, messageId)
             if (!orphanMediaPath.isNullOrBlank()) {
                 runCatching {
                     val file = File(orphanMediaPath)

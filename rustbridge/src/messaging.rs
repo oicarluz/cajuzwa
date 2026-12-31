@@ -466,6 +466,16 @@ pub async fn normalize_message(
         {
             save_media_thumb(&dir, &msg_id, jpeg);
         }
+        // Media sent as a file can carry an inline JPEG. Keep only that small preview;
+        // do not fetch a separate thumbnail or change the original upload/download.
+        if !is_view_once && !is_ephemeral && msg_type == "DOCUMENT"
+            && let Some(jpeg) = base.document_message.as_option()
+                .filter(|_| is_visual_document(&mime, &file_name))
+                .and_then(|doc| doc.jpeg_thumbnail.as_ref())
+                .filter(|b| !b.is_empty() && b.len() <= MAX_MEDIA_THUMB_BYTES)
+        {
+            save_media_thumb(&dir, &msg_id, jpeg);
+        }
         // The picture at the top of a business message, shown blurred until it's downloaded.
         if msg_type == "INTERACTIVE"
             && let Some(jpeg) = crate::interactive::header_thumbnail(base)
@@ -794,6 +804,19 @@ fn quoted_media_type(qm: &wa::Message) -> &'static str {
 /// Largest photo/video preview picture we keep. WhatsApp's own are a few KB; anything far
 /// bigger is not a normal preview and is skipped.
 const MAX_MEDIA_THUMB_BYTES: usize = 96 * 1024;
+
+fn is_visual_document(mime: &str, file_name: &str) -> bool {
+    let mime = mime.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    if mime.starts_with("image/") || mime.starts_with("video/") {
+        return true;
+    }
+    if !mime.is_empty() && mime != "application/octet-stream" {
+        return false;
+    }
+    let ext = file_name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).unwrap_or_default();
+    matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp" | "gif" | "heic" | "heif" | "avif" | "bmp" | "tif" | "tiff" |
+        "mp4" | "mov" | "mkv" | "webm" | "m4v" | "3gp" | "avi" | "mpeg" | "mpg")
+}
 
 /// The small JPEG preview WhatsApp sends inside a photo or video message.
 fn media_jpeg_thumbnail(msg: &wa::Message) -> Option<&Vec<u8>> {
@@ -3135,6 +3158,17 @@ fn resolve_outbound_media_type(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inline_document_preview_is_for_photos_and_videos_only() {
+        assert!(is_visual_document("image/jpeg", "foto.jpg"));
+        assert!(is_visual_document("video/mp4", "video.mp4"));
+        assert!(is_visual_document("application/octet-stream", "foto.HEIC"));
+        assert!(is_visual_document("", "video.MOV"));
+        assert!(!is_visual_document("application/pdf", "foto.jpg"));
+        assert!(!is_visual_document("application/octet-stream", "report.pdf"));
+    }
+
 
     fn labelled_text(label: Option<&str>, ts: Option<i64>) -> wa::Message {
         let mut ml = wa::MemberLabel::default();
