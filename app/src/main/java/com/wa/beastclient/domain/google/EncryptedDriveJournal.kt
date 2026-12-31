@@ -15,14 +15,16 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** No token is persisted. Each record commits its local/remote state atomically and fails closed. */
-internal class EncryptedDriveJournal private constructor(
+internal class EncryptedDriveJournal internal constructor(
     private val directory: File,
     private val namespace: String,
     private val key: (Boolean) -> SecretKey,
 ) : DriveJournal {
-    override val synchronizationMutex: Mutex = synchronized(globalLock) {
+    override val synchronizationMutex: Mutex = synchronized(lockRegistry) {
         synchronizationLocks.getOrPut(namespace) { Mutex() }
     }
+    // All handles for this namespace share storage serialization; unrelated journals do not block.
+    private val storageLock = synchronized(lockRegistry) { storageLocks.getOrPut(namespace) { Any() } }
     constructor(context: Context, localProfile: String, googleSubject: String) : this(
         context.applicationContext.noBackupFilesDir, namespace(localProfile, googleSubject))
     constructor(context: Context, localProfile: String, googleSubject: String, finance: Boolean) : this(
@@ -33,27 +35,30 @@ internal class EncryptedDriveJournal private constructor(
     private constructor(parent: File, namespace: String) : this(
         File(parent, namespace), namespace, { create -> androidKey(namespace, create) })
 
-    internal fun hasSyncedSnapshot(): Boolean = synchronized(globalLock) {
+    internal fun hasSyncedSnapshot(): Boolean = synchronized(storageLock) {
         File(directory, ".synced").isFile
     }
 
-    internal fun markSyncedSnapshot() = synchronized(globalLock) {
+    internal fun markSyncedSnapshot() = synchronized(storageLock) {
         if (!directory.isDirectory && !directory.mkdirs()) throw DriveIntegrityException()
         File(directory, ".synced").createNewFile()
         Unit
     }
 
-    override fun records(): List<DriveRecord> = synchronized(globalLock) {
+    override fun records(): List<DriveRecord> = synchronized(storageLock) {
         if (!directory.exists()) return@synchronized emptyList()
         val ids = (directory.list() ?: throw DriveIntegrityException())
             .map { it.removeSuffix(".bak").removeSuffix(".new") }.filter(recordName::matches).distinct()
+        if (ids.isEmpty()) return@synchronized emptyList()
+        // Resolve the existing key once per batch, without storing plaintext or key beyond this read.
+        val batchKey = key(false)
         ids.sorted().map { name ->
             val encrypted = AtomicFile(File(directory, name)).openRead().use {
                 if (it.channel.size() !in 28L..maxBytes.toLong()) throw DriveIntegrityException()
                 it.readBytes()
             }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, encrypted, 0, 12))
+            cipher.init(Cipher.DECRYPT_MODE, batchKey, GCMParameterSpec(128, encrypted, 0, 12))
             cipher.updateAAD("$namespace:$name".encodeToByteArray())
             val clear = cipher.doFinal(encrypted, 12, encrypted.size - 12)
             try {
@@ -65,7 +70,7 @@ internal class EncryptedDriveJournal private constructor(
         }
     }
 
-    override fun put(record: DriveRecord) = synchronized(globalLock) {
+    override fun put(record: DriveRecord) = synchronized(storageLock) {
         val name = record.op.opId
         if (!recordName.matches(name) || (!directory.isDirectory && !directory.mkdirs())) throw DriveIntegrityException()
         val clear = JSONObject().put("op", record.op.json()).put("pending", record.pending)
@@ -88,7 +93,8 @@ internal class EncryptedDriveJournal private constructor(
     }
 
     companion object {
-        private val globalLock = Any()
+        private val lockRegistry = Any()
+        private val storageLocks = mutableMapOf<String, Any>()
         private val synchronizationLocks = mutableMapOf<String, Mutex>()
         private val recordName = Regex("[a-f0-9-]{36}")
         private const val maxBytes = 1_048_576

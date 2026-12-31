@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.172] - 2026-12-31
+
+- Desempenho: diário criptografado resolve a chave uma vez por leitura não vazia, em vez de cada registro, e serializa acesso apenas entre handles do mesmo namespace. Sem alteração de formato, dados, contrato Drive ou cache de plaintext. Testes de 150 registros, fila vazia, integridade e isolamento entre namespaces.
+
 ## [0.1.171] - 2026-12-31
 
 - Sincronização pessoal: pendências de Notas, Kanban e Finanças são drenadas com o app aberto, inclusive fora das abas, após gravação local, retorno ao primeiro plano ou reconexão. Não inicia consentimento sozinho nem consulta a nuvem quando não há pendências. O módulo visível mantém a sincronização de tela e a fila compartilha os locks do diário; Finanças serializa os quatro namespaces por conta.
