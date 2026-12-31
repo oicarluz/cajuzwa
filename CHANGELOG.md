@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.162] - 2026-12-30
+
+- Move WhatsApp connection recovery from the Account menu to a compact QR icon beside the phone in the profile editor. Preserve unsaved drafts, disconnected recovery and the global search entry.
+
 ## [0.1.161] - 2026-12-30
 
 - Keep the secure locked-conversations PIN sheet compact; automatically focus the masked field and request the keyboard after opening, preserve credentials, session and rate-limit guards.

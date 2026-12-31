@@ -7553,7 +7553,6 @@ private fun ToolsVaultTab(
                         }
                         com.wa.beastclient.ui.components.CajuzAccountMenu(
                             linkHostCount = linkHostCount,
-                            onConnection = onOpenLinkedDevices,
                             onPrivacy = { showAccountPrivacyDialog = true },
                             onLinks = { showLinkSetup = true }
                         )
@@ -8581,6 +8580,7 @@ private fun ToolsVaultTab(
             initialProfile = ownProfile,
             onSaveName = { viewModel.saveOwnPushName(it) },
             onSaveAbout = { viewModel.saveOwnAbout(it) },
+            onConnection = onOpenLinkedDevices,
             onDismiss = {
                 showProfileEditorDialog = false
                 tabScope.launch { viewModel.fetchOwnProfile().onSuccess { ownProfile = it } }

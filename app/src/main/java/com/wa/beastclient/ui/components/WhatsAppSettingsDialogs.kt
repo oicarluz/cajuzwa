@@ -30,6 +30,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
@@ -186,7 +189,8 @@ fun ProfileEditorDialog(
     initialProfile: OwnProfileUi,
     onSaveName: suspend (String) -> Result<Unit>,
     onSaveAbout: suspend (String) -> Result<Unit>,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onConnection: () -> Unit = {},
 ) {
     val colors = LocalWaColors.current
     val scope = rememberCoroutineScope()
@@ -209,13 +213,18 @@ fun ProfileEditorDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (initialProfile.phone.isNotBlank()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = appString(R.string.whats_app_settings_phone, initialProfile.phone),
-                        color = colors.accentGreen,
-                        fontSize = WuppTextSize.BodySmall,
-                        fontWeight = FontWeight.SemiBold
+                        text = if(initialProfile.phone.isNotBlank()) appString(R.string.whats_app_settings_phone, initialProfile.phone)
+                            else stringResource(R.string.carluz_account_connection_label),
+                        color = colors.accentGreen, fontSize = WuppTextSize.BodySmall,
+                        fontWeight = FontWeight.SemiBold, modifier=Modifier.weight(1f)
                     )
+                    FilledTonalIconButton(onClick=onConnection, enabled=!saving,
+                        modifier=Modifier.testTag("profile-reconnect")){
+                        Icon(Icons.Rounded.QrCode2, stringResource(R.string.carluz_account_connection_label), modifier=Modifier.size(24.dp))
+                    }
                 }
                 if (!initialProfile.syncSupported) {
                     Text(
@@ -235,7 +244,7 @@ fun ProfileEditorDialog(
                         focusedTextColor = colors.textPrimary,
                         unfocusedTextColor = colors.textPrimary
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("profile-edit-name")
                 )
                 OutlinedTextField(
                     value = aboutDraft,
@@ -248,7 +257,7 @@ fun ProfileEditorDialog(
                         focusedTextColor = colors.textPrimary,
                         unfocusedTextColor = colors.textPrimary
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("profile-edit-about")
                 )
                 Text(
                     text = stringResource(R.string.ui_whats_app_settings_quick_about_presets),
