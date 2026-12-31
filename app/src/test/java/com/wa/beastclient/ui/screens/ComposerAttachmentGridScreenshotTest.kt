@@ -55,7 +55,7 @@ class ComposerAttachmentGridScreenshotTest(private val dark: Boolean) {
                 Column(Modifier.fillMaxWidth().background(colors.chatCanvas)) {
                     ComposerAttachmentGrid(labels.mapIndexed { index, label ->
                         ComposerAttachItem(icons[index], label, Color(tints[index]), active = index == 11) { pressed = label }
-                    }, colors)
+                    }, colors, onDismiss = {})
                 }
             }
         }

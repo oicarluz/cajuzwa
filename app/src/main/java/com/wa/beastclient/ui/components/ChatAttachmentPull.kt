@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.lazy.LazyListState
@@ -108,4 +109,56 @@ internal fun Modifier.cajuzAttachmentPull(
     } else Modifier
     // Apply the visual offset before the rest of the message viewport, never to the composer.
     this.then(gestures).graphicsLayer { translationY = if (enabled) animatedShift else 0f }
+}
+
+
+/** Downwards reversal of the attachment-edge gesture. If the tray itself is scrollable,
+ * let users scroll to its top first; only a fresh downward pull may dismiss it.
+ * Ancestor observation leaves clicks, long presses and vertical scrolling intact. */
+internal fun Modifier.cajuzAttachmentDismiss(
+    scrollState: ScrollState,
+    onDismiss: () -> Unit
+): Modifier = composed {
+    val dismiss by rememberUpdatedState(onDismiss)
+    val density = LocalDensity.current
+    val threshold = with(density) { 72.dp.toPx() }
+    val maxShift = with(density) { 38.dp.toPx() }
+    var shift by remember(scrollState) { mutableFloatStateOf(0f) }
+    var pulling by remember(scrollState) { mutableStateOf(false) }
+    val animatedShift by animateFloatAsState(
+        targetValue = shift,
+        animationSpec = if (pulling) snap() else spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "attachment_dismiss_pull"
+    )
+    this.pointerInput(scrollState, threshold) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            // The tracker measures upward movement; invert dy for this downward-only gesture.
+            val tracker = AttachmentPullTracker(
+                scrollState.value == 0 && !scrollState.isScrollInProgress,
+                viewConfiguration.touchSlop, threshold
+            )
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Final)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    val delta = change.position - down.position
+                    val atTop = scrollState.value == 0
+                    val progress = tracker.update(delta.x, -delta.y, event.changes.count { it.pressed }, atTop)
+                    pulling = progress > 0f
+                    shift = maxShift * progress
+                    if (!change.pressed) {
+                        if (tracker.shouldOpen(change.uptimeMillis - down.uptimeMillis, atTop)) dismiss()
+                        break
+                    }
+                }
+            } finally {
+                pulling = false
+                shift = 0f
+            }
+        }
+    }.graphicsLayer { translationY = animatedShift }
 }

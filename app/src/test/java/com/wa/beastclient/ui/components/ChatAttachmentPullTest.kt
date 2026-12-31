@@ -1,6 +1,10 @@
 package com.wa.beastclient.ui.components
 
 import android.app.Application
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,6 +17,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.click
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.*
 import org.junit.Rule
@@ -96,5 +101,61 @@ class ChatAttachmentPullTest {
             swipe(Offset(center.x, bottom - 30f), Offset(center.x, top + 30f), 650L)
         }
         compose.runOnIdle { assertEquals(0, opens) }
+    }
+
+    private fun panel(initialScroll: Int, overflow: Boolean, dismiss: () -> Unit, click: () -> Unit = {}): ScrollState {
+        val state = ScrollState(initialScroll)
+        compose.setContent {
+            Column(Modifier.fillMaxWidth().height(300.dp).testTag("tray")
+                .cajuzAttachmentDismiss(state, dismiss).verticalScroll(state)) {
+                repeat(if (overflow) 10 else 4) {
+                    Box(Modifier.fillMaxWidth().height(70.dp).clickable(onClick = click))
+                }
+            }
+        }
+        compose.waitForIdle()
+        return state
+    }
+
+    @Test fun downwardPullClosesTrayButTapAndShortPullDoNot() {
+        var closes = 0
+        var taps = 0
+        panel(0, false, { closes++ }, { taps++ })
+        compose.onNodeWithTag("tray").performTouchInput { click(Offset(center.x, top + 35f)) }
+        compose.runOnIdle { assertEquals(1, taps); assertEquals(0, closes) }
+        compose.onNodeWithTag("tray").performTouchInput {
+            swipe(Offset(center.x, top + 20f), Offset(center.x, top + 50f), 500L)
+        }
+        compose.runOnIdle { assertEquals(0, closes) }
+        compose.onNodeWithTag("tray").performTouchInput {
+            swipe(Offset(center.x, top + 20f), Offset(center.x, bottom - 20f), 600L)
+        }
+        compose.runOnIdle { assertEquals(1, closes); assertEquals(1, taps) }
+    }
+
+    @Test fun scrollableTrayMustReachTopBeforeFreshDismissGesture() {
+        var closes = 0
+        val state = panel(80, true, { closes++ })
+        assertTrue(state.value > 0)
+        compose.onNodeWithTag("tray").performTouchInput {
+            swipe(Offset(center.x, top + 20f), Offset(center.x, bottom - 20f), 600L)
+        }
+        compose.runOnIdle { assertEquals(0, closes); assertEquals(0, state.value) }
+        compose.onNodeWithTag("tray").performTouchInput {
+            swipe(Offset(center.x, top + 20f), Offset(center.x, bottom - 20f), 600L)
+        }
+        compose.runOnIdle { assertEquals(1, closes) }
+    }
+
+    @Test fun upwardsAndHorizontalMovementCannotDismissTray() {
+        var closes = 0
+        panel(0, false, { closes++ })
+        compose.onNodeWithTag("tray").performTouchInput {
+            swipe(Offset(center.x, bottom - 20f), Offset(center.x, top + 20f), 600L)
+        }
+        compose.onNodeWithTag("tray").performTouchInput {
+            swipe(Offset(center.x - 100f, center.y), Offset(center.x + 100f, center.y), 600L)
+        }
+        compose.runOnIdle { assertEquals(0, closes) }
     }
 }

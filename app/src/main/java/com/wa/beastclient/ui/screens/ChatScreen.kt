@@ -170,6 +170,7 @@ import com.wa.beastclient.ui.icons.Icon
 import com.wa.beastclient.ui.icons.WuppGlyphs
 import com.wa.beastclient.ui.components.TypingBubble
 import com.wa.beastclient.ui.components.cajuzAttachmentPull
+import com.wa.beastclient.ui.components.cajuzAttachmentDismiss
 import com.wa.beastclient.ui.components.MediaOrigins
 import com.wa.beastclient.ui.components.trackMediaOrigin
 import com.wa.beastclient.ui.components.typingKindOf
@@ -4791,7 +4792,10 @@ fun ChatScreen(
                                 }
                             }
                         )
-                    ComposerAttachmentGrid(attachItems, colors)
+                    ComposerAttachmentGrid(attachItems, colors, onDismiss = {
+                        showAttachTray = false
+                        holdDockForIme = false
+                    })
                 }
 
                 // Native Keyboard-Height Emoji & Sticker Dock (with WhatsApp vertical stretch expansion)
@@ -8649,14 +8653,20 @@ internal class ComposerAttachItem(
 )
 
 @Composable
-internal fun ComposerAttachmentGrid(items: List<ComposerAttachItem>, colors: WaColors) {
+internal fun ComposerAttachmentGrid(
+    items: List<ComposerAttachItem>,
+    colors: WaColors,
+    onDismiss: (() -> Unit)? = null
+) {
+    val scrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
             .background(colors.appSurface)
             .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.58f).dp)
-            .verticalScroll(rememberScrollState())
+            .then(if (onDismiss != null) Modifier.cajuzAttachmentDismiss(scrollState, onDismiss) else Modifier)
+            .verticalScroll(scrollState)
             .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally

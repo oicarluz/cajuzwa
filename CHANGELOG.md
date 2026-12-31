@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.179] - 2026-12-31
+
+- Conversas: recolha o menu de anexos com um arraste para baixo e resistência elástica.
+
 ## [0.1.178] - 2026-12-31
 
 - Conversas: menu de anexos compacto com pílulas e gesto elástico no fim da lista.
