@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_passport">Open Finance</string>
+    <string name="carluz_passport_setup">Seleziona il file privato Passport su Drive.</string>
+    <string name="carluz_passport_updated">Consultazione: %1$s</string>
+    <string name="carluz_passport_refresh">Aggiorna</string>
+    <string name="carluz_passport_select">Seleziona file</string>
+    <string name="carluz_passport_disconnect">Disconnetti</string>
+    <string name="carluz_passport_error">Impossibile leggere il file privato. Controlla il conto e il file.</string>
+    <string name="carluz_passport_stale">Dati obsoleti. Aggiorna il collettore Passport.</string>
+    <string name="carluz_passport_card_info">Dati di credito della banca</string>
+    <string name="carluz_passport_limit">Limite: %1$s</string>
+    <string name="carluz_passport_available">Disponibile: %1$s</string>
+    <string name="carluz_passport_target">Collega a un conto registrato</string>
+    <string name="carluz_passport_movements">%1$d movimenti</string>
+    <string name="carluz_passport_recorded">Già riconciliato</string>
+    <string name="carluz_passport_match">Possibile corrispondenza</string>
+    <string name="carluz_passport_review">Verifica</string>
+    <string name="carluz_passport_pending">In sospeso</string>
+    <string name="carluz_passport_complex">Usa gli editor di bonifici, rate o pagamenti per movimenti complessi.</string>
+    <string name="carluz_passport_matches">%1$d movimenti corrispondenti. Verifica prima di collegare.</string>
+    <string name="carluz_passport_confirm_plain">Conferma che sia un normale reddito o spesa, non un bonifico o pagamento di fattura.</string>
+    <string name="carluz_passport_link">Collega movimento</string>
+    <string name="carluz_passport_connection_attention">Connessione da verificare</string>
+</resources>

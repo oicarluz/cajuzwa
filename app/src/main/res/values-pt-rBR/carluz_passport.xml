@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_passport">Open Finance</string>
+    <string name="carluz_passport_setup">Selecione o arquivo privado do Passport no Drive.</string>
+    <string name="carluz_passport_updated">Consulta: %1$s</string>
+    <string name="carluz_passport_refresh">Atualizar</string>
+    <string name="carluz_passport_select">Selecionar arquivo</string>
+    <string name="carluz_passport_disconnect">Desconectar</string>
+    <string name="carluz_passport_error">Não foi possível ler o arquivo privado. Confira a conta e o arquivo.</string>
+    <string name="carluz_passport_stale">Dados desatualizados. Atualize o coletor do Passport.</string>
+    <string name="carluz_passport_card_info">Dados de crédito informados pelo banco</string>
+    <string name="carluz_passport_limit">Limite: %1$s</string>
+    <string name="carluz_passport_available">Disponível: %1$s</string>
+    <string name="carluz_passport_target">Vincular a uma conta cadastrada</string>
+    <string name="carluz_passport_movements">%1$d movimentações</string>
+    <string name="carluz_passport_recorded">Já conciliado</string>
+    <string name="carluz_passport_match">Possível correspondência</string>
+    <string name="carluz_passport_review">Revisar</string>
+    <string name="carluz_passport_pending">Pendente</string>
+    <string name="carluz_passport_complex">Use o editor de transferência, parcelas ou pagamento de fatura para movimentações complexas.</string>
+    <string name="carluz_passport_matches">%1$d lançamentos correspondentes. Revise antes de vincular.</string>
+    <string name="carluz_passport_confirm_plain">Confirme que é uma receita ou despesa comum, não uma transferência ou pagamento de fatura.</string>
+    <string name="carluz_passport_link">Vincular lançamento</string>
+    <string name="carluz_passport_connection_attention">Conexão requer atenção</string>
+</resources>

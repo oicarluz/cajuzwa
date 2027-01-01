@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_passport">Open Finance</string>
+    <string name="carluz_passport_setup">Sélectionnez le fichier privé Passport dans Drive.</string>
+    <string name="carluz_passport_updated">Consultation : %1$s</string>
+    <string name="carluz_passport_refresh">Actualiser</string>
+    <string name="carluz_passport_select">Choisir un fichier</string>
+    <string name="carluz_passport_disconnect">Déconnecter</string>
+    <string name="carluz_passport_error">Impossible de lire le fichier privé. Vérifiez le compte et le fichier.</string>
+    <string name="carluz_passport_stale">Données obsolètes. Actualisez le collecteur Passport.</string>
+    <string name="carluz_passport_card_info">Données de crédit de la banque</string>
+    <string name="carluz_passport_limit">Plafond : %1$s</string>
+    <string name="carluz_passport_available">Disponible : %1$s</string>
+    <string name="carluz_passport_target">Associer à un compte enregistré</string>
+    <string name="carluz_passport_movements">%1$d transactions</string>
+    <string name="carluz_passport_recorded">Déjà rapproché</string>
+    <string name="carluz_passport_match">Correspondance possible</string>
+    <string name="carluz_passport_review">Vérifier</string>
+    <string name="carluz_passport_pending">En attente</string>
+    <string name="carluz_passport_complex">Utilisez les formulaires de virement, échéances ou paiement de facture pour les mouvements complexes.</string>
+    <string name="carluz_passport_matches">%1$d transactions correspondantes. Vérifiez avant association.</string>
+    <string name="carluz_passport_confirm_plain">Confirmez une recette ou dépense ordinaire, pas un virement ni un paiement de facture.</string>
+    <string name="carluz_passport_link">Associer la transaction</string>
+    <string name="carluz_passport_connection_attention">Connexion à vérifier</string>
+</resources>

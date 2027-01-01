@@ -155,6 +155,7 @@ internal class DriveOp private constructor(
             } else null
             if (kind == "tripDetails" && payload != null) requireTripDetails(payload)
             if (kind in financeLedgerKinds && payload != null) requireFinanceLedger(kind,payload)
+            for (key in listOf("financeExternalKey","financeExternalId")) if(raw.has(key)) good(kind=="financeWalletEntry" && !deleted && (raw.opt(key) as? String)?.matches(Regex("[0-9a-f]{64}"))==true)
             if (raw.has("financeCategory")) good(kind=="financeWalletEntry" && !deleted && (raw.opt("financeCategory") as? String)?.let(::validFinanceCategory)==true)
             if (raw.has("financeArchived")) good(kind in setOf("financeBank","financeCard","financePocket") && !deleted && raw.opt("financeArchived") is Boolean)
             if (raw.has("financeBrand")) good(kind in setOf("financeBank","financeCard") && !deleted && FinanceBrand.from(kind,raw.opt("financeBrand") as? String)!=null)
@@ -165,7 +166,7 @@ internal class DriveOp private constructor(
         }
 
         fun create(kind: String, entityId: String = UUID.randomUUID().toString(), parents: List<String> = emptyList(),
-                   data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null, financeCategory: String? = null, financeArchived: Boolean? = null, financeGoal: String? = null, financeBrand: String? = null, financeTags: List<String>? = null, noteWorkspace: String? = null): DriveOp = read(JSONObject()
+                   data: Map<String, Any>?, noteStyle: DriveNoteStyle? = null, financeCategory: String? = null, financeArchived: Boolean? = null, financeGoal: String? = null, financeBrand: String? = null, financeTags: List<String>? = null, noteWorkspace: String? = null, financeExternalKey: String? = null, financeExternalId: String? = null): DriveOp = read(JSONObject()
             .put("schema", 1).put("opId", UUID.randomUUID().toString()).put("entityId", entityId)
             .put("kind", kind).put("parents", JSONArray(parents)).put("deleted", data == null)
             .put("data", data?.let { fields -> JSONObject().apply { fields.forEach { (key, value) -> put(key, if ((kind == "tripStops" && key == "stops") || (kind == "tripTiming" && key == "legs") || (kind == "tripAgenda" && key == "items") || (kind == "tripDetails" && key in setOf("transports", "hotels"))) JSONArray(value as List<*>) else value) } } } ?: JSONObject.NULL)
@@ -174,6 +175,8 @@ internal class DriveOp private constructor(
                     JSONObject().put("pinned", noteStyle.pinned).put("tone", noteStyle.tone))
                 if (noteWorkspace != null) put("noteWorkspace", noteWorkspace)
                 if (financeCategory != null) put("financeCategory", financeCategory)
+                if (financeExternalKey != null) put("financeExternalKey", financeExternalKey)
+                if (financeExternalId != null) put("financeExternalId", financeExternalId)
                 if (financeArchived != null) put("financeArchived", financeArchived)
                 if (financeGoal != null) put("financeGoal", financeGoal)
                 if (financeBrand != null) put("financeBrand", financeBrand)

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_passport">Open Finance</string>
+    <string name="carluz_passport_setup">اختر ملف Passport الخاص في Drive.</string>
+    <string name="carluz_passport_updated">آخر استعلام: %1$s</string>
+    <string name="carluz_passport_refresh">تحديث</string>
+    <string name="carluz_passport_select">اختيار ملف</string>
+    <string name="carluz_passport_disconnect">قطع الاتصال</string>
+    <string name="carluz_passport_error">تعذر قراءة الملف الخاص. تحقق من الحساب والملف.</string>
+    <string name="carluz_passport_stale">البيانات قديمة. حدّث أداة Passport.</string>
+    <string name="carluz_passport_card_info">بيانات الائتمان من البنك</string>
+    <string name="carluz_passport_limit">الحد: %1$s</string>
+    <string name="carluz_passport_available">المتاح: %1$s</string>
+    <string name="carluz_passport_target">ربط بحساب مسجل</string>
+    <string name="carluz_passport_movements">%1$d معاملات</string>
+    <string name="carluz_passport_recorded">تمت المطابقة</string>
+    <string name="carluz_passport_match">مطابقة محتملة</string>
+    <string name="carluz_passport_review">مراجعة</string>
+    <string name="carluz_passport_pending">قيد الانتظار</string>
+    <string name="carluz_passport_complex">استخدم محرر التحويل أو الأقساط أو سداد الفاتورة للمعاملات المعقدة.</string>
+    <string name="carluz_passport_matches">%1$d معاملات مطابقة. راجعها قبل الربط.</string>
+    <string name="carluz_passport_confirm_plain">أكّد أن العملية دخل أو مصروف عادي وليست تحويلاً أو سداد فاتورة.</string>
+    <string name="carluz_passport_link">ربط المعاملة</string>
+    <string name="carluz_passport_connection_attention">الاتصال يحتاج إلى مراجعة</string>
+</resources>

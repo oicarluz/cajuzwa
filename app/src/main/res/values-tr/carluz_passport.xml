@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_passport">Open Finance</string>
+    <string name="carluz_passport_setup">Drive içindeki özel Passport dosyasını seçin.</string>
+    <string name="carluz_passport_updated">Sorgu: %1$s</string>
+    <string name="carluz_passport_refresh">Yenile</string>
+    <string name="carluz_passport_select">Dosya seç</string>
+    <string name="carluz_passport_disconnect">Bağlantıyı kes</string>
+    <string name="carluz_passport_error">Özel dosya okunamadı. Hesabı ve dosyayı kontrol edin.</string>
+    <string name="carluz_passport_stale">Veriler eski. Passport toplayıcısını yenileyin.</string>
+    <string name="carluz_passport_card_info">Bankanın kredi verileri</string>
+    <string name="carluz_passport_limit">Limit: %1$s</string>
+    <string name="carluz_passport_available">Kullanılabilir: %1$s</string>
+    <string name="carluz_passport_target">Kayıtlı hesaba bağla</string>
+    <string name="carluz_passport_movements">%1$d işlem</string>
+    <string name="carluz_passport_recorded">Mutabakat yapıldı</string>
+    <string name="carluz_passport_match">Olası eşleşme</string>
+    <string name="carluz_passport_review">İncele</string>
+    <string name="carluz_passport_pending">Bekliyor</string>
+    <string name="carluz_passport_complex">Karmaşık işlemler için transfer, taksit veya ekstre ödeme düzenleyicisini kullanın.</string>
+    <string name="carluz_passport_matches">%1$d eşleşen işlem. Bağlamadan önce inceleyin.</string>
+    <string name="carluz_passport_confirm_plain">Normal gelir veya gider olduğunu, transfer veya ekstre ödemesi olmadığını doğrulayın.</string>
+    <string name="carluz_passport_link">İşlemi bağla</string>
+    <string name="carluz_passport_connection_attention">Bağlantıyı kontrol edin</string>
+</resources>

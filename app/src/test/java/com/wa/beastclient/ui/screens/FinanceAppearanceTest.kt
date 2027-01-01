@@ -391,10 +391,10 @@ class FinanceAppearanceTest {
         ui.onNodeWithContentDescription("$categoryLabel: Alimentação").assertExists()
     }
 
-    @Test fun profileFinanceManagementHasAllSixSections(){
+    @Test fun profileFinanceManagementHasAllSevenSections(){
         val ctx=RuntimeEnvironment.getApplication()
         val sections=FinanceManagementSection.entries
-        assertEquals(6,sections.size)
+        assertEquals(7,sections.size)
         ui.setContent{
             WuppTheme(themeMode=WuppThemeMode.LIGHT,useSystemFont=true,assetManager=LocalContext.current.assets){
                 var selected by remember{mutableStateOf(FinanceManagementSection.BANKS)}

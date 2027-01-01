@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_passport">Open Finance</string>
+    <string name="carluz_passport_setup">Select the private Passport file from Drive.</string>
+    <string name="carluz_passport_updated">Snapshot: %1$s</string>
+    <string name="carluz_passport_refresh">Refresh</string>
+    <string name="carluz_passport_select">Select file</string>
+    <string name="carluz_passport_disconnect">Disconnect</string>
+    <string name="carluz_passport_error">Unable to read the private snapshot. Check the selected file and account.</string>
+    <string name="carluz_passport_stale">Data is outdated. Refresh the Passport collector.</string>
+    <string name="carluz_passport_card_info">Bank-reported credit data</string>
+    <string name="carluz_passport_limit">Credit limit: %1$s</string>
+    <string name="carluz_passport_available">Available limit: %1$s</string>
+    <string name="carluz_passport_target">Link to a registered account</string>
+    <string name="carluz_passport_movements">%1$d transactions</string>
+    <string name="carluz_passport_recorded">Already reconciled</string>
+    <string name="carluz_passport_match">Possible match</string>
+    <string name="carluz_passport_review">Review</string>
+    <string name="carluz_passport_pending">Pending</string>
+    <string name="carluz_passport_complex">Use the existing transfer, installment or invoice editor for complex movements.</string>
+    <string name="carluz_passport_matches">%1$d matching entries. Review before linking.</string>
+    <string name="carluz_passport_confirm_plain">Confirm that this is ordinary income or expense, not a transfer or invoice payment.</string>
+    <string name="carluz_passport_link">Link existing entry</string>
+    <string name="carluz_passport_connection_attention">Connection needs attention</string>
+</resources>

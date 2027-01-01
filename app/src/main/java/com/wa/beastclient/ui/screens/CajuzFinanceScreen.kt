@@ -109,7 +109,7 @@ private val financeTabs = listOf(FinanceTab.OVERVIEW, FinanceTab.STATEMENT, Fina
 internal enum class FinanceManagementSection(val label: Int) {
     BANKS(R.string.carluz_finance_banks), CARDS(R.string.carluz_finance_cards),
     POCKETS(R.string.carluz_finance_pockets), CATEGORIES(R.string.carluz_fin_ledger_categories),
-    RECURRING(R.string.carluz_fin_ledger_recurring), ARCHIVED(R.string.carluz_fin_manage_archived)
+    RECURRING(R.string.carluz_fin_ledger_recurring), ARCHIVED(R.string.carluz_fin_manage_archived), PASSPORT(R.string.carluz_passport)
 }
 private class FinanceSectionSlide(val direction: Float)
 private data class FinanceEditor(val kind: String, val existing: FinanceItem? = null, val bankId: String = "", val target: String = "")
@@ -391,6 +391,33 @@ internal fun FinancePersonalPane(
             if(financeReview==null&&!saveError)notifySaved()
         }
     }
+    fun recordPassport(source:PassportAccount,target:FinanceItem,row:PassportTransaction,category:String,existing:FinancePosting?) {
+        scope.launch {
+            if(busy||conflict||categoryConflict||remote==null||ledgerRemote==null)return@launch
+            busy=true;saveError=false
+            try{
+                val op=passportReviewedOperation(base,view,source,target,row,category,today,existing)
+                financeIo{
+                    moneySync.sync(ledgerRemote,::checkAccount)
+                    if(categoryRemote!=null)categoriesSync.sync(categoryRemote,::checkAccount)
+                    sync.editFinanceValidated(remote,op,::checkAccount){latest->
+                        val fresh=projectFinanceLedger(latest,moneyJournal.records())
+                        val freshTarget=fresh.accounts.singleOrNull{it.id==target.id}?:throw DriveIntegrityException()
+                        val verified=passportReviewedOperation(latest,fresh,source,freshTarget,row,category,today,existing)
+                        if(!verified.sameContent(op))throw DriveIntegrityException()
+                        if(existing==null){
+                            val cs=categoriesJournal.records()
+                            if(financeHasConflicts(cs)||financeCategories(cs,fresh.postings,freshTarget.wallet).none{it.name==category&&!it.archived})throw DriveIntegrityException()
+                            if(financePaidCreditImpacts(fresh,null,freshTarget.id,row.day,row.signed,today).isNotEmpty())throw DriveIntegrityException()
+                        }
+                    }
+                }
+                reload()
+            }catch(e:CancellationException){throw e}catch(_:Exception){notifySaveFailed();runCatching{reload()}}
+            finally{busy=false}
+            if(!saveError)notifySaved()
+        }
+    }
     fun saveCategory(item: FinanceCategoryItem, label: String, archived: Boolean) {
         scope.launch {
             if(busy||categoryConflict)return@launch
@@ -447,7 +474,7 @@ internal fun FinancePersonalPane(
             }){
             // Scroll across the whole viewport; reserve the FAB and navigation only in the
             // scrollable end padding, so the rows never end at an opaque fixed strip.
-            val actionLane = !managementOnly || management != FinanceManagementSection.ARCHIVED
+            val actionLane = !managementOnly || management !in setOf(FinanceManagementSection.ARCHIVED,FinanceManagementSection.PASSPORT)
             FinanceScrollableBody(listState,bottom,actionLane,Modifier.fillMaxSize().clipToBounds().then(bodyMotion)){
                 if(!online)item{CajuzSyncInline(CajuzSyncTone.OFFLINE)}
                 else if(busy||loaded==null&&!error)item{CajuzSyncInline(CajuzSyncTone.WORKING)}
@@ -461,6 +488,11 @@ internal fun FinancePersonalPane(
                             trailingContent={TextButton(onClick={startLedger(LedgerEditor("financeConfirmation",o))}){Text(stringResource(R.string.carluz_fin_ledger_review))}})
                     }
                 }else if(managementOnly) when(management){
+                    FinanceManagementSection.PASSPORT -> {
+                        item(key="passport-pane"){
+                            PassportPane(account,owner,guard,view,base,categories,loaded!=null&&!busy&&!categoryConflict&&remote!=null,::amount,::recordPassport)
+                        }
+                    }
                     FinanceManagementSection.BANKS -> {
                         if(activeBanks.isEmpty())item{FinanceEmpty(R.string.carluz_finance_empty)}
                         items(activeBanks,key={it.id}){b->FinanceBankRow(b,amount(ledgerBalance(b,view,today)),base){start(b.kind,b)}}
@@ -507,7 +539,18 @@ internal fun FinancePersonalPane(
                         fun dueValue(r:DriveOp)=amount(r.ledgerField("cents").toLong() *
                             if(r.ledgerField("direction")=="income") 1L else -1L)
                         financePrioritiesOverview(
-                            summary = if (loaded!=null) ({ FinancePriorityCashOverview(cashBook,::amount) }) else null,
+                            summary = if (loaded!=null) ({
+                                Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                    FinancePriorityCashOverview(cashBook,::amount)
+                                    Surface(onClick={onManage(FinanceManagementSection.PASSPORT)},shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainerLow){
+                                        Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                            Icon(Icons.Rounded.AccountBalance,null)
+                                            Text(stringResource(R.string.carluz_passport),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight,null)
+                                        }
+                                    }
+                                }
+                            }) else null,
                             recurrences = {
                                 if(planned.isNotEmpty())item(key="overview-planned-heading"){
                                     FinancePriorityHeading(R.string.carluz_fin_planned_month,Icons.Rounded.Event)
@@ -675,7 +718,7 @@ internal fun FinancePersonalPane(
                 }
             }
             if(loaded!=null&&!busy&&!conflict) {
-                if(managementOnly && management!=FinanceManagementSection.ARCHIVED){
+                if(managementOnly && management !in setOf(FinanceManagementSection.ARCHIVED,FinanceManagementSection.PASSPORT)){
                     Box(Modifier.align(Alignment.BottomEnd).cajuzFabInset(bottom)){
                         val label=when(management){
                             FinanceManagementSection.BANKS->R.string.carluz_finance_new_bank
@@ -690,7 +733,7 @@ internal fun FinancePersonalPane(
                             FinanceManagementSection.POCKETS->if(activeBanks.isEmpty())management=FinanceManagementSection.BANKS else start("financePocket")
                             FinanceManagementSection.CATEGORIES->if(!categoryConflict){saveError=false;categoryEditor=FinanceCategoryItem("","",false)}
                             FinanceManagementSection.RECURRING->if(activeTargets.isEmpty())management=FinanceManagementSection.BANKS else startLedger(LedgerEditor("financeRecurring"))
-                            FinanceManagementSection.ARCHIVED->Unit
+                            FinanceManagementSection.ARCHIVED,FinanceManagementSection.PASSPORT->Unit
                         }}){Icon(Icons.Rounded.Add,stringResource(label))}
                     }
                 }

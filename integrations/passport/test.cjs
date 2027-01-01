@@ -1,0 +1,23 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const ctx=vm.createContext({Utilities:{formatDate:d=>d.toISOString().slice(0,10)}});
+vm.runInContext(fs.readFileSync(__dirname+'/Passport.gs','utf8'),ctx);
+const item='11111111-1111-4111-8111-111111111111';
+const acc='22222222-2222-4222-8222-222222222222';
+const t1='33333333-3333-4333-8333-333333333333',t2='44444444-4444-4444-8444-444444444444';
+const fake=(path)=>{
+ if(path==='/items/'+item)return {id:item,status:'UPDATED',lastUpdatedAt:'2026-12-31T12:00:00Z',connector:{name:'Banco fictício'}};
+ if(path.startsWith('/accounts?'))return {totalPages:1,results:[{id:acc,currencyCode:'BRL',type:'BANK',name:'Conta fictícia',balance:123.45}]};
+ if(path.startsWith('/v2/transactions?'))return path.includes('after=')?{next:null,results:[{id:t2,accountId:acc,date:'2026-12-31T00:00:00Z',amount:100,type:'CREDIT',description:'Salário',status:'POSTED'}]}:{next:'?accountId='+acc+'&after=cursor',results:[{id:t1,accountId:acc,date:'2026-12-30T00:00:00Z',amount:-12.34,type:'DEBIT',description:'Loja',status:'POSTED',paymentData:{paymentMethod:'PIX'}}]};
+ throw Error('unexpected: '+path);
+};
+const s=ctx.makeSnapshot(fake,[item],'fake@example.com',new Date('2027-01-01T00:00:00Z'));
+assert.equal(s.accounts[0].balanceCents,'12345');assert.equal(s.transactions.length,2);
+assert.equal(s.transactions[0].cents,'1234');assert.equal(s.transactions[0].direction,'DEBIT');
+assert.equal(s.transactions[1].direction,'CREDIT');
+assert.equal(s.ownerEmail,'fake@example.com');assert(!JSON.stringify(s).includes('clientSecret'));
+assert.throws(()=>ctx.makeSnapshot(p=>p.includes('after=')?{next:'https://elsewhere.test/secret',results:[]}:fake(p),[item],'fake@example.com',new Date('2027-01-01T00:00:00Z')),/Cursor/);
+assert.throws(()=>ctx.makeSnapshot(p=>p.includes('after=')?{next:null,results:[{id:t1,accountId:acc}]}:fake(p),[item],'fake@example.com',new Date('2027-01-01T00:00:00Z')),/Identidade/);
+assert.throws(()=>ctx.makeSnapshot(p=>p.includes('after=')?{next:'?accountId='+acc+'&after=cursor',results:[]}:fake(p),[item],'fake@example.com',new Date('2027-01-01T00:00:00Z')),/Cursor repetido/);
+const revoked=ctx.makeSnapshot(p=>p.startsWith('/items/')?{id:item,status:'LOGIN_ERROR'}:fake(p),[item],'fake@example.com',new Date('2027-01-01T00:00:00Z'));
+assert.equal(revoked.accounts.length,0);assert.equal(revoked.connections[0].status,'LOGIN_ERROR');
+console.log('Passport exporter: 12 assertions passed; only synthetic data');
