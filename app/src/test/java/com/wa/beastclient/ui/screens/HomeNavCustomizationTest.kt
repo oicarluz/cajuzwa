@@ -254,4 +254,14 @@ class HomeNavCustomizationTest {
         assertFalse(0 in sanitizeHiddenNavTabs(setOf(0, 2, 10, 11)))
         assertEquals(setOf(search), sanitizeHiddenNavTabs(setOf(search)))
     }
+
+    @Test fun discoveryCanReachFeedWhenConversationTabIsHidden() {
+        val feed=com.wa.beastclient.domain.appearance.CAJUZ_FEED_TAB_ID
+        assertFalse(feed in conversationFeedPagerOrder(listOf(2,10)))
+        val pages=conversationFeedPagerOrder(listOf(2,10), independentFeed=true)
+        assertEquals(listOf(feed,2,10),pages)
+        assertFalse(shouldOpenDiscoverySearch(2,true))
+        assertTrue(shouldOpenDiscoverySearch(feed,true))
+        assertTrue(shouldOpenDiscoverySearch(2,false))
+    }
 }

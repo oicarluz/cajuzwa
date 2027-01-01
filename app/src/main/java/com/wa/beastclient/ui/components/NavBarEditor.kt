@@ -136,7 +136,8 @@ fun NavBarEditorDialog(
 
     val storedOrder = sanitizeNavTabOrder(appearance.navTabOrder)
     val ordered = if (mergeStatus && storedOrder == sanitizeNavTabOrder(emptyList())) listOf(0, 5, 6, 2, CAJUZ_FINANCE_TAB_ID, CAJUZ_NOTES_TAB_ID, CAJUZ_FEED_TAB_ID, 3, CAJUZ_SEARCH_ACTION_ID) else storedOrder
-    val savedRows = ordered.filter { it != CAJUZ_PROFILE_TAB_ID && it != 4 && (!mergeStatus || it != 1) && (it != 6 || channelsAvailable) && (!mergeFeed || it !in listOf(1, 6, CAJUZ_FEED_TAB_ID)) && (!mergeCalls || it != 5) }
+    val detachedSearch = mergeFeed && CAJUZ_SEARCH_ACTION_ID in ordered
+    val savedRows = ordered.filter { (!detachedSearch || it != CAJUZ_SEARCH_ACTION_ID) && it != CAJUZ_PROFILE_TAB_ID && it != 4 && (!mergeStatus || it != 1) && (it != 6 || channelsAvailable) && (!mergeFeed || it !in listOf(1, 6, CAJUZ_FEED_TAB_ID)) && (!mergeCalls || it != 5) }
     var rows by remember { mutableStateOf(savedRows) }
     var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(savedRows) {
@@ -280,6 +281,28 @@ fun NavBarEditorDialog(
                             }
                             }
                         }
+                    }
+                }
+                if (detachedSearch) {
+                    Spacer(Modifier.height(8.dp))
+                    val visible = isVisible(CAJUZ_SEARCH_ACTION_ID)
+                    Row(
+                        Modifier.fillMaxWidth().height(EditorRowHeight)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.appSurface.copy(alpha = 0.55f))
+                            .toggleable(value = visible, role = Role.Switch,
+                                onValueChange = { setNavTabVisible(CAJUZ_SEARCH_ACTION_ID, it, onSetSeparateGroups) })
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(navTabIcon(CAJUZ_SEARCH_ACTION_ID), contentDescription = null,
+                            tint = if (visible) colors.textPrimary else colors.textSecondary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.carluz_feed) + " · " + navTabLabel(CAJUZ_SEARCH_ACTION_ID),
+                            color = if (visible) colors.textPrimary else colors.textSecondary,
+                            fontSize = 14.5.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = visible, onCheckedChange = null,
+                            colors = SwitchDefaults.colors(checkedTrackColor = colors.accentGreen, checkedThumbColor = Color.White))
                     }
                 }
             }

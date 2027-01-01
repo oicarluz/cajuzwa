@@ -475,12 +475,16 @@ internal fun resolveHomeTabOrder(
 }
 
 /** Feed and call history are secondary Conversations pages, not bottom navigation destinations. */
-internal fun conversationFeedPagerOrder(bottomTabs: List<Int>, includeCallHistory: Boolean = false): List<Int> =
+internal fun conversationFeedPagerOrder(bottomTabs: List<Int>, includeCallHistory: Boolean = false, independentFeed: Boolean = false): List<Int> =
     bottomTabs.filterNot { it == CAJUZ_SEARCH_ACTION_ID }.flatMap {
         if (it == 0) listOf(CAJUZ_FEED_TAB_ID, 0) +
             (if (includeCallHistory && 5 !in bottomTabs) listOf(5) else emptyList())
         else listOf(it)
-    }
+    }.let { pages -> if (independentFeed && CAJUZ_FEED_TAB_ID !in pages) listOf(CAJUZ_FEED_TAB_ID) + pages else pages }
+
+/** A second ordinary tap on the selected Feed, not a timed double-click. */
+internal fun shouldOpenDiscoverySearch(currentTab: Int, feedAvailable: Boolean): Boolean =
+    currentTab == CAJUZ_FEED_TAB_ID || !feedAvailable
 
 internal fun conversationModuleTab(tab: Int): Int = if (tab == CAJUZ_FEED_TAB_ID || tab == 5) 0 else tab
 
@@ -1116,7 +1120,10 @@ fun HomeScreen(
     }
     // Search shares bar order but never enters the swipe pager.
     val bottomTabOrder = remember(bottomItemOrder) { bottomItemOrder.filterNot { it == CAJUZ_SEARCH_ACTION_ID } }
-    val activeTabOrder = remember(bottomTabOrder) { conversationFeedPagerOrder(bottomTabOrder, includeCallHistory = true) }
+    val independentDiscovery = CAJUZ_SEARCH_ACTION_ID in bottomItemOrder
+    val activeTabOrder = remember(bottomTabOrder, independentDiscovery) {
+        conversationFeedPagerOrder(bottomTabOrder, includeCallHistory = true, independentFeed = independentDiscovery)
+    }
     LaunchedEffect(activeTabOrder, currentTab) {
         if (currentTab !in activeTabOrder) {
             onSelectTab(if (0 in activeTabOrder) 0 else activeTabOrder.first())
@@ -1738,7 +1745,7 @@ fun HomeScreen(
         bottomBar = {
             Box(Modifier.fillMaxWidth()) {
             if (!archivedScreenOpen && !settingsScreenOpen) WuppGlassNavBar(
-                currentTab = conversationModuleTab(chromeTab),
+                currentTab = if (independentDiscovery && chromeTab == CAJUZ_FEED_TAB_ID) CAJUZ_FEED_TAB_ID else conversationModuleTab(chromeTab),
                 unreadChatsCount = unreadChatsCount,
                 onSelectTab = onSelectTab,
                 backdropState = backdropState,
@@ -1749,7 +1756,7 @@ fun HomeScreen(
                 navTabOrder = homeAppearance.navTabOrder,
                 onMoveTab = { tabId, step ->
                     HomeAppearanceManager.update { cfg ->
-                        cfg.copy(navTabOrder = moveNavTab(cfg.navTabOrder, bottomItemOrder.filterNot { it == CAJUZ_PROFILE_TAB_ID }, tabId, step))
+                        cfg.copy(navTabOrder = moveNavTab(cfg.navTabOrder, bottomItemOrder.filterNot { it == CAJUZ_PROFILE_TAB_ID || it == CAJUZ_SEARCH_ACTION_ID }, tabId, step))
                     }
                 },
                 onHideTab = { tabId ->
@@ -1773,8 +1780,14 @@ fun HomeScreen(
                 pagerTabOrder = bottomTabOrder,
                 activeLabelOnly = true,
                 navItemOrder = bottomItemOrder,
+                detachedSearchAction = true,
                 onSearchActionClick = if (!homeSearchBlocked && !chatSelectionState.hasAnySelection) ({
-                    closeHomeStatusSearch();globalQuery="";globalSearchOpen=true
+                    closeHomeStatusSearch()
+                    if (shouldOpenDiscoverySearch(currentTab, CAJUZ_FEED_TAB_ID in activeTabOrder)) {
+                        globalQuery="";globalSearchOpen=true
+                    } else {
+                        onSelectTab(CAJUZ_FEED_TAB_ID)
+                    }
                 }) else null,
                 reducedMotion = isReducedMotion
             )

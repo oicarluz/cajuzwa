@@ -820,7 +820,8 @@ fun WuppGlassNavBar(
     activeLabelOnly: Boolean = false,
     reducedMotion: Boolean = false,
     navItemOrder: List<Int> = emptyList(),
-    onSearchActionClick: (() -> Unit)? = null
+    onSearchActionClick: (() -> Unit)? = null,
+    detachedSearchAction: Boolean = false
 ) {
     val colors = LocalWaColors.current
     val navIsLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -889,7 +890,7 @@ fun WuppGlassNavBar(
             listOf(GlassNavTab(0, chatsLabel, imageVector = Icons.Rounded.ChatBubble, badgeCount = unreadChatsCount)) + visible
         } else visible
     }
-    if (activeLabelOnly && showLabels) {
+    if (activeLabelOnly && (showLabels || detachedSearchAction)) {
         CajuzExpressiveModuleNav(
             tabs = tabs,
             currentTab = currentTab,
@@ -903,6 +904,9 @@ fun WuppGlassNavBar(
             onEditTabs = onEditTabs,
             modifier = modifier,
             profileIcon = profileIcon,
+            backdropState = backdropState,
+            detachedSearchAction = detachedSearchAction,
+            showActiveLabel = showLabels,
             trailingIcon = trailingActionIcon,
             trailingDrawable = trailingActionDrawableRes,
             trailingDescription = trailingActionDescription,
@@ -1399,11 +1403,12 @@ internal fun computeExpressiveNavSlotWidths(
     availableWidth: Dp,
     count: Int,
     position: Float,
-    selected: Boolean = true
+    selected: Boolean = true,
+    selectionFraction: Float = 1f
 ): List<Dp> {
     if (count <= 0 || availableWidth <= 0.dp) return emptyList()
     val extra = if (selected && count > 1)
-        minOf(64.dp, (availableWidth - 40.dp * count).coerceAtLeast(0.dp)) else 0.dp
+        minOf(64.dp, (availableWidth - 40.dp * count).coerceAtLeast(0.dp)) * selectionFraction.coerceIn(0f, 1f) else 0.dp
     val base = (availableWidth - extra) / count
     val at = position.coerceIn(0f, (count - 1).toFloat())
     return List(count) { index ->
@@ -1430,22 +1435,34 @@ private fun CajuzExpressiveModuleNav(
     trailingIcon: ImageVector? = null,
     trailingDrawable: Int? = null,
     trailingDescription: String = "",
-    onTrailingClick: (() -> Unit)? = null
+    onTrailingClick: (() -> Unit)? = null,
+    backdropState: WuppBackdropState? = null,
+    detachedSearchAction: Boolean = false,
+    showActiveLabel: Boolean = true
 ) {
     val colors = LocalWaColors.current
-    val ids = tabs.map { it.index }
+    val detachedSearch = if (detachedSearchAction) tabs.firstOrNull { it.index == CAJUZ_SEARCH_ACTION_ID } else null
+    val dockTabs = if (detachedSearch != null) tabs.filterNot { it.index == CAJUZ_SEARCH_ACTION_ID } else tabs
+    val ids = dockTabs.map { it.index }
     val selectedIndex = ids.indexOf(currentTab)
-    val target = selectedIndex.coerceAtLeast(0).toFloat()
+    var lastDockIndex by remember { mutableStateOf(selectedIndex.coerceAtLeast(0)) }
+    androidx.compose.runtime.SideEffect { if (selectedIndex >= 0) lastDockIndex = selectedIndex }
+    val target = if (selectedIndex >= 0) selectedIndex.toFloat() else lastDockIndex.coerceIn(0, dockTabs.lastIndex).toFloat()
+    val presence by animateFloatAsState(
+        targetValue = if (selectedIndex >= 0) 1f else 0f,
+        animationSpec = if (reducedMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.88f, stiffness = 420f),
+        label = "dock-selection-presence"
+    )
     val movingPosition = remember { Animatable(target) }
-    LaunchedEffect(target, ids, pagerTabOrder, livePagerPosition, reducedMotion) {
+    LaunchedEffect(target, ids, pagerTabOrder, livePagerPosition, reducedMotion, selectedIndex >= 0) {
         snapshotFlow {
-            livePagerPosition?.invoke()?.let { mapPagerPositionToNavPosition(it, pagerTabOrder, ids) }
+            if (selectedIndex < 0) null else livePagerPosition?.invoke()?.let { mapPagerPositionToNavPosition(it, pagerTabOrder, ids) }
         }.collectLatest { live ->
             if (live != null || reducedMotion) movingPosition.snapTo(live ?: target)
             else movingPosition.animateTo(target, spring(dampingRatio = 0.82f, stiffness = 380f))
         }
     }
-    val at = movingPosition.value.coerceIn(0f, tabs.lastIndex.toFloat())
+    val at = movingPosition.value.coerceIn(0f, dockTabs.lastIndex.toFloat())
     val editEnabled = onMoveTab != null || onHideTab != null || onEditTabs != null
     val editLabel = stringResource(R.string.nav_tab_edit_bar)
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -1453,37 +1470,41 @@ private fun CajuzExpressiveModuleNav(
     val density = LocalDensity.current
     val textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
-    Box(
+    val shape = if (classicMode) RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+    Row(
         modifier.fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = if (classicMode) 0.dp else 6.dp, vertical = if (classicMode) 0.dp else 8.dp)
+            .padding(horizontal = if (classicMode) 6.dp else 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        BoxWithConstraints(
-            Modifier.fillMaxWidth().height(56.dp)
-                .clip(if (classicMode) RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
-                .background(colors.elevatedBar)
-                .padding(horizontal = 4.dp, vertical = 4.dp)
+        // The dock and magnifier are independent surfaces sampling the same scrolling scene.
+        WuppGlassContainer(
+            modifier = Modifier.weight(1f).height(56.dp).testTag("cajuz-module-dock"),
+            shape = shape, backdropState = backdropState, classicMode = classicMode,
+            elevation = 3.dp, blurRadius = 16.dp, refractionHeight = 6.dp, refractionAmount = 8.dp
         ) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp)) {
             val actionWidth = if (onTrailingClick != null && (trailingIcon != null || trailingDrawable != null)) 48.dp else 0.dp
-            val widths = computeExpressiveNavSlotWidths((maxWidth-actionWidth).coerceAtLeast(0.dp), tabs.size, at, selectedIndex >= 0)
+            val widths = computeExpressiveNavSlotWidths((maxWidth-actionWidth).coerceAtLeast(0.dp), dockTabs.size, at, selected = showActiveLabel, selectionFraction = presence)
             if (widths.isNotEmpty()) {
-                if (selectedIndex >= 0) {
+                if (presence > 0.01f) {
                     val lower = kotlin.math.floor(at).toInt()
-                    val upper = (lower + 1).coerceAtMost(tabs.lastIndex)
+                    val upper = (lower + 1).coerceAtMost(dockTabs.lastIndex)
                     val fraction = at - lower
                     val start = widths.take(lower).fold(0.dp) { a, b -> a + b }
                     val nextStart = widths.take(upper).fold(0.dp) { a, b -> a + b }
                     val offset = start + (nextStart - start) * fraction
                     val width = widths[lower] + (widths[upper] - widths[lower]) * fraction
                     Box(Modifier.offset(x = offset).width(width).fillMaxHeight()
-                        .padding(horizontal = 1.dp)
+                        .padding(horizontal = 1.dp).alpha(presence)
                         .background(colors.pillActiveBg, androidx.compose.foundation.shape.RoundedCornerShape(24.dp)))
                 }
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    tabs.forEachIndexed { index, tab ->
+                    dockTabs.forEachIndexed { index, tab ->
                         val isSelected = index == selectedIndex
-                        val showTitle = isSelected && abs(at - index) < 0.16f
-                        val targetTint = if (isSelected) colors.pillActiveText else colors.textSecondary
+                        val showTitle = showActiveLabel && isSelected && abs(at - index) < 0.16f
+                        val targetTint = if (isSelected) colors.pillActiveText else colors.textPrimary
                         val tint by animateColorAsState(targetTint,
                             animationSpec = if (reducedMotion) androidx.compose.animation.core.snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
                             label = "expressive-module-tint-${tab.index}")
@@ -1569,6 +1590,42 @@ private fun CajuzExpressiveModuleNav(
                         }
                     }
                 }
+            }
+        }
+        }
+        if (detachedSearch != null) {
+            val atFeed = currentTab == CAJUZ_FEED_TAB_ID
+            val accessibleLabel = if (atFeed) detachedSearch.label else stringResource(R.string.carluz_feed)
+            val actionPresence by animateFloatAsState(if (atFeed) 1f else 0f,
+                animationSpec = if (reducedMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.86f, stiffness = 420f),
+                label = "discovery-circle-presence")
+            val actionTint by animateColorAsState(
+                if (atFeed) colors.accentGreen else colors.textPrimary,
+                animationSpec = if (reducedMotion) androidx.compose.animation.core.snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "discovery-circle-tint"
+            )
+            WuppGlassContainer(
+                modifier = Modifier.size(56.dp).testTag("global-search-button")
+                    .semantics { contentDescription = accessibleLabel; selected = atFeed }
+                    .combinedClickable(
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClick = { onSelectTab(CAJUZ_SEARCH_ACTION_ID) },
+                        onLongClick = if (onHideTab != null || onEditTabs != null) ({ menuId = CAJUZ_SEARCH_ACTION_ID }) else null,
+                        onLongClickLabel = if (onHideTab != null || onEditTabs != null) editLabel else null
+                    ),
+                shape = CircleShape, backdropState = backdropState, classicMode = classicMode,
+                elevation = 3.dp, blurRadius = 16.dp, refractionHeight = 6.dp, refractionAmount = 8.dp,
+                contentAlignment = Alignment.Center
+            ) {
+                if (actionPresence > 0.01f) Box(Modifier.matchParentSize().padding(4.dp)
+                    .background(colors.pillActiveBg.copy(alpha = .55f * actionPresence), CircleShape))
+                Icon(navTabIcon(CAJUZ_SEARCH_ACTION_ID), contentDescription = null, tint = actionTint,
+                    modifier = Modifier.size(25.dp))
+                NavTabLongPressMenu(
+                    expanded = menuId == CAJUZ_SEARCH_ACTION_ID, tabId = CAJUZ_SEARCH_ACTION_ID,
+                    visibleIds = listOf(CAJUZ_SEARCH_ACTION_ID), isLtr = isLtr,
+                    onDismiss = { menuId = null }, onMoveTab = null, onHideTab = onHideTab, onEditTabs = onEditTabs
+                )
             }
         }
     }

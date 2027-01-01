@@ -69,4 +69,38 @@ class CajuzGlobalSearchPanelTest(private val dark:Boolean,private val largeFont:
         ui.onNodeWithText("Reunião de projeto").performClick()
         ui.runOnIdle{assertEquals(note,route);assertEquals(0,selectedTab);assertFalse(opened)}
     }
+
+    @Test fun detachedDiscoveryOpensFeedThenSearchWithoutTimedDoubleTap() {
+        AppStrings.init(RuntimeEnvironment.getApplication())
+        if (largeFont) RuntimeEnvironment.setFontScale(1.3f)
+        var selectedTab by mutableIntStateOf(CAJUZ_AGENDA_TAB_ID)
+        var opened = false
+        val dockIds=listOf(0,CAJUZ_AGENDA_TAB_ID,CAJUZ_FINANCE_TAB_ID,CAJUZ_NOTES_TAB_ID,CAJUZ_SEARCH_ACTION_ID)
+        ui.setContent {
+            WuppTheme(themeMode=if(dark)WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
+                accentColor=WuppAccentColor.EMERALD,useSystemFont=true,assetManager=LocalContext.current.assets) {
+                Column(Modifier.fillMaxSize()) {
+                    Spacer(Modifier.weight(1f))
+                    WuppGlassNavBar(currentTab=selectedTab,unreadChatsCount=2,onSelectTab={selectedTab=it},
+                        pagerTabOrder=dockIds.dropLast(1),navItemOrder=dockIds,
+                        activeLabelOnly=true,includeProfile=false,reducedMotion=true,detachedSearchAction=true,
+                        onSearchActionClick={
+                            if (shouldOpenDiscoverySearch(selectedTab,true)) opened=true
+                            else selectedTab=CAJUZ_FEED_TAB_ID
+                        })
+                }
+            }
+        }
+        val dock=ui.onNodeWithTag("cajuz-module-dock")
+        val button=ui.onNodeWithTag("global-search-button")
+        ui.waitForIdle()
+        val d=dock.fetchSemanticsNode().boundsInRoot
+        val a=button.fetchSemanticsNode().boundsInRoot
+        assertTrue(a.left > d.right)
+        button.performClick()
+        ui.runOnIdle { assertEquals(CAJUZ_FEED_TAB_ID,selectedTab);assertFalse(opened) }
+        button.performClick()
+        ui.runOnIdle { assertTrue(opened);assertEquals(CAJUZ_FEED_TAB_ID,selectedTab) }
+        ui.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_detached_feed_search_${mode}.png")
+    }
 }
