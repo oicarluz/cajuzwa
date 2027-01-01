@@ -354,6 +354,7 @@ import com.wa.beastclient.ui.components.parseCallLog
 import com.wa.beastclient.ui.components.WuppGlassCircleButton
 import com.wa.beastclient.ui.components.WuppGlassContainer
 import com.wa.beastclient.ui.components.WuppGlassTopBar
+import com.wa.beastclient.ui.components.CajuzSystemNavigationBlur
 import com.wa.beastclient.ui.components.wuppBackdropSource
 import com.wa.beastclient.ui.components.whatsAppClusterInnerShape
 import com.wa.beastclient.ui.components.buildDocumentExportFileName
@@ -1847,6 +1848,7 @@ fun ChatScreen(
     Scaffold(
         containerColor = colors.chatCanvas,
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+        bottomBar = { CajuzSystemNavigationBlur(wallpaperBackdropState) },
         topBar = {
             val topMotion = MaterialTheme.motionScheme
             Column {
@@ -2533,11 +2535,7 @@ fun ChatScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
-                        if (!stealthConfig.classicFlatLook) {
-                            Modifier.wuppBackdropSource(wallpaperBackdropState)
-                        } else {
-                            Modifier
-                        }
+                        Modifier.wuppBackdropSource(wallpaperBackdropState)
                     )
             ) {
                 DoodleBackground(
@@ -2583,12 +2581,7 @@ fun ChatScreen(
                                 }
                             )
                             .cajuzChatMessageInsets(imeVisible = messageImeVisible)
-                            // Keep the header readable; the floating composer sits over the
-                            // same wallpaper and message viewport, not over a clipped strip.
-                            .cajuzChatMessageViewport(
-                                topEdge = { topBarInsetDp },
-                                softEdges = !stealthConfig.classicFlatLook && !com.wa.beastclient.ui.theme.LocalWuppSmoothMode.current
-                            )
+                            // Capture the actual messages behind the frosted header instead of fading them out.
                             .drawReadingShift(readingKeeper),
                         reverseLayout = true,
                         contentPadding = cajuzChatMessagePadding(

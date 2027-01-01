@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import com.wa.beastclient.ui.components.ExpressiveIconBadge
 import com.wa.beastclient.ui.components.WuppGlassCircleButton
 import com.wa.beastclient.ui.components.WuppGlassTopBar
+import com.wa.beastclient.ui.components.CajuzSystemNavigationBlur
 import com.wa.beastclient.ui.components.rememberWuppBackdropState
 import com.wa.beastclient.ui.components.wuppBackdropSource
 import androidx.compose.material.icons.rounded.Notifications
@@ -502,6 +503,7 @@ fun ContactInfoScreen(
     val classicMode = stealthConfig.classicFlatLook
 
     Scaffold(
+        bottomBar = { CajuzSystemNavigationBlur(infoBackdropState) },
         topBar = {
             WuppGlassTopBar(
                 backdropState = infoBackdropState,
@@ -629,8 +631,8 @@ fun ContactInfoScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (!classicMode) Modifier.wuppBackdropSource(infoBackdropState) else Modifier)
-                .padding(innerPadding)
+                .wuppBackdropSource(infoBackdropState),
+            contentPadding = innerPadding
         ) {
             // Hero section: Centered large avatar, Name, Subtitle, MB/iOS-style vertical quick action tiles
             item(key = "hero_section") {

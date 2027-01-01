@@ -42,7 +42,9 @@ internal fun CajuzExpandedSheet(
         contentColor = contentColor,
         properties = cajuzExpandedSheetProperties(secureWindow)
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f).testTag("cajuz-expanded-sheet"), content = content)
+        CompositionLocalProvider(LocalCajuzScrollTop provides 0.dp) {
+            Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f).testTag("cajuz-expanded-sheet"), content = content)
+        }
     }
 }
 

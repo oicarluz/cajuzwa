@@ -1,6 +1,7 @@
 package com.wa.beastclient.ui.screens
 
 import androidx.compose.foundation.layout.*
+import com.wa.beastclient.ui.components.LocalCajuzScrollTop
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,7 +32,7 @@ internal fun CajuzNotesPane(account: String, generation: Long, bottomPadding: Dp
 @Composable
 internal fun CajuzLocalNotesPane(account: String, generation: Long, bottomPadding: Dp,searchTarget:GlobalSearchTarget?=null,onSearchTargetConsumed:()->Unit={}) {
     if (account.isBlank()) {
-        Text(stringResource(R.string.cajuz_notes_no_account), Modifier.padding(16.dp))
+        Text(stringResource(R.string.cajuz_notes_no_account), Modifier.padding(top=LocalCajuzScrollTop.current).padding(16.dp))
         return
     }
     key(account, generation) {

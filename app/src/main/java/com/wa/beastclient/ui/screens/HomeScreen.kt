@@ -408,6 +408,10 @@ import com.wa.beastclient.ui.components.WuppGlassContainer
 import com.wa.beastclient.ui.components.WuppGlassNavBar
 import com.wa.beastclient.ui.components.horizontalScrollEdgeFade
 import com.wa.beastclient.ui.components.WuppGlassTopBar
+import com.wa.beastclient.ui.components.CajuzSystemNavigationBlur
+import com.wa.beastclient.ui.components.CajuzPinnedChrome
+import com.wa.beastclient.ui.components.LocalCajuzScrollTop
+import com.wa.beastclient.ui.components.cajuzImmersiveBand
 import com.wa.beastclient.ui.components.describeChatWallpaper
 import com.wa.beastclient.ui.components.expressivePressScale
 import com.wa.beastclient.ui.components.findFragmentActivity
@@ -1301,7 +1305,7 @@ fun HomeScreen(
         containerColor = effectiveAppSurface,
         topBar = {
             val motionScheme = MaterialTheme.motionScheme
-            Column(modifier = Modifier.background(if (homeWallpaperOn) Color.Transparent else colors.appSurface)) {
+            Column {
                 val selectionTabActive = chromeTab in listOf(0, 1, 2, 4, 6) || (chromeTab == CAJUZ_FEED_TAB_ID && channelDirectoryOpen)
                 val topBarState = when {
                     settingsScreenOpen -> 4
@@ -1590,10 +1594,10 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (homeWallpaperOn) Color.Transparent else effectiveAppSurface)
-                        .statusBarsPadding()
-                        .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp)
                 ) {
+                    Box(Modifier.matchParentSize().cajuzImmersiveBand(backdropState, top = true, fallbackSurface = effectiveAppSurface))
+                    Box(Modifier.fillMaxWidth().statusBarsPadding()
+                        .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp)) {
                     AnimatedContent(
                         targetState = chromeTab,
                         transitionSpec = {
@@ -1705,6 +1709,7 @@ fun HomeScreen(
                 }
                 }
                 }
+                }
             }
         },
         floatingActionButton = {
@@ -1731,6 +1736,7 @@ fun HomeScreen(
             }
         },
         bottomBar = {
+            Box(Modifier.fillMaxWidth()) {
             if (!archivedScreenOpen && !settingsScreenOpen) WuppGlassNavBar(
                 currentTab = conversationModuleTab(chromeTab),
                 unreadChatsCount = unreadChatsCount,
@@ -1772,6 +1778,8 @@ fun HomeScreen(
                 }) else null,
                 reducedMotion = isReducedMotion
             )
+            CajuzSystemNavigationBlur(backdropState, Modifier.align(Alignment.BottomCenter))
+            }
         }
     ) { innerPadding ->
         val contentBottomPad = innerPadding.calculateBottomPadding() + 14.dp
@@ -1855,7 +1863,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (!stealth.classicFlatLook) Modifier.wuppBackdropSource(backdropState) else Modifier)
+                    .then(if (!archivedScreenOpen && !settingsScreenOpen) Modifier.wuppBackdropSource(backdropState) else Modifier)
                     .then(
                         if (useSurfaceGradient) Modifier.background(surfaceGradientBrush)
                         else Modifier.background(effectiveAppSurface)
@@ -1898,7 +1906,10 @@ fun HomeScreen(
                     }
                 }
 
-                Column(modifier = Modifier.fillMaxSize().padding(top = contentTopPad)) {
+                val homeCall by CallStateManager.uiState.collectAsStateWithLifecycle()
+                val callVisible = homeCall.phase != com.wa.beastclient.core.calling.CallPhase.IDLE &&
+                    homeCall.phase != com.wa.beastclient.core.calling.CallPhase.FAILED
+                Column(modifier = Modifier.fillMaxSize().padding(top = if (callVisible) contentTopPad else 0.dp)) {
                     ActiveCallFloatingBar()
                     HorizontalPager(
                         state = pagerState,
@@ -1912,6 +1923,11 @@ fun HomeScreen(
                     ) { pageIndex ->
                         val tabIndex = resolveTabIdForPagerIndex(tabOrder, pageIndex)
                         val showHomeSearch = currentTab == tabIndex && homeSearchTab == tabIndex && !homeSearchBlocked
+                        val immersiveTab = tabIndex in listOf(0, 4, 5, 6, CAJUZ_FEED_TAB_ID, CAJUZ_AGENDA_TAB_ID,
+                            CAJUZ_NOTES_TAB_ID, CAJUZ_FINANCE_TAB_ID, CAJUZ_PROFILE_TAB_ID) && !showHomeSearch
+                        val inset = if (callVisible) 0.dp else contentTopPad
+                        Box(Modifier.fillMaxSize().padding(top = if (immersiveTab) 0.dp else inset)) {
+                        CompositionLocalProvider(LocalCajuzScrollTop provides if (immersiveTab) inset else 0.dp) {
                         when {
                             !showHomeSearch && tabIndex in listOf(0, 4) -> {
                                 val isGroupsTab = tabIndex == 4 && stealth.separateGroupsAndChats
@@ -2009,10 +2025,11 @@ fun HomeScreen(
                                             }
                                         )
                                     }
-                                Column(Modifier.fillMaxSize()) {
+                                CajuzPinnedChrome(fixed = {
                                     if (conversationTabs != null) {
                                         CajuzConversationHeader(actions = emptyList()) { modifier -> conversationTabs(modifier) }
                                     }
+                                }, body = {
                                     val swipe = pendingSwipe?.takeIf { canSwipe && !isReducedMotion }
                                     val bodyReady = swipe == null || (swipe.destination == conversationTarget &&
                                         (communitiesOpen || swipe.destination == projectedDestination))
@@ -2168,7 +2185,7 @@ fun HomeScreen(
                                         )
                                         }
                                     }
-                                }
+                                })
                             }
 
                             showHomeSearch -> UpdatesStatusTab(
@@ -2363,6 +2380,8 @@ fun HomeScreen(
 
                             else -> settingsPage(pagerState.settledPage == pageIndex)
                         }
+                        }
+                        }
                     }
                 }
             }
@@ -2388,11 +2407,9 @@ fun HomeScreen(
                 enter = if (isReducedMotion) fadeIn() else slideInHorizontally { it } + fadeIn(),
                 exit = if (isReducedMotion) fadeOut() else slideOutHorizontally { it } + fadeOut()
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize().then(if (settingsScreenOpen) Modifier.wuppBackdropSource(backdropState) else Modifier)) {
                     overlayBackdrop()
-                    Box(modifier = Modifier.fillMaxSize().padding(top = contentTopPad)) {
-                        settingsPage(true)
-                    }
+                    CompositionLocalProvider(LocalCajuzScrollTop provides contentTopPad) { settingsPage(true) }
                 }
             }
 
@@ -2401,9 +2418,9 @@ fun HomeScreen(
                 enter = if (isReducedMotion) fadeIn() else slideInHorizontally { it } + fadeIn(),
                 exit = if (isReducedMotion) fadeOut() else slideOutHorizontally { it } + fadeOut()
             ) {
-              Box(modifier = Modifier.fillMaxSize()) {
+              Box(modifier = Modifier.fillMaxSize().then(if (archivedScreenOpen) Modifier.wuppBackdropSource(backdropState) else Modifier)) {
                 overlayBackdrop()
-                Box(modifier = Modifier.fillMaxSize().padding(top = contentTopPad)) {
+                CompositionLocalProvider(LocalCajuzScrollTop provides contentTopPad) {
                 ArchivedChatsContent(
                     chats = archivedChats,
                     chatLists = chatLists,
@@ -3452,7 +3469,7 @@ private fun CallsTab(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 2.dp, bottom = bottomPadding + 64.dp)
+            contentPadding = PaddingValues(top = LocalCajuzScrollTop.current + 2.dp, bottom = bottomPadding + 64.dp)
         ) {
 
             item(key = "calls_filters") {
@@ -4036,7 +4053,7 @@ private fun ChatsTabContent(
                     )
                 } else Modifier
             ),
-        contentPadding = PaddingValues(bottom = bottomPadding)
+        contentPadding = PaddingValues(top = LocalCajuzScrollTop.current, bottom = bottomPadding)
     ) {
         // 14-Day Primary Heartbeat countdown warning banner (>= 10 days elapsed)
         if (heartbeat.isWarningActive) {
@@ -4730,9 +4747,8 @@ private fun ArchivedChatsContent(
         } else {
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding(),
-                contentPadding = PaddingValues(bottom = bottomPadding)
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(top = LocalCajuzScrollTop.current, bottom = bottomPadding)
             ) {
                 items(chats, key = { "archived_${it.jid}" }) { chat ->
                     Column(modifier = Modifier.then(if (reducedMotion) Modifier else Modifier.animateItem(placementSpec = homeRowPlacementSpec()))) {
@@ -5282,7 +5298,7 @@ private fun ChannelsTabContent(
                     )
                 } else Modifier
             ),
-        contentPadding = PaddingValues(top = 8.dp, bottom = bottomPadding + 16.dp)
+        contentPadding = PaddingValues(top = LocalCajuzScrollTop.current + 8.dp, bottom = bottomPadding + 16.dp)
     ) {
         item(key = "channels_tab_header") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -5544,7 +5560,7 @@ internal fun UpdatesStatusTab(
                         )
                     } else Modifier
                 ),
-            contentPadding = PaddingValues(bottom = bottomPadding + 16.dp)
+            contentPadding = PaddingValues(top = LocalCajuzScrollTop.current, bottom = bottomPadding + 16.dp)
         ) {
             if (!searchOnly) item(key = "updates_ios_search") {
                 IosInlineSearchBar(
@@ -6656,7 +6672,7 @@ internal fun CommunitiesTab(
                     )
                 } else Modifier
             ),
-        contentPadding = PaddingValues(bottom = bottomPadding + 8.dp)
+        contentPadding = PaddingValues(top = LocalCajuzScrollTop.current, bottom = bottomPadding + 8.dp)
     ) {
         item(key = "new_community_row") {
             Row(
@@ -7329,7 +7345,7 @@ private fun ToolsVaultTab(
     @Composable
     fun ProfileContent(category: SettingsCategory, paneListState: LazyListState, paneBottomPadding: Dp) {
         fun showCategory(cat: SettingsCategory): Boolean = isSearching || category == cat
-        Column(modifier = Modifier.fillMaxSize()) {
+        CajuzPinnedChrome(fixed = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -7363,6 +7379,7 @@ private fun ToolsVaultTab(
                 }
             }
 
+        }, body = {
             val showPrivacySection = showCategory(SettingsCategory.PRIVACY) && (
                 matchesSearch("privacidade","WhatsApp",stringResource(R.string.settings_wa_privacy_title),stringResource(R.string.settings_blocked_contacts_title),"offline mode", "pause sync", "disconnect") ||
                     matchesSearch("ghost mode", "freeze last seen", "online", "outbound", "ghost profile", "profiles", "visible") ||
@@ -7420,7 +7437,7 @@ private fun ToolsVaultTab(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
-                    top = 8.dp,
+                    top = LocalCajuzScrollTop.current + 8.dp,
                     end = 16.dp,
                     bottom = paneBottomPadding + 16.dp
                 ),
@@ -8282,7 +8299,7 @@ private fun ToolsVaultTab(
                     }
                 }
             }
-        }
+        })
     }
 
     ProfileContent(SettingsCategory.ALL, listState, bottomPadding)

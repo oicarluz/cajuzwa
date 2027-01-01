@@ -596,83 +596,7 @@ fun WuppGlassTopBar(
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
     val colors = LocalWaColors.current
-    val hasLiveBackdrop = !classicMode && backdropState?.live == true
-    val backdrop: Backdrop = liveBackdropOrEmpty(backdropState)
-    val barTint = resolveChromeBarTintColor(colors)
-    // Fading headers need a denser tint than a plain bar, otherwise busy content shows through as mud.
-    val barAlpha = resolveChromeBarSurfaceAlpha(
-        isDark = colors.isDark,
-        renderEffectSupported = hasLiveBackdrop,
-        classicMode = classicMode
-    ).let { if (showBottomDivider) it else maxOf(it, if (colors.isDark) 0.84f else 0.88f) }
-
-    val glassBgModifier = if (classicMode) {
-        Modifier.background(colors.appSurface)
-    } else {
-        Modifier
-            .then(
-                if (!showBottomDivider) {
-                    Modifier
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0.0f to Color.Black,
-                                    0.55f to Color.Black,
-                                    0.78f to Color.Black.copy(alpha = 0.55f),
-                                    1.0f to Color.Transparent
-                                ),
-                                blendMode = BlendMode.DstIn
-                            )
-                        }
-                } else {
-                    Modifier
-                }
-            )
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { RectangleShape },
-                effects = {
-                    if (hasLiveBackdrop) {
-                        blur(16.dp.toPx())
-                    }
-                },
-                highlight = {
-                    Highlight(
-                        width = 0.dp,
-                        alpha = 0f,
-                        style = HighlightStyle.Default
-                    )
-                },
-                shadow = {
-                    Shadow(
-                        radius = 0.dp,
-                        color = Color.Transparent
-                    )
-                },
-                innerShadow = {
-                    InnerShadow(
-                        radius = 0.dp,
-                        alpha = 0f
-                    )
-                },
-                onDrawSurface = {
-                    if (showBottomDivider) {
-                        drawRect(barTint.copy(alpha = barAlpha))
-                    } else {
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0.0f to barTint.copy(alpha = barAlpha),
-                                0.55f to barTint.copy(alpha = barAlpha * 0.92f),
-                                0.78f to barTint.copy(alpha = barAlpha * 0.5f),
-                                1.0f to Color.Transparent
-                            )
-                        )
-                    }
-                }
-            )
-    }
+    val glassBgModifier = Modifier.cajuzImmersiveBand(backdropState, top = true)
 
     Box(modifier = modifier.fillMaxWidth()) {
         Box(modifier = Modifier.matchParentSize().then(glassBgModifier))
@@ -1531,7 +1455,6 @@ private fun CajuzExpressiveModuleNav(
     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
     Box(
         modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, colors.appSurface)))
             .navigationBarsPadding()
             .padding(horizontal = if (classicMode) 0.dp else 6.dp, vertical = if (classicMode) 0.dp else 8.dp)
     ) {

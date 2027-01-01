@@ -2,6 +2,9 @@ package com.wa.beastclient.ui.screens
 
 import com.wa.beastclient.ui.components.CajuzFab
 import com.wa.beastclient.ui.components.cajuzFabInset
+import com.wa.beastclient.ui.components.CajuzPinnedChrome
+import com.wa.beastclient.ui.components.LocalCajuzScrollTop
+import com.wa.beastclient.ui.components.cajuzFormScrollPadding
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -371,7 +374,7 @@ internal fun GoogleDrivePane(
     Box(Modifier.fillMaxSize()) {
         CajuzPullRefreshBox(busy || (notes && noteSyncing && noteManualRequest == noteRefreshRequest), !busy, refreshFromScreen, Modifier.fillMaxSize()) {
             if (manageWorkspaces) {
-                Column(Modifier.fillMaxSize().padding(bottom=bottomPadding+8.dp)) {
+                Column(Modifier.fillMaxSize().padding(top=LocalCajuzScrollTop.current,bottom=bottomPadding+8.dp)) {
                     if (!online || busy || pending) CajuzSyncInline(if(!online)CajuzSyncTone.OFFLINE else if(busy)CajuzSyncTone.WORKING else CajuzSyncTone.PENDING, Modifier.padding(horizontal=16.dp))
                     if(error || (online && verified == null)) TextButton(onClick=refreshFromScreen,enabled=!busy) { Text(stringResource(R.string.carluz_drive_connect)) }
                     disputes.forEach { versions -> TextButton(onClick={conflict=versions},enabled=!busy) { Text(stringResource(R.string.carluz_drive_conflict)+" · "+versions.first().field("title")) } }
@@ -438,8 +441,10 @@ internal fun GoogleDrivePane(
                     }
                 }
             } else {
-                Column(Modifier.fillMaxSize().padding(top = 6.dp, bottom = bottomPadding + 8.dp)
-                    .testTag("kanban-board"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val immersive = LocalCajuzScrollTop.current > 0.dp
+                CajuzPinnedChrome(modifier=Modifier.fillMaxSize()
+                    .then(if(immersive)Modifier else Modifier.padding(top=6.dp,bottom=bottomPadding+8.dp))
+                    .testTag("kanban-board"), fixed = {
                     if (!online || busy || pending) CajuzSyncInline(if(!online)CajuzSyncTone.OFFLINE else if(busy)CajuzSyncTone.WORKING else CajuzSyncTone.PENDING,Modifier.padding(horizontal=16.dp))
                     if (error || (online && verified == null)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -456,6 +461,7 @@ internal fun GoogleDrivePane(
                             }
                         }
                     }
+                },body = {
                     CajuzKanbanWorkspaceContent(
                         boards=boards,selectedBoard=selectedBoard,columns=columns,allCards=allCards,retiredColumns=retiredColumns,
                         ready=records!=null,busy=busy,onManage=onManageWorkspaces,
@@ -468,8 +474,9 @@ internal fun GoogleDrivePane(
                             }
                         },
                         modifier=Modifier.weight(1f).fillMaxWidth(),
+                        bottomPadding=if(immersive)bottomPadding else 0.dp,
                     )
-                }
+                })
             }
         }
         if (!notes && !manageWorkspaces && records != null) {
@@ -485,7 +492,7 @@ internal fun GoogleDrivePane(
                 Icon(Icons.Rounded.Add,stringResource(R.string.carluz_workspace_add_task))
             }
         }
-        CajuzSyncNotice(syncNotice,Modifier.align(Alignment.TopCenter).padding(top=4.dp))
+        CajuzSyncNotice(syncNotice,Modifier.align(Alignment.TopCenter).padding(top=LocalCajuzScrollTop.current+4.dp))
 
     }
     edit?.let { draft ->
@@ -558,7 +565,7 @@ internal fun GoogleDrivePane(
                 shape = if (isNote) cajuzNoteShape else AlertDialogDefaults.shape,
                 containerColor = if (isNote) noteToneColor(style.tone) else AlertDialogDefaults.containerColor,
                 text = {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).then(if(noteEditor)Modifier.cajuzFormScrollPadding() else Modifier), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val fieldColors = TextFieldDefaults.colors(
                             focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                             unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,

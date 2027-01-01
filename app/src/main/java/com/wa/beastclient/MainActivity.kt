@@ -397,10 +397,10 @@ open class MainActivity : FragmentActivity() {
                 }
             }
 
-            // Chat scrolling extends through the system bar. Android's three-button contrast
-            // scrim can mask this on real devices, even when Compose lays out edge-to-edge.
+            // The personal app draws its own edge treatment. Android's default three-button
+            // scrim would otherwise hide the live content under the navigation icons.
             val chatNavigation = setupDone && bridgeStatus.engineReady && bridgeStatus.isLoggedIn &&
-                !isSwitchingAccount && !isAppLocked && backStack.lastOrNull() is WuppRoute.Chat
+                !isSwitchingAccount && !isAppLocked
             DisposableEffect(chatNavigation) {
                 val restoreNavigation = if (chatNavigation) window.beginCajuzConversationNavigation() else null
                 onDispose { restoreNavigation?.invoke() }

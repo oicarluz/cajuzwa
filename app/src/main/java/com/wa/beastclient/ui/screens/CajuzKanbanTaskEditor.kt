@@ -1,6 +1,8 @@
 package com.wa.beastclient.ui.screens
 
 import androidx.compose.foundation.layout.*
+import com.wa.beastclient.ui.components.CajuzImmersiveForm
+import com.wa.beastclient.ui.components.cajuzFormScrollPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,8 +33,8 @@ internal fun CajuzKanbanTaskEditor(
     Dialog(onDismissRequest={if(!busy)onDismiss()},
         properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
         Surface(Modifier.fillMaxSize().testTag("kanban-task-editor"),color=colors.surface,contentColor=colors.onSurface){
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp)){
-                Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+            CajuzImmersiveForm(colors.surface, header={
+                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick=onDismiss,enabled=!busy,modifier=Modifier.testTag("kanban-task-back")){
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack,stringResource(R.string.carluz_workspace_back))
                     }
@@ -43,7 +45,8 @@ internal fun CajuzKanbanTaskEditor(
                             tint=if(!busy&&canSave)colors.primary else colors.onSurface.copy(alpha=.38f))
                     }
                 }
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=4.dp,vertical=12.dp),
+            }, body={
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).cajuzFormScrollPadding().padding(horizontal=20.dp,vertical=12.dp),
                     verticalArrangement=Arrangement.spacedBy(10.dp)){
                     NotePlainField(title,{onTitle(it.take(300))},stringResource(R.string.carluz_drive_title),
                         Modifier.fillMaxWidth().testTag("kanban-task-title"),!busy,title=true)
@@ -59,12 +62,13 @@ internal fun CajuzKanbanTaskEditor(
                     if(error)Text(stringResource(R.string.carluz_toast_save_failed),color=colors.error,style=MaterialTheme.typography.bodySmall)
                     if(busy)CajuzSyncInline(CajuzSyncTone.WORKING)
                 }
-                if(onDelete!=null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+            },footer={
+                if(onDelete!=null)Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.End){
                     IconButton(onClick=onDelete,enabled=!busy){
                         Icon(Icons.Rounded.Delete,stringResource(R.string.carluz_drive_delete),tint=colors.error)
                     }
                 }
-            }
+            })
         }
     }
 }

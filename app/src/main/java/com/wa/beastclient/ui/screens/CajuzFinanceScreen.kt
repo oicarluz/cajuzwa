@@ -1,5 +1,10 @@
 package com.wa.beastclient.ui.screens
 
+import com.wa.beastclient.ui.components.CajuzPinnedChrome
+import com.wa.beastclient.ui.components.LocalCajuzScrollTop
+import com.wa.beastclient.ui.components.CajuzImmersiveForm
+import com.wa.beastclient.ui.components.cajuzFormScrollPadding
+import com.wa.beastclient.ui.components.LocalCajuzFormBottom
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -96,7 +101,7 @@ internal fun financeEditorBackground(): Color = LocalFinanceEditorBackground.cur
 internal fun CajuzFinanceScreen(account: String, generation: Long, bottom: Dp, monthState: MutableState<YearMonth>, managementOnly: Boolean = false, managementStart: FinanceManagementSection = FinanceManagementSection.BANKS, onManage: (FinanceManagementSection) -> Unit = {}, editorSurface: Color = LocalWaColors.current.appSurface, searchTarget:GlobalSearchTarget?=null,onSearchTargetConsumed:()->Unit={},onGoogle: () -> Unit) {
     CompositionLocalProvider(LocalFinanceEditorBackground provides editorSurface) {
     GoogleDriveEntry(account, generation, false, bottom, onGoogle, finance = true, financeMonth = monthState, financeManagement = managementOnly, financeManagementStart = managementStart, onFinanceManage = onManage,searchTarget=searchTarget,onSearchTargetConsumed=onSearchTargetConsumed) {
-        Text(stringResource(R.string.carluz_finance_connect), Modifier.padding(16.dp),
+        Text(stringResource(R.string.carluz_finance_connect), Modifier.padding(top=LocalCajuzScrollTop.current).padding(16.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     }
@@ -461,13 +466,14 @@ internal fun FinancePersonalPane(
     val chartCards=if(card==null)activeCards else listOf(card)
     val cardCategoryValues=chartCards.flatMap{c->ledgerInvoice(view,c,displayedFinanceCycle(c,month,today),today).purchases}.filter{matchesTag(it.source)}.groupBy{it.category?:"uncategorized:*"}.map{(category,rows)->category to -rows.sumOf{it.signed}}.filter{it.second>0}.sortedWith(compareByDescending<Pair<String,Long>>{it.second}.thenBy{it.first})
     val cardCategorySweep=rememberFinanceCategorySweep(month,cardCategoryValues,reducedMotion)
-    Column(Modifier.fillMaxSize()) {
+    CajuzPinnedChrome(fixed = {
         if (managementOnly) {
             FinanceManagementToolbar(management,reducedMotion){management=it}
             if(management==FinanceManagementSection.ARCHIVED) FinanceMonth(month,uiLocale){month=it}
         }
         else FinanceSectionStrip(financeTabs.map{stringResource(if(it==FinanceTab.STATEMENT)R.string.carluz_fin_ledger_current else it.label)},
             financeTabs.indexOf(activeTab),reducedMotion){selectTab(financeTabs[it])}
+    }, body = {
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()
             .swipeHomeSections(!managementOnly&&editor==null&&ledgerEditor==null&&categoryEditor==null&&launchEditor==null){step->
                 financeTabs.getOrNull(financeTabs.indexOf(activeTab)+step)?.let(::selectTab)
@@ -738,7 +744,7 @@ internal fun FinancePersonalPane(
                     }
                 }
             }
-            CajuzSyncNotice(syncNotice,Modifier.align(Alignment.TopCenter).padding(top=4.dp))
+            CajuzSyncNotice(syncNotice,Modifier.align(Alignment.TopCenter).padding(top=LocalCajuzScrollTop.current+4.dp))
             // The daily action is independent of the lazy list, overview subsection and sync progress.
             if(!managementOnly){
                 val canLaunch=loaded!=null&&!busy&&!conflict
@@ -752,7 +758,7 @@ internal fun FinancePersonalPane(
                 }
             }
         }
-    }
+    })
     launchEditor?.let{request->key(request){
         FinanceLaunchDialog(request,view,base,categoryRows,busy,saveError,blocked=conflict,
             dismiss={if(!busy)launchEditor=null},
@@ -1187,7 +1193,8 @@ private fun FinanceEntryRow(entry: FinanceItem, target: String?, amount: (Long) 
 internal fun FinanceEditorFrame(
     fullScreen:Boolean, busy:Boolean, onDismissRequest:()->Unit,
     title:@Composable ()->Unit, text:@Composable ()->Unit,
-    confirmButton:@Composable ()->Unit, dismissButton:@Composable ()->Unit
+    confirmButton:@Composable ()->Unit, dismissButton:@Composable ()->Unit,
+    immersiveScroll:Boolean=false
 ){
     if(!fullScreen){
         com.wa.beastclient.ui.components.CajuzExpandedDialog(scrollBody = false,dismissEnabled = !busy, onDismissRequest=onDismissRequest,title=title,text=text,confirmButton=confirmButton,dismissButton=dismissButton)
@@ -1199,7 +1206,8 @@ internal fun FinanceEditorFrame(
     )){
         Surface(Modifier.fillMaxSize().testTag("finance-fullscreen-editor"),
             color=financeEditorBackground(),contentColor=MaterialTheme.colorScheme.onSurface){
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
+            CajuzImmersiveForm(financeEditorBackground(),header={
+                Column {
                 Row(Modifier.fillMaxWidth().padding(start=4.dp,end=16.dp,top=4.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick=onDismissRequest,enabled=!busy){
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack,stringResource(android.R.string.cancel))
@@ -1207,14 +1215,20 @@ internal fun FinanceEditorFrame(
                     Box(Modifier.weight(1f)){ProvideTextStyle(MaterialTheme.typography.titleLarge){title()}}
                 }
                 if(busy)CajuzSyncInline(CajuzSyncTone.WORKING,Modifier.padding(horizontal=16.dp))
-                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal=20.dp)){text()}
+                }
+            },body={
+                Box(Modifier.fillMaxSize().padding(horizontal=20.dp)
+                    .then(if(immersiveScroll)Modifier else Modifier.padding(top=LocalCajuzScrollTop.current,bottom=LocalCajuzFormBottom.current))){text()}
+            },footer={
+                Column {
                 HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),
                     horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End),verticalAlignment=Alignment.CenterVertically){
                     dismissButton()
                     confirmButton()
                 }
-            }
+                }
+            })
         }
     }
 }
@@ -1322,7 +1336,7 @@ internal fun FinanceScrollableBody(
     modifier:Modifier=Modifier,content:androidx.compose.foundation.lazy.LazyListScope.()->Unit,
 ){
     LazyColumn(state=state,modifier=modifier.testTag("finance-scroll-body"),
-        contentPadding=PaddingValues(start=16.dp,top=8.dp,end=16.dp,bottom=financeListBottomInset(bottom,hasFab)+8.dp),
+        contentPadding=PaddingValues(start=16.dp,top=LocalCajuzScrollTop.current+8.dp,end=16.dp,bottom=financeListBottomInset(bottom,hasFab)+8.dp),
         verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
 }
 
@@ -1403,13 +1417,14 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
     }
     val currency=remember{NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"))}
     val transferTitle=stringResource(R.string.carluz_fin_ledger_transfer)
-    FinanceEditorFrame(fullScreen=true,busy=busy,onDismissRequest=dismiss,title={Text(stringResource(R.string.carluz_finance_add))},
+    FinanceEditorFrame(fullScreen=true,busy=busy,immersiveScroll=true,onDismissRequest=dismiss,title={Text(stringResource(R.string.carluz_finance_add))},
         text={
-            Column(Modifier.fillMaxWidth()){
+            CajuzPinnedChrome(fixed={
                 FinanceSectionStrip(FinanceLaunchMode.entries.map{stringResource(it.label)},mode.ordinal,reduced,horizontalPadding=0.dp,enabled=!busy){index->
                     if(!busy)mode=FinanceLaunchMode.entries[index]
                 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            },body={
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).cajuzFormScrollPadding(),
                     verticalArrangement=Arrangement.spacedBy(8.dp)){
                     FinanceFilledField(value,{value=it.take(24)},
                         stringResource(if(split)R.string.carluz_fin_ledger_total else R.string.carluz_finance_amount),
@@ -1471,7 +1486,7 @@ internal fun FinanceLaunchDialog(request:FinanceLaunchRequest,view:FinanceLedger
                     }
                     if(blocked)Text(stringResource(R.string.carluz_fin_ledger_incomplete),color=MaterialTheme.colorScheme.error)
                 }
-            }
+            })
         },confirmButton={
             FinanceConfirmAction(fullScreen=true,enabled=valid&&!busy,onClick={
                 if(valid&&!busy&&cents!=null&&date!=null){
@@ -1536,9 +1551,9 @@ private fun FinanceEditDialog(edit: FinanceEditor, banks: List<FinanceItem>, tar
         "financeCard" -> R.string.carluz_finance_new_card
         else -> R.string.carluz_finance_add
     }
-    FinanceEditorFrame(fullScreen = isEntry, busy = busy, onDismissRequest = dismiss, title = { Text(stringResource(dialogTitle)) },
+    FinanceEditorFrame(fullScreen = isEntry, busy = busy, immersiveScroll=true, onDismissRequest = dismiss, title = { Text(stringResource(dialogTitle)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).then(if(isEntry)Modifier.cajuzFormScrollPadding() else Modifier), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (isEntry) {
                     OutlinedTextField(value, { value = it.take(24) }, singleLine = true,
                         modifier = Modifier.fillMaxWidth(), textStyle = MaterialTheme.typography.headlineMedium,
@@ -1952,8 +1967,8 @@ internal fun FinanceLedgerDialog(edit:LedgerEditor,view:FinanceLedgerView,base:L
         isInstall->parseFinanceTags(tags)!=null&&cents!=null&&card!=null&&title.isNotBlank()&&portions.isNotEmpty()&&firstCycle!=null&&firstCycle.plusMonths(portions.size.toLong()-1)<=financeLastCycle&&categories.any{it.name==category}&&dayValue!=null&&dayValue<=today
         else->parseFinanceTags(tags)!=null&&cents!=null&&title.isNotBlank()&&targets.any{it.id==target}&&categories.any{it.name==category}&&startValue!=null&&(!hasEnd||endValue!=null&&endValue>=startValue)
     }
-    FinanceEditorFrame(fullScreen=true,busy=busy,onDismissRequest={if(requireDelete&&!busy)requireDelete=false else dismiss()},title={Text(stringResource(chosenTitle))},text={
-        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    FinanceEditorFrame(fullScreen=true,busy=busy,immersiveScroll=true,onDismissRequest={if(requireDelete&&!busy)requireDelete=false else dismiss()},title={Text(stringResource(chosenTitle))},text={
+        Column(Modifier.verticalScroll(rememberScrollState()).cajuzFormScrollPadding(),verticalArrangement=Arrangement.spacedBy(8.dp)){
             if(requireDelete)Text(stringResource(R.string.carluz_fin_ledger_delete_warning))
             else if(existingSeries)Text(stringResource(R.string.carluz_fin_ledger_stop_warning))
             else if(isConfirm){

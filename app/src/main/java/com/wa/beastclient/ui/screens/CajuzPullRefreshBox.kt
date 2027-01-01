@@ -1,5 +1,7 @@
 package com.wa.beastclient.ui.screens
 
+import com.wa.beastclient.ui.components.LocalCajuzScrollTop
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,7 +41,7 @@ internal fun CajuzPullRefreshBox(
                 isRefreshing = refreshing,
                 containerColor = colors.pillActiveBg,
                 color = colors.brightGreen,
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = LocalCajuzScrollTop.current),
             )
         },
         modifier = modifier.semantics {

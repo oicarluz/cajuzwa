@@ -1,6 +1,9 @@
 package com.wa.beastclient.ui.screens
 
 import androidx.annotation.StringRes
+import com.wa.beastclient.ui.components.LocalCajuzScrollTop
+import com.wa.beastclient.ui.components.CajuzImmersiveForm
+import com.wa.beastclient.ui.components.cajuzFormScrollPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
@@ -58,14 +61,13 @@ internal fun CajuzFullNoteEditor(
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismissRequest,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = containerColor, contentColor = MaterialTheme.colorScheme.onSurface) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CajuzImmersiveForm(containerColor, header = {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp,vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { title() }
                     dismissButton()
                     confirmButton()
                 }
-                Box(Modifier.fillMaxWidth().weight(1f)) { text() }
-            }
+            }, body = { Box(Modifier.fillMaxSize().padding(horizontal=16.dp)) { text() } })
         }
     }
 }
@@ -270,7 +272,7 @@ internal fun CajuzNotesWall(
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Adaptive(146.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottom + 88.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = LocalCajuzScrollTop.current + 8.dp, bottom = bottom + 88.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalItemSpacing = 8.dp,
     ) {
@@ -383,8 +385,8 @@ internal fun CajuzCompactNoteEditor(
     androidx.compose.ui.window.Dialog(onDismissRequest = { if (!busy) onBack() },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = noteToneColor(style.tone), contentColor = colors.onSurface) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            CajuzImmersiveForm(noteToneColor(style.tone), header = {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp,vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onBack, enabled = !busy) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cajuz_wall_save_back))
                     }
@@ -395,8 +397,9 @@ internal fun CajuzCompactNoteEditor(
                             tint = if (style.pinned) colors.primary else colors.onSurfaceVariant)
                     }
                 }
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                    .padding(horizontal = 4.dp, vertical = 12.dp)) {
+            }, body = {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).cajuzFormScrollPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)) {
                     NotePlainField(title, { onTitle(it.take(maxTitle)) }, stringResource(R.string.cajuz_notes_title),
                         Modifier.fillMaxWidth(), !busy, title = true)
                     workspaceControl?.let { control ->
@@ -407,7 +410,8 @@ internal fun CajuzCompactNoteEditor(
                     if (error) Text(stringResource(R.string.cajuz_notes_problem), color = colors.error)
                     if (busy) CajuzSyncInline(CajuzSyncTone.WORKING)
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            }, footer = {
+                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp), verticalAlignment = Alignment.CenterVertically) {
                     val next = if (checklist) body + "\n- [ ] " else noteToChecklist(body)
                     IconButton({ onBody(next) }, enabled = !busy && next.length <= maxBody) {
                         if (checklist) Icon(Icons.Rounded.Add, stringResource(R.string.cajuz_wall_add_item))
@@ -433,7 +437,7 @@ internal fun CajuzCompactNoteEditor(
                         Icon(Icons.Rounded.Delete, stringResource(R.string.cajuz_notes_delete))
                     }
                 }
-            }
+            })
         }
     }
 }

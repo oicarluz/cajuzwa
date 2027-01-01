@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import com.wa.beastclient.ui.components.LocalCajuzScrollTop
+import com.wa.beastclient.ui.components.CajuzPinnedChrome
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -82,13 +84,17 @@ internal fun GoogleDriveEntry(
         }
         Column(Modifier.fillMaxSize()) {
             if (!ready) {
-                if (notes) CajuzNotesLoadState(false) {} else CajuzSyncInline(CajuzSyncTone.WORKING)
+                Box(Modifier.padding(top=LocalCajuzScrollTop.current)) {
+                    if (notes) CajuzNotesLoadState(false) {} else CajuzSyncInline(CajuzSyncTone.WORKING)
+                }
             } else if (notes && configError) {
                 // A failed identity read is not proof that Drive is unconfigured.
                 // Keep the account boundary intact and let the user retry locally.
-                CajuzNotesLoadState(true) { configAttempt++ }
+                Box(Modifier.padding(top=LocalCajuzScrollTop.current)) { CajuzNotesLoadState(true) { configAttempt++ } }
             } else if (selected != null && GoogleModule.DRIVE in selected.modules) {
-                if (error && !notes) Text(stringResource(R.string.carluz_drive_error))
+                CajuzPinnedChrome(modifier=Modifier.weight(1f), fixed={
+                    if (error && !notes) Text(stringResource(R.string.carluz_drive_error))
+                }, body={
                 Box(Modifier.weight(1f)) {
                     val isCurrent: suspend (GoogleOwner) -> Boolean = { expected ->
                         val latest = binding.settings()
@@ -101,9 +107,11 @@ internal fun GoogleDriveEntry(
                             token, online, { renewal++ }, isCurrent,workspaces,manageWorkspaces,onManageWorkspaces,searchTarget,onSearchTargetConsumed,openStagesInitially)
                     }
                 }
+                })
             } else {
-                TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.cajuz_google_integrations)) }
-                Box(Modifier.weight(1f)) { legacy() }
+                CajuzPinnedChrome(modifier=Modifier.weight(1f),fixed={
+                    TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.cajuz_google_integrations)) }
+                },body={ Box(Modifier.weight(1f)) { legacy() } })
             }
         }
     }

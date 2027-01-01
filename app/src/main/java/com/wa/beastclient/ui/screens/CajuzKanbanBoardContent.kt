@@ -1,5 +1,7 @@
 package com.wa.beastclient.ui.screens
 
+import com.wa.beastclient.ui.components.CajuzPinnedChrome
+import com.wa.beastclient.ui.components.LocalCajuzScrollTop
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -142,6 +144,7 @@ internal fun CajuzKanbanWorkspaceContent(
     onMoveCard: (DriveOp, DriveOp) -> Unit,
     modifier: Modifier = Modifier,
     retiredColumns:Set<String> = emptySet(),
+    bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val stages = remember(boards, selectedBoard, columns, allCards) {
         projectKanbanWorkspace(boards, selectedBoard, columns, allCards)
@@ -154,7 +157,7 @@ internal fun CajuzKanbanWorkspaceContent(
     Column(modifier.testTag("kanban-board-content")) {
         if (stages.isEmpty()) {
             if (ready) Column(
-                Modifier.fillMaxWidth().padding(20.dp),
+                Modifier.fillMaxWidth().padding(top = LocalCajuzScrollTop.current).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (boards.isEmpty()) Text(
@@ -182,15 +185,14 @@ internal fun CajuzKanbanWorkspaceContent(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(stages, key = { it.key }) { stage ->
-                            Column(
-                                Modifier.width(columnWidth).fillMaxHeight().testTag("kanban-column-${stage.key}"),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                CajuzKanbanStageHeader(stage)
+                            CajuzPinnedChrome(
+                                modifier = Modifier.width(columnWidth).fillMaxHeight().testTag("kanban-column-${stage.key}"),
+                                fixed = { CajuzKanbanStageHeader(stage); Spacer(Modifier.height(8.dp)) },
+                                body = {
                                 LazyColumn(
                                     Modifier.weight(1f).fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    contentPadding = PaddingValues(bottom = 88.dp),
+                                    contentPadding = PaddingValues(top = LocalCajuzScrollTop.current, bottom = 88.dp + bottomPadding),
                                 ) {
                                     items(stage.cards, key = { it.entityId }) { card ->
                                         val ownColumns = columnsByBoard[card.kanbanField("boardId")].orEmpty()
@@ -213,7 +215,7 @@ internal fun CajuzKanbanWorkspaceContent(
                                         )
                                     }
                                 }
-                            }
+                            })
                         }
                     }
                 }

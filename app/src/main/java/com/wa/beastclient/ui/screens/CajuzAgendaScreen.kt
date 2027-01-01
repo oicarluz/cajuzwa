@@ -3,6 +3,8 @@ package com.wa.beastclient.ui.screens
 import com.wa.beastclient.ui.components.CajuzFab
 import com.wa.beastclient.ui.components.cajuzFabInset
 
+import com.wa.beastclient.ui.components.CajuzPinnedChrome
+import com.wa.beastclient.ui.components.LocalCajuzScrollTop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -246,7 +248,7 @@ private fun CajuzAgendaContent(
     val bodyMotion = homeSectionSlideModifier(
         sectionSlide, AgendaSectionSlide::direction, ready = true, enabled = isActive && !reducedMotion,
     ) { finished -> if (sectionSlide === finished) sectionSlide = null }
-    Column(Modifier.fillMaxSize()) {
+    CajuzPinnedChrome(fixed = {
         AgendaSectionStrip(section == AgendaSection.CALENDAR, reducedMotion) { calendar ->
             selectSection(if (calendar) AgendaSection.CALENDAR else AgendaSection.TASKS)
         }
@@ -263,6 +265,7 @@ private fun CajuzAgendaContent(
                 },
                 onLoading = { googleLoading = it }) { googleEvents = it }
         }
+    }, body = {
         Box(
             Modifier.fillMaxWidth().weight(1f).clipToBounds()
                 .swipeHomeSections(isActive && section == AgendaSection.CALENDAR && detail == null) { step ->
@@ -285,7 +288,7 @@ private fun CajuzAgendaContent(
             ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().testTag("cajuz-agenda-body"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding + 84.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = LocalCajuzScrollTop.current + 4.dp, bottom = bottomPadding + 84.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (section == AgendaSection.CALENDAR && nextToday != null) item(key = "cajuz-ical-next-today") {
@@ -329,7 +332,7 @@ private fun CajuzAgendaContent(
                 }
             }
             }
-            if (isActive) CajuzSyncNotice(syncNotice, Modifier.align(Alignment.TopCenter).padding(top = 4.dp))
+            if (isActive) CajuzSyncNotice(syncNotice, Modifier.align(Alignment.TopCenter).padding(top = LocalCajuzScrollTop.current + 4.dp))
             if (isActive && accountScope.isNotBlank()) {
                 CajuzFab(
                     onClick = { if (googleWritable) creatingEvent = true else onOpenGoogleProfile() },
@@ -340,7 +343,7 @@ private fun CajuzAgendaContent(
                 }
             }
         }
-    }
+    })
 }
 
 /** Same segmented navigation as Conversas; scrolling preserves large-font touch targets. */

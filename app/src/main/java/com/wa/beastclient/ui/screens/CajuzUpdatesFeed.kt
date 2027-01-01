@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.screens
 
+import com.wa.beastclient.ui.components.LocalCajuzScrollTop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -218,6 +219,8 @@ internal fun CajuzUpdatesFeed(
     }
     val density = LocalDensity.current
     val reservedBottomPx = with(density) { bottomPadding.toPx() }
+    val topInset = LocalCajuzScrollTop.current
+    val reservedTopPx = with(density) { topInset.toPx() }
     val videoKeys = remember(visible) { visible.filter { it.isVideoPost() }.mapTo(mutableSetOf()) { it.key } }
     val visualKeys = remember(visible) { visible.filter { it.isVisualPost() }.mapTo(mutableSetOf()) { it.key } }
     val latestVideoKeys by rememberUpdatedState(videoKeys)
@@ -228,17 +231,17 @@ internal fun CajuzUpdatesFeed(
             feedVisibleMediaSlots(slots, listState.layoutInfo.visibleItemsInfo.associate { it.key.toString() to it.offset })
         }
     }
-    val candidate by remember(reservedBottomPx) {
+    val candidate by remember(reservedBottomPx, reservedTopPx) {
         derivedStateOf {
             val layout = listState.layoutInfo
-            feedAutoplayCandidate(visibleSlots, layout.viewportStartOffset.toFloat(),
+            feedAutoplayCandidate(visibleSlots, layout.viewportStartOffset + reservedTopPx,
                 layout.viewportEndOffset - reservedBottomPx, latestVideoKeys, 0.50f)
         }
     }
-    val downloadCandidate by remember(reservedBottomPx) {
+    val downloadCandidate by remember(reservedBottomPx, reservedTopPx) {
         derivedStateOf {
             val layout = listState.layoutInfo
-            feedAutoplayCandidate(visibleSlots, layout.viewportStartOffset.toFloat(),
+            feedAutoplayCandidate(visibleSlots, layout.viewportStartOffset + reservedTopPx,
                 layout.viewportEndOffset - reservedBottomPx, latestVisualKeys, 0.25f)
         }
     }
@@ -249,7 +252,7 @@ internal fun CajuzUpdatesFeed(
     Column(Modifier.fillMaxSize().testTag("carluz-updates-feed")) {
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()
             .testTag("carluz-feed-list"),
-            contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 10.dp)) {
+            contentPadding = PaddingValues(top = LocalCajuzScrollTop.current + 4.dp, bottom = bottomPadding + 10.dp)) {
             item(key = "feed_stories") { storiesStrip() }
             if (visible.isEmpty() && !hideChannels) item(key = "feed_empty") {
                 Box(Modifier.fillMaxWidth().heightIn(min = 180.dp).padding(20.dp), contentAlignment = Alignment.Center) {

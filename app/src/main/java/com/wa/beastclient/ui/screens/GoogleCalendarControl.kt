@@ -3,6 +3,8 @@ package com.wa.beastclient.ui.screens
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import com.wa.beastclient.ui.components.CajuzImmersiveForm
+import com.wa.beastclient.ui.components.cajuzFormScrollPadding
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -374,8 +376,8 @@ internal fun GoogleCalendarEditor(
     Dialog(onDismissRequest = { if (canEdit) close() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().testTag("agenda-event-editor"), color = colors.surface, contentColor = colors.onSurface) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            CajuzImmersiveForm(colors.surface,header={
+                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = close, enabled = canEdit) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.carluz_google_event_cancel))
                     }
@@ -386,8 +388,9 @@ internal fun GoogleCalendarEditor(
                             tint = if (canCommit && valid) colors.primary else colors.onSurface.copy(alpha = .38f))
                     }
                 }
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                    .padding(horizontal = 4.dp, vertical = 12.dp),
+            },body={
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).cajuzFormScrollPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NotePlainField(title, { title = it.take(300) }, stringResource(R.string.carluz_google_event_title),
                         Modifier.fillMaxWidth().testTag("agenda-event-title"), canEdit, title = true)
@@ -435,13 +438,14 @@ internal fun GoogleCalendarEditor(
                     }
                     if (busy) CajuzSyncInline(CajuzSyncTone.WORKING)
                 }
-                if (event != null) Row(Modifier.fillMaxWidth()) {
+            },footer={
+                if (event != null) Row(Modifier.fillMaxWidth().padding(horizontal=16.dp)) {
                     Spacer(Modifier.weight(1f))
                     IconButton(onClick = { deletion = true }, enabled = canCommit) {
                         Icon(Icons.Rounded.Delete, stringResource(R.string.carluz_google_event_delete), tint = colors.error)
                     }
                 }
-            }
+            })
         }
     }
     if (deletion && event != null) AlertDialog(onDismissRequest = { if (canEdit) deletion = false },
