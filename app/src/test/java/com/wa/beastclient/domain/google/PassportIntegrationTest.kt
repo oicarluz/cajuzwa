@@ -62,7 +62,7 @@ class PassportIntegrationTest {
     @Test fun creditInstallmentAndPaymentNeverInventFuturePurchasesOrDoubleDebit(){
         val a=account("A");val c=account("C",5000,"CREDIT");val b=bank("A");val cc=card(b)
         val purchase=row("purchase",c,5000,title="Loja",day=today.withDayOfMonth(2),number=1,total=3)
-        val debit=row("debit",a,5000,title="Pagamento fatura",day=today.withDayOfMonth(22),operation="PAGAMENTO_FATURA")
+        val debit=row("debit",a,5000,title="Movimentação",day=today.withDayOfMonth(22),operation="CARTAO").copy(category="Credit card payment")
         val credit=row("credit",c,5000,"CREDIT","Pagamento fatura",day=today.withDayOfMonth(22),operation="PAGAMENTO_FATURA")
         val s=snapshot(listOf(a,c),listOf(purchase,debit,credit))
         val base=bind(bind(listOf(b,cc),s,a,b),s,c,cc)

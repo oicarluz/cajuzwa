@@ -78,10 +78,12 @@ internal fun passportAdopt(base:List<DriveRecord>,view:FinanceLedgerView,request
 private fun normalText(v:String)=java.text.Normalizer.normalize(v,java.text.Normalizer.Form.NFD)
     .replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+")," ").trim()
 private fun billText(row:PassportTransaction):Boolean =
-    normalText(row.title).let{it.contains("fatura")||it.contains("payment received")||it.contains("pagamento recebido")||it.contains("pagamento cartao")||it.contains("pgto cartao")}
+    normalText(row.title).let{it.contains("fatura")||it.contains("payment received")||it.contains("pagamento recebido")||it.contains("pagamento cartao")||it.contains("pgto cartao")} ||
+        normalText(row.category) in setOf("credit card payment","pagamento de fatura","pagamento cartao de credito")
 private fun possibleOwnTransfer(row:PassportTransaction):Boolean =
     normalText(row.title).let{it.contains("entre contas")||it.contains("mesma titularidade")||it.contains("conta propria")||it.contains("transferencia mesma instituicao")} ||
-        row.operationType in setOf("TRANSFERENCIA_MESMA_INSTITUICAO","RESGATE_APLIC_FINANCEIRA","APLICACAO_FINANCEIRA")
+        row.operationType in setOf("TRANSFERENCIA_MESMA_INSTITUICAO","RESGATE_APLIC_FINANCEIRA","APLICACAO_FINANCEIRA") ||
+        normalText(row.category) in setOf("same person transfer","transferencia mesma titularidade","transferencia entre contas proprias")
 private fun isCardPayment(row:PassportTransaction)=row.direction=="CREDIT"&&(row.operationType=="PAGAMENTO_FATURA"||billText(row))
 private fun isCardRefund(row:PassportTransaction)=row.direction=="CREDIT"&&row.operationType in setOf("ESTORNO","CASHBACK")
 private fun near(a:LocalDate,b:LocalDate,days:Long=1)=kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(a,b))<=days
@@ -193,8 +195,9 @@ internal fun planPassportIntegration(snapshot:PassportSnapshot,base:List<DriveRe
         val matching=initial.operations.filter{it.kind=="financeTransfer"&&it.data?.get("from")==from.id&&it.data?.get("to")==to.id&&
             it.data?.get("day")==debit.day.toString()&&it.data?.get("cents")==debit.cents.toString()}
         val op=if(matching.size==1)DriveOp.create("financeTransfer",matching.single().entityId,listOf(matching.single().opId),matching.single().data)
-        else if(matching.isEmpty()&&debit.referenceHash.isNotEmpty()&&passportMatches(initial,from.id,debit).isEmpty()&&passportMatches(initial,to.id,credit).isEmpty())
-            DriveOp.create("financeTransfer",UUID.nameUUIDFromBytes(("passport-transfer:"+debit.referenceHash).encodeToByteArray()).toString(),
+        else if(matching.isEmpty()&&(debit.referenceHash.isNotEmpty()||
+            normalText(debit.category)=="same person transfer"&&normalText(credit.category)=="same person transfer")&&passportMatches(initial,from.id,debit).isEmpty()&&passportMatches(initial,to.id,credit).isEmpty())
+            DriveOp.create("financeTransfer",UUID.nameUUIDFromBytes(("passport-transfer:"+debit.referenceHash.ifEmpty{comparableId(debit)+":"+comparableId(credit)}).encodeToByteArray()).toString(),
                 data=mapOf("from" to from.id,"to" to to.id,"day" to debit.day.toString(),"cents" to debit.cents.toString(),"title" to debit.title.take(200)))
         else return@forEach
         val paired=pairedMetadata(op,listOf(from to debit,to to credit))
@@ -232,6 +235,27 @@ internal fun planPassportIntegration(snapshot:PassportSnapshot,base:List<DriveRe
         }
         val provisional=row.status=="PENDING"&&source.type=="CREDIT"&&row.direction=="DEBIT"&&row.day<=today
         if(row.status!="POSTED"&&!provisional||row.day>today){pending++;continue}
+        // Existing manual specialized entries can be reconciled even when only
+        // one bank side is provided (for example a caixinha or a manually entered card payment).
+        val special=when {
+            source.type=="BANK"&&possibleOwnTransfer(row)->initial.postings.filter{it.target==target.id&&it.transfer&&
+                it.signed==row.signed&&near(it.day,row.day,2)}.map{it.source}
+            source.type=="BANK"&&(billText(row)||row.operationType=="PAGAMENTO_FATURA")->initial.postings.filter{it.target==target.id&&it.payment&&
+                it.signed==row.signed&&near(it.day,row.day,2)}.map{it.source}
+            source.type=="CREDIT"&&isCardPayment(row)->initial.operations.filter{it.kind=="financePayment"&&
+                it.data?.get("cardId")==target.id&&it.data?.get("cents")==row.cents.toString()&&near(LocalDate.parse(it.data?.get("day").toString()),row.day,2)}
+            else->emptyList()
+        }.distinctBy{it.entityId}
+        if(special.size==1&&row.status=="POSTED"&&candidates.count{it.accountId==row.accountId&&it.signed==row.signed&&it.status=="POSTED"&&near(it.day,row.day,2)}==1){
+            val former=special.single()
+            val previous=l.lastOrNull{it.entityId==former.entityId}?:former
+            val oldRefs=(financeHistoryMetadata(ledger+l.map{DriveRecord(it,true)},previous,"financePassportRows") as? JSONArray)
+                ?.let{a->List(a.length()){a.getString(it)}}.orEmpty()
+            val op=pairedMetadata(DriveOp.create(previous.kind,previous.entityId,listOf(previous.opId),previous.data),listOf(target to row),oldRefs)
+            if(runCatching{validateFinanceLedgerEdit(base+w.map{DriveRecord(it,true)},ledger+l.map{DriveRecord(it,true)},op,today)}.isSuccess){
+                l+=op;rememberRefs(op);matched++;continue
+            }
+        }
         // No bank debit is a card expense until it is clear that it is not a bill payment
         // or one side of a transfer between accounts connected to this same owner.
         val opposite=all.any{it.accountId!=row.accountId&&it.status=="POSTED"&&it.signed==-row.signed&&near(it.day,row.day,
