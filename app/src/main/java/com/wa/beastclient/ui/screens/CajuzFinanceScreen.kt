@@ -841,6 +841,7 @@ internal fun FinancePriorityCashOverview(cash:FinanceCashBook,amount:(Long)->Str
     }
     Surface(shape=RoundedCornerShape(22.dp),color=surface,contentColor=scheme.onSurface,modifier=Modifier.fillMaxWidth()){
         BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)){
+            val wideMovementRow = maxWidth>=280.dp && LocalDensity.current.fontScale<=1.15f
             if(maxWidth>=310.dp&&LocalDensity.current.fontScale<=1.15f){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
                     Box(Modifier.weight(1.25f)){balance()}
@@ -851,7 +852,7 @@ internal fun FinancePriorityCashOverview(cash:FinanceCashBook,amount:(Long)->Str
             }else{
                 Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
                     balance()
-                    if(maxWidth>=280.dp && LocalDensity.current.fontScale<=1.15f){
+                    if(wideMovementRow){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
                             Box(Modifier.weight(1f)){movement(true,cash.income)}
                             Box(Modifier.weight(1f)){movement(false,cash.expense)}
