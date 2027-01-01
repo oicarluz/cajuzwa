@@ -81,7 +81,7 @@ private fun billText(row:PassportTransaction):Boolean =
     normalText(row.title).let{it.contains("fatura")||it.contains("payment received")||it.contains("pagamento recebido")||it.contains("pagamento cartao")||it.contains("pgto cartao")}
 private fun possibleOwnTransfer(row:PassportTransaction):Boolean =
     normalText(row.title).let{it.contains("entre contas")||it.contains("mesma titularidade")||it.contains("conta propria")||it.contains("transferencia mesma instituicao")} ||
-        row.operationType=="TRANSFERENCIA_MESMA_INSTITUICAO"
+        row.operationType in setOf("TRANSFERENCIA_MESMA_INSTITUICAO","RESGATE_APLIC_FINANCEIRA","APLICACAO_FINANCEIRA")
 private fun isCardPayment(row:PassportTransaction)=row.direction=="CREDIT"&&(row.operationType=="PAGAMENTO_FATURA"||billText(row))
 private fun isCardRefund(row:PassportTransaction)=row.direction=="CREDIT"&&row.operationType in setOf("ESTORNO","CASHBACK")
 private fun near(a:LocalDate,b:LocalDate,days:Long=1)=kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(a,b))<=days
@@ -126,19 +126,35 @@ private fun importedPurchaseTitle(row:PassportTransaction):String {
     val suffix=if((row.totalInstallments?:0)>1&&row.installmentNumber!=null)" · ${row.installmentNumber}/${row.totalInstallments}" else ""
     return if(suffix.isNotEmpty()&&!row.title.endsWith(suffix))row.title.take(200-suffix.length)+suffix else row.title.take(200)
 }
+/** Closed-bill due dates override the estimate based on posting day. Open bills
+ * have no billId until the bank closes them, so the existing cycle rules remain. */
+internal fun passportCycle(card:FinanceItem,row:PassportTransaction):YearMonth? {
+    if(card.kind!="financeCard")return null
+    row.billCloseDate?.let{return YearMonth.from(it)}
+    val due=row.billDueDate?:return null
+    val month=YearMonth.from(due)
+    val closing=card.number("closing").toInt()
+    val dueDay=card.number("due").toInt()
+    return listOf(month.minusMonths(1),month).singleOrNull{near(financeDueDate(it,closing,dueDay),due,3)}
+}
+private fun providerMetadata(op:DriveOp,target:FinanceItem,row:PassportTransaction):DriveOp {
+    val j=op.json().put("financePassportStatus",row.status)
+    passportCycle(target,row)?.let{j.put("financePassportCycle",it.toString())}
+    return passportStable(DriveOp.read(j))
+}
 private fun newPosting(target:FinanceItem,row:PassportTransaction,category:String):DriveOp {
     val key=passportExternalKey(target.id,row)
     val id=UUID.nameUUIDFromBytes("passport-entry-v1:$key".encodeToByteArray()).toString()
-    return passportStable(DriveOp.create("financeWalletEntry",id,data=mapOf("wallet" to target.wallet.wire,
+    return providerMetadata(DriveOp.create("financeWalletEntry",id,data=mapOf("wallet" to target.wallet.wire,
         "target" to target.id,"title" to importedPurchaseTitle(row),"day" to row.day.toString(),
         "direction" to if(row.signed>0)"income" else "expense","cents" to row.cents.toString()),
-        financeCategory=category,financeExternalKey=key,financeExternalId=comparableId(row)))
+        financeCategory=category,financeExternalKey=key,financeExternalId=comparableId(row)),target,row)
 }
 private fun attachExisting(current:FinancePosting,target:FinanceItem,row:PassportTransaction,base:List<DriveRecord>):DriveOp =
-    passportStable(DriveOp.create(current.source.kind,current.source.entityId,listOf(current.source.opId),current.source.data,
+    providerMetadata(DriveOp.create(current.source.kind,current.source.entityId,listOf(current.source.opId),current.source.data,
         financeCategory=financeHistoryMetadata(base,current.source,"financeCategory") as? String,
         financeTags=inheritedFinanceTags(current.source,base),financeExternalKey=passportExternalKey(target.id,row),
-        financeExternalId=comparableId(row)))
+        financeExternalId=comparableId(row)),target,row)
 
 /** A full plan is generated from fresh journal heads. The sync layer writes exactly these
  * standard ledger/account shapes. Ambiguous items stay visible for manual reconciliation. */
@@ -188,8 +204,34 @@ internal fun planPassportIntegration(snapshot:PassportSnapshot,base:List<DriveRe
     for(row in candidates.sortedWith(compareBy<PassportTransaction>{it.day}.thenBy{it.id})){
         val target=mapped.getValue(row.accountId)
         val source=bySource.getValue(row.accountId)
-        if(row.id in used||recorded(target,row))continue
-        if(row.status!="POSTED"||row.day>today){pending++;continue}
+        if(row.id in used)continue
+        if(recorded(target,row)){
+            val existing=initial.postings.singleOrNull{p->p.target==target.id&&p.source.kind=="financeWalletEntry"&&
+                (p.source.json().optString("financeExternalKey")==passportExternalKey(target.id,row)||
+                    p.source.json().optString("financeExternalId")==comparableId(row))}
+            if(existing!=null&&source.type=="CREDIT"&&row.status=="POSTED"&&row.day<=today&&existing.passportPending){
+                // Safe status transition only: if the bank changed the amount or date, review rather
+                // than silently changing a manual history or a paid bill.
+                val oldCycle=ledgerCycleOf(existing,target)
+                val newCycle=passportCycle(target,row)?:financeInvoiceMonth(row.day,target.number("closing").toInt())
+                if(listOf(oldCycle,newCycle).distinct().any{ledgerInvoice(initial,target,it,today).paid>0}){review++;continue}
+                val next=if(existing.signed==row.signed&&existing.day==row.day)attachExisting(existing,target,row,base) else{
+                    val root=UUID.nameUUIDFromBytes(("passport-entry-v1:"+passportExternalKey(target.id,row)).encodeToByteArray()).toString()
+                    if(existing.source.entityId!=root){review++;continue}
+                    val edited=existing.source.data!!.toMutableMap().apply{
+                        put("day",row.day.toString());put("cents",row.cents.toString())
+                        put("direction",if(row.signed>0)"income" else "expense")
+                    }
+                    providerMetadata(DriveOp.create(existing.source.kind,existing.source.entityId,listOf(existing.source.opId),edited,
+                        financeCategory=existing.category,financeTags=inheritedFinanceTags(existing.source,base),
+                        financeExternalKey=passportExternalKey(target.id,row),financeExternalId=comparableId(row)),target,row)
+                }
+                w+=next;rememberRefs(next);matched++
+            }
+            continue
+        }
+        val provisional=row.status=="PENDING"&&source.type=="CREDIT"&&row.direction=="DEBIT"&&row.day<=today
+        if(row.status!="POSTED"&&!provisional||row.day>today){pending++;continue}
         // No bank debit is a card expense until it is clear that it is not a bill payment
         // or one side of a transfer between accounts connected to this same owner.
         val opposite=all.any{it.accountId!=row.accountId&&it.status=="POSTED"&&it.signed==-row.signed&&near(it.day,row.day,
@@ -221,7 +263,10 @@ internal fun planPassportIntegration(snapshot:PassportSnapshot,base:List<DriveRe
         }
         val category=passportCategory(row,financeCategories(categories,initial.postings,target.wallet))
         if(category==null){review++;continue}
-        if(source.type=="CREDIT"&&affectedPaidPurchase(initial,null,target.id,row.day,today)){review++;continue}
+        if(source.type=="CREDIT"){
+            val cycle=passportCycle(target,row)?:financeInvoiceMonth(row.day,target.number("closing").toInt())
+            if(ledgerInvoice(initial,target,cycle,today).paid>0){review++;continue}
+        }
         val op=newPosting(target,row,category);w+=op;rememberRefs(op);imported++
     }
     // Only a unique, explicitly identified card-payment pair can become a single
@@ -295,6 +340,6 @@ internal fun passportReportedAvailable(base:List<DriveRecord>,card:FinanceItem,n
         runCatching{Instant.parse(it)}.getOrNull()
     }?:return null
     if(stamp>now.plusSeconds(300)||stamp.plusSeconds(48*3600)<now)return null
-    return base.filter{it.op.entityId==card.id&&it.op.json().optString("financePassportBalanceStamp")==stamp.toString()}
+    return base.filter{it.op.entityId==card.id&&runCatching{Instant.parse(it.op.json().optString("financePassportBalanceStamp"))}.getOrNull()==stamp}
         .mapNotNull{it.op.json().optString("financePassportObservedAvailable").toLongOrNull()}.distinct().singleOrNull()
 }

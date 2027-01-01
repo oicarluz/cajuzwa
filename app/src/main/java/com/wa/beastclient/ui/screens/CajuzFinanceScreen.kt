@@ -664,7 +664,7 @@ internal fun FinancePersonalPane(
                                         val dateFormat=DateTimeFormatter.ofPattern("dd/MM",uiLocale)
                                         val summaries=activeCards.map{c->
                                             val bill=ledgerInvoice(view,c,displayedFinanceCycle(c,month,today),today)
-                                            val total=c.number("limit");val available=ledgerAvailable(view,c,today);val used=(total-available).coerceAtLeast(0)
+                                            val total=c.number("limit");val available=passportReportedAvailable(base,c)?:ledgerAvailable(view,c,today);val used=(total-available).coerceAtLeast(0)
                                             FinanceOverviewCardSummary(c.id,names.getValue(c.id),amount(bill.remaining),amount(available),
                                                 amount(total),amount(used),amount(bill.paid),amount(bill.total),bill.close.format(dateFormat),bill.due.format(dateFormat),
                                                 if(total>0)(used.toDouble()/total).toFloat().coerceIn(0f,1f)else if(used>0)1f else 0f,available<0)
@@ -747,7 +747,7 @@ internal fun FinancePersonalPane(
                                         Text(cycle.format(DateTimeFormatter.ofPattern("MMM yyyy",uiLocale))+" · "+stringResource(invoiceStateLabel(bill.status))+" · "+bill.due.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
                                     }
                                     Text(amount(bill.remaining),style=MaterialTheme.typography.headlineMedium)
-                                    FinanceLimitBar(card,view,today,::amount)
+                                    FinanceLimitBar(card,view,today,::amount,base)
                                     Text(stringResource(R.string.carluz_fin_ledger_invoice_balance,amount(bill.remaining),amount(bill.total),amount(bill.paid)),style=MaterialTheme.typography.bodySmall)
                                     if(bill.total>0){val fraction by animateFloatAsState((bill.paid.toDouble()/bill.total).toFloat().coerceIn(0f,1f),label="invoice");LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth())}
                                     if(bill.remaining>0)TextButton(enabled=activeBanks.isNotEmpty(),onClick={startLedger(LedgerEditor("financePayment",target=card.id,cycle=cycle))}){Text(stringResource(R.string.carluz_fin_ledger_pay_invoice))}
@@ -1216,7 +1216,7 @@ private fun FinanceCardRow(card: FinanceItem, bank: String, amount: (Long) -> St
             Column(Modifier.weight(1f)) {
                 Text(card.title, style = MaterialTheme.typography.titleMedium)
                 if (bank.isNotEmpty()) Text(bank, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FinanceLimitBar(card,view,today,amount)
+                FinanceLimitBar(card,view,today,amount,base)
                 passportReportedAvailable(base,card)?.let{observed->
                     Text(stringResource(R.string.carluz_passport_reported_available)+" · "+amount(observed),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
                 }
@@ -1954,7 +1954,7 @@ private fun FinancePostingRow(entry: FinancePosting,target:String?,category:Stri
             if(account!=null&&!entry.transfer&&!entry.payment) FinanceAccountBadge(account,base,true) else Box(Modifier.size(36.dp).background(tone.copy(alpha=.16f),CircleShape),contentAlignment=Alignment.Center){Icon(icon,null,tint=tone,modifier=Modifier.size(21.dp))}
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
                 Text(entry.title,style=MaterialTheme.typography.bodyLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
-                val subtitle=listOfNotNull(target,category,tags.joinToString(", ").takeIf{it.isNotEmpty()},if(entry.acquired>LocalDate.now())stringResource(R.string.carluz_fin_future)else null).joinToString(" · ")
+                val subtitle=listOfNotNull(target,category,tags.joinToString(", ").takeIf{it.isNotEmpty()},if(entry.acquired>LocalDate.now())stringResource(R.string.carluz_fin_future)else null,if(entry.passportPending)stringResource(R.string.carluz_passport_pending)else null).joinToString(" · ")
                 Text(subtitle,style=MaterialTheme.typography.bodySmall,color=financeReadableInk(scheme.onSurfaceVariant,scheme.surfaceContainer,scheme.onSurface),maxLines=2,overflow=TextOverflow.Ellipsis)
             }
             Text(amount(entry.signed),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold,color=financeReadableInk(tone,scheme.surfaceContainer,scheme.onSurface))
@@ -2151,8 +2151,8 @@ internal fun FinanceCategoryBars(values:List<Pair<String,Long>>,amount:(Long)->S
 }
 
 @Composable
-private fun FinanceLimitBar(card:FinanceItem,view:FinanceLedgerView,today:LocalDate,amount:(Long)->String){
- val total=card.number("limit");val available=ledgerAvailable(view,card,today);val used=(total-available).coerceAtLeast(0);val fraction=if(total>0)(used.toDouble()/total).toFloat().coerceIn(0f,1f)else if(used>0)1f else 0f
+private fun FinanceLimitBar(card:FinanceItem,view:FinanceLedgerView,today:LocalDate,amount:(Long)->String,base:List<DriveRecord> = emptyList()){
+ val total=card.number("limit");val available=passportReportedAvailable(base,card)?:ledgerAvailable(view,card,today);val used=(total-available).coerceAtLeast(0);val fraction=if(total>0)(used.toDouble()/total).toFloat().coerceIn(0f,1f)else if(used>0)1f else 0f
  Text(stringResource(R.string.carluz_fin_limit_summary,amount(total),amount(used),amount(available)),style=MaterialTheme.typography.labelSmall)
  LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.error,trackColor=MaterialTheme.colorScheme.primary.copy(alpha=.4f))
 }

@@ -85,7 +85,7 @@ function referenceHash(value) {
 function makeSnapshot(get, ids, email, now) {
   const to = Utilities.formatDate(now, 'America/Maceio', 'yyyy-MM-dd');
   const from = Utilities.formatDate(new Date(now.getTime() - 90*86400000), 'America/Maceio', 'yyyy-MM-dd');
-  const accounts = [], transactions = [], connections = [], accountIds = new Set(), transactionIds = new Set();
+  const accounts = [], transactions = [], connections = [], accountIds = new Set(), transactionIds = new Set(), bills = new Map();
   for (const itemId of ids) {
     const item = get('/items/' + itemId);
     if (item.id !== itemId) throw Error('Identidade da conexão incorreta');
@@ -113,6 +113,14 @@ function makeSnapshot(get, ids, email, now) {
           throw Error('Transação inválida');
         if(Number(v)===0)continue;
         const meta = t.creditCardMetadata || {};
+        const billId=ID.test(meta.billId||'')?meta.billId:'';
+        if(a.type==='CREDIT'&&billId&&!bills.has(billId)){
+          // Optional bill enrichment. Failure cannot erase the complete transaction snapshot.
+          let b=null;
+          try {const data=get('/bills/'+billId);if(data.id===billId&&(!data.accountId||data.accountId===a.id)&&data.totalAmountCurrencyCode==='BRL')b=data;} catch(e) {}
+          bills.set(billId,b);
+        }
+        const bill=bills.get(billId);
         transactions.push({id:t.id, accountId:a.id, providerId:cleanText(t.providerId,256),
           day:date, cents:String(Math.abs(Number(v))), direction:t.type,
           status:cleanText(t.status,64), title:cleanText(t.description,200) || 'Movimentação',
@@ -120,7 +128,8 @@ function makeSnapshot(get, ids, email, now) {
           totalInstallments:Number.isInteger(meta.totalInstallments)?meta.totalInstallments:null,
           paymentMethod:cleanText(t.paymentData && t.paymentData.paymentMethod,40),
           operationType:cleanText(t.operationType,64),categoryId:cleanText(t.categoryId,40),
-          purchaseDay:isoDay(meta.purchaseDate),billId:ID.test(meta.billId||'')?meta.billId:'',
+          purchaseDay:isoDay(meta.purchaseDate),billId:billId,billPostDate:isoDay(meta.billPostDate),
+          billDueDate:isoDay(bill&&bill.dueDate),billCloseDate:isoDay(bill&&bill.billClosingDate),
           forecastMonth:month(meta.billForecastDate),referenceHash:referenceHash(t.paymentData && t.paymentData.referenceNumber)});
       }
     }

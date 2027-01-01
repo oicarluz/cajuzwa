@@ -22,4 +22,17 @@ assert.throws(()=>ctx.makeSnapshot(p=>p.includes('after=')?{next:null,results:[{
 assert.throws(()=>ctx.makeSnapshot(p=>p.includes('after=')?{next:'?accountId='+acc+'&after=cursor',results:[]}:fake(p),[item],'fake@example.com',new Date('2027-01-01T00:00:00Z')),/Cursor repetido/);
 const revoked=ctx.makeSnapshot(p=>p.startsWith('/items/')?{id:item,status:'LOGIN_ERROR'}:fake(p),[item],'fake@example.com',new Date('2027-01-01T00:00:00Z'));
 assert.equal(revoked.accounts.length,0);assert.equal(revoked.connections[0].status,'LOGIN_ERROR');
+const bill='55555555-5555-4555-8555-555555555555';
+const cardFake=path=>{
+ if(path.startsWith('/accounts?'))return {totalPages:1,results:[{id:acc,currencyCode:'BRL',type:'CREDIT',subtype:'CREDIT_CARD',name:'Cartão fictício',balance:12.34,creditData:{creditLimit:1000,balanceDueDate:'2027-01-22'}}]};
+ if(path.startsWith('/v2/transactions?'))return {next:null,results:[{id:t1,accountId:acc,date:'2026-12-30T00:00:00Z',amount:12.34,type:'DEBIT',status:'POSTED',creditCardMetadata:{billId:bill,billPostDate:'2026-12-30'}}]};
+ if(path==='/bills/'+bill)return {id:bill,accountId:acc,totalAmountCurrencyCode:'BRL',dueDate:'2027-01-22',billClosingDate:'2027-01-15'};
+ return fake(path);
+};
+const cardSnap=ctx.makeSnapshot(cardFake,[item],'fake@example.com',new Date('2027-01-01T00:00:00Z'));
+assert.equal(cardSnap.transactions[0].billId,bill);
+assert.equal(cardSnap.transactions[0].billDueDate,'2027-01-22');
+assert.equal(cardSnap.transactions[0].billCloseDate,'2027-01-15');
+const fallback=ctx.makeSnapshot(p=>p.startsWith('/bills/')?(()=>{throw Error('unavailable')})():cardFake(p),[item],'fake@example.com',new Date('2027-01-01T00:00:00Z'));
+assert.equal(fallback.transactions.length,1);assert.equal(fallback.transactions[0].billDueDate,'');
 console.log('Passport exporter: assertions passed; only synthetic data');

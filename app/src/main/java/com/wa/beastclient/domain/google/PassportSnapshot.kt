@@ -19,7 +19,8 @@ internal data class PassportTransaction(val id:String,val accountId:String,val p
     val cents:Long,val direction:String,val status:String,val title:String,val category:String,
     val installmentNumber:Int?,val totalInstallments:Int?,val paymentMethod:String,
     val operationType:String="",val categoryId:String="",val purchaseDay:LocalDate?=null,
-    val billId:String="",val forecastMonth:String="",val referenceHash:String="") {
+    val billId:String="",val forecastMonth:String="",val referenceHash:String="",
+    val billPostDate:LocalDate?=null,val billDueDate:LocalDate?=null,val billCloseDate:LocalDate?=null) {
     val signed get() = cents * if(direction=="CREDIT") 1L else -1L
 }
 internal data class PassportSnapshot(val generated:Instant,val connections:List<PassportConnection>,
@@ -87,7 +88,8 @@ internal fun parsePassportSnapshot(text:String,ownerEmail:String,now:Instant=Ins
             day,cents,t.strictText("direction",6),t.strictText("status",64,true),t.strictText("title",200),
             t.strictText("category",80,true),t.strictInt("installmentNumber"),t.strictInt("totalInstallments"),t.strictText("paymentMethod",40,true),
             t.optionalText("operationType",64),t.optionalText("categoryId",40),t.optionalDay("purchaseDay"),
-            t.optionalText("billId",36),t.optionalText("forecastMonth",7),t.optionalText("referenceHash",64))
+            t.optionalText("billId",36),t.optionalText("forecastMonth",7),t.optionalText("referenceHash",64),
+            t.optionalDay("billPostDate"),t.optionalDay("billDueDate"),t.optionalDay("billCloseDate"))
     }
     require(entries.map{it.id}.distinct().size==entries.size&&entries.all{
         it.accountId in accountIds&&it.day in from..to&&it.cents>0&&it.direction in setOf("CREDIT","DEBIT") &&
@@ -111,7 +113,7 @@ internal fun passportRecorded(base:List<DriveRecord>,target:String,row:PassportT
     return base.any{it.op.json().let{j->j.optString("financeExternalKey")==key||j.optString("financeExternalId")==record}}
 }
 internal fun passportMatches(view:FinanceLedgerView,target:String,row:PassportTransaction):List<FinancePosting> =
-    view.postings.filter{it.target==target&&it.day==row.day&&it.signed==row.signed}
+    view.postings.filter{it.target==target&&kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(it.day,row.day))<=2&&it.signed==row.signed}
 internal fun passportCanRecord(account:PassportAccount,row:PassportTransaction,today:LocalDate):Boolean =
     row.accountId==account.id && row.status=="POSTED" && row.day<=today &&
         row.installmentNumber==null && (row.totalInstallments==null || row.totalInstallments==1) &&

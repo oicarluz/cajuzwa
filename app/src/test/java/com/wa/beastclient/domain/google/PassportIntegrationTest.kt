@@ -74,6 +74,21 @@ class PassportIntegrationTest {
         assertEquals(0L,ledgerInvoice(v,v.cards.single(),java.time.YearMonth.from(today),today).remaining)
         assertEquals(10000L,ledgerBalance(v.banks.single(),v,today))
     }
+    @Test fun openCardPurchaseIsProvisionalAndBecomesPostedWithoutDuplicate(){
+        val a=account("A");val c=account("C",5000,"CREDIT");val b=bank("A");val cc=card(b)
+        val pending=row("open",c,5000,title="Loja",day=today.minusDays(1),status="PENDING")
+        val s=snapshot(listOf(a,c),listOf(pending))
+        val base=bind(listOf(b,cc),s,c,cc)
+        val first=plan(s,base);val intermediate=apply(base,first.wallet)
+        assertTrue(projectFinanceLedger(intermediate,emptyList()).postings.single().passportPending)
+        val posted=pending.copy(status="POSTED",billDueDate=today.plusDays(22),cents=5100)
+        val second=plan(s.copy(transactions=listOf(posted)),intermediate)
+        val result=projectFinanceLedger(apply(intermediate,second.wallet),emptyList())
+        assertEquals(1,result.postings.size)
+        assertFalse(result.postings.single().passportPending)
+        assertEquals(-5100L,result.postings.single().signed)
+        assertEquals(java.time.YearMonth.of(2027,1),ledgerCycleOf(result.postings.single(),result.cards.single()))
+    }
     @Test fun ambiguousManualAndStaleConnectionDoNotCreateEntries(){
         val a=account("A");val b=bank("A");val t=row("t",a,1000)
         val s=snapshot(listOf(a),listOf(t))

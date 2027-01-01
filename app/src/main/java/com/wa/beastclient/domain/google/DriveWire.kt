@@ -167,6 +167,10 @@ internal class DriveOp private constructor(
                         else->v.matches(Regex("-?(0|[1-9][0-9]{0,10})"))
                     })
                 }
+            if(raw.has("financePassportStatus")) good(kind=="financeWalletEntry"&&!deleted&&raw.optString("financePassportStatus") in setOf("PENDING","POSTED"))
+            if(raw.has("financePassportCycle")) good(kind=="financeWalletEntry"&&!deleted&&runCatching{
+                val m=java.time.YearMonth.parse(raw.optString("financePassportCycle"));m.year in 2000..2099&&m.toString()==raw.optString("financePassportCycle")
+            }.getOrDefault(false))
             if(raw.has("financePassportRows")) {
                 good(kind in setOf("financeTransfer","financePayment","financeInstallment","financeWalletEntry")&&!deleted)
                 val a=raw.optJSONArray("financePassportRows")?:throw DriveIntegrityException()

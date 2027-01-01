@@ -88,7 +88,7 @@ internal data class FinancePosting(
     val key: String, val target: String, val day: LocalDate, val signed: Long, val title: String,
     val category: String?, val wallet: FinanceWallet?, val source: DriveOp,
     val transfer: Boolean = false, val payment: Boolean = false, val pairedTarget: String? = null,
-    val cycle: YearMonth? = null, val acquired: LocalDate = day, val recurring: Boolean = false,
+    val cycle: YearMonth? = null, val acquired: LocalDate = day, val recurring: Boolean = false, val passportPending:Boolean=false,
 )
 internal data class FinanceLedgerView(
     val accounts: List<FinanceItem>, val postings: List<FinancePosting>, val operations: List<DriveOp>,
@@ -132,7 +132,10 @@ internal fun projectFinanceLedger(base: List<DriveRecord>, journal: List<DriveRe
         val target=e.field("target")
         if(target.isNotEmpty()&&byId[target]?.wallet!=e.wallet){incomplete=true;continue}
         val day = LocalDate.parse(e.field("day"))
-        rows.add(FinancePosting(e.id,e.field("target"),day,e.signedCents,e.title,financeHistoryMetadata(base,e.op,"financeCategory") as? String,e.wallet,e.op))
+        val providerCycle=if(byId[target]?.kind=="financeCard")
+            (financeHistoryMetadata(base,e.op,"financePassportCycle") as? String)?.let(YearMonth::parse) else null
+        val providerPending=financeHistoryMetadata(base,e.op,"financePassportStatus")=="PENDING"
+        rows.add(FinancePosting(e.id,e.field("target"),day,e.signedCents,e.title,financeHistoryMetadata(base,e.op,"financeCategory") as? String,e.wallet,e.op,cycle=providerCycle,passportPending=providerPending))
     }
     fun add(op: DriveOp, target: String, day: LocalDate, signed: Long, title: String, category: String?,
             suffix: String = target, transfer: Boolean = false, payment: Boolean = false, paired: String? = null,
