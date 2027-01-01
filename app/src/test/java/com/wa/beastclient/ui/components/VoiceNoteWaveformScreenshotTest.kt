@@ -13,8 +13,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wa.beastclient.data.db.MessageEntity
@@ -23,6 +25,7 @@ import com.wa.beastclient.ui.theme.WuppTheme
 import com.wa.beastclient.ui.theme.WuppThemeMode
 import kotlin.math.abs
 import kotlin.math.sin
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,7 +65,22 @@ class VoiceNoteWaveformScreenshotTest {
     )
 
     @Test
-    fun waveforms() {
+    fun waveforms() = captureWaveforms(WuppThemeMode.AMOLED, "voice_note_waveforms.png")
+
+    @Test
+    fun waveformsLight() = captureWaveforms(WuppThemeMode.LIGHT, "voice_note_waveforms_light.png")
+
+    @Test
+    fun scrubCoordinatesMatchThePaddedWaveform() {
+        assertEquals(0f, voiceWaveformProgressAt(-8f, 200f, 6f), 0.0001f)
+        assertEquals(0f, voiceWaveformProgressAt(6f, 200f, 6f), 0.0001f)
+        assertEquals(0.25f, voiceWaveformProgressAt(53f, 200f, 6f), 0.0001f)
+        assertEquals(0.5f, voiceWaveformProgressAt(100f, 200f, 6f), 0.0001f)
+        assertEquals(1f, voiceWaveformProgressAt(194f, 200f, 6f), 0.0001f)
+        assertEquals(1f, voiceWaveformProgressAt(210f, 200f, 6f), 0.0001f)
+    }
+
+    private fun captureWaveforms(theme: WuppThemeMode, filename: String) {
         RuntimeEnvironment.setQualifiers("en-w411dp-h600dp-xxhdpi")
         val rows = listOf(
             voice("a", false, speech(0), 11),
@@ -71,7 +89,7 @@ class VoiceNoteWaveformScreenshotTest {
             voice("legacy", false, List(40) { 55 + it % 4 }.joinToString(","), 4)
         )
         composeRule.setContent {
-            WuppTheme(themeMode = WuppThemeMode.AMOLED, assetManager = LocalContext.current.assets) {
+            WuppTheme(themeMode = theme, assetManager = LocalContext.current.assets) {
                 val colors = LocalWaColors.current
                 Column(
                     modifier = Modifier
@@ -104,6 +122,16 @@ class VoiceNoteWaveformScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/voice_note_waveforms.png")
+        // Seek a note before downloading: the original behavior is preserved and the
+        // integrated thumb, speed pill and elapsed/total duration must become visible.
+        val progress = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+        val outgoingWave = composeRule.onAllNodes(progress, useUnmergedTree = true)[2]
+        outgoingWave.performTouchInput { click(center) }
+        composeRule.waitForIdle()
+        outgoingWave.assert(SemanticsMatcher("waveform position near midpoint") { node ->
+            node.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)
+                ?.current?.let { it in 0.48f..0.52f } == true
+        })
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$filename")
     }
 }

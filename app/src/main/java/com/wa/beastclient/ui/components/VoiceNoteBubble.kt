@@ -3,34 +3,27 @@ package com.wa.beastclient.ui.components
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.core.i18n.appString
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Pause
@@ -38,6 +31,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import com.wa.beastclient.ui.icons.Icon
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,10 +48,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -66,11 +60,9 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.wa.beastclient.R
 import com.wa.beastclient.data.db.MessageEntity
 import com.wa.beastclient.data.media.VoiceNotePlaybackManager
-import com.wa.beastclient.ui.screens.ContactAvatar
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.LocalWaMonoFamily
 import com.wa.beastclient.ui.theme.LocalWuppShowSeconds
@@ -84,16 +76,30 @@ import com.wa.beastclient.ui.theme.WuppTextSize
 import com.wa.beastclient.data.db.WaUiDatabase
 import com.wa.beastclient.data.media.VoiceWaveform
 
-private const val VOICE_WAVEFORM_BARS = 42
+// Coarser, rounded speech peaks make the waveform itself an expressive scrubber.
+private const val VOICE_WAVEFORM_BARS = 28
+private val VoiceWaveformInset = 6.dp
+
+/** Matches pointer positions to the actual padded track, including both endpoints. */
+internal fun voiceWaveformProgressAt(x: Float, width: Float, inset: Float): Float {
+    val safeInset = inset.coerceIn(0f, (width / 2f).coerceAtLeast(0f))
+    val track = (width - 2f * safeInset).coerceAtLeast(1f)
+    return ((x - safeInset) / track).coerceIn(0f, 1f)
+}
+
+private fun voiceWaveformContrast(foreground: Color, background: Color): Float {
+    val a = foreground.luminance()
+    val b = background.luminance()
+    return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+}
 
 /** Shown until a real waveform is known: an even row of dots, never a made-up shape. */
 private val FLAT_WAVEFORM = List(VOICE_WAVEFORM_BARS) { 0f }
 
 /**
- * Interactive Voice Note (PTT) bubble with mirrored incoming/outgoing layout:
- * - Mirrored layout: outgoing places Avatar/Speed on the left; incoming places Play on the left & Avatar/Speed on the right
- * - Avatar smoothly morphs into the 1×/1.5×/2× speed pill during playback so the waveform stays wide and uncluttered
- * - Tap & drag waveform scrubbing with active thumb dot + Ghost Audio receipt guard
+ * Expressive voice message: tonal rounded play control, real speech peaks as the only
+ * progress track, and compact duration/speed/delivery metadata below.
+ * Playback, download and Ghost Audio receipt behavior are intentionally unchanged.
  */
 @Composable
 fun VoiceNoteBubble(
@@ -248,17 +254,24 @@ fun VoiceNoteBubble(
     val bubbleSurfaceColor = if (msg.isFromMe) colors.outgoingBubble else colors.incomingBubble
     val showSpeedPill = isPlaying || isScrubbing || playbackFraction > 0.005f
 
-    // Compact layout: no avatar or colored mic badge, just play, waveform and a small speed pill
-    // that appears while the note is playing.
+    val scheme = MaterialTheme.colorScheme
+    val bubbleInk = if (msg.isFromMe && colors.isDark) Color.White else colors.textPrimary
+    val activeBarColor = if (
+        msg.isFromMe && voiceWaveformContrast(scheme.primary, bubbleSurfaceColor) >= 3f
+    ) scheme.primary else bubbleInk
+    val inactiveBarColor = bubbleInk.copy(alpha = if (colors.isDark) 0.54f else 0.45f)
+    val buttonColor = if (msg.isFromMe) scheme.primary else bubbleInk.copy(alpha = 0.14f)
+    val buttonInk = if (msg.isFromMe) scheme.onPrimary else bubbleInk
+    val thumbColor = if (colors.isDark) scheme.onSurface else Color.White
+
     val speedSlot: @Composable () -> Unit = {
         val speedInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
-                .expressivePressScale(speedInteraction, pressedScale = 0.90f)
+                .widthIn(min = 48.dp)
+                .heightIn(min = 36.dp)
+                .expressivePressScale(speedInteraction, pressedScale = 0.94f)
                 .clip(CircleShape)
-                .background(if (colors.isDark) Color.Black.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.08f))
-                .height(22.dp)
-                .width(36.dp)
                 .clickable(
                     interactionSource = speedInteraction,
                     indication = null
@@ -268,17 +281,26 @@ fun VoiceNoteBubble(
                 .semantics { contentDescription = appString(R.string.voice_note_bubble_playback_speed_tap_to_change) },
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = when (speedIndex) {
-                    1 -> "1.5×"
-                    2 -> "2×"
-                    else -> "1×"
-                },
-                fontSize = WuppTextSize.Label,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = mono,
-                color = colors.textPrimary
-            )
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(bubbleInk.copy(alpha = 0.12f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = when (speedIndex) {
+                        1 -> "1.5×"
+                        2 -> "2×"
+                        else -> "1×"
+                    },
+                    fontSize = WuppTextSize.Label,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = mono,
+                    color = bubbleInk,
+                    maxLines = 1
+                )
+            }
         }
     }
 
@@ -286,9 +308,10 @@ fun VoiceNoteBubble(
         val playInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .expressivePressScale(playInteraction, pressedScale = 0.86f)
-                .clip(CircleShape)
+                .size(48.dp)
+                .expressivePressScale(playInteraction, pressedScale = 0.94f)
+                .clip(RoundedCornerShape(18.dp))
+                .background(buttonColor)
                 .clickable(
                     interactionSource = playInteraction,
                     indication = null
@@ -328,7 +351,7 @@ fun VoiceNoteBubble(
                 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
                 LoadingIndicator(
                     modifier = Modifier.size(22.dp),
-                    color = colors.textPrimary
+                    color = buttonInk
                 )
             } else {
                 Icon(
@@ -338,178 +361,175 @@ fun VoiceNoteBubble(
                         else -> Icons.Rounded.PlayArrow
                     },
                     contentDescription = null,
-                    tint = if (msg.isFromMe && colors.isDark) {
-                        Color.White.copy(alpha = 0.90f)
-                    } else {
-                        colors.textSecondary.copy(alpha = 0.95f)
-                    },
-                    modifier = Modifier.size(if (!mediaFileExists) 22.dp else 30.dp)
+                    tint = buttonInk,
+                    modifier = Modifier.size(if (!mediaFileExists) 22.dp else 28.dp)
                 )
             }
         }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
-            .widthIn(min = 196.dp, max = 250.dp)
+            .widthIn(min = 196.dp, max = 264.dp)
             .fillMaxWidth()
             .padding(vertical = 1.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            playButtonSlot()
-            Spacer(modifier = Modifier.width(4.dp))
+        val narrowBubble = maxWidth < 236.dp
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                playButtonSlot()
+                Spacer(modifier = Modifier.width(6.dp))
 
-            // Wide 42-Bar Organic Speech Waveform + Scrubber Thumb Dot + Duration/Meta Row
-            Column(modifier = Modifier.weight(1f)) {
-                val activeBarColor = if (msg.isFromMe && colors.isDark) {
-                    Color.White.copy(alpha = 0.94f)
-                } else {
-                    colors.textPrimary.copy(alpha = 0.85f)
-                }
-                val inactiveBarColor = if (msg.isFromMe && colors.isDark) {
-                    Color.White.copy(alpha = 0.34f)
-                } else {
-                    colors.textSecondary.copy(alpha = 0.38f)
-                }
-                val thumbColor = activeBarColor
-
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(26.dp)
-                        .semantics {
-                            contentDescription = appString(R.string.voice_note_bubble_voice_message_playback_position)
-                            progressBarRangeInfo = ProgressBarRangeInfo(playbackFraction, 0f..1f)
-                            setProgress { target ->
-                                if (mediaFileExists) {
-                                    val fraction = target.coerceIn(0f, 1f)
-                                    scrubFraction = fraction
-                                    if (isThisActive) {
-                                        VoiceNotePlaybackManager.seekToFraction(msg.id, fraction)
-                                    }
-                                    true
-                                } else false
-                            }
-                        }
-                        .pointerInput(msg.id, isThisActive, peaks, totalDurationSec) {
-                            detectTapGestures { offset ->
-                                val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                scrubFraction = frac
-                                if (isThisActive) {
-                                    VoiceNotePlaybackManager.seekToFraction(msg.id, frac)
+                Column(modifier = Modifier.weight(1f)) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .semantics {
+                                contentDescription = appString(R.string.voice_note_bubble_voice_message_playback_position)
+                                progressBarRangeInfo = ProgressBarRangeInfo(playbackFraction, 0f..1f)
+                                setProgress { target ->
+                                    if (mediaFileExists) {
+                                        val fraction = target.coerceIn(0f, 1f)
+                                        scrubFraction = fraction
+                                        if (isThisActive) {
+                                            VoiceNotePlaybackManager.seekToFraction(msg.id, fraction)
+                                        }
+                                        true
+                                    } else false
                                 }
                             }
-                        }
-                        .pointerInput(msg.id, isThisActive, peaks, totalDurationSec) {
-                            detectHorizontalDragGestures(
-                                onDragStart = { offset ->
-                                    isScrubbing = true
-                                    scrubFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                },
-                                onHorizontalDrag = { change, _ ->
-                                    change.consume()
-                                    scrubFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                },
-                                onDragEnd = {
+                            .pointerInput(msg.id, isThisActive, peaks, totalDurationSec) {
+                                detectTapGestures { offset ->
+                                    val frac = voiceWaveformProgressAt(offset.x, size.width.toFloat(), VoiceWaveformInset.toPx())
+                                    scrubFraction = frac
                                     if (isThisActive) {
-                                        VoiceNotePlaybackManager.seekToFraction(msg.id, scrubFraction)
+                                        VoiceNotePlaybackManager.seekToFraction(msg.id, frac)
                                     }
-                                    isScrubbing = false
-                                },
-                                onDragCancel = {
-                                    isScrubbing = false
                                 }
+                            }
+                            .pointerInput(msg.id, isThisActive, peaks, totalDurationSec) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { offset ->
+                                        isScrubbing = true
+                                        scrubFraction = voiceWaveformProgressAt(offset.x, size.width.toFloat(), VoiceWaveformInset.toPx())
+                                    },
+                                    onHorizontalDrag = { change, _ ->
+                                        change.consume()
+                                        scrubFraction = voiceWaveformProgressAt(change.position.x, size.width.toFloat(), VoiceWaveformInset.toPx())
+                                    },
+                                    onDragEnd = {
+                                        if (isThisActive) {
+                                            VoiceNotePlaybackManager.seekToFraction(msg.id, scrubFraction)
+                                        }
+                                        isScrubbing = false
+                                    },
+                                    onDragCancel = {
+                                        isScrubbing = false
+                                    }
+                                )
+                            }
+                    ) {
+                        val thumbRadius = (if (isScrubbing) 5.dp else 4.dp).toPx()
+                        val padH = VoiceWaveformInset.toPx().coerceAtMost(size.width / 2f)
+                        val trackW = (size.width - padH * 2f).coerceAtLeast(1f)
+                        val barCount = peaks.size.coerceAtLeast(1)
+                        val slotW = trackW / barCount
+                        val barW = (slotW * 0.74f).coerceAtMost(6.dp.toPx())
+                        val minBarH = barW
+                        val maxBarH = (size.height * 0.76f).coerceAtLeast(minBarH)
+                        val centerY = size.height / 2f
+
+                        peaks.forEachIndexed { idx, normAmp ->
+                            val ratio = (idx + 0.5f) / barCount.toFloat()
+                            val clamped = normAmp.coerceIn(0f, 1f)
+                            val barH = minBarH + clamped * (maxBarH - minBarH)
+                            val x = padH + idx * slotW + (slotW - barW) / 2f
+                            val active = ratio <= playbackFraction && (playbackFraction > 0f || isPlaying || isScrubbing)
+                            drawRoundRect(
+                                color = if (active) activeBarColor else inactiveBarColor,
+                                topLeft = Offset(x, centerY - barH / 2f),
+                                size = Size(barW, barH),
+                                cornerRadius = CornerRadius(barW / 2f, barW / 2f)
                             )
                         }
-                ) {
-                    val thumbRadius = (if (isScrubbing) 5.5.dp else 4.5.dp).toPx()
-                    val padH = thumbRadius
-                    val trackW = (size.width - padH * 2f).coerceAtLeast(1f)
-                    val barCount = peaks.size.coerceAtLeast(1)
-                    val slotW = trackW / barCount
-                    val barW = (slotW * 0.52f).coerceIn(1.9.dp.toPx(), 2.6.dp.toPx())
-                    val minBarH = 2.6.dp.toPx()
-                    val maxBarH = (size.height * 0.84f).coerceAtLeast(minBarH)
-                    val centerY = size.height / 2f
 
-                    peaks.forEachIndexed { idx, normAmp ->
-                        val ratio = (idx + 0.5f) / barCount.toFloat()
-                        val clamped = normAmp.coerceIn(0f, 1f)
-                        val barH = minBarH + clamped * (maxBarH - minBarH)
-                        val x = padH + idx * slotW + (slotW - barW) / 2f
-                        val active = ratio <= playbackFraction && (playbackFraction > 0f || isPlaying || isScrubbing)
-                        drawRoundRect(
-                            color = if (active) activeBarColor else inactiveBarColor,
-                            topLeft = Offset(x, centerY - barH / 2f),
-                            size = Size(barW, barH),
-                            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
-                        )
+                        // Integrated marker: no separate line or second progress indicator.
+                        // Keep the untouched note's real waveform clear until playback/seek.
+                        if (isThisActive || isScrubbing || playbackFraction > 0f) {
+                            val thumbX = (padH + trackW * playbackFraction).coerceIn(padH, size.width - padH)
+                            val thumbCenter = Offset(thumbX, centerY + size.height * 0.16f)
+                            drawCircle(
+                                color = activeBarColor,
+                                radius = thumbRadius + 0.8.dp.toPx(),
+                                center = thumbCenter
+                            )
+                            drawCircle(
+                                color = thumbColor,
+                                radius = thumbRadius,
+                                center = thumbCenter
+                            )
+                        }
                     }
-
-                    // Active Scrubber Thumb Dot riding cleanly on the waveform
-                    val thumbX = (padH + trackW * playbackFraction).coerceIn(padH, size.width - padH)
-                    drawCircle(
-                        color = bubbleSurfaceColor,
-                        radius = thumbRadius + 1.dp.toPx(),
-                        center = Offset(thumbX, centerY)
-                    )
-                    drawCircle(
-                        color = thumbColor,
-                        radius = thumbRadius,
-                        center = Offset(thumbX, centerY)
-                    )
                 }
-
             }
 
-            if (showSpeedPill) {
-                Spacer(modifier = Modifier.width(6.dp))
-                speedSlot()
+            val durationText = if (showSpeedPill || isThisActive) {
+                "%d:%02d / %d:%02d".format(
+                    currentSec / 60, currentSec % 60, totalDurationSec / 60, totalDurationSec % 60
+                )
+            } else {
+                "%d:%02d".format(totalDurationSec / 60, totalDurationSec % 60)
             }
-        }
-
-        // Duration + delivery meta sit on their own row, lined up under the waveform so the
-        // play button and the waveform bar stay centered on the same line.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 38.dp, top = 0.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val shownSec = if (isPlaying || isScrubbing || currentSec > 0) currentSec else totalDurationSec
-            val durationText = "%d:%02d".format(shownSec / 60, shownSec % 60)
-            Text(
-                text = durationText,
-                fontSize = WuppTextSize.BodySmall,
-                color = if (isScrubbing) {
-                    colors.textPrimary
-                } else if (msg.isFromMe && colors.isDark) {
-                    Color.White.copy(alpha = 0.78f)
-                } else {
-                    colors.textSecondary
-                },
-                fontWeight = if (isScrubbing) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            MessageMetaCluster(
-                timeText = formatMessageClock(
-                    msg.timestamp,
-                    includeSeconds = showSeconds,
-                    use24Hour = LocalWuppUse24Hour.current
-                ),
-                isEdited = msg.isEdited,
-                isEphemeral = msg.isEphemeral,
-                isDeleted = msg.isDeletedBySender,
-                deletedAtMs = msg.deletedAt,
-                isFromMe = msg.isFromMe,
-                deliveryStatus = msg.deliveryStatus
-            )
+            val metaSlot: @Composable () -> Unit = {
+                MessageMetaCluster(
+                    timeText = formatMessageClock(
+                        msg.timestamp,
+                        includeSeconds = showSeconds,
+                        use24Hour = LocalWuppUse24Hour.current
+                    ),
+                    isEdited = msg.isEdited,
+                    isEphemeral = msg.isEphemeral,
+                    isDeleted = msg.isDeletedBySender,
+                    deletedAtMs = msg.deletedAt,
+                    isFromMe = msg.isFromMe,
+                    deliveryStatus = msg.deliveryStatus
+                )
+            }
+            // Keep the full clock/receipt cluster visible in large-font or extra metadata states.
+            val separateMeta = LocalDensity.current.fontScale >= 1.3f ||
+                (narrowBubble && showSpeedPill) ||
+                msg.isEdited || msg.isEphemeral || msg.isDeletedBySender || showSeconds
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 54.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = durationText,
+                    fontSize = WuppTextSize.BodySmall,
+                    color = if (isScrubbing) bubbleInk else bubbleInk.copy(alpha = 0.78f),
+                    fontWeight = if (isScrubbing) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = if (separateMeta) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (showSpeedPill) speedSlot()
+                if (!separateMeta) metaSlot()
+            }
+            if (separateMeta) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    metaSlot()
+                }
+            }
         }
     }
 }
