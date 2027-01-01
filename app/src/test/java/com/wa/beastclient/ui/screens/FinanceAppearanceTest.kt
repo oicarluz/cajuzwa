@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
+import com.github.takahirom.roborazzi.captureRoboImage
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.google.*
 import com.wa.beastclient.ui.theme.WuppTheme
@@ -328,11 +329,13 @@ class FinanceAppearanceTest {
                 }
             }
         }
+        ui.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_finance_priority_narrow.png")
         listOf(cash.currentBankBalance,cash.income,cash.expense).forEach { value ->
             val node=ui.onNodeWithText(amount(value),useUnmergedTree=true).assertIsDisplayed()
             val layouts=mutableListOf<TextLayoutResult>()
             node.performSemanticsAction(SemanticsActions.GetTextLayoutResult){it(layouts)}
-            assertFalse(layouts.single().hasVisualOverflow)
+            val layout=layouts.single()
+            assertFalse("Amount ${amount(value)} size=${layout.size} width=${layout.didOverflowWidth} height=${layout.didOverflowHeight} font=${layout.layoutInput.style.fontSize}",layout.hasVisualOverflow)
         }
         ui.onNodeWithTag("finance-overview-toolbar").assertDoesNotExist()
     }
