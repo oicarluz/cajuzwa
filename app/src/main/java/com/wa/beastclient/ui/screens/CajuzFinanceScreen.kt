@@ -396,11 +396,64 @@ internal fun FinancePersonalPane(
             if(financeReview==null&&!saveError)notifySaved()
         }
     }
+    // Only bound accounts are incorporated. The private Passport document remains
+    // read-only; the normal wallet/ledger journals are the single shared book.
+    val passportDoc=remember(account,owner.subject){PassportDocument(context,account,owner.subject)}
+    suspend fun importPassport(request:PassportAdoptRequest?=null,announce:Boolean=false) {
+        if(busy||remote==null||ledgerRemote==null||categoryRemote==null||passportDoc.selected()==null)return
+        busy=true;saveError=false
+        try{
+            val snap=passportDoc.read(owner.email)
+            checkAccount()
+            val report=financeIo{
+                sync.sync(remote,::checkAccount)
+                moneySync.sync(ledgerRemote,::checkAccount)
+                categoriesSync.sync(categoryRemote,::checkAccount)
+                var latest=journal.records()
+                val money=moneyJournal.records()
+                val cats=categoriesJournal.records()
+                if(request!=null){
+                    val live=snap.accounts.singleOrNull{it.id==request.source.id}?:throw DriveIntegrityException()
+                    val existing=passportBoundAccount(latest,projectFinanceLedger(latest,money),live)
+                    if(existing==null){
+                        val op=passportAdopt(latest,projectFinanceLedger(latest,money),request.copy(source=live,snapshot=snap,
+                            start=maxOf(snap.from,request.start)))
+                        validateFinanceEdit(latest,op);checkAccount();sync.enqueue(op)
+                        latest=journal.records()
+                    }else require(existing.id==request.existingId)
+                }
+                val plan=planPassportIntegration(snap,latest,money,cats,LocalDate.now())
+                // Account checkpoints are written last. Interrupted imports can safely
+                // resume using the stable provider identity hashes.
+                sync.enqueueBatch(plan.wallet.filter{it.kind=="financeWalletEntry"},::checkAccount)
+                moneySync.enqueueBatch(plan.ledger,::checkAccount)
+                sync.enqueueBatch(plan.wallet.filter{it.kind!="financeWalletEntry"},::checkAccount)
+                plan
+            }
+            reload()
+            if(announce)cajuzToast(context,context.getString(R.string.carluz_passport_import_report,report.imported,report.matched,report.review))
+        }catch(e:CancellationException){throw e}catch(_:Exception){if(announce)notifySaveFailed();runCatching{reload()}}
+        finally{busy=false}
+    }
+    fun adoptPassport(request:PassportAdoptRequest){scope.launch{importPassport(request,true)}}
+    fun refreshPassport(){scope.launch{importPassport(announce=true)}}
+    LaunchedEffect(journal,access,online){
+        delay(4_000)
+        while(true){
+            if(editor==null&&ledgerEditor==null&&launchEditor==null&&categoryEditor==null&&financeReview==null)
+                importPassport()
+            delay(300_000)
+        }
+    }
     fun recordPassport(source:PassportAccount,target:FinanceItem,row:PassportTransaction,category:String,existing:FinancePosting?) {
         scope.launch {
             if(busy||conflict||categoryConflict||remote==null||ledgerRemote==null)return@launch
             busy=true;saveError=false
             try{
+                val snap=passportDoc.read(owner.email)
+                require(passportFresh(snap,source)&&!passportRequiresSpecialReview(snap,row)&&snap.transactions.singleOrNull{it.id==row.id}==row)
+                require(passportBoundAccount(base,view,source)?.id==target.id)
+                require(!passportAlreadyRecorded(base+loaded?.ledger.orEmpty(),target.id,row))
                 val op=passportReviewedOperation(base,view,source,target,row,category,today,existing)
                 financeIo{
                     moneySync.sync(ledgerRemote,::checkAccount)
@@ -408,12 +461,14 @@ internal fun FinancePersonalPane(
                     sync.editFinanceValidated(remote,op,::checkAccount){latest->
                         val fresh=projectFinanceLedger(latest,moneyJournal.records())
                         val freshTarget=fresh.accounts.singleOrNull{it.id==target.id}?:throw DriveIntegrityException()
+                        require(passportBoundAccount(latest,fresh,source)?.id==freshTarget.id)
+                        require(!passportAlreadyRecorded(latest+moneyJournal.records(),freshTarget.id,row))
                         val verified=passportReviewedOperation(latest,fresh,source,freshTarget,row,category,today,existing)
                         if(!verified.sameContent(op))throw DriveIntegrityException()
                         if(existing==null){
                             val cs=categoriesJournal.records()
                             if(financeHasConflicts(cs)||financeCategories(cs,fresh.postings,freshTarget.wallet).none{it.name==category&&!it.archived})throw DriveIntegrityException()
-                            if(financePaidCreditImpacts(fresh,null,freshTarget.id,row.day,row.signed,today).isNotEmpty())throw DriveIntegrityException()
+                            if(affectedPaidPurchase(fresh,null,freshTarget.id,row.day,today))throw DriveIntegrityException()
                         }
                     }
                 }
@@ -496,7 +551,7 @@ internal fun FinancePersonalPane(
                 }else if(managementOnly) when(management){
                     FinanceManagementSection.PASSPORT -> {
                         item(key="passport-pane"){
-                            PassportPane(account,owner,guard,view,base,categories,loaded!=null&&!busy&&!categoryConflict&&remote!=null,::amount,::recordPassport)
+                            PassportPane(account,owner,guard,view,base,loaded?.ledger.orEmpty(),categories,loaded!=null&&!busy&&!categoryConflict&&remote!=null,::amount,::recordPassport,::adoptPassport,::refreshPassport)
                         }
                     }
                     FinanceManagementSection.BANKS -> {
@@ -1162,6 +1217,9 @@ private fun FinanceCardRow(card: FinanceItem, bank: String, amount: (Long) -> St
                 Text(card.title, style = MaterialTheme.typography.titleMedium)
                 if (bank.isNotEmpty()) Text(bank, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FinanceLimitBar(card,view,today,amount)
+                passportReportedAvailable(base,card)?.let{observed->
+                    Text(stringResource(R.string.carluz_passport_reported_available)+" · "+amount(observed),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+                }
                 Text(stringResource(R.string.carluz_fin_ledger_invoice_balance,amount(ledgerInvoice(view,card,displayedFinanceCycle(card,month,today),today).remaining),amount(ledgerInvoice(view,card,displayedFinanceCycle(card,month,today),today).total),amount(ledgerInvoice(view,card,displayedFinanceCycle(card,month,today),today).paid)),style=MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.carluz_finance_card_days, card.number("closing").toInt(), card.number("due").toInt()),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

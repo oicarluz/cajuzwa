@@ -1,3 +1,10 @@
+## 0.1.184 — Open Finance integrado à Carteira
+
+- Vincula contas e cartões capturados pelo Passport à Carteira existente, com histórico de 90 dias, conciliação e saldo bancário datado.
+- Deduplica movimentos por identidade externa, preserva categorias e tags manuais; mantém pendências e correspondências ambíguas em revisão.
+- Pix interno e pagamento de fatura só entram como operações próprias quando pareados com prova suficiente; parcelas observadas não geram parcelas futuras fictícias.
+- Atualiza o coletor privado para schema 2, mantendo leitura de schema 1 e a sincronização do diário no Google Drive.
+
 # Changelog
 
 ## [0.1.179] - 2026-12-31

@@ -22,4 +22,15 @@
     <string name="carluz_passport_confirm_plain">Confirmez une recette ou dépense ordinaire, pas un virement ni un paiement de facture.</string>
     <string name="carluz_passport_link">Associer la transaction</string>
     <string name="carluz_passport_connection_attention">Connexion à vérifier</string>
+    <string name="carluz_passport_bound">Lié à %1$s</string>
+    <string name="carluz_passport_create_account">Créer un compte ou une carte</string>
+    <string name="carluz_passport_account_name">Nom</string>
+    <string name="carluz_passport_bank">Compte de paiement</string>
+    <string name="carluz_passport_close">Jour de clôture</string>
+    <string name="carluz_passport_due">Jour d’échéance</string>
+    <string name="carluz_passport_import_policy">Importe les 90 derniers jours et rapproche les opérations existantes. Les correspondances incertaines restent à vérifier.</string>
+    <string name="carluz_passport_import">Lier et importer</string>
+    <string name="carluz_passport_import_refresh">Importer les nouvelles opérations</string>
+    <string name="carluz_passport_import_report">Importées : %1$d · Rapprochées : %2$d · À vérifier : %3$d</string>
+    <string name="carluz_passport_reported_available">Limite disponible communiquée par la banque</string>
 </resources>

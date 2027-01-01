@@ -30,8 +30,9 @@ import java.time.format.DateTimeFormatter
 /** A live, read-only view of the private Drive snapshot. No API credentials on device. */
 @Composable
 internal fun PassportPane(profile:String,owner:GoogleOwner,isCurrent:suspend (GoogleOwner)->Boolean,
-    view:FinanceLedgerView,base:List<DriveRecord>,categories:List<FinanceCategoryItem>,canRecord:Boolean,
-    amount:(Long)->String,record:(PassportAccount,FinanceItem,PassportTransaction,String,FinancePosting?)->Unit){
+    view:FinanceLedgerView,base:List<DriveRecord>,ledger:List<DriveRecord>,categories:List<FinanceCategoryItem>,canRecord:Boolean,
+    amount:(Long)->String,record:(PassportAccount,FinanceItem,PassportTransaction,String,FinancePosting?)->Unit,
+    adopt:(PassportAdoptRequest)->Unit,refresh:()->Unit){
     val ctx=LocalContext.current.applicationContext
     val doc=remember(profile,owner.subject){PassportDocument(ctx,profile,owner.subject)}
     val scope=rememberCoroutineScope()
@@ -119,6 +120,7 @@ internal fun PassportPane(profile:String,owner:GoogleOwner,isCurrent:suspend (Go
                             Text(account.name,fontWeight=FontWeight.SemiBold)
                             val origin=snap.connections.firstOrNull{it.id==account.itemId}
                             Text(origin?.name.orEmpty(),style=MaterialTheme.typography.labelSmall)
+                            passportBoundAccount(base,view,account)?.let{Text(stringResource(R.string.carluz_passport_bound,it.title),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)}
                             origin?.updatedAt?.let{runCatching{Instant.parse(it)}.getOrNull()}?.let{Text(timeFormat.format(it),style=MaterialTheme.typography.labelSmall)}
                             if(account.type=="CREDIT")Text(stringResource(R.string.carluz_passport_card_info),style=MaterialTheme.typography.labelSmall)
                         }
@@ -132,14 +134,43 @@ internal fun PassportPane(profile:String,owner:GoogleOwner,isCurrent:suspend (Go
                     account.limit?.let{Text(stringResource(R.string.carluz_passport_limit,amount(it)))}
                     account.available?.let{Text(stringResource(R.string.carluz_passport_available,amount(it)))}
                 }
-                val eligible=view.accounts.filter{it.kind==(if(account.type=="BANK")"financeBank" else "financeCard")&&!archivedFinance(it,base,view.accounts)}
-                val target=eligible.firstOrNull{it.id==selectedTarget}
-                PassportChoice(R.string.carluz_passport_target,selectedTarget,eligible.map{it.id to it.title}){selectedTarget=it;selectedRow=null}
+                val bound=passportBoundAccount(base,view,account)
+                val eligible=view.accounts.filter{it.kind==(if(account.type=="BANK")"financeBank" else "financeCard")&&
+                    !archivedFinance(it,base,view.accounts)&&passportBinding(base,it)==null}
+                val target=bound?.takeUnless{archivedFinance(it,base,view.accounts)}
+                if(bound==null){
+                    var title by remember(account.id){mutableStateOf(account.name)}
+                    var bankId by remember(account.id){mutableStateOf("")}
+                    var closing by remember(account.id){mutableStateOf(account.closeDate?.dayOfMonth?.toString().orEmpty())}
+                    var due by remember(account.id){mutableStateOf(account.dueDate?.dayOfMonth?.toString().orEmpty())}
+                    PassportChoice(R.string.carluz_passport_target,selectedTarget,eligible.map{it.id to it.title}+listOf("new" to stringResource(R.string.carluz_passport_create_account))){selectedTarget=it;selectedRow=null}
+                    if(selectedTarget=="new"){
+                        OutlinedTextField(title,{title=it.take(200)},label={Text(stringResource(R.string.carluz_passport_account_name))},singleLine=true,modifier=Modifier.fillMaxWidth())
+                        if(account.type=="CREDIT"){
+                            val banks=view.banks.filterNot{archivedFinance(it,base,view.accounts)}
+                            PassportChoice(R.string.carluz_passport_bank,bankId,banks.map{it.id to it.title}){bankId=it}
+                            PassportChoice(R.string.carluz_passport_close,closing,(1..31).map{it.toString() to it.toString()}){closing=it}
+                            PassportChoice(R.string.carluz_passport_due,due,(1..31).map{it.toString() to it.toString()}){due=it}
+                        }
+                    }
+                    Text(stringResource(R.string.carluz_passport_import_policy),style=MaterialTheme.typography.bodySmall)
+                    val valid=eligible.any{it.id==selectedTarget}||selectedTarget=="new"&&title.isNotBlank()&&(if(account.type=="BANK")account.balance!=null else account.limit!=null&&account.limit>=0)&&
+                        (account.type=="BANK"||bankId.isNotBlank()&&(closing.toIntOrNull()?:0) in 1..31&&(due.toIntOrNull()?:0) in 1..31)
+                    Button(enabled=valid&&canRecord&&!loading&&!failed&&passportFresh(snap,account),onClick={
+                        adopt(PassportAdoptRequest(account,snap,selectedTarget.takeUnless{it=="new"},title,bankId,closing.toIntOrNull(),due.toIntOrNull(),
+                            maxOf(snap.from,LocalDate.now().minusDays(90))))
+                    }){Text(stringResource(R.string.carluz_passport_import))}
+                }else{
+                    Text(stringResource(R.string.carluz_passport_bound,bound.title),color=MaterialTheme.colorScheme.primary)
+                    Button(enabled=target!=null&&canRecord&&!loading&&!failed&&passportFresh(snap,account),onClick=refresh){
+                        Text(stringResource(R.string.carluz_passport_import_refresh))
+                    }
+                }
                 val rows=snap.transactions.filter{it.accountId==account.id}
                 Text(stringResource(R.string.carluz_passport_movements,rows.size),style=MaterialTheme.typography.titleSmall)
                 val block=rows.drop(page*30).take(30)
                 block.forEach{row->
-                    val done=target!=null&&passportRecorded(base,target.id,row)
+                    val done=target!=null&&passportAlreadyRecorded(base+ledger,target.id,row)
                     val matches=if(target==null)emptyList()else passportMatches(view,target.id,row)
                     Surface(onClick={selectedRow=row.id},shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.surfaceContainer){
                         Row(Modifier.fillMaxWidth().padding(10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
@@ -160,9 +191,9 @@ internal fun PassportPane(profile:String,owner:GoogleOwner,isCurrent:suspend (Go
                 val row=rows.firstOrNull{it.id==selectedRow}
                 if(row!=null){
                     val match=target?.let{passportMatches(view,it.id,row)}.orEmpty()
-                    val done=target!=null&&passportRecorded(base,target.id,row)
-                    val ordinary=passportCanRecord(account,row,LocalDate.now())
-                    val sourceFresh=snap.connections.firstOrNull{it.id==account.itemId&&it.status=="UPDATED"}?.updatedAt?.let{runCatching{Instant.parse(it).plusSeconds(48*3600)>Instant.now()}.getOrDefault(false)}==true
+                    val done=target!=null&&passportAlreadyRecorded(base+ledger,target.id,row)
+                    val ordinary=passportCanRecord(account,row,LocalDate.now())&&!passportRequiresSpecialReview(snap,row)
+                    val sourceFresh=passportFresh(snap,account)
                     val linked=match.singleOrNull()?.takeIf{it.source.kind=="financeWalletEntry"&&financeHistoryMetadata(base,it.source,"financeExternalKey")==null}
                     val allowed=canRecord&&!loading&&!failed&&!stale&&sourceFresh&&target!=null&&!done&&ordinary&&(match.isEmpty()||linked!=null)
                     var category by remember(row.id,target?.id){mutableStateOf("")}

@@ -22,4 +22,15 @@
     <string name="carluz_passport_confirm_plain">أكّد أن العملية دخل أو مصروف عادي وليست تحويلاً أو سداد فاتورة.</string>
     <string name="carluz_passport_link">ربط المعاملة</string>
     <string name="carluz_passport_connection_attention">الاتصال يحتاج إلى مراجعة</string>
+    <string name="carluz_passport_bound">مرتبط بـ %1$s</string>
+    <string name="carluz_passport_create_account">إنشاء حساب أو بطاقة</string>
+    <string name="carluz_passport_account_name">الاسم</string>
+    <string name="carluz_passport_bank">حساب الدفع</string>
+    <string name="carluz_passport_close">يوم الإغلاق</string>
+    <string name="carluz_passport_due">يوم الاستحقاق</string>
+    <string name="carluz_passport_import_policy">استيراد آخر 90 يوماً ومطابقة المعاملات الحالية. تبقى المطابقات غير المؤكدة للمراجعة.</string>
+    <string name="carluz_passport_import">ربط واستيراد</string>
+    <string name="carluz_passport_import_refresh">استيراد المعاملات الجديدة</string>
+    <string name="carluz_passport_import_report">مستوردة: %1$d · مطابقة: %2$d · للمراجعة: %3$d</string>
+    <string name="carluz_passport_reported_available">الحد المتاح حسب البنك</string>
 </resources>

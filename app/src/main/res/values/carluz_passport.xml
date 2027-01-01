@@ -22,4 +22,15 @@
     <string name="carluz_passport_confirm_plain">Confirm that this is ordinary income or expense, not a transfer or invoice payment.</string>
     <string name="carluz_passport_link">Link existing entry</string>
     <string name="carluz_passport_connection_attention">Connection needs attention</string>
+    <string name="carluz_passport_bound">Linked to %1$s</string>
+    <string name="carluz_passport_create_account">Create new account or card</string>
+    <string name="carluz_passport_account_name">Name</string>
+    <string name="carluz_passport_bank">Payment account</string>
+    <string name="carluz_passport_close">Closing day</string>
+    <string name="carluz_passport_due">Due day</string>
+    <string name="carluz_passport_import_policy">Import the last 90 days and reconcile existing entries. Uncertain matches remain for review.</string>
+    <string name="carluz_passport_import">Link and import</string>
+    <string name="carluz_passport_import_refresh">Import new transactions</string>
+    <string name="carluz_passport_import_report">Imported: %1$d · Linked: %2$d · Review: %3$d</string>
+    <string name="carluz_passport_reported_available">Bank-reported available limit</string>
 </resources>

@@ -22,4 +22,15 @@
     <string name="carluz_passport_confirm_plain">Normal gelir veya gider olduğunu, transfer veya ekstre ödemesi olmadığını doğrulayın.</string>
     <string name="carluz_passport_link">İşlemi bağla</string>
     <string name="carluz_passport_connection_attention">Bağlantıyı kontrol edin</string>
+    <string name="carluz_passport_bound">%1$s ile eşleştirildi</string>
+    <string name="carluz_passport_create_account">Yeni hesap veya kart oluştur</string>
+    <string name="carluz_passport_account_name">Ad</string>
+    <string name="carluz_passport_bank">Ödeme hesabı</string>
+    <string name="carluz_passport_close">Hesap kesim günü</string>
+    <string name="carluz_passport_due">Son ödeme günü</string>
+    <string name="carluz_passport_import_policy">Son 90 günü içe aktarır ve mevcut işlemleri eşleştirir. Belirsiz eşleşmeler incelemeye kalır.</string>
+    <string name="carluz_passport_import">Eşleştir ve içe aktar</string>
+    <string name="carluz_passport_import_refresh">Yeni işlemleri içe aktar</string>
+    <string name="carluz_passport_import_report">İçe aktarılan: %1$d · Eşleştirilen: %2$d · İnceleme: %3$d</string>
+    <string name="carluz_passport_reported_available">Bankanın bildirdiği kullanılabilir limit</string>
 </resources>

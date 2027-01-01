@@ -66,6 +66,22 @@ function cleanText(s, max) {
   return typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '';
 }
 
+function isoDay(value) {
+  const day = cleanText(value, 64).slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '';
+}
+function month(value) {
+  const m=cleanText(value, 12);
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : '';
+}
+function referenceHash(value) {
+  const ref=cleanText(value, 128);
+  // Only a strong Pix end-to-end reference can be compared across accounts.
+  // Never store raw counterparties, bank numbers, tax numbers or payment IDs.
+  if (!/^E[A-Za-z0-9]{25,40}$/.test(ref)) return '';
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, ref, Utilities.Charset.UTF_8)
+    .map(b=>((b+256)%256).toString(16).padStart(2,'0')).join('');
+}
 function makeSnapshot(get, ids, email, now) {
   const to = Utilities.formatDate(now, 'America/Maceio', 'yyyy-MM-dd');
   const from = Utilities.formatDate(new Date(now.getTime() - 90*86400000), 'America/Maceio', 'yyyy-MM-dd');
@@ -83,7 +99,10 @@ function makeSnapshot(get, ids, email, now) {
       accountIds.add(a.id);
       accounts.push({id:a.id, itemId, type:a.type, name:cleanText(a.name || a.marketingName, 100) || connectionName,
         balanceCents:cents(a.balance), creditLimitCents:cents(a.creditData && a.creditData.creditLimit),
-        availableCreditLimitCents:cents(a.creditData && a.creditData.availableCreditLimit)});
+        availableCreditLimitCents:cents(a.creditData && a.creditData.availableCreditLimit),
+        subtype:cleanText(a.subtype,40),brand:cleanText(a.creditData && a.creditData.brand,40),
+        closeDate:isoDay(a.creditData && a.creditData.balanceCloseDate),
+        dueDate:isoDay(a.creditData && a.creditData.balanceDueDate)});
       for (const t of listTransactions(get, a.id, from, to)) {
         if (!ID.test(t.id) || t.accountId !== a.id || transactionIds.has(t.id)) throw Error('Identidade da transação inválida');
         transactionIds.add(t.id);
@@ -99,11 +118,14 @@ function makeSnapshot(get, ids, email, now) {
           status:cleanText(t.status,64), title:cleanText(t.description,200) || 'Movimentação',
           category:cleanText(t.category,80), installmentNumber:Number.isInteger(meta.installmentNumber)?meta.installmentNumber:null,
           totalInstallments:Number.isInteger(meta.totalInstallments)?meta.totalInstallments:null,
-          paymentMethod:cleanText(t.paymentData && t.paymentData.paymentMethod,40)});
+          paymentMethod:cleanText(t.paymentData && t.paymentData.paymentMethod,40),
+          operationType:cleanText(t.operationType,64),categoryId:cleanText(t.categoryId,40),
+          purchaseDay:isoDay(meta.purchaseDate),billId:ID.test(meta.billId||'')?meta.billId:'',
+          forecastMonth:month(meta.billForecastDate),referenceHash:referenceHash(t.paymentData && t.paymentData.referenceNumber)});
       }
     }
   }
-  return {schema:1,source:'pluggy-passport',ownerEmail:email.toLowerCase(),generatedAt:now.toISOString(),from,to,
+  return {schema:2,source:'pluggy-passport',ownerEmail:email.toLowerCase(),generatedAt:now.toISOString(),from,to,
     connections,accounts,transactions};
 }
 

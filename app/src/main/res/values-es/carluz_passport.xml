@@ -22,4 +22,15 @@
     <string name="carluz_passport_confirm_plain">Confirma que sea un ingreso o gasto normal, no una transferencia o pago de factura.</string>
     <string name="carluz_passport_link">Vincular movimiento</string>
     <string name="carluz_passport_connection_attention">La conexión requiere atención</string>
+    <string name="carluz_passport_bound">Vinculado a %1$s</string>
+    <string name="carluz_passport_create_account">Crear cuenta o tarjeta</string>
+    <string name="carluz_passport_account_name">Nombre</string>
+    <string name="carluz_passport_bank">Cuenta de pago</string>
+    <string name="carluz_passport_close">Día de cierre</string>
+    <string name="carluz_passport_due">Día de vencimiento</string>
+    <string name="carluz_passport_import_policy">Importa los últimos 90 días y concilia movimientos existentes. Las coincidencias dudosas quedan para revisión.</string>
+    <string name="carluz_passport_import">Vincular e importar</string>
+    <string name="carluz_passport_import_refresh">Importar movimientos nuevos</string>
+    <string name="carluz_passport_import_report">Importados: %1$d · Conciliados: %2$d · Revisar: %3$d</string>
+    <string name="carluz_passport_reported_available">Límite disponible informado por el banco</string>
 </resources>

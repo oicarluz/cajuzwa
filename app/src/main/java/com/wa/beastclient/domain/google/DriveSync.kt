@@ -43,6 +43,24 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         } else journal.put(DriveRecord(op, pending = true))
     }
 
+    /** Batch enqueue validates all IDs before writing, then persists each operation
+     * atomically; cancellation leaves resumable stable IDs. Avoids N full decrypts. */
+    suspend fun enqueueBatch(ops:List<DriveOp>,checkAccount:suspend ()->Unit)=mutex.withLock{
+        if(ops.isEmpty())return@withLock
+        val indexed=journal.records().associateBy{it.op.opId}.toMutableMap()
+        val pending=mutableListOf<DriveRecord>()
+        for(op in ops){
+            val old=indexed[op.opId]
+            if(old!=null){if(!old.op.sameContent(op))throw DriveIntegrityException()}
+            else{val record=DriveRecord(op,true);indexed[op.opId]=record;pending+=record}
+        }
+        for(record in pending){
+            currentCoroutineContext().ensureActive()
+            checkAccount()
+            journal.put(record)
+        }
+    }
+
     /** Create a note with a stable editor ID. A retry cannot produce a second root. */
     suspend fun createCapturedNote(entityId: String, title: String, body: String,
                                    style: DriveNoteStyle, checkAccount: suspend () -> Unit) = mutex.withLock {

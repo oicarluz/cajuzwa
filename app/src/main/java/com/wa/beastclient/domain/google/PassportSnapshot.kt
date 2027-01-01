@@ -13,19 +13,28 @@ import java.util.UUID
 private const val MAX_PASSPORT_BYTES = 8 * 1024 * 1024
 internal data class PassportConnection(val id:String,val name:String,val status:String,val updatedAt:String)
 internal data class PassportAccount(val id:String,val itemId:String,val type:String,val name:String,
-                                   val balance:Long?,val limit:Long?,val available:Long?)
+                                   val balance:Long?,val limit:Long?,val available:Long?,
+                                   val subtype:String="",val brand:String="",val closeDate:LocalDate?=null,val dueDate:LocalDate?=null)
 internal data class PassportTransaction(val id:String,val accountId:String,val providerId:String,val day:LocalDate,
     val cents:Long,val direction:String,val status:String,val title:String,val category:String,
-    val installmentNumber:Int?,val totalInstallments:Int?,val paymentMethod:String) {
+    val installmentNumber:Int?,val totalInstallments:Int?,val paymentMethod:String,
+    val operationType:String="",val categoryId:String="",val purchaseDay:LocalDate?=null,
+    val billId:String="",val forecastMonth:String="",val referenceHash:String="") {
     val signed get() = cents * if(direction=="CREDIT") 1L else -1L
 }
 internal data class PassportSnapshot(val generated:Instant,val connections:List<PassportConnection>,
-    val accounts:List<PassportAccount>,val transactions:List<PassportTransaction>)
+    val accounts:List<PassportAccount>,val transactions:List<PassportTransaction>,
+    val from:LocalDate=generated.atZone(java.time.ZoneOffset.UTC).toLocalDate().minusDays(90),
+    val to:LocalDate=generated.atZone(java.time.ZoneOffset.UTC).toLocalDate(),val schema:Int=1)
 
 private fun JSONObject.strictText(key:String,max:Int,blank:Boolean=false):String {
     val s=opt(key) as? String ?: throw DriveIntegrityException()
     if(s.length>max || (!blank && s.isBlank()) || s.any { it.code<32 || it.code==127 }) throw DriveIntegrityException()
     return s
+}
+private fun JSONObject.optionalText(key:String,max:Int):String = if(!has(key)||isNull(key)) "" else strictText(key,max,true)
+private fun JSONObject.optionalDay(key:String):LocalDate? = optionalText(key,10).takeIf{it.isNotEmpty()}?.let {
+    parseFinanceDate(it)?:throw DriveIntegrityException()
 }
 private fun JSONObject.strictId(key:String):String {
     val s=strictText(key,36)
@@ -53,7 +62,8 @@ private fun <T> JSONObject.rows(key:String,max:Int,map:(JSONObject)->T):List<T>{
 internal fun parsePassportSnapshot(text:String,ownerEmail:String,now:Instant=Instant.now()):PassportSnapshot {
     require(text.toByteArray().size<=MAX_PASSPORT_BYTES)
     val root=JSONObject(text)
-    if(root.optInt("schema")!=1||root.optString("source")!="pluggy-passport"||
+    val schema=root.optInt("schema")
+    if(schema !in setOf(1,2)||root.optString("source")!="pluggy-passport"||
         !root.strictText("ownerEmail",320).equals(ownerEmail,true))throw DriveIntegrityException()
     val generated=Instant.parse(root.strictText("generatedAt",64))
     if(generated>now.plusSeconds(300))throw DriveIntegrityException()
@@ -65,7 +75,8 @@ internal fun parsePassportSnapshot(text:String,ownerEmail:String,now:Instant=Ins
     val ids=links.map{it.id}.toSet()
     val accounts=root.rows("accounts",100){ a->
         PassportAccount(a.strictId("id"),a.strictId("itemId"),a.strictText("type",6),a.strictText("name",100),
-            a.strictCents("balanceCents",true),a.strictCents("creditLimitCents",true),a.strictCents("availableCreditLimitCents",true))
+            a.strictCents("balanceCents",true),a.strictCents("creditLimitCents",true),a.strictCents("availableCreditLimitCents",true),
+            a.optionalText("subtype",40),a.optionalText("brand",40),a.optionalDay("closeDate"),a.optionalDay("dueDate"))
     }
     require(accounts.map{it.id}.distinct().size==accounts.size&&accounts.all{it.itemId in ids&&it.type in setOf("BANK","CREDIT")})
     val accountIds=accounts.map{it.id}.toSet()
@@ -74,12 +85,17 @@ internal fun parsePassportSnapshot(text:String,ownerEmail:String,now:Instant=Ins
         val cents=requireNotNull(t.strictCents("cents"))
         PassportTransaction(t.strictId("id"),t.strictId("accountId"),t.strictText("providerId",256,true),
             day,cents,t.strictText("direction",6),t.strictText("status",64,true),t.strictText("title",200),
-            t.strictText("category",80,true),t.strictInt("installmentNumber"),t.strictInt("totalInstallments"),t.strictText("paymentMethod",40,true))
+            t.strictText("category",80,true),t.strictInt("installmentNumber"),t.strictInt("totalInstallments"),t.strictText("paymentMethod",40,true),
+            t.optionalText("operationType",64),t.optionalText("categoryId",40),t.optionalDay("purchaseDay"),
+            t.optionalText("billId",36),t.optionalText("forecastMonth",7),t.optionalText("referenceHash",64))
     }
     require(entries.map{it.id}.distinct().size==entries.size&&entries.all{
-        it.accountId in accountIds&&it.day in from..to&&it.cents>0&&it.direction in setOf("CREDIT","DEBIT")
+        it.accountId in accountIds&&it.day in from..to&&it.cents>0&&it.direction in setOf("CREDIT","DEBIT") &&
+            (it.referenceHash.isEmpty()||it.referenceHash.matches(Regex("[0-9a-f]{64}"))) &&
+            (it.forecastMonth.isEmpty()||runCatching{java.time.YearMonth.parse(it.forecastMonth)}.isSuccess) &&
+            (it.billId.isEmpty()||runCatching{UUID.fromString(it.billId).toString()==it.billId.lowercase()}.getOrDefault(false))
     })
-    return PassportSnapshot(generated,links,accounts,entries.sortedWith(compareByDescending<PassportTransaction>{it.day}.thenBy{it.id}))
+    return PassportSnapshot(generated,links,accounts,entries.sortedWith(compareByDescending<PassportTransaction>{it.day}.thenBy{it.id}),from,to,schema)
 }
 internal fun passportExternalKey(targetId:String,row:PassportTransaction):String {
     val identity=row.providerId.ifBlank{row.id}

@@ -156,6 +156,24 @@ internal class DriveOp private constructor(
             if (kind == "tripDetails" && payload != null) requireTripDetails(payload)
             if (kind in financeLedgerKinds && payload != null) requireFinanceLedger(kind,payload)
             for (key in listOf("financeExternalKey","financeExternalId")) if(raw.has(key)) good(kind=="financeWalletEntry" && !deleted && (raw.opt(key) as? String)?.matches(Regex("[0-9a-f]{64}"))==true)
+            for (key in listOf("financePassportAccountKey","financePassportStart","financePassportBalanceStamp","financePassportObservedBalance","financePassportObservedAvailable"))
+                if(raw.has(key)) {
+                    good(kind in setOf("financeBank","financeCard") && !deleted)
+                    val v=raw.opt(key) as? String ?: throw DriveIntegrityException()
+                    good(when(key){
+                        "financePassportAccountKey"->v.matches(Regex("[0-9a-f]{64}"))
+                        "financePassportStart"->parseFinanceDate(v)!=null
+                        "financePassportBalanceStamp"->v.length<=64&&runCatching{java.time.Instant.parse(v)}.isSuccess
+                        else->v.matches(Regex("-?(0|[1-9][0-9]{0,10})"))
+                    })
+                }
+            if(raw.has("financePassportRows")) {
+                good(kind in setOf("financeTransfer","financePayment","financeInstallment","financeWalletEntry")&&!deleted)
+                val a=raw.optJSONArray("financePassportRows")?:throw DriveIntegrityException()
+                good(a.length() in 1..240)
+                val rows=(0 until a.length()).map{a.opt(it) as? String ?: throw DriveIntegrityException()}
+                good(rows.distinct().size==rows.size&&rows.all{it.matches(Regex("[0-9a-f]{64}"))})
+            }
             if (raw.has("financeCategory")) good(kind=="financeWalletEntry" && !deleted && (raw.opt("financeCategory") as? String)?.let(::validFinanceCategory)==true)
             if (raw.has("financeArchived")) good(kind in setOf("financeBank","financeCard","financePocket") && !deleted && raw.opt("financeArchived") is Boolean)
             if (raw.has("financeBrand")) good(kind in setOf("financeBank","financeCard") && !deleted && FinanceBrand.from(kind,raw.opt("financeBrand") as? String)!=null)
