@@ -811,6 +811,16 @@ internal fun FinancePriorityHeading(label:Int,icon:ImageVector){
 }
 
 @Composable
+private fun FinancePriorityAmount(value:String,style:androidx.compose.ui.text.TextStyle,weight:FontWeight,color:Color){
+    // TextAutoSize uses the actual glyph layout, including locale grouping and
+    // font scale. Never truncate a monetary amount or use an ellipsis.
+    Text(value,modifier=Modifier.fillMaxWidth(),style=style.copy(lineHeight=androidx.compose.ui.unit.TextUnit.Unspecified),
+        fontWeight=weight,color=color,softWrap=false,maxLines=1,
+        autoSize=androidx.compose.foundation.text.TextAutoSize.StepBased(
+            minFontSize=10.sp,maxFontSize=style.fontSize,stepSize=0.5.sp))
+}
+
+@Composable
 internal fun FinancePriorityCashOverview(cash:FinanceCashBook,amount:(Long)->String){
     val scheme=MaterialTheme.colorScheme
     val surface=scheme.surfaceContainer
@@ -818,51 +828,66 @@ internal fun FinancePriorityCashOverview(cash:FinanceCashBook,amount:(Long)->Str
     val incomeInk=financeReadableInk(
         if(LocalWaColors.current.isDark)Color(0xFF84DBA1)else Color(0xFF166E3A),surface,scheme.primary)
     val expenseInk=financeReadableInk(scheme.error,surface,scheme.onSurface)
+    val titleStyle=MaterialTheme.typography.headlineSmall
+    val bodyStyle=MaterialTheme.typography.bodyMedium
+    val balanceText=amount(cash.currentBankBalance)
+    val incomeText=amount(cash.income)
+    val expenseText=amount(cash.expense)
+    val incomeLabel=stringResource(R.string.carluz_finance_income)
+    val expenseLabel=stringResource(R.string.carluz_finance_expense)
+    val balanceLabel=stringResource(R.string.carluz_finance_bank_balance)
+    val labelStyle=MaterialTheme.typography.labelMedium
+    val measurer=androidx.compose.ui.text.rememberTextMeasurer()
+    val density=LocalDensity.current
+    fun needed(value:String,style:androidx.compose.ui.text.TextStyle):Dp=
+        with(density){measurer.measure(value,style,softWrap=false,maxLines=1).size.width.toDp()}+4.dp
+    val balanceWidth=maxOf(needed(balanceText,titleStyle.copy(fontWeight=FontWeight.Bold)),
+        needed(balanceLabel,labelStyle)+23.dp)
+    val movementWidth=maxOf(needed(incomeText,bodyStyle.copy(fontWeight=FontWeight.SemiBold)),
+        needed(expenseText,bodyStyle.copy(fontWeight=FontWeight.SemiBold)),
+        needed(incomeLabel,labelStyle),needed(expenseLabel,labelStyle))+23.dp
     val balance:@Composable ()->Unit={
-        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Row(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
                 Icon(Icons.Rounded.AccountBalanceWallet,null,tint=muted,modifier=Modifier.size(18.dp))
-                Text(stringResource(R.string.carluz_finance_bank_balance),style=MaterialTheme.typography.labelMedium,color=muted)
+                Text(balanceLabel,style=labelStyle,color=muted)
             }
-            Text(amount(cash.currentBankBalance),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+            FinancePriorityAmount(balanceText,titleStyle,FontWeight.Bold,scheme.onSurface)
         }
     }
-    val movement:@Composable (Boolean,Long)->Unit={incoming,cents->
+    val movement:@Composable (Boolean,String)->Unit={incoming,value->
         val ink=if(incoming)incomeInk else expenseInk
-        Row(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
             Icon(if(incoming)Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,null,
                 tint=ink,modifier=Modifier.size(18.dp))
-            Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
-                Text(stringResource(if(incoming)R.string.carluz_finance_income else R.string.carluz_finance_expense),
-                    style=MaterialTheme.typography.labelMedium,color=muted)
-                Text(amount(cents),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold,color=ink)
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(if(incoming)incomeLabel else expenseLabel,style=labelStyle,color=muted)
+                FinancePriorityAmount(value,bodyStyle,FontWeight.SemiBold,ink)
             }
         }
     }
     Surface(shape=RoundedCornerShape(22.dp),color=surface,contentColor=scheme.onSurface,modifier=Modifier.fillMaxWidth()){
         BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)){
-            val wideMovementRow = maxWidth>=280.dp && LocalDensity.current.fontScale<=1.15f
-            if(maxWidth>=310.dp&&LocalDensity.current.fontScale<=1.15f){
+            val available=maxWidth
+            val wideMovementRow=available>=movementWidth*2+12.dp
+            if(available>=310.dp && available>=balanceWidth+movementWidth+12.dp){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
-                    Box(Modifier.weight(1.25f)){balance()}
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        movement(true,cash.income);movement(false,cash.expense)
+                    Box(Modifier.weight(1f)){balance()}
+                    Column(Modifier.width(movementWidth),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        movement(true,incomeText);movement(false,expenseText)
                     }
                 }
             }else{
-                Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     balance()
                     if(wideMovementRow){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                            Box(Modifier.weight(1f)){movement(true,cash.income)}
-                            Box(Modifier.weight(1f)){movement(false,cash.expense)}
+                            Box(Modifier.weight(1f)){movement(true,incomeText)}
+                            Box(Modifier.weight(1f)){movement(false,expenseText)}
                         }
                     }else{
-                        // Small displays and enlarged fonts need the whole row for
-                        // the real monetary amount, not two squeezed half-columns.
                         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                            movement(true,cash.income)
-                            movement(false,cash.expense)
+                            movement(true,incomeText);movement(false,expenseText)
                         }
                     }
                 }
