@@ -1479,7 +1479,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setChatWallpaper(uri: String) {
-        StealthMatrixManager.updateConfig { it.copy(chatWallpaperUri = uri) }
+        StealthMatrixManager.updateConfig {
+            if (uri.isBlank()) it.copy(chatWallpaperFollowTheme = true)
+            else it.copy(chatWallpaperUri = uri, chatWallpaperFollowTheme = false)
+        }
+    }
+
+    fun restoreSavedChatWallpaper() {
+        StealthMatrixManager.updateConfig { cfg ->
+            if (cfg.chatWallpaperUri.isBlank()) cfg else cfg.copy(chatWallpaperFollowTheme = false)
+        }
     }
 
     fun setChatWallpaperDim(dim: Float) {
@@ -1508,7 +1517,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 keepFilePaths = StealthMatrixManager.referencedWallpaperFilePaths()
             )
             if (!saved.isNullOrBlank()) {
-                StealthMatrixManager.updateConfig { it.copy(chatWallpaperUri = saved) }
+                StealthMatrixManager.updateConfig { it.copy(chatWallpaperUri = saved, chatWallpaperFollowTheme = false) }
             }
         }
     }

@@ -1,3 +1,8 @@
+## [0.1.187] - 2027-01-01
+
+- Conversas: fundo imersivo acompanha a cor de destaque e o modo claro/escuro, com brilho sutil apenas nas bordas.
+- Fundos por conversa e a opção de restaurar o fundo geral anterior são preservados.
+
 ## 0.1.185 — Open Finance direto em Finanças
 
 - Incorporação automática na Carteira ao abrir Finanças ou selecionar a fonte; espera a primeira sincronização sem perder a tentativa.

@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -71,13 +72,13 @@ val ChatWallpaperPresets: List<ChatWallpaperPreset> = listOf(
 )
 
 fun describeChatWallpaper(uri: String): String = when {
-    uri.isBlank() -> appString(R.string.doodle_background_default_doodle)
+    uri.isBlank() -> appString(R.string.theme_picker_default)
     uri.startsWith("file:") -> appString(R.string.doodle_background_custom_photo)
     uri.startsWith("preset:") -> {
         val id = uri.removePrefix("preset:")
         ChatWallpaperPresets.firstOrNull { it.id == id }?.label ?: appString(R.string.doodle_background_preset)
     }
-    else -> appString(R.string.doodle_background_default_doodle)
+    else -> appString(R.string.theme_picker_default)
 }
 
 fun copyCustomWallpaperImage(
@@ -171,12 +172,13 @@ fun DoodleBackground(
 ) {
     val colors = LocalWaColors.current
     val stealth by StealthMatrixManager.config.collectAsStateWithLifecycle()
-    val wallpaperUri = wallpaperUriOverride ?: stealth.chatWallpaperUri
-    val wallpaperDim = (wallpaperDimOverride ?: stealth.chatWallpaperDim).coerceIn(0f, 0.75f)
-    val showDoodle = showDoodleOverride ?: stealth.chatWallpaperShowDoodle
-    val wallpaperScale = (wallpaperScaleOverride ?: stealth.chatWallpaperScale).coerceIn(1f, 3f)
-    val wallpaperOffsetX = (wallpaperOffsetXOverride ?: stealth.chatWallpaperOffsetX).coerceIn(-1f, 1f)
-    val wallpaperOffsetY = (wallpaperOffsetYOverride ?: stealth.chatWallpaperOffsetY).coerceIn(-1f, 1f)
+    val global = remember(stealth) { StealthMatrixManager.resolveGlobalChatWallpaper(stealth) }
+    val wallpaperUri = wallpaperUriOverride ?: global.uri
+    val wallpaperDim = (wallpaperDimOverride ?: global.dim).coerceIn(0f, 0.75f)
+    val showDoodle = showDoodleOverride ?: global.showDoodle
+    val wallpaperScale = (wallpaperScaleOverride ?: global.scale).coerceIn(1f, 3f)
+    val wallpaperOffsetX = (wallpaperOffsetXOverride ?: global.offsetXFraction).coerceIn(-1f, 1f)
+    val wallpaperOffsetY = (wallpaperOffsetYOverride ?: global.offsetYFraction).coerceIn(-1f, 1f)
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
     val customFilePath = remember(wallpaperUri) {
@@ -216,7 +218,12 @@ fun DoodleBackground(
     }
 
     // Drawn once per colour and reused, instead of redrawing the pattern on every chat open.
-    val shaderBrush = remember(colors.doodleColor) { DoodleTileCache.brushFor(colors.doodleColor.toArgb()) }
+    val shaderBrush = remember(colors.doodleColor, showDoodle) {
+        if (showDoodle) DoodleTileCache.brushFor(colors.doodleColor.toArgb()) else null
+    }
+    val immersiveBrush = remember(colors.chatCanvas, colors.accentGreen, colors.isDark) {
+        Brush.verticalGradient(*cajuzChatBackgroundStops(colors.chatCanvas, colors.accentGreen, colors.isDark))
+    }
 
     val tileAlpha = colors.doodleTintAlpha
     Box(modifier = modifier.background(colors.chatCanvas)) {
@@ -257,21 +264,31 @@ fun DoodleBackground(
                             .fillMaxSize()
                             .background(Brush.verticalGradient(listOf(preset.topColor, preset.bottomColor)))
                     )
-                    if (showDoodle) {
+                    if (shaderBrush != null) {
                         ComposeCanvas(modifier = Modifier.fillMaxSize()) {
                             drawRect(brush = shaderBrush, alpha = tileAlpha)
                         }
                     }
                 }
-                else -> {
+                wallpaperUri.isBlank() && shaderBrush != null -> {
+                    // Explicit doodle usage (incoming call screen), not the chat default.
                     ComposeCanvas(modifier = Modifier.fillMaxSize()) {
                         drawRect(brush = shaderBrush, alpha = tileAlpha)
                     }
                 }
+                else -> Box(Modifier.fillMaxSize().background(immersiveBrush))
             }
         }
         content()
     }
+}
+
+/** Calm central canvas, with accent-colored light confined to the outer edges.
+ * Live glass above it remains handled by CajuzImmersiveChrome, not the wallpaper.
+ */
+internal fun cajuzChatBackgroundStops(canvas: Color, accent: Color, dark: Boolean): Array<Pair<Float, Color>> {
+    val edge = lerp(canvas, accent, if (dark) 0.20f else 0.12f)
+    return arrayOf(0f to edge, 0.16f to canvas, 0.84f to canvas, 1f to edge)
 }
 
 /** The last custom wallpaper photo, decoded. One entry: there's only one wallpaper at a time. */

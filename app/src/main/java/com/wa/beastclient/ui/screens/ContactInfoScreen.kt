@@ -1965,6 +1965,8 @@ fun ContactInfoScreen(
     if (showWallpaperDialog) {
         WallpaperPickerDialog(
             currentUri = stealthConfig.chatWallpaperUri,
+            globalFollowsTheme = stealthConfig.chatWallpaperFollowTheme,
+            onRestoreSavedGlobal = { viewModel.restoreSavedChatWallpaper() },
             currentDim = stealthConfig.chatWallpaperDim,
             showDoodleOnPresets = stealthConfig.chatWallpaperShowDoodle,
             currentScale = stealthConfig.chatWallpaperScale,

@@ -316,15 +316,18 @@ fun WallpaperPickerDialog(
     onChatDimChange: ((Float) -> Unit)? = null,
     onToggleChatDoodle: ((Boolean) -> Unit)? = null,
     onChatPositionChange: ((scale: Float, offsetX: Float, offsetY: Float) -> Unit)? = null,
-    onResetChatToGlobal: (() -> Unit)? = null
+    onResetChatToGlobal: (() -> Unit)? = null,
+    globalFollowsTheme: Boolean = false,
+    onRestoreSavedGlobal: (() -> Unit)? = null
 ) {
     val colors = LocalWaColors.current
     val supportsPerChat = !chatTitle.isNullOrBlank() && onSelectChatUri != null && onPickChatCustomImage != null
     var editThisChat by remember(chatTitle) { mutableStateOf(supportsPerChat) }
 
-    val activeUri = if (supportsPerChat && editThisChat) chatUri else currentUri
+    val globalUri = if (globalFollowsTheme) "" else currentUri
+    val activeUri = if (supportsPerChat && editThisChat) chatUri else globalUri
     val activeDim = if (supportsPerChat && editThisChat) chatDim else currentDim
-    val activeShowDoodle = if (supportsPerChat && editThisChat) chatShowDoodle else showDoodleOnPresets
+    val activeShowDoodle = activeUri.isNotBlank() && (if (supportsPerChat && editThisChat) chatShowDoodle else showDoodleOnPresets)
     val activeScale = (if (supportsPerChat && editThisChat) chatScale else currentScale).coerceIn(1f, 3f)
     val activeOffsetX = (if (supportsPerChat && editThisChat) chatOffsetX else currentOffsetX).coerceIn(-1f, 1f)
     val activeOffsetY = (if (supportsPerChat && editThisChat) chatOffsetY else currentOffsetY).coerceIn(-1f, 1f)
@@ -404,7 +407,7 @@ fun WallpaperPickerDialog(
                     }
                     if (editThisChat && !hasChatOverride) {
                         Text(
-                            text = appString(R.string.theme_picker_currently_using_global_wallpaper_pick_a, describeChatWallpaper(currentUri)),
+                            text = appString(R.string.theme_picker_currently_using_global_wallpaper_pick_a, describeChatWallpaper(globalUri)),
                             color = colors.textSecondary,
                             fontSize = WuppTextSize.Label,
                             lineHeight = 15.sp
@@ -538,6 +541,12 @@ fun WallpaperPickerDialog(
                             color = colors.textSecondary,
                             fontSize = WuppTextSize.BodySmall
                         )
+                    }
+                }
+
+                if (!editThisChat && globalFollowsTheme && currentUri.isNotBlank() && onRestoreSavedGlobal != null) {
+                    TextButton(onClick = onRestoreSavedGlobal) {
+                        Text(stringResource(R.string.carluz_restore_saved_wallpaper))
                     }
                 }
 

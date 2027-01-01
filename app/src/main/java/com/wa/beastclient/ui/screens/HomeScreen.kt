@@ -2929,6 +2929,8 @@ fun HomeScreen(
         }
         WallpaperPickerDialog(
             currentUri = stealth.chatWallpaperUri,
+            globalFollowsTheme = stealth.chatWallpaperFollowTheme,
+            onRestoreSavedGlobal = { viewModel.restoreSavedChatWallpaper() },
             currentDim = stealth.chatWallpaperDim,
             showDoodleOnPresets = stealth.chatWallpaperShowDoodle,
             currentScale = stealth.chatWallpaperScale,
@@ -8726,6 +8728,8 @@ private fun ToolsVaultTab(
     if (showWallpaperDialog) {
         WallpaperPickerDialog(
             currentUri = stealth.chatWallpaperUri,
+            globalFollowsTheme = stealth.chatWallpaperFollowTheme,
+            onRestoreSavedGlobal = { viewModel.restoreSavedChatWallpaper() },
             currentDim = stealth.chatWallpaperDim,
             showDoodleOnPresets = stealth.chatWallpaperShowDoodle,
             currentScale = stealth.chatWallpaperScale,

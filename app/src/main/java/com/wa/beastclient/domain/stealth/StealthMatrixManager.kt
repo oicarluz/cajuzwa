@@ -218,6 +218,7 @@ data class GlobalStealthConfig(
     val defaultDisappearingSec: Int = 0,
     val appLanguage: String = LocaleHelper.DEFAULT_LANGUAGE,
     val chatWallpaperUri: String = "",
+    val chatWallpaperFollowTheme: Boolean = true,
     val chatWallpaperDim: Float = 0.28f,
     val chatWallpaperShowDoodle: Boolean = true,
     val chatWallpaperScale: Float = 1f,
@@ -409,6 +410,7 @@ object StealthMatrixManager {
     private const val KEY_APPEARANCE_MODE = "carluz_appearance_mode"
     private const val KEY_ACCENT_COLOR = "app_accent_color"
     private const val KEY_CHAT_WALLPAPER_URI = "chat_wallpaper_uri"
+    private const val KEY_CHAT_WALLPAPER_FOLLOW_THEME = "chat_wallpaper_follow_theme"
     private const val KEY_CHAT_WALLPAPER_DIM = "chat_wallpaper_dim"
     private const val KEY_CHAT_WALLPAPER_DOODLE = "chat_wallpaper_doodle"
     private const val KEY_CHAT_WALLPAPER_SCALE = "chat_wallpaper_scale"
@@ -590,6 +592,7 @@ object StealthMatrixManager {
             defaultDisappearingSec = prefs.getInt(KEY_DEFAULT_DISAPPEARING_SEC, 0).coerceAtLeast(0),
             appLanguage = LocaleHelper.resolveLanguage(prefs.getString(KEY_APP_LANGUAGE, null)),
             chatWallpaperUri = prefs.getString(KEY_CHAT_WALLPAPER_URI, "") ?: "",
+            chatWallpaperFollowTheme = prefs.getBoolean(KEY_CHAT_WALLPAPER_FOLLOW_THEME, true),
             chatWallpaperDim = prefs.getFloat(KEY_CHAT_WALLPAPER_DIM, 0.28f),
             chatWallpaperShowDoodle = prefs.getBoolean(KEY_CHAT_WALLPAPER_DOODLE, true),
             chatWallpaperScale = prefs.getFloat(KEY_CHAT_WALLPAPER_SCALE, 1f).coerceIn(1f, 3f),
@@ -698,6 +701,7 @@ object StealthMatrixManager {
                 .putInt(KEY_DEFAULT_DISAPPEARING_SEC, updated.defaultDisappearingSec.coerceAtLeast(0))
                 .putString(KEY_APP_LANGUAGE, updated.appLanguage)
                 .putString(KEY_CHAT_WALLPAPER_URI, updated.chatWallpaperUri)
+                .putBoolean(KEY_CHAT_WALLPAPER_FOLLOW_THEME, updated.chatWallpaperFollowTheme)
                 .putFloat(KEY_CHAT_WALLPAPER_DIM, updated.chatWallpaperDim)
                 .putBoolean(KEY_CHAT_WALLPAPER_DOODLE, updated.chatWallpaperShowDoodle)
                 .putFloat(KEY_CHAT_WALLPAPER_SCALE, updated.chatWallpaperScale)
@@ -765,6 +769,7 @@ object StealthMatrixManager {
     private val NON_PORTABLE_KEYS: Set<String> = setOf(
         KEY_DARK_THEME,
         KEY_CHAT_WALLPAPER_URI,
+        KEY_CHAT_WALLPAPER_FOLLOW_THEME,
         KEY_CHAT_WALLPAPER_SCALE,
         KEY_CHAT_WALLPAPER_OFFSET_X,
         KEY_CHAT_WALLPAPER_OFFSET_Y,
@@ -1087,6 +1092,14 @@ object StealthMatrixManager {
         val direct = cfg.perChatWallpapers[chatJid]
             ?: altChatJid.takeIf { it.isNotBlank() }?.let { cfg.perChatWallpapers[it] }
         if (direct != null) return direct
+        return resolveGlobalChatWallpaper(cfg)
+    }
+
+    /** Default to the current theme, retaining the previous global image as a reversible choice. */
+    fun resolveGlobalChatWallpaper(cfg: GlobalStealthConfig = _config.value): ChatWallpaperOverride {
+        if (cfg.chatWallpaperFollowTheme || cfg.chatWallpaperUri.isBlank()) {
+            return ChatWallpaperOverride(showDoodle = false)
+        }
         return ChatWallpaperOverride(
             uri = cfg.chatWallpaperUri,
             dim = cfg.chatWallpaperDim,
@@ -1103,14 +1116,7 @@ object StealthMatrixManager {
     ) {
         if (chatJid.isBlank()) return
         updateConfig { cfg ->
-            val current = cfg.perChatWallpapers[chatJid] ?: ChatWallpaperOverride(
-                uri = cfg.chatWallpaperUri,
-                dim = cfg.chatWallpaperDim,
-                showDoodle = cfg.chatWallpaperShowDoodle,
-                scale = cfg.chatWallpaperScale,
-                offsetXFraction = cfg.chatWallpaperOffsetX,
-                offsetYFraction = cfg.chatWallpaperOffsetY
-            )
+            val current = cfg.perChatWallpapers[chatJid] ?: resolveGlobalChatWallpaper(cfg)
             val updated = transform(current)
             val nextMap = cfg.perChatWallpapers.toMutableMap()
             nextMap[chatJid] = updated

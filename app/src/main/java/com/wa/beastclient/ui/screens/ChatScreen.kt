@@ -5067,6 +5067,8 @@ fun ChatScreen(
         val chatTitle = chat?.name?.takeIf { it.isNotBlank() } ?: chatJid.substringBefore("@")
         WallpaperPickerDialog(
             currentUri = stealthConfig.chatWallpaperUri,
+            globalFollowsTheme = stealthConfig.chatWallpaperFollowTheme,
+            onRestoreSavedGlobal = { viewModel.restoreSavedChatWallpaper() },
             currentDim = stealthConfig.chatWallpaperDim,
             showDoodleOnPresets = stealthConfig.chatWallpaperShowDoodle,
             currentScale = stealthConfig.chatWallpaperScale,
@@ -5758,7 +5760,7 @@ fun ChatScreen(
                 DoodleBackground(
                     wallpaperUriOverride = effectiveWallpaper.uri,
                     wallpaperDimOverride = effectiveWallpaper.dim,
-                    showDoodleOverride = effectiveWallpaper.showDoodle,
+                    showDoodleOverride = effectiveWallpaper.showDoodle && effectiveWallpaper.uri.isNotBlank(),
                     wallpaperScaleOverride = effectiveWallpaper.scale,
                     wallpaperOffsetXOverride = effectiveWallpaper.offsetXFraction,
                     wallpaperOffsetYOverride = effectiveWallpaper.offsetYFraction,
