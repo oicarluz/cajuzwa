@@ -851,9 +851,18 @@ internal fun FinancePriorityCashOverview(cash:FinanceCashBook,amount:(Long)->Str
             }else{
                 Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
                     balance()
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                        Box(Modifier.weight(1f)){movement(true,cash.income)}
-                        Box(Modifier.weight(1f)){movement(false,cash.expense)}
+                    if(maxWidth>=280.dp && LocalDensity.current.fontScale<=1.15f){
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                            Box(Modifier.weight(1f)){movement(true,cash.income)}
+                            Box(Modifier.weight(1f)){movement(false,cash.expense)}
+                        }
+                    }else{
+                        // Small displays and enlarged fonts need the whole row for
+                        // the real monetary amount, not two squeezed half-columns.
+                        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                            movement(true,cash.income)
+                            movement(false,cash.expense)
+                        }
                     }
                 }
             }

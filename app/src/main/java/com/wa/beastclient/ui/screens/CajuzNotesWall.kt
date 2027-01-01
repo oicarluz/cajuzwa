@@ -284,13 +284,13 @@ internal fun CajuzNotesWall(
         }
         if (pinned.isNotEmpty()) {
             item("pinned", span = StaggeredGridItemSpan.FullLine) {
-                Text(stringResource(R.string.cajuz_wall_pinned), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.cajuz_wall_pinned), color = colors.onSurface, style = MaterialTheme.typography.labelMedium)
             }
             items(pinned, key = { it.id }, itemContent = { card(it) })
         }
         if (pinned.isNotEmpty() && others.isNotEmpty()) {
             item("notes", span = StaggeredGridItemSpan.FullLine) {
-                Text(stringResource(R.string.cajuz_wall_title), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.cajuz_wall_title), color = colors.onSurface, style = MaterialTheme.typography.labelMedium)
             }
         }
         items(others, key = { it.id }, itemContent = { card(it) })
