@@ -10,7 +10,17 @@ class RealtimeChannelRoutingTest {
         assertEquals(RealtimeEventRoute.SYNC, resolveEventChannelRoute("LID_PN_MAPPINGS"))
         assertEquals(RealtimeEventRoute.SYNC, resolveEventChannelRoute("HISTORY_SYNC_BATCH"))
         assertEquals(RealtimeEventRoute.SYNC, resolveEventChannelRoute("CONTACTS_SYNC_BATCH"))
+        assertEquals(RealtimeEventRoute.SYNC, resolveEventChannelRoute("GROUPS_SYNC_BATCH"))
+        assertEquals(RealtimeEventRoute.SYNC, resolveEventChannelRoute("NEWSLETTERS_SYNC_BATCH"))
         assertEquals(RealtimeEventRoute.SYNC, resolveEventChannelRoute("MEMBER_LABELS_SYNC"))
+    }
+
+    @Test
+    fun onlyExplicitDeadRunnerErrorCanReinitializeAnExistingSession() {
+        org.junit.Assert.assertTrue(WaRealtimeService.isDeadRunnerReconnectError("bot runner exited — reinitialize required"))
+        listOf(null, "", "rate limited — waiting out server backoff", "session halted by server verdict — re-link or update client", "client not initialized").forEach {
+            org.junit.Assert.assertFalse(WaRealtimeService.isDeadRunnerReconnectError(it))
+        }
     }
 
     @Test

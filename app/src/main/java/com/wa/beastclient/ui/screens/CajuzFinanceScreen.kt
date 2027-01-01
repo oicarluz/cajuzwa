@@ -129,6 +129,19 @@ internal data class LedgerEditor(val kind: String, val existing: DriveOp? = null
     val cycle: YearMonth? = null, val template: DriveOp? = null, val occurrence: LocalDate? = null)
 private fun DriveOp.ledgerField(key: String) = data?.get(key)?.toString().orEmpty()
 private data class FinanceLoaded(val base: List<DriveRecord>, val old: List<DriveRecord>, val ledger: List<DriveRecord>, val categories: List<DriveRecord>)
+private enum class PassportImportPhase(val label:Int){
+    WAITING(R.string.carluz_passport_waiting), OFFLINE(R.string.carluz_passport_offline),
+    AUTH_ERROR(R.string.carluz_passport_authorize), READING(R.string.carluz_passport_reading),
+    READ_ERROR(R.string.carluz_passport_error), STALE(R.string.carluz_passport_stale),
+    FETCHING(R.string.carluz_passport_fetching), DRIVE_ERROR(R.string.carluz_passport_drive_error),
+    CONFLICT(R.string.carluz_passport_conflict), IMPORTING(R.string.carluz_passport_importing),
+    PLAN_ERROR(R.string.carluz_passport_plan_error), WRITE_ERROR(R.string.carluz_passport_write_error),
+    READY(R.string.carluz_passport_ready)
+}
+private data class PassportImportSummary(val accounts:Int,val imported:Int,val matched:Int,val review:Int)
+private class PassportImportConflict:IllegalStateException()
+private class PassportImportPlanningError:IllegalStateException()
+
 
 @Composable
 internal fun FinancePersonalPane(
@@ -223,19 +236,6 @@ internal fun FinancePersonalPane(
     fun notifySaveFailed() {
         saveError=true
         cajuzToast(context,context.getString(R.string.carluz_finance_save_error),long=true)
-    }
-    LaunchedEffect(journal, access, online) {
-        try { reload() }
-        catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = true }
-        if (remote != null) {
-            var retry = 2_000L
-            while (true) {
-                if (editor == null && ledgerEditor == null && launchEditor == null && categoryEditor == null && financeReview == null) push()
-                delay(if (error) retry else 30_000L)
-                retry = if (error) (retry * 2).coerceAtMost(60_000L) else 2_000L
-            }
-        }
     }
     val loaded = records
     val base = loaded?.base.orEmpty()
@@ -399,69 +399,125 @@ internal fun FinancePersonalPane(
     // Finance is the single ledger. When the private document was already selected,
     // adopt safe identities immediately on opening any Finance screen, not only Passport.
     val passportDoc=remember(account,owner.subject){PassportDocument(context,account,owner.subject)}
-    var passportSnapshot by remember(journal){mutableStateOf<PassportSnapshot?>(null)}
-    var passportImportFailed by remember(journal){mutableStateOf(false)}
-    var passportNeedsChoice by remember(journal){mutableStateOf(false)}
-    var passportReviewCount by remember(journal){mutableIntStateOf(0)}
+    var passportUri by remember(passportDoc){mutableStateOf(passportDoc.selected())}
+    DisposableEffect(passportDoc){
+        val unsubscribe=passportDoc.observeSelection{passportUri=it}
+        onDispose { unsubscribe() }
+    }
+    var passportSnapshot by remember(journal,passportUri){mutableStateOf<PassportSnapshot?>(null)}
+    var passportPhase by remember(journal,passportUri){mutableStateOf(PassportImportPhase.WAITING)}
+    var passportNeedsChoice by remember(journal,passportUri){mutableStateOf(false)}
+    var passportReport by remember(journal,passportUri){mutableStateOf<PassportImportSummary?>(null)}
+    var passportRefreshRequest by remember(journal){mutableIntStateOf(0)}
+    val passportReviewCount=passportReport?.review?:0
     suspend fun importPassport(request:PassportAdoptRequest?=null,announce:Boolean=false):Boolean {
-        if(busy||remote==null||ledgerRemote==null||categoryRemote==null||passportDoc.selected()==null)return false
-        busy=true;saveError=false
-        try{
-            val snap=passportDoc.read(owner.email)
+        val uri=passportUri?:return false
+        if(busy||remote==null||ledgerRemote==null||categoryRemote==null)return false
+        suspend fun checkImport(){
             checkAccount()
+            check(passportDoc.selected()==uri)
+        }
+        busy=true;saveError=false
+        var failedPhase=PassportImportPhase.READ_ERROR
+        try{
+            passportPhase=PassportImportPhase.READING
+            val snap=passportDoc.read(owner.email,uri)
+            checkImport()
             passportSnapshot=snap
+            if(snap.accounts.none{passportFresh(snap,it)}){
+                passportPhase=PassportImportPhase.STALE
+                return false
+            }
+            failedPhase=PassportImportPhase.DRIVE_ERROR
+            passportPhase=PassportImportPhase.FETCHING
             val report=financeIo{
-                sync.sync(remote,::checkAccount)
-                moneySync.sync(ledgerRemote,::checkAccount)
-                categoriesSync.sync(categoryRemote,::checkAccount)
+                // Pull before planning without uploading hundreds of pending records.
+                // Pending local edits are already part of each journal's records().
+                sync.pull(remote,::checkImport)
+                moneySync.pull(ledgerRemote,::checkImport)
+                categoriesSync.pull(categoryRemote,::checkImport)
                 var latest=journal.records()
                 val money=moneyJournal.records()
                 val cats=categoriesJournal.records()
+                failedPhase=PassportImportPhase.PLAN_ERROR
+                withContext(Dispatchers.Main){passportPhase=PassportImportPhase.IMPORTING}
+                val initial=projectFinanceLedger(latest,money)
+                if(initial.blocked||financeHasConflicts(cats))throw PassportImportConflict()
                 if(request!=null){
                     val live=snap.accounts.singleOrNull{it.id==request.source.id}?:throw DriveIntegrityException()
-                    val existing=passportBoundAccount(latest,projectFinanceLedger(latest,money),live)
+                    val existing=passportBoundAccount(latest,initial,live)
                     if(existing==null){
-                        val op=passportAdopt(latest,projectFinanceLedger(latest,money),request.copy(source=live,snapshot=snap,
+                        val op=passportAdopt(latest,initial,request.copy(source=live,snapshot=snap,
                             start=maxOf(snap.from,request.start)))
-                        validateFinanceEdit(latest,op);checkAccount();sync.enqueue(op)
+                        validateFinanceEdit(latest,op);checkImport();sync.enqueue(op)
                         latest=journal.records()
                     }else require(existing.id==request.existingId)
                 }
                 val automaticallyBound=passportAutoBindings(snap,latest,money,LocalDate.now())
-                sync.enqueueBatch(automaticallyBound,::checkAccount)
+                sync.enqueueBatch(automaticallyBound,::checkImport)
                 latest=journal.records()
-                val plan=planPassportIntegration(snap,latest,money,cats,LocalDate.now())
+                val plan=try{planPassportIntegration(snap,latest,money,cats,LocalDate.now())}
+                    catch(e:CancellationException){throw e}catch(e:Exception){throw PassportImportPlanningError()}
                 // No shadow accounts. All operations enter the normal ledger; checkpoints last.
-                sync.enqueueBatch(plan.wallet.filter{it.kind=="financeWalletEntry"},::checkAccount)
-                moneySync.enqueueBatch(plan.ledger,::checkAccount)
-                sync.enqueueBatch(plan.wallet.filter{it.kind!="financeWalletEntry"},::checkAccount)
+                failedPhase=PassportImportPhase.WRITE_ERROR
+                sync.enqueueBatch(plan.wallet.filter{it.kind=="financeWalletEntry"},::checkImport)
+                moneySync.enqueueBatch(plan.ledger,::checkImport)
+                sync.enqueueBatch(plan.wallet.filter{it.kind!="financeWalletEntry"},::checkImport)
                 plan
             }
+            // Show the durable local journal immediately, before publishing to Drive.
+            checkImport()
             reload()
-            passportReviewCount=report.review
-            passportImportFailed=false
+            passportReport=PassportImportSummary(report.accounts,report.imported,report.matched,report.review)
+            passportPhase=PassportImportPhase.READY
             if(announce)cajuzToast(context,context.getString(R.string.carluz_passport_import_report,report.imported,report.matched,report.review))
             return true
-        }catch(e:CancellationException){throw e}catch(_:Exception){
-            passportImportFailed=true
+        }catch(e:CancellationException){throw e}catch(e:Exception){
+            passportPhase=when(e){
+                is PassportImportConflict->PassportImportPhase.CONFLICT
+                is PassportImportPlanningError->PassportImportPhase.PLAN_ERROR
+                is DriveHttpException->if(e.status==401||e.status==403)PassportImportPhase.AUTH_ERROR else failedPhase
+                else->failedPhase
+            }
+            if(e is DriveHttpException&&e.status==401)onRenewAuthorization()
             if(announce)notifySaveFailed()
-            runCatching{reload()}
+            try { reload() } catch(e:CancellationException){throw e}catch(_:Exception){}
             return false
         }finally{busy=false}
     }
-    fun adoptPassport(request:PassportAdoptRequest){scope.launch{importPassport(request,true)}}
-    fun refreshPassport(){scope.launch{while(busy)delay(250);importPassport(announce=true)}}
-    LaunchedEffect(journal,access,online){
-        if(remote==null)return@LaunchedEffect
+    fun adoptPassport(request:PassportAdoptRequest){scope.launch{if(importPassport(request,true))push()}}
+    fun refreshPassport(){passportRefreshRequest++}
+    // One loop owns the initial remote read, import and publication. This prevents
+    // the previous initial sync from monopolizing busy while Passport waits.
+    LaunchedEffect(journal,access,online,passportUri){
+        try { reload() }
+        catch(e:CancellationException){throw e}catch(_:Exception){error=true}
+        if(remote==null){
+            passportPhase=if(online)PassportImportPhase.AUTH_ERROR else PassportImportPhase.OFFLINE
+            return@LaunchedEffect
+        }
+        var nextImport=0L
+        var nextSync=0L
+        var observedRequest=passportRefreshRequest
+        var retry=2_000L
         while(true){
-            // Initial remote journal loading can take longer than four seconds.
-            // Wait for it rather than losing the first import for five minutes.
-            if(passportDoc.selected()==null){delay(30_000);continue}
             if(busy||editor!=null||ledgerEditor!=null||launchEditor!=null||categoryEditor!=null||financeReview!=null){
-                delay(1_000);continue
+                delay(250);continue
             }
-            val imported=importPassport()
-            delay(if(imported)300_000 else 30_000)
+            val now=android.os.SystemClock.elapsedRealtime()
+            val requested=observedRequest!=passportRefreshRequest
+            if(passportUri!=null&&(requested||now>=nextImport)){
+                observedRequest=passportRefreshRequest
+                val imported=importPassport(announce=requested)
+                nextImport=android.os.SystemClock.elapsedRealtime()+if(imported)300_000L else 30_000L
+                nextSync=0L
+            }
+            if(!busy&&now>=nextSync){
+                push()
+                nextSync=android.os.SystemClock.elapsedRealtime()+if(error)retry else 30_000L
+                retry=if(error)(retry*2).coerceAtMost(60_000L)else 2_000L
+            }
+            delay(1_000L)
         }
     }
     val passportUnlinked=passportSnapshot?.accounts?.filter{source->
@@ -569,6 +625,22 @@ internal fun FinancePersonalPane(
                 else if(busy||loaded==null&&!error)item{CajuzSyncInline(CajuzSyncTone.WORKING)}
                 else if(pending)item{CajuzSyncInline(CajuzSyncTone.PENDING)}
                 if(error||access==null&&online)item{TextButton(onClick=onGoogle){Text(stringResource(R.string.carluz_finance_retry))}}
+                if(passportUri!=null&&(!managementOnly||management==FinanceManagementSection.PASSPORT)){
+                    item(key="passport-import-status"){
+                        ListItem(
+                            headlineContent={Text(stringResource(R.string.carluz_passport))},
+                            supportingContent={
+                                Text(if(passportPhase==PassportImportPhase.READY&&passportReport!=null)
+                                    stringResource(R.string.carluz_passport_import_status,passportReport!!.accounts,passportReport!!.imported,passportReport!!.matched,passportReport!!.review)
+                                    else stringResource(passportPhase.label))
+                            },
+                            trailingContent={IconButton(enabled=!busy,onClick={
+                                if(passportPhase==PassportImportPhase.AUTH_ERROR)onGoogle()else refreshPassport()
+                            }){Icon(Icons.Rounded.Refresh,stringResource(R.string.carluz_passport_refresh))}}
+                        )
+                    }
+                }
+
                 if(revisionReviews.isNotEmpty())items(revisionReviews,key={it.kind+"|"+it.entityId}){review->ListItem(headlineContent={Text(review.options.firstOrNull{!it.op.deleted}?.op?.ledgerField(if(review.kind=="financeCategoryCatalog")"label" else "title")?:stringResource(R.string.carluz_fin_conflict_title))},supportingContent={Text(if(review.reason!=null)financeConflictReason(review.reason)else stringResource(R.string.carluz_fin_conflict_versions,review.options.size))},trailingContent={if(review.reason==null)TextButton(enabled=!busy&&remote!=null&&categoryRemote!=null,onClick={saveError=false;financeReview=review}){Text(stringResource(R.string.carluz_fin_ledger_review))}})}
                 if(conflict){
                     item{Text(stringResource(R.string.carluz_fin_ledger_incomplete),color=MaterialTheme.colorScheme.error)}
@@ -631,10 +703,9 @@ internal fun FinancePersonalPane(
                             summary = if (loaded!=null) ({
                                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                                     FinancePriorityCashOverview(cashBook,::amount)
-                                    if(passportUnlinked.isNotEmpty()||passportImportFailed||passportReviewCount>0){
+                                    if(passportUnlinked.isNotEmpty()||passportReviewCount>0){
                                         Surface(onClick={
                                             when{
-                                                passportImportFailed->refreshPassport()
                                                 passportUnlinked.isNotEmpty()->passportNeedsChoice=true
                                                 else->onManage(FinanceManagementSection.PASSPORT)
                                             }
@@ -642,14 +713,13 @@ internal fun FinancePersonalPane(
                                             Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                                 Icon(Icons.Rounded.AccountBalance,null)
                                                 Text(when{
-                                                    passportImportFailed->stringResource(R.string.carluz_passport_import_retry)
                                                     passportUnlinked.isNotEmpty()->stringResource(R.string.carluz_passport_link_remaining,passportUnlinked.size)
                                                     else->stringResource(R.string.carluz_passport_review_remaining,passportReviewCount)
                                                 },Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
                                                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight,null)
                                             }
                                         }
-                                    }else if(passportDoc.selected()==null){
+                                    }else if(passportUri==null){
                                         TextButton(onClick={onManage(FinanceManagementSection.PASSPORT)}){
                                             Text(stringResource(R.string.carluz_passport))
                                         }

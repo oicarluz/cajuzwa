@@ -128,9 +128,10 @@ class CajuzExpressiveScreensScreenshotTest(private val dark: Boolean, private va
                 Column(Modifier.fillMaxSize().background(colors.appSurface).padding(top = 12.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         Text("Conversas", fontSize = 30.sp, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                        CajuzConversationOverflow(listOf(CajuzConversationAction("Arquivadas") {}))
-                        Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Person, "Perfil") }
+                        CajuzHeaderActionPill(null, false) {
+                            CajuzHomeSecondaryHeaderAction(titleTab = 0, onCallHistory = {})
+                            CajuzProfileAvatarAction(null, null, true, false, true, {}, {})
+                        }
                     }
                     CajuzConversationHeader(emptyList()) { modifier ->
                         CajuzConversationTabs(destination, listOf(ChatList("test", "Trabalho e compromissos", emptyList())),

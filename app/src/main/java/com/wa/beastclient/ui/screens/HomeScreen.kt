@@ -3,6 +3,7 @@ package com.wa.beastclient.ui.screens
 import com.wa.beastclient.ui.components.CajuzFab
 
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.wa.beastclient.domain.lists.LocalStarredMessages
 import com.wa.beastclient.domain.retro.RetroGame
 import com.wa.beastclient.domain.retro.retroGameForSearch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -861,6 +862,13 @@ fun HomeScreen(
     val financeMonth = remember(followUpAccount, pinAccountGeneration) { mutableStateOf(YearMonth.now()) }
     val workspaceFilters=remember(followUpAccount,pinAccountGeneration){CajuzWorkspaceFilterState()}
     val switchingProfileAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
+    var starredCollectionOpen by remember(followUpAccount, pinAccountGeneration) { mutableStateOf(false) }
+    val showStarredCollection = starredCollectionOpen && !syncedLabelsAppLocked &&
+        !switchingProfileAccount && currentTab == 0 && followUpAccount.isNotBlank()
+    LaunchedEffect(syncedLabelsAppLocked, switchingProfileAccount, currentTab) {
+        if (syncedLabelsAppLocked || switchingProfileAccount || currentTab != 0) starredCollectionOpen = false
+    }
+
     val profileNavJid = bridgeStatus.ownJid.takeIf { !switchingProfileAccount && it.isNotBlank() }
     val profileNavAvatar = remember(profileNavJid, allChats, pinAccountGeneration) {
         profileNavJid?.substringBefore("@")?.substringBefore(":")?.takeIf { it.isNotBlank() }?.let { user ->
@@ -1076,12 +1084,14 @@ fun HomeScreen(
         onSelectTab(if (currentTab == CAJUZ_PROFILE_TAB_ID) returnFromProfile else 0)
     }
     BackHandler(enabled = currentTab == 0 &&
-        (communitiesOpen || selectedListId != null || selectedChip == HomeFilterChip.LOCKED) && !archivedScreenOpen
+        (communitiesOpen || selectedListId != null || selectedChip == HomeFilterChip.LOCKED ||
+            selectedChip == HomeFilterChip.FAVORITES) && !archivedScreenOpen
     ) {
         communitiesOpen = false
         if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
-        viewModel.selectFilter(HomeFilterChip.INBOX)
+        viewModel.selectFilter(if (selectedChip == HomeFilterChip.FAVORITES) HomeFilterChip.ALL else HomeFilterChip.INBOX)
     }
+    BackHandler(enabled = showStarredCollection) { starredCollectionOpen = false }
     BackHandler(enabled = (currentTab == 5 || currentTab == 6) && searchQuery.isNotEmpty() && !archivedScreenOpen) {
         viewModel.updateHomeSearch("")
     }
@@ -1132,8 +1142,17 @@ fun HomeScreen(
     // Settings normally lives on the You tab. When that tab is hidden, the menu opens Settings
     // as its own screen instead of un-hiding the tab (#335).
     var settingsScreenOpen by rememberSaveable { mutableStateOf(false) }
-    val homeSearchBlocked = syncedLabelsAppLocked || switchingProfileAccount || archivedScreenOpen || settingsScreenOpen
+    val homeSearchBlocked = syncedLabelsAppLocked || switchingProfileAccount || archivedScreenOpen || settingsScreenOpen || showStarredCollection
     LaunchedEffect(homeSearchBlocked){if(homeSearchBlocked)closeGlobalSearch()}
+    val globalProtectedIdentities = remember(hiddenLockedJids, allChats) {
+        cajuzSearchProtectedIdentities(hiddenLockedJids+allChats.filter{it.isLocked}.map{it.jid},
+            HashMap(WaRealtimeService.persistedLidToPn))
+    }
+    LaunchedEffect(syncedLabelsAppLocked,switchingProfileAccount,followUpAccount,pinAccountGeneration,globalProtectedIdentities){
+        globalSearchRecents.activate(followUpAccount.orEmpty(),pinAccountGeneration)
+        if(syncedLabelsAppLocked||switchingProfileAccount)globalSearchRecents.clear()
+        else globalSearchRecents.pruneProtected(followUpAccount.orEmpty(),pinAccountGeneration,globalProtectedIdentities)
+    }
     LaunchedEffect(currentTab,syncedLabelsAppLocked,switchingProfileAccount){
         if(syncedLabelsAppLocked||switchingProfileAccount) {pendingGlobalTarget=null;pendingSearchSetting=null;closeGlobalSearch()}
     }
@@ -1279,30 +1298,8 @@ fun HomeScreen(
     val selfChatIdentity = remember(bridgeStatus.ownJid, bridgeStatus.ownLid, ownPushName) {
         SelfChatIdentity(bridgeStatus.ownJid, bridgeStatus.ownLid, ownPushName)
     }
-    val allowConversationActions = !syncedLabelsAppLocked
-    val archiveText = stringResource(R.string.home_archived_chats)
-    val favoriteText = stringResource(R.string.ui_home_starred_messages)
-    val offlineText = stringResource(R.string.home_offline_mode)
-    val visibleText = stringResource(R.string.ghost_profile_visible)
-    val ghostText = stringResource(R.string.ghost_profile_ghost)
-    val conversationActions = buildList {
-        if (allowConversationActions) {
-            add(CajuzConversationAction(archiveText) { viewModel.openArchivedScreen(groupFilter = null) })
-            add(CajuzConversationAction(favoriteText, selectedChip == HomeFilterChip.FAVORITES) {
-                communitiesOpen = false
-                if (lockedChatsRevealed) viewModel.setLockedChatsRevealed(false)
-                viewModel.selectFilter(HomeFilterChip.FAVORITES)
-            })
-        }
-        if ((bridgeStatus.isLoggedIn || stealth.offlineMode) && !syncedLabelsAppLocked) {
-            add(CajuzConversationAction(offlineText, switchOn = stealth.offlineMode) {
-                viewModel.toggleOfflineMode()
-            })
-            if (bridgeStatus.isLoggedIn && stealth.ghostProfilesEnabled) add(CajuzConversationAction(
-                if (stealth.ghostProfileVisibleActive) visibleText else ghostText
-            ) { viewModel.switchGhostProfile() })
-        }
-    }
+    val canToggleOffline = (bridgeStatus.isLoggedIn || stealth.offlineMode) &&
+        !syncedLabelsAppLocked && !switchingProfileAccount
     CompositionLocalProvider(
         LocalHomeWallpaperOn provides homeWallpaperOn,
         LocalUnsavedGroupSenders provides unsavedGroupSenders,
@@ -1316,6 +1313,7 @@ fun HomeScreen(
                 val selectionTabActive = chromeTab in listOf(0, 1, 2, 4, 6) || (chromeTab == CAJUZ_FEED_TAB_ID && channelDirectoryOpen)
                 val topBarState = when {
                     settingsScreenOpen -> 4
+                    showStarredCollection -> 7
                     selectionTabActive && chatSelectionState.multiSelectedJids.isNotEmpty() -> 2
                     selectionTabActive && liveSingleSelectedChat != null -> 1
                     archivedScreenOpen -> 3
@@ -1357,6 +1355,25 @@ fun HomeScreen(
                                 color = colors.textPrimary,
                                 maxLines = 1
                             )
+                        }
+                    )
+                }
+                7 -> {
+                    WuppGlassTopBar(
+                        backdropState = backdropState,
+                        classicMode = stealth.classicFlatLook,
+                        showBottomDivider = false,
+                        height = 56.dp,
+                        leading = {
+                            IconButton(onClick = { starredCollectionOpen = false },
+                                modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack,
+                                    appString(R.string.full_screen_status_viewer_back), tint = colors.textPrimary)
+                            }
+                            Text(stringResource(R.string.ui_home_starred_messages),
+                                color = colors.textPrimary, fontSize = WuppTextSize.Headline,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
                         }
                     )
                 }
@@ -1616,7 +1633,8 @@ fun HomeScreen(
                         label = "home_tab_title"
                     ) { titleTab ->
                         val titleText = when (titleTab) {
-                            0 -> stringResource(R.string.nav_chats)
+                            0 -> stringResource(if (selectedChip == HomeFilterChip.FAVORITES)
+                                R.string.carluz_favorite_chats_title else R.string.nav_chats)
                             CAJUZ_AGENDA_TAB_ID -> stringResource(R.string.cajuz_nav_agenda)
                             4 -> stringResource(R.string.nav_groups)
                             1 -> stringResource(R.string.nav_updates)
@@ -1655,9 +1673,8 @@ fun HomeScreen(
                                 FinanceMonth(financeMonth.value, Locale.forLanguageTag("pt-BR"), compact = true) { financeMonth.value = it }
                             }
                             }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            if (titleTab != CAJUZ_PROFILE_TAB_ID) CajuzHeaderActionPill(
+                                backdrop = backdropState, classicMode = stealth.classicFlatLook
                             ) {
                                 when (titleTab) {
                                     4 -> if (!stealth.hideHomeCameraShortcut) {
@@ -1682,33 +1699,24 @@ fun HomeScreen(
                                     onChannelDirectory = if (titleTab == CAJUZ_FEED_TAB_ID && !stealth.hideChannels &&
                                         !homeSearchBlocked) ({ channelDirectoryOpen = !channelDirectoryOpen }) else null,
                                 )
-                                if ((titleTab == 0 || (titleTab == 4 && !stealth.separateGroupsAndChats)) && homeSearchTab == null) {
-                                    CajuzConversationOverflow(conversationActions)
-                                }
-                                if (titleTab==CAJUZ_NOTES_TAB_ID || (titleTab==CAJUZ_AGENDA_TAB_ID && workspaceFilters.kanbanActive)) {
+                                if (titleTab == CAJUZ_NOTES_TAB_ID || (titleTab == CAJUZ_AGENDA_TAB_ID && workspaceFilters.kanbanActive)) {
                                     CajuzWorkspaceFilterButton(workspaceFilters) { openIntegrationProfile(SettingsCategory.WORKSPACES) }
                                 }
-                                if (titleTab != CAJUZ_PROFILE_TAB_ID) {
-                                    val profileLabel = stringResource(R.string.cajuz_nav_profile)
-                                    IconButton(
-                                        onClick = { onSelectTab(CAJUZ_PROFILE_TAB_ID) },
-                                        modifier = Modifier.size(48.dp).testTag("cajuz-header-profile")
-                                            .semantics { contentDescription = profileLabel }
-                                    ) {
-                                        if (profileNavJid != null) {
-                                            ContactAvatar(
-                                                jid = profileNavJid,
-                                                avatarPath = profileNavAvatar,
-                                                isGroup = false,
-                                                size = 40.dp,
-                                                hideAvatar = stealth.hideChatProfilePictures
-                                            )
-                                        } else {
-                                            Icon(Icons.Rounded.Person, null, tint = colors.textPrimary,
-                                                modifier = Modifier.size(26.dp))
+                                CajuzProfileAvatarAction(
+                                    jid = profileNavJid,
+                                    avatarPath = profileNavAvatar,
+                                    hideAvatar = stealth.hideChatProfilePictures,
+                                    offlineMode = stealth.offlineMode,
+                                    canToggleOffline = canToggleOffline,
+                                    onOpenProfile = { onSelectTab(CAJUZ_PROFILE_TAB_ID) },
+                                    onToggleOffline = {
+                                        if (viewModel.accountGeneration.value == pinAccountGeneration &&
+                                            !viewModel.isAppLocked.value && !viewModel.isSwitchingAccount.value) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            viewModel.toggleOfflineMode()
                                         }
                                     }
-                                }
+                                )
                             }
                         }
                     }
@@ -1744,7 +1752,7 @@ fun HomeScreen(
         },
         bottomBar = {
             Box(Modifier.fillMaxWidth()) {
-            if (!archivedScreenOpen && !settingsScreenOpen) WuppGlassNavBar(
+            if (!archivedScreenOpen && !settingsScreenOpen && !showStarredCollection) WuppGlassNavBar(
                 currentTab = if (independentDiscovery && chromeTab == CAJUZ_FEED_TAB_ID) CAJUZ_FEED_TAB_ID else conversationModuleTab(chromeTab),
                 unreadChatsCount = unreadChatsCount,
                 onSelectTab = onSelectTab,
@@ -1859,6 +1867,13 @@ fun HomeScreen(
                 onTelegramHighlightConsumed = onTelegramSettingsHighlightConsumed,
                 onOpenLinkedDevices = { showPairingDialog = true },
                 onOpenScheduled = { showScheduledSheet = true },
+                onOpenArchived = {
+                    if (!syncedLabelsAppLocked && !switchingProfileAccount) {
+                        settingsScreenOpen = false
+                        onSelectTab(0)
+                        viewModel.openArchivedScreen(groupFilter = null)
+                    }
+                },
                 onOpenMessageHistory = {
                     messageHistoryChatFilter = null
                     showMessageHistorySheet = true
@@ -1876,7 +1891,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (!archivedScreenOpen && !settingsScreenOpen) Modifier.wuppBackdropSource(backdropState) else Modifier)
+                    .then(if (!archivedScreenOpen && !settingsScreenOpen && !showStarredCollection) Modifier.wuppBackdropSource(backdropState) else Modifier)
                     .then(
                         if (useSurfaceGradient) Modifier.background(surfaceGradientBrush)
                         else Modifier.background(effectiveAppSurface)
@@ -2113,6 +2128,15 @@ fun HomeScreen(
                                         )
                                         ChatsTabContent(
                                             onOfficialWhatsAppReminder = openOfficialWhatsAppReminder,
+                                            onOpenStarredMessages = if (!isGroupsTab && tabIndex == 0 &&
+                                                conversationTarget == ConversationDestination.All &&
+                                                selectedChip == HomeFilterChip.ALL && selectedListId == null &&
+                                                !syncedLabelsAppLocked && !switchingProfileAccount &&
+                                                !lockedChatsRevealed && !chatSelectionState.hasAnySelection) ({
+                                                    closeHomeStatusSearch()
+                                                    viewModel.updateHomeSearch("")
+                                                    starredCollectionOpen = true
+                                                }) else null,
                                             inboxAgenda = if (agendaEnabled) inboxAgenda else emptyList(),
                                             onInboxAgendaRefresh = { if (agendaEnabled) inboxAgendaRefresh++ },
                                             showLegacyFilterRow = isGroupsTab,
@@ -2426,6 +2450,55 @@ fun HomeScreen(
                 }
             }
 
+            if (showStarredCollection) {
+                key(pinAccountGeneration, followUpAccount) {
+                    Box(Modifier.fillMaxSize().wuppBackdropSource(backdropState)) {
+                        overlayBackdrop()
+                        val sourceChats = remember(allChats, allArchivedThreads, chatProjection.generation) {
+                            if (chatProjection.generation == pinAccountGeneration) (allChats + allArchivedThreads).distinctBy { it.jid }
+                            else emptyList()
+                        }
+                        val aliases by WaRealtimeService.chatLabelAliases.collectAsStateWithLifecycle()
+                        val safeNow: (MessageEntity) -> Boolean = { message ->
+                            viewModel.accountGeneration.value == pinAccountGeneration &&
+                                viewModel.activeAccountId.value == followUpAccount &&
+                                !viewModel.isAppLocked.value && !viewModel.isSwitchingAccount.value &&
+                                !isCajuzSearchProtected(message.chatJid, viewModel.hiddenLockedJids.value,
+                                    WaRealtimeService.persistedLidToPn)
+                        }
+                        CajuzStarredMessagesScreen(
+                            account = followUpAccount, generation = pinAccountGeneration,
+                            chats = sourceChats, hiddenIds = hiddenLockedJids,
+                            lidToPn = aliases, top = contentTopPad, bottom = contentBottomPad,
+                            onOpenSource = { message ->
+                                if (safeNow(message)) {
+                                    starredCollectionOpen = false
+                                    viewModel.queueGlobalMessageJump(message.chatJid, message.id)
+                                    onOpenChat(message.chatJid)
+                                }
+                            },
+                            onUnstar = { message ->
+                                if (safeNow(message)) {
+                                    conversationScope.launch {
+                                        val saved = withContext(Dispatchers.IO) {
+                                            LocalStarredMessages.remove(context, followUpAccount,
+                                                pinAccountGeneration, message.id) { safeNow(message) }
+                                        }
+                                        if (!saved && safeNow(message)) CajuzActionToast.makeText(context,
+                                            appString(R.string.carluz_local_star_change_failed), Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            onOpenFavoriteChats = {
+                                starredCollectionOpen = false
+                                communitiesOpen = false
+                                viewModel.selectFilter(HomeFilterChip.FAVORITES)
+                            }
+                        )
+                    }
+                }
+            }
+
             AnimatedVisibility(
                 visible = archivedScreenOpen,
                 enter = if (isReducedMotion) fadeIn() else slideInHorizontally { it } + fadeIn(),
@@ -2521,6 +2594,7 @@ fun HomeScreen(
             canUnlock=hiddenLockedCount>0,isUnlocked=unlocked,onUnlock={
                 closeGlobalSearch();onSelectTab(0);requestRevealLockedChats()
             },onDismiss=closeGlobalSearch,onNewChat=if(bridgeStatus.isLoggedIn)({closeGlobalSearch();showQuickContactPicker=true})else null,
+            protectedIdentities=globalProtectedIdentities,
             onOpen={target->
                 val currentGeneration=viewModel.accountGeneration.value==pinAccountGeneration
                 if(!currentGeneration||syncedLabelsAppLocked||switchingProfileAccount){closeGlobalSearch()}
@@ -3963,6 +4037,7 @@ private fun ChatsTabContent(
     inboxAgenda: List<com.wa.beastclient.domain.agenda.CajuzCalendarEvent> = emptyList(),
     onInboxAgendaRefresh: () -> Unit = {},
     onOfficialWhatsAppReminder: (() -> Unit)? = null,
+    onOpenStarredMessages: (() -> Unit)? = null,
     onInboxShowAll: () -> Unit = {},
     allChats: List<ChatEntity>,
     selectedChip: HomeFilterChip,
@@ -4303,7 +4378,11 @@ private fun ChatsTabContent(
             }
         }
 
-        if (chats.isEmpty() && searchQuery.isBlank() && inboxAgenda.isEmpty()) {
+        if (onOpenStarredMessages != null) item(key = "cajuz-local-starred-collection") {
+            CajuzStarredMessagesRow(onOpenStarredMessages, bodyMotion)
+        }
+
+        if (chats.isEmpty() && searchQuery.isBlank() && inboxAgenda.isEmpty() && onOpenStarredMessages == null) {
             if (inboxEmptyState != null) {
                 item(key = "inbox_empty_state") {
                     CajuzInboxEmptyContent(
@@ -7169,6 +7248,7 @@ private fun ToolsVaultTab(
     onTelegramHighlightConsumed: () -> Unit = {},
     onOpenLinkedDevices: () -> Unit = {},
     onOpenScheduled: () -> Unit = {},
+    onOpenArchived: () -> Unit = {},
     onOpenMessageHistory: () -> Unit = {},
     onOpenStickerStudio: () -> Unit = {},
     onOpenNavBarEditor: () -> Unit = {},
@@ -7409,8 +7489,11 @@ private fun ToolsVaultTab(
                 matchesSearch("calling", "lock screen", "full screen", "voip", "voice", "video", "always ready", "smart warm", "official", "ring", "silence", "unknown", "unsaved", "callers", "anti-call", "record", "pip", "swap", "flip", "preview", "layout")
                 )
             val quickTools = if (category == SettingsCategory.ALL || isSearching) {
-                cajuzProfileQuickTools(savedHistoryCount, customStickerCount, onOpenMessageHistory, onOpenScheduled, onOpenStickerStudio)
-                    .filter { matchesSearch(it.label, *it.keywords.toTypedArray()) }
+                (cajuzProfileQuickTools(savedHistoryCount, customStickerCount, onOpenMessageHistory, onOpenScheduled, onOpenStickerStudio) +
+                    if (!labelsAppLocked && !isSwitchingAccount) listOf(
+                        CajuzProfileQuickTool(Icons.Rounded.Archive, appString(R.string.home_archived_chats),
+                            listOf("archive", "arquivadas"), onOpenArchived)
+                    ) else emptyList()).filter { matchesSearch(it.label, *it.keywords.toTypedArray()) }
             } else emptyList()
             val showMediaSection = showCategory(SettingsCategory.MEDIA) && (
                 matchesSearch(stringResource(R.string.settings_manage_storage_title), stringResource(R.string.settings_in_app_camera_title),
@@ -7624,6 +7707,15 @@ private fun ToolsVaultTab(
                                     viewModel.updateGlobalStealth { c -> c.copy(ghostProfilesEnabled = it) }
                                 }
                             )
+                            if (stealth.ghostProfilesEnabled && bridgeStatus.isLoggedIn && !labelsAppLocked && !isSwitchingAccount) {
+                                ExpressiveSegmentedActionRow(
+                                    icon = WuppGlyphs.GhostSwap,
+                                    title = stringResource(if (stealth.ghostProfileVisibleActive)
+                                        R.string.ghost_profile_visible else R.string.ghost_profile_ghost),
+                                    position = ExpressiveSegmentPosition.MIDDLE,
+                                    onClick = { viewModel.switchGhostProfile() }
+                                )
+                            }
                             ExpressiveSegmentedSwitchRow(
                                 icon = WuppGlyphs.ConfirmSend,
                                 title = appString(R.string.home_outbound_activity_confirmation),

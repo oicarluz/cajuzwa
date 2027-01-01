@@ -1,6 +1,9 @@
 package com.wa.beastclient.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -9,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.DateRange
@@ -21,6 +25,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -29,7 +39,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
-import com.wa.beastclient.ui.components.CajuzExpandedSheet
+import com.wa.beastclient.ui.components.CajuzImmersiveForm
+import com.wa.beastclient.ui.components.LocalCajuzScrollTop
+import com.wa.beastclient.ui.components.LocalCajuzFormBottom
 import com.wa.beastclient.ui.theme.LocalWaColors
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.domain.google.NotesPendingSync
@@ -103,10 +115,10 @@ private fun globalIcon(module:GlobalSearchModule)=when(module){
 internal fun CajuzGlobalSearchPanel(
     profile:String, generation:Long, query:String, onQuery:(String)->Unit,
     chatResults:List<GlobalSearchHit>, canUnlock:Boolean, isUnlocked:Boolean,
-    onUnlock:()->Unit,onDismiss:()->Unit,onOpen:(GlobalSearchTarget)->Unit,onNewChat:(()->Unit)?=null
+    onUnlock:()->Unit,onDismiss:()->Unit,onOpen:(GlobalSearchTarget)->Unit,onNewChat:(()->Unit)?=null,
+    protectedIdentities:Set<String> = emptySet(), recents:CajuzRecentSearches = globalSearchRecents
 ) {
     val context=LocalContext.current
-    val keyboard=LocalSoftwareKeyboardController.current
     val focus=remember { FocusRequester() }
     var selected by remember { mutableStateOf<GlobalSearchModule?>(null) }
     val syncChanges by NotesPendingSync.changes.collectAsStateWithLifecycle()
@@ -134,28 +146,82 @@ internal fun CajuzGlobalSearchPanel(
     }
     val results=ranked?.takeIf{it.first==query&&it.second==selected}?.third.orEmpty()
     val loading=query.trim().length>=2 && (ranked==null || local==null || ((selected==null||selected==GlobalSearchModule.AGENDA)&&agenda==null))
-    LaunchedEffect(Unit){
-        delay(220)
-        if(runCatching{focus.requestFocus()}.isSuccess)keyboard?.show()
+    LaunchedEffect(profile,generation){ recents.activate(profile,generation) }
+    LaunchedEffect(profile,generation,protectedIdentities) {
+        recents.pruneProtected(profile,generation,protectedIdentities)
     }
-    CajuzExpandedSheet(onDismissRequest={keyboard?.hide();onDismiss()}) {
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
-            TextField(value=query,onValueChange={onQuery(it.take(180))},singleLine=true,
-                placeholder={Text(stringResource(R.string.carluz_search_hint))},
-                leadingIcon={Icon(Icons.Rounded.Search,null)},
-                trailingIcon={if(query.isNotBlank())IconButton(onClick={onQuery("")}){Icon(Icons.Rounded.Close,stringResource(R.string.ui_home_clear_search))}},
-                shape=CircleShape, modifier=Modifier.weight(1f).focusRequester(focus).testTag("global-search-input"),
-                colors=TextFieldDefaults.colors(focusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent))
-            IconButton(onClick={keyboard?.hide();onDismiss()}){Icon(Icons.Rounded.Close,stringResource(R.string.common_close))}
+    val recent = recents.visible(profile,generation,isUnlocked,protectedIdentities,local?.owner)
+    val colors = MaterialTheme.colorScheme
+    fun rememberSearch(target: GlobalSearchTarget) {
+        recents.use(profile,generation,query,selected,target,isUnlocked,protectedIdentities)
+    }
+    Dialog(onDismissRequest=onDismiss,
+        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,
+            securePolicy=if(isUnlocked) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)) {
+        val keyboard=LocalSoftwareKeyboardController.current
+        LaunchedEffect(Unit){
+            delay(220)
+            if(runCatching{focus.requestFocus()}.isSuccess)keyboard?.show()
         }
-        LazyRow(contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            item("all"){FilterChip(selected==null,{selected=null},{Text(stringResource(R.string.home_filter_all))})}
-            items(GlobalSearchModule.entries,key={it.name}){module->
-                FilterChip(selected==module,{selected=module},{Text(stringResource(module.label))})
+        Surface(Modifier.fillMaxSize().testTag("global-search-screen"),color=colors.surface,contentColor=colors.onSurface) {
+        CajuzImmersiveForm(colors.surface,header={
+            Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp)) {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Text(stringResource(R.string.carluz_search_page_title), Modifier.weight(1f),
+                        style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
+                    IconButton(onClick={keyboard?.hide();onDismiss()},modifier=Modifier.testTag("global-search-close")){
+                        Icon(Icons.Rounded.Close,stringResource(R.string.common_close))
+                    }
+                }
+                TextField(value=query,onValueChange={onQuery(it.take(180))},singleLine=true,
+                    placeholder={Text(stringResource(R.string.carluz_search_hint))},
+                    leadingIcon={Icon(Icons.Rounded.Search,null)},
+                    trailingIcon={if(query.isNotBlank())IconButton(onClick={onQuery("")}){
+                        Icon(Icons.Rounded.Close,stringResource(R.string.ui_home_clear_search))}},
+                    keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
+                    keyboardActions=KeyboardActions(onSearch={
+                        // Only explicit, resolved public queries may enter history.
+                        // Never persist an unmatched term that might name a locked conversation.
+                        if(!loading && results.size==1) rememberSearch(results.first().target)
+                        keyboard?.hide()
+                    }),
+                    shape=CircleShape, modifier=Modifier.fillMaxWidth().focusRequester(focus).testTag("global-search-input"),
+                    colors=TextFieldDefaults.colors(focusedIndicatorColor=Color.Transparent,
+                        unfocusedIndicatorColor=Color.Transparent, focusedContainerColor=colors.surfaceContainerHigh,
+                        unfocusedContainerColor=colors.surfaceContainerHigh))
+                LazyRow(contentPadding=PaddingValues(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    item("all"){FilterChip(selected==null,{selected=null},{Text(stringResource(R.string.home_filter_all))})}
+                    items(GlobalSearchModule.entries,key={it.name}){module->
+                        FilterChip(selected==module,{selected=module},{Text(stringResource(module.label))})
+                    }
+                }
             }
-        }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("global-search-results"),contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)) {
+        },body={
+        LazyColumn(Modifier.fillMaxSize().testTag("global-search-results"),
+            contentPadding=PaddingValues(start=8.dp,end=8.dp,top=LocalCajuzScrollTop.current+8.dp,
+                bottom=LocalCajuzFormBottom.current+8.dp)) {
+            if(query.isBlank() && recent.isNotEmpty()){
+                item("recent-heading"){SearchGroupHeading(stringResource(R.string.carluz_search_recent))}
+                items(recent,key={it.query}){entry->
+                    Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).heightIn(min=48.dp).clickable{
+                            selected=entry.module
+                            onQuery(entry.query)
+                        },verticalAlignment=Alignment.CenterVertically){
+                            Icon(Icons.Rounded.History,null,tint=colors.onSurfaceVariant,modifier=Modifier.size(20.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text(entry.query,modifier=Modifier.weight(1f),
+                                maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
+                        IconButton(onClick={recents.remove(profile,generation,entry)},
+                            modifier=Modifier.testTag("global-search-recent-remove")){
+                            Icon(Icons.Rounded.Close,stringResource(R.string.carluz_search_recent_remove,entry.query),
+                                modifier=Modifier.size(18.dp),tint=colors.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
             if(onNewChat!=null&&(selected==null||selected==GlobalSearchModule.CONTACTS||selected==GlobalSearchModule.CONVERSATIONS))item("new-chat"){
                 TextButton(onClick={keyboard?.hide();onNewChat()}){Text(stringResource(R.string.home_new_chat))}
             }
@@ -168,12 +234,12 @@ internal fun CajuzGlobalSearchPanel(
             if(isUnlocked&&(selected==null||selected==GlobalSearchModule.CONVERSATIONS))item("locked-policy"){
                 Text(stringResource(R.string.carluz_search_locked_names),Modifier.padding(horizontal=12.dp,vertical=6.dp),style=MaterialTheme.typography.bodySmall)
             }
-            if(query.isBlank())item("hint"){Text(stringResource(R.string.carluz_search_start),Modifier.padding(14.dp),color=LocalWaColors.current.textSecondary)}
+            if(query.isBlank() && recent.isEmpty())item("hint"){Text(stringResource(R.string.carluz_search_start),Modifier.padding(14.dp),color=LocalWaColors.current.textSecondary)}
             if(loading)item("progress"){LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal=14.dp))}
             results.groupBy{it.target.module}.forEach{(module,rows)->
                 item("header:"+module.name){SearchGroupHeading(stringResource(module.label))}
                 items(rows,key={it.target.module.name+":"+it.target.kind+":"+it.target.id+":"+it.target.secondary}){hit->
-                    Surface(onClick={keyboard?.hide();onOpen(hit.target)},modifier=Modifier.fillMaxWidth(),color=androidx.compose.ui.graphics.Color.Transparent) {
+                    Surface(onClick={rememberSearch(hit.target);keyboard?.hide();onOpen(hit.target)},modifier=Modifier.fillMaxWidth(),color=androidx.compose.ui.graphics.Color.Transparent) {
                         ListItem(headlineContent={Text(hit.title.ifBlank{stringResource(R.string.carluz_search_untitled)},maxLines=1,overflow=TextOverflow.Ellipsis)},
                             supportingContent=if(hit.subtitle.isNotBlank())({Text(hit.subtitle,maxLines=2,overflow=TextOverflow.Ellipsis)})else null,
                             leadingContent={Icon(if(hit.target.requiresUnlock)Icons.Rounded.Lock else globalIcon(module),null)},
@@ -189,6 +255,8 @@ internal fun CajuzGlobalSearchPanel(
                 Text(stringResource(when{agenda?.disconnected==true->R.string.carluz_search_calendar_connect;agenda?.cached==true->R.string.carluz_agenda_cached;agenda?.failed==true->R.string.carluz_search_calendar_failed;else->R.string.carluz_search_calendar_scope}),
                     Modifier.padding(14.dp),style=MaterialTheme.typography.bodySmall,color=LocalWaColors.current.textSecondary)
             }
+        }
+        })
         }
     }
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_local_star_scope">Bu uygulamada işaretlendi</string>
+    <string name="carluz_local_star_add">Mesajı bu uygulamada yıldızla</string>
+    <string name="carluz_local_star_remove">Favorilerden kaldır</string>
+    <string name="carluz_local_star_empty">Bir mesaja basılı tutup favorilere ekleyin.</string>
+    <string name="carluz_local_star_media">Medya · orijinal mesajı aç</string>
+    <string name="carluz_local_star_change_failed">Favoriler güncellenemedi.</string>
+    <string name="carluz_favorite_chats_title">Favori sohbetler</string>
+    <string name="carluz_sync_mode_active">Senkronizasyon etkin</string>
+    <string name="carluz_toggle_offline_mode">Çevrimdışı modu değiştir</string>
+</resources>

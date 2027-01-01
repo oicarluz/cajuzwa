@@ -38,4 +38,16 @@
     <string name="carluz_passport_review_remaining">%1$d lançamentos precisam de revisão</string>
     <string name="carluz_passport_savings">Poupança</string>
     <string name="carluz_passport_checking">Conta corrente</string>
+    <string name="carluz_passport_waiting">Aguardando importação</string>
+    <string name="carluz_passport_offline">Sem internet; importa ao reconectar.</string>
+    <string name="carluz_passport_authorize">Autorize o Google Drive para importar em Finanças.</string>
+    <string name="carluz_passport_reading">Lendo arquivo bancário privado…</string>
+    <string name="carluz_passport_fetching">Conferindo histórico de Finanças…</string>
+    <string name="carluz_passport_drive_error">Não foi possível obter o histórico de Finanças do Drive. Tente novamente.</string>
+    <string name="carluz_passport_conflict">Resolva conflitos do histórico de Finanças antes de importar.</string>
+    <string name="carluz_passport_importing">Conciliando e salvando contas e lançamentos…</string>
+    <string name="carluz_passport_plan_error">Não foi possível conciliar esse arquivo com segurança. Nenhum vínculo incerto foi presumido.</string>
+    <string name="carluz_passport_write_error">Não foi possível salvar todos os lançamentos conciliados. Tente novamente para retomar.</string>
+    <string name="carluz_passport_ready">Integrado a Finanças</string>
+    <string name="carluz_passport_import_status">%1$d vinculados · %2$d novos · %3$d conciliados · %4$d revisar</string>
 </resources>

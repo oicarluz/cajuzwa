@@ -276,6 +276,8 @@ internal fun resolveEventChannelRoute(eventType: String): RealtimeEventRoute = w
     "CALL_NETWORK" -> RealtimeEventRoute.CALL
     "HISTORY_SYNC_BATCH",
     "CONTACTS_SYNC_BATCH",
+    "GROUPS_SYNC_BATCH",
+    "NEWSLETTERS_SYNC_BATCH",
     "LID_PN_MAPPINGS",
     "MEMBER_LABELS_SYNC" -> RealtimeEventRoute.SYNC
     "MEDIA_DOWNLOADED",
@@ -1096,7 +1098,7 @@ class WaRealtimeService : Service() {
                     }
                 } else if (!StealthMatrixManager.config.value.offlineMode) {
                     terminalSyncHalted = false
-                    runCatching { Whatsbridge.connectClient() }
+                    reconnectLinkedSession()
                 }
             }
             ACTION_DISCONNECT -> serviceScope.launch(Dispatchers.IO) {
@@ -1258,7 +1260,34 @@ class WaRealtimeService : Service() {
             lastWatchdogReconnectMs = now
             watchdogConsecutiveFailures = (watchdogConsecutiveFailures + 1).coerceAtMost(5)
             Log.i(TAG, "Self-healing socket reconnect (attempt=$watchdogConsecutiveFailures)")
-            runCatching { Whatsbridge.connectClient() }
+            reconnectLinkedSession()
+        }
+    }
+
+    /**
+     * A native runner may have exited while retaining a valid linked identity. connectClient()
+     * explicitly refuses to restart a dead runner; previously the watchdog ignored that error
+     * forever. Recreate only the existing session, never erase credentials or bypass server
+     * terminal/cooldown decisions, and serialize against account and pairing changes.
+     */
+    private suspend fun reconnectLinkedSession() {
+        bridgeLifecycleMutex.withLock {
+            if (shouldSkipBackgroundReconnect() || pendingViewOnceMigration != null ||
+                !runCatching { Whatsbridge.isLoggedIn() }.getOrDefault(false) ||
+                runCatching { Whatsbridge.isConnected() }.getOrDefault(false) ||
+                !hasValidatedInternet()
+            ) return@withLock
+            runCatching { Whatsbridge.connectClient() }.onFailure { err ->
+                if (err is kotlinx.coroutines.CancellationException) throw err
+                if (isDeadRunnerReconnectError(err.message) && !shouldSkipBackgroundReconnect() &&
+                    pendingViewOnceMigration == null
+                ) {
+                    Log.w(TAG, "Recovering stopped linked WhatsApp runner without unlinking")
+                    reinitBridgeLocked(wipeSessionFiles = false)
+                } else {
+                    Log.w(TAG, "Linked socket reconnect failed: " + err.javaClass.simpleName)
+                }
+            }
         }
     }
 
@@ -1549,10 +1578,36 @@ class WaRealtimeService : Service() {
     }
 
     private suspend fun dispatchEventSafely(eventType: String, payloadJson: String) {
-        runCatching {
-            dispatchEvent(eventType, JSONObject(payloadJson))
-        }.onFailure { err ->
-            Log.e(TAG, "Error dispatching $eventType: ${err.message}", err)
+        val account = AccountManager.activeAccountId.value
+        val generation = AccountManager.accountGeneration.value
+        val targetDao = dao
+        val payload = try {
+            JSONObject(payloadJson)
+        } catch (err: org.json.JSONException) {
+            Log.e(TAG, "Invalid bridge event: $eventType")
+            return
+        }
+        for (attempt in 0..2) {
+            if (AccountManager.activeAccountId.value != account ||
+                AccountManager.accountGeneration.value != generation || dao !== targetDao
+            ) return
+            try {
+                dispatchEvent(eventType, payload)
+                return
+            } catch (err: Exception) {
+                if (err is kotlinx.coroutines.CancellationException) throw err
+                // Room inserts are idempotent by message ID. Retry only a transient DB lock;
+                // don't replay old events after account/generation changes.
+                if (eventType == "MESSAGE_UPSERT" &&
+                    err is android.database.sqlite.SQLiteDatabaseLockedException && attempt < 2
+                ) {
+                    delay(if (attempt == 0) 150L else 500L)
+                    continue
+                }
+                Log.e(TAG, "Error dispatching $eventType: ${err.javaClass.simpleName}")
+                com.wa.beastclient.core.logging.AppLogManager.log("ERROR", "Realtime", "Event processing failed: $eventType / ${err.javaClass.simpleName}")
+                return
+            }
         }
     }
 
@@ -2040,7 +2095,7 @@ class WaRealtimeService : Service() {
                         rememberPushname(entity.senderJid, entity.senderName.trim())
                         if (altS.isNotBlank()) rememberPushname(altS, entity.senderName.trim())
                     }
-                    if (!entity.isFromMe && (unreadByChat[entity.chatJid] ?: 0) == 0 && entity.deliveryStatus != "PLAYED") {
+                    if (!entity.isFromMe && unreadByChat[entity.chatJid] == 0 && entity.deliveryStatus != "PLAYED") {
                         entity = entity.copy(deliveryStatus = "READ")
                     }
                     if (entity.msgType == "CALL" && !entity.body.endsWith("|Incoming call")) {
@@ -2576,6 +2631,21 @@ class WaRealtimeService : Service() {
             }
             inserted
         } ?: return
+        if (AccountManager.activeAccountId.value != messageAccount ||
+            AccountManager.accountGeneration.value != messageGeneration || dao !== messageDao
+        ) return
+        val targetChat = dao.getChat(msg.chatJid)
+        val suppressHiddenAlerts = AppLockManager.shouldSuppressAlertsForChat(targetChat?.isLocked == true)
+        if (shouldConsiderIncomingNotification(insertedNew, isSync, msg.isFromMe, isActiveChat, msg.chatJid) &&
+            !suppressHiddenAlerts
+        ) {
+            // Do not let a notification failure prevent the rest of message processing.
+            runCatching { postIncomingMessageNotification(msg, isGrp) }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    Log.w(TAG, "Incoming message alert failed: ${it.javaClass.simpleName}")
+                }
+        }
         pendingDownloadedMedia.remove(msg.id)?.let { raceDl ->
             dao.updateMessageMedia(
                 msg.id,
@@ -2654,18 +2724,6 @@ class WaRealtimeService : Service() {
                 runCatching { Whatsbridge.markReadManual(msg.chatJid, senderParam, msg.id) }
                     .onFailure { Log.w(TAG, "Auto markRead failed for ${msg.id}: ${it.message}") }
             }
-        }
-        val targetChat = dao.getChat(msg.chatJid)
-        val suppressHiddenAlerts = AppLockManager.shouldSuppressAlertsForChat(targetChat?.isLocked == true)
-        if (shouldConsiderIncomingNotification(insertedNew, isSync, msg.isFromMe, isActiveChat, msg.chatJid) &&
-            !suppressHiddenAlerts
-        ) {
-            // Do not let a notification failure prevent the rest of message processing.
-            runCatching { postIncomingMessageNotification(msg, isGrp) }
-                .onFailure {
-                    if (it is kotlinx.coroutines.CancellationException) throw it
-                    Log.w(TAG, "Incoming message alert failed: ${it.javaClass.simpleName}")
-                }
         }
         val isMedia = msg.msgType in setOf("IMAGE", "VIDEO", "AUDIO", "PTT", "DOCUMENT", "STICKER") ||
             msg.mimeType.startsWith("image/", ignoreCase = true) ||
@@ -3194,6 +3252,9 @@ class WaRealtimeService : Service() {
     }
 
     private suspend fun handleUndecryptableStub(json: JSONObject) {
+        val account = AccountManager.activeAccountId.value
+        val generation = AccountManager.accountGeneration.value
+        val targetDao = dao
         val id = json.optString("id")
         val rawChatJid = json.optString("chatJid")
         if (id.isBlank() || rawChatJid.isBlank() || rawChatJid == "status@broadcast" || rawChatJid.endsWith("@broadcast")) return
@@ -3231,12 +3292,35 @@ class WaRealtimeService : Service() {
             msgType = "UNDECRYPTABLE",
             deliveryStatus = "DELIVERED"
         )
-        dao.upsertIncomingMessageAndRefreshChat(
-            message = msg,
-            chatNameHint = if (!canonicalChat.endsWith("@g.us") && !isFromMe) resolvedSenderName else "",
-            isGroup = canonicalChat.endsWith("@g.us"),
-            incrementUnread = false
-        )
+        // A pending decryption is still a real incoming event. Previously the placeholder
+        // was stored as read: it never appeared in Entrada, and the later decrypted upsert
+        // reused its ID so it never incremented unread or notified either.
+        val isActiveChat = isChatActivelyVisible(canonicalChat)
+        val isGroup = canonicalChat.endsWith("@g.us")
+        val inserted = ChatLockSync.mutex.withLock {
+            if (AccountManager.activeAccountId.value != account ||
+                AccountManager.accountGeneration.value != generation || dao !== targetDao
+            ) return@withLock null
+            val targets = lockTargets(canonicalChat, rawChatJid, json.optString("altChatJid"))
+            val record = ChatLockSync.latest(applicationContext, account, targets)
+            if (record != null) ChatLockSync.remember(applicationContext, account, targets, record)
+            targetDao.upsertIncomingMessageAndRefreshChat(
+                message = msg,
+                chatNameHint = if (!isGroup && !isFromMe) resolvedSenderName else "",
+                isGroup = isGroup,
+                incrementUnread = !isActiveChat,
+                lockOverride = record?.locked
+            )
+        } ?: return
+        if (AccountManager.activeAccountId.value != account ||
+            AccountManager.accountGeneration.value != generation || dao !== targetDao
+        ) return
+        if (shouldConsiderIncomingNotification(inserted, false, isFromMe, isActiveChat, canonicalChat)) {
+            runCatching { postIncomingMessageNotification(msg, isGroup) }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                Log.w(TAG, "Pending message alert failed: " + it.javaClass.simpleName)
+            }
+        }
     }
 
     private suspend fun handleUndecryptableResolved(json: JSONObject) {
@@ -5414,6 +5498,9 @@ class WaRealtimeService : Service() {
 
         @Volatile
         private var rateLimitedUntilElapsedMs: Long = 0L
+
+        internal fun isDeadRunnerReconnectError(message: String?): Boolean =
+            message?.contains("bot runner exited — reinitialize required") == true
 
         internal fun shouldSkipBackgroundReconnect(): Boolean =
             StealthMatrixManager.config.value.offlineMode ||

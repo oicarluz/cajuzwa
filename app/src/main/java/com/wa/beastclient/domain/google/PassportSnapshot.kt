@@ -126,6 +126,16 @@ internal class PassportDocument(context:Context,profile:String,owner:String) {
     private val key=UUID.nameUUIDFromBytes("$profile\u0000$owner".encodeToByteArray()).toString()
     private val prefs=app.getSharedPreferences("carluz_passport_documents",Context.MODE_PRIVATE)
     fun selected():Uri?=prefs.getString(key,null)?.let(Uri::parse)
+    /** A document selected in any Finance pane wakes the regular Finance import. */
+    fun observeSelection(changed:(Uri?)->Unit):()->Unit {
+        val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, name ->
+            if(name==key)changed(selected())
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        changed(selected())
+        return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     fun select(uri:Uri){
         require(uri.scheme=="content")
         val old=selected()

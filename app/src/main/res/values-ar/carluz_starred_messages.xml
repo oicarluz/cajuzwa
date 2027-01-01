@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_local_star_scope">مميزة في هذا التطبيق</string>
+    <string name="carluz_local_star_add">تمييز الرسالة في هذا التطبيق</string>
+    <string name="carluz_local_star_remove">إزالة من المفضلة</string>
+    <string name="carluz_local_star_empty">اضغط مطولاً على رسالة وأضفها إلى المفضلة.</string>
+    <string name="carluz_local_star_media">وسائط · فتح الرسالة الأصلية</string>
+    <string name="carluz_local_star_change_failed">تعذر تحديث المفضلة.</string>
+    <string name="carluz_favorite_chats_title">المحادثات المفضلة</string>
+    <string name="carluz_sync_mode_active">المزامنة نشطة</string>
+    <string name="carluz_toggle_offline_mode">تبديل وضع عدم الاتصال</string>
+</resources>

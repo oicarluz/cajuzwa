@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_local_star_scope">Marked in this app</string>
+    <string name="carluz_local_star_add">Star message locally</string>
+    <string name="carluz_local_star_remove">Remove local star</string>
+    <string name="carluz_local_star_empty">Hold a message and mark it as a favorite.</string>
+    <string name="carluz_local_star_media">Media · open original message</string>
+    <string name="carluz_local_star_change_failed">Could not update favorites.</string>
+    <string name="carluz_favorite_chats_title">Favorite conversations</string>
+    <string name="carluz_sync_mode_active">Synchronization active</string>
+    <string name="carluz_toggle_offline_mode">Toggle offline mode</string>
+</resources>

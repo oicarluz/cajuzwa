@@ -141,7 +141,7 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
         } finally { settings.write(context, original) }
     }
 
-    @Test fun callHistoryHeaderActionBesideOverflow() {
+    @Test fun callHistoryHeaderActionBesideProfile() {
         RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
         composeRule.setContent {
             WuppTheme(themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
@@ -151,8 +151,10 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
                     CajuzHomeHeaderRow {
                         if (page == 5) CajuzHomeCallHistoryBackAction { page = 0 }
                         Text(if (page == 0) "Conversas" else "Histórico de chamadas", modifier = Modifier.weight(1f))
-                        CajuzHomeSecondaryHeaderAction(titleTab = page, onCallHistory = { page = 5 })
-                        if (page == 0) CajuzConversationOverflow(listOf(CajuzConversationAction("Arquivadas")))
+                        CajuzHeaderActionPill(null, false) {
+                            CajuzHomeSecondaryHeaderAction(titleTab = page, onCallHistory = { page = 5 })
+                            CajuzProfileAvatarAction(null, null, true, false, true, {}, {})
+                        }
                     }
                     Box(Modifier.weight(1f))
                     com.wa.beastclient.ui.components.WuppGlassNavBar(
@@ -166,8 +168,10 @@ class CajuzFeedScreenshotTest(private val dark: Boolean) {
             }
         }
         val calls = composeRule.onNodeWithTag("cajuz-open-call-history").getBoundsInRoot()
-        val overflow = composeRule.onNodeWithTag("cajuz-conversation-overflow").getBoundsInRoot()
-        assertTrue(calls.right <= overflow.left)
+        val profile = composeRule.onNodeWithTag("cajuz-header-profile").getBoundsInRoot()
+        assertTrue(calls.right <= profile.left)
+        composeRule.onNodeWithTag("cajuz-header-action-pill").assertExists()
+        composeRule.onNodeWithTag("cajuz-conversation-overflow").assertDoesNotExist()
         composeRule.onNodeWithTag("cajuz-open-call-history").performClick()
         composeRule.onNodeWithText("Histórico de chamadas").assertExists()
         composeRule.onNodeWithTag("cajuz-open-call-history").assertDoesNotExist()

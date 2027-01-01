@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -12,6 +12,7 @@ use whatsapp_rust::client::Client;
 use whatsapp_rust_sqlite_storage::SharedSqlite;
 
 use crate::voip::VoipRegistry;
+use crate::event_queue_policy::should_shed_event;
 
 static BRIDGE: OnceLock<Arc<BridgeRuntime>> = OnceLock::new();
 
@@ -27,7 +28,8 @@ pub struct BridgeRuntime {
     jvm: JavaVM,
     callback: RwLock<Option<GlobalRef>>,
     http_bridge_class: RwLock<Option<GlobalRef>>,
-    event_tx: mpsc::Sender<(Cow<'static, str>, String)>,
+    event_tx: mpsc::UnboundedSender<(Cow<'static, str>, String)>,
+    event_backlog: AtomicUsize,
 
     pub files_dir: RwLock<String>,
     pub client: RwLock<Option<Arc<Client>>>,
@@ -89,7 +91,7 @@ impl BridgeRuntime {
             .build()
             .map_err(|e| format!("failed to build tokio runtime: {e}"))?;
 
-        let (event_tx, event_rx) = mpsc::channel::<(Cow<'static, str>, String)>(2048);
+        let (event_tx, event_rx) = mpsc::unbounded_channel::<(Cow<'static, str>, String)>();
 
         let runtime = Arc::new(Self {
             rt,
@@ -97,6 +99,7 @@ impl BridgeRuntime {
             callback: RwLock::new(Some(callback)),
             http_bridge_class: RwLock::new(None),
             event_tx,
+            event_backlog: AtomicUsize::new(0),
             files_dir: RwLock::new(String::new()),
             client: RwLock::new(None),
             shared_db: RwLock::new(None),
@@ -378,21 +381,34 @@ impl BridgeRuntime {
             .unwrap_or(0)
     }
 
-    /// Enqueues a JSON event onto the JVM callback thread without blocking async tasks.
+    /// Persistent message/history/receipt events must never disappear because the JNI pump
+    /// briefly falls behind. Keep one ordered queue (no overtaking receipts or locks), shedding
+    /// only best-effort presence and diagnostic chatter under saturation.
+    fn enqueue_event(&self, event_type: &'static str, json_str: String) {
+        let previous = self.event_backlog.fetch_add(1, Ordering::AcqRel);
+        if should_shed_event(event_type, previous) {
+            self.event_backlog.fetch_sub(1, Ordering::AcqRel);
+            return;
+        }
+        if self.event_tx.send((Cow::Borrowed(event_type), json_str)).is_err() {
+            self.event_backlog.fetch_sub(1, Ordering::AcqRel);
+            // No payload or JID in diagnostics.
+            if event_type != "BRIDGE_LOG" {
+                log::error!("JNI event pump closed: {event_type}");
+            }
+        }
+    }
+
     pub fn emit_json(&self, event_type: &'static str, payload: serde_json::Value) {
         if let Ok(json_str) = serde_json::to_string(&payload) {
-            if let Err(err) = self.event_tx.try_send((Cow::Borrowed(event_type), json_str)) {
-                log::warn!("Dropping event {event_type} (queue full/closed): {err}");
-            }
+            self.enqueue_event(event_type, json_str);
         }
     }
 
     /// Sends a pre-serialized JSON string to the Kotlin service callback.
     #[allow(dead_code)]
     pub fn emit_raw_json(&self, event_type: &'static str, json_str: String) {
-        if let Err(err) = self.event_tx.try_send((Cow::Borrowed(event_type), json_str)) {
-            log::warn!("Dropping event {event_type} (queue full/closed): {err}");
-        }
+        self.enqueue_event(event_type, json_str);
     }
 
     /// Emits a bridge diagnostic log line both to logcat and the JVM UI console.
@@ -560,7 +576,7 @@ pub fn now_millis() -> i64 {
         .unwrap_or(0)
 }
 
-fn pump_events(runtime: Arc<BridgeRuntime>, mut rx: mpsc::Receiver<(Cow<'static, str>, String)>) {
+fn pump_events(runtime: Arc<BridgeRuntime>, mut rx: mpsc::UnboundedReceiver<(Cow<'static, str>, String)>) {
     let mut env = match runtime.jvm.attach_current_thread_permanently() {
         Ok(env) => env,
         Err(e) => {
@@ -570,6 +586,7 @@ fn pump_events(runtime: Arc<BridgeRuntime>, mut rx: mpsc::Receiver<(Cow<'static,
     };
 
     while let Some((event_type, json_payload)) = rx.blocking_recv() {
+        runtime.event_backlog.fetch_sub(1, Ordering::AcqRel);
         let cb_opt = runtime
             .callback
             .read()
@@ -602,6 +619,17 @@ fn pump_events(runtime: Arc<BridgeRuntime>, mut rx: mpsc::Receiver<(Cow<'static,
 #[cfg(test)]
 mod tests {
     use super::is_express_media_download;
+
+    #[test]
+    fn critical_event_burst_is_retained_in_fifo_order() {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        for id in 0..4096 {
+            tx.send(id).unwrap();
+        }
+        for id in 0..4096 {
+            assert_eq!(rx.try_recv().unwrap(), id);
+        }
+    }
 
     #[test]
     fn live_voice_notes_and_user_requests_use_express_lane() {

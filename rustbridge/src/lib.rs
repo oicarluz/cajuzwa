@@ -2,6 +2,7 @@ mod android_http;
 mod client;
 mod contacts_groups;
 mod events;
+mod event_queue_policy;
 mod interactive;
 mod jid_helpers;
 mod labels;

@@ -17,4 +17,7 @@
     <string name="carluz_search_calendar_failed">Agenda indisponível ou busca parcial. Confira a conexão.</string>
     <string name="carluz_search_not_available">Este item não está mais disponível. Atualize e tente novamente.</string>
     <string name="carluz_search_legacy_entry">Detalhes do lançamento</string>
+    <string name="carluz_search_page_title">Pesquisar</string>
+    <string name="carluz_search_recent">Buscas recentes</string>
+    <string name="carluz_search_recent_remove">Remover %1$s das buscas recentes</string>
 </resources>

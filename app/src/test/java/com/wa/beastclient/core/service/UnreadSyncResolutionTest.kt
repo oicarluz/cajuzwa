@@ -5,6 +5,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class UnreadSyncResolutionTest {
+    @Test
+    fun historyWithoutTimestampCannotClearExistingUnread() {
+        assertEquals(2, WaDao.resolveHistorySyncUnreadCount(false, 0, 0L, 2, false, 10L))
+    }
+
 
     @Test
     fun omittedUnreadCountPreservesExistingUnread() {

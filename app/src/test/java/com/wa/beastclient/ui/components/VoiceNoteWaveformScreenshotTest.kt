@@ -20,6 +20,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wa.beastclient.data.db.MessageEntity
+import com.wa.beastclient.data.media.VoiceNotePlaybackState
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTheme
 import com.wa.beastclient.ui.theme.WuppThemeMode
@@ -78,6 +79,33 @@ class VoiceNoteWaveformScreenshotTest {
         assertEquals(0.5f, voiceWaveformProgressAt(100f, 200f, 6f), 0.0001f)
         assertEquals(1f, voiceWaveformProgressAt(194f, 200f, 6f), 0.0001f)
         assertEquals(1f, voiceWaveformProgressAt(210f, 200f, 6f), 0.0001f)
+    }
+
+    @Test
+    fun movingEmphasisUsesPlaybackClockAndNeverAnimatesSilentOrReducedMotionBars() {
+        val count = 10
+        assertEquals(1.18f, voiceWaveformWidthAt(2, count, 0.25f, true, true), 0.0001f)
+        assertEquals(1f, voiceWaveformWidthAt(2, count, 0.55f, true, true), 0.0001f)
+        assertEquals(1.18f, voiceWaveformWidthAt(5, count, 0.55f, true, true), 0.0001f)
+        assertEquals(1f, voiceWaveformWidthAt(2, count, 0.25f, false, true), 0.0001f)
+        assertEquals(1f, voiceWaveformWidthAt(2, count, 0.25f, true, false), 0.0001f)
+        assertEquals(0.5f, voiceWaveformFillAt(2, count, 0.25f), 0.0001f)
+        assertEquals(1f, voiceWaveformFillAt(1, count, 0.25f), 0.0001f)
+        assertEquals(0f, voiceWaveformFillAt(3, count, 0.25f), 0.0001f)
+        assertEquals(1f, voiceWaveformFillAt(9, count, 1f), 0.0001f)
+    }
+
+    @Test
+    fun inactiveNotesDoNotRedrawForAnotherPlayersTicker() {
+        val first = VoiceNotePlaybackState(
+            activeMessageId = "playing", isPlaying = true, currentPositionMs = 200,
+            durationMs = 1500, speedIndex = 1
+        )
+        val later = first.copy(currentPositionMs = 240)
+        assertEquals(voiceStateForBubble(first, "idle"), voiceStateForBubble(later, "idle"))
+        assertEquals(first, voiceStateForBubble(first, "playing"))
+        assertEquals(later, voiceStateForBubble(later, "playing"))
+        assertEquals(2, voiceStateForBubble(later.copy(speedIndex = 2), "idle").speedIndex)
     }
 
     private fun captureWaveforms(theme: WuppThemeMode, filename: String) {

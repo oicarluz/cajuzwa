@@ -65,13 +65,13 @@ class SyncWatchdogJobService : JobService() {
         private const val PERIODIC_JOB_ID = 42011
         private const val RETRY_JOB_ID = 42012
         private const val TASK_REMOVED_REQ_CODE = 42013
-        private const val PERIODIC_INTERVAL_MS = 30L * 60L * 1000L
+        private const val PERIODIC_INTERVAL_MS = 15L * 60L * 1000L
 
         fun schedulePeriodic(context: Context) {
             val appCtx = context.applicationContext
             val scheduler = appCtx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
             val existing = scheduler.getPendingJob(PERIODIC_JOB_ID)
-            if (existing != null) return
+            if (existing != null && existing.intervalMillis == PERIODIC_INTERVAL_MS) return
             val job = JobInfo.Builder(
                 PERIODIC_JOB_ID,
                 ComponentName(appCtx, SyncWatchdogJobService::class.java)

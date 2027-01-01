@@ -1,9 +1,9 @@
 # Build the latest signed personal app candidate only.
-name: Build Carluz WA Open Finance auto link
+name: Build Carluz WA realtime and interface
 on:
   workflow_dispatch:
   push:
-    branches: [feature/wa-0.1.185-passport-autolink]
+    branches: [feature/wa-0.1.186-realtime-interface]
     paths: [".github/workflows/carluz-finance-parity.yml", "rustbridge/src/**", "app/src/**", "app/build.gradle.kts", "app/proguard-rules.pro", "tools/check_personal_app.py", "tools/trim_material_icons.py", "tools/test_trim_material_icons.py", "tools/check_icon_dex.py"]
 permissions:
   contents: read
@@ -12,14 +12,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    if: github.ref == 'refs/heads/feature/wa-0.1.185-passport-autolink'
+    if: github.ref == 'refs/heads/feature/wa-0.1.186-realtime-interface'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Require permanent signing secret
-        if: github.ref == 'refs/heads/feature/wa-0.1.185-passport-autolink'
+        if: github.ref == 'refs/heads/feature/wa-0.1.186-realtime-interface'
         env:
           SIGNING_CONFIG: ${{ secrets.CAJUZ_WA_SIGNING_CONFIG }}
         run: |
@@ -37,6 +37,8 @@ jobs:
           targets: aarch64-linux-android
       - name: Install SDK and NDK
         run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0" "ndk;27.0.12077973"
+      - name: Test bridge queue saturation policy
+        run: rustc --edition=2024 --test rustbridge/src/event_queue_policy.rs -o "$RUNNER_TEMP/event-queue-policy" && "$RUNNER_TEMP/event-queue-policy"
       - name: Build Rust ARM64 library
         env:
           WUPP_RUST_ABIS: arm64-v8a
@@ -81,12 +83,12 @@ jobs:
           assert 'vm.switchAccount(' not in main and 'isInactiveWhatsAppNotificationTarget(' in main
           PY
       - name: Test workspace visual polish and app regression suites
-        run: gradle -I .github/cajuzwa-test-diagnostics.gradle :app:testDebugUnitTest --tests '*MainViewModelStartupSafetyTest' --tests '*CajuzExpressiveScreensScreenshotTest' --tests '*CajuzConversationSystemBarsTest' --tests '*CajuzImmersiveChromeTest' --tests '*CajuzWorkspaceSearchPolishTest' --tests '*KanbanPolishTest' --tests '*NoteWorkspaceTest' --tests '*NoteWorkspaceUiTest' --tests '*CajuzWorkspaceControlsTest' --tests '*SharedKanbanStagesTest' --tests '*CajuzToastTest' --tests '*SingleWhatsAppSessionUiTest' --tests '*CajuzProfileQuickToolsTest' --tests '*CajuzExpandedSheetTest' --tests '*CajuzGlobalSearchIndexTest' --tests '*CajuzGlobalSearchPanelTest' --tests '*KanbanTaskEditorTest' --tests '*QuickScheduleSheetTest' --tests '*SchedulingDateControlsTest' --tests '*CajuzDatePickerPanelTest' --tests '*CajuzLinkSetupTest' --tests '*CajuzLockedPinSheetTest' --tests '*CajuzAccountMenuTest' --tests '*CajuzSimplifiedSettingsTest' --tests '*CajuzProfileReconnectTest' --tests '*CajuzGoogleIntegrationPanelTest' --tests '*AgendaDisplayPolishTest' --tests '*FinancePolishTest' --tests '*VoiceNoteWaveformScreenshotTest' --tests '*VoiceNotePlaybackPolicyTest' --tests '*FinanceFabLaneTest' --tests '*ChatAttachmentPullTest' --tests '*AttachmentPullTrackerTest' --tests '*ComposerAttachmentGridScreenshotTest' --tests '*DocumentMediaPreviewTest' --tests '*DocumentMediaCardScreenshotTest' --tests '*DocumentMessageUtilsTest' --tests '*DocumentDownloadAndApkTest' --tests '*MessageTimeLayoutTest' --tests '*HomeChatRowScreenshotTest' --tests '*DateFormatCacheTest' --tests '*CajuzExpressiveThemeTest' --tests '*MaterialKolorThemeTest' --tests '*WuppThemeContrastTest' --tests '*SocialDriveContractTest' --tests '*CajuzUpdatesFeedTest' --tests '*CajuzFeedScreenshotTest' --tests '*FeedChannelDaoTest' --tests '*NewsletterMigrationTest' --tests '*NewsletterReactionsTest' --tests '*ForwardedMigrationTest' --tests '*QuotedTypeMigrationTest' --tests '*OutboxMigrationTest' --tests '*MessageOutboxTest' --tests '*OutboxDaoTest' --tests '*NotesVisibleBackupTest' --tests '*InteractiveMessageMigrationTest' --tests '*StatusUtilsTest' --tests '*StatusPreviewTest' --tests '*ChatLockSyncTest' --tests '*AppLockSecretCodePolicyTest' --tests '*AgendaSyncNoticeTest' --tests '*IncomingAlertModeTest' --tests '*MessageNotificationChannelTest' --tests '*NotificationActionPolicyTest' --tests '*WatchdogPowerPolicyTest' --tests '*NetworkReactionTest' --tests '*CajuzInboxCalendarTest' --tests '*CajuzHomeAgendaTest' --tests '*CajuzMessageNoteTest' --tests '*CajuzPersonalNotePolicyTest' --tests '*IcalRecurrenceTest' --tests '*CajuzPullRefreshBoxTest' --tests '*CajuzChatRowLabelTest' --tests '*CajuzIcalAgendaTest' --tests '*GoogleOnlyAgendaTest' --tests '*GoogleAgendaCacheTest' --tests '*CajuzProfileIntegrationLinksTest' --tests '*CajuzSearchResultsTest' --tests '*CajuzStatusSearchUiTest' --tests '*CajuzLightThemeTest' --tests '*ChromeSurfaceStyleTest' --tests '*WatusiFeaturesUnitTest' --tests '*CajuzRetroGamesTest' --tests '*HomeNavCustomizationTest' --tests '*BrazilianDateLabelsTest' --tests '*DriveSyncTest' --tests '*EncryptedDriveJournalTest' --tests '*DriveListPageTest' --tests '*TravelDriveTest' --tests '*TravelAgendaTest' --tests '*TravelDetailsTest' --tests '*TravelMediaTest' --tests '*TravelCoverTest' --tests '*FinanceMoneyTest' --tests '*FinanceWalletTest' --tests '*FinanceCashBookTest' --tests '*FinanceLedgerTest' --tests '*PassportSnapshotTest' --tests '*PassportIntegrationTest' --tests '*FinanceAppearanceTest' --tests '*OfflineMailCacheTest' --tests '*HomeAppearanceManagerTest' --tests '*HomeTabFilterTest' --tests '*SmartInboxTest' --tests '*RemoteLabelsSmartInboxTest' --tests '*OfficialWhatsAppReminderTest' --tests '*InteractiveMessageCardTest' --tests '*OfficialWhatsAppHelperTest' --tests '*AppLockSecretCodePolicyTest' --tests '*ChatReminderTest' --tests '*ChatDraftManagerTest' --tests '*CajuzInboxReturnTest' -Proborazzi.record=true -PWUPP_VERSION_NAME=0.1.185 -PWUPP_VERSION_CODE=28500
+        run: gradle -I .github/cajuzwa-test-diagnostics.gradle :app:testDebugUnitTest --tests '*MainViewModelStartupSafetyTest' --tests '*CajuzExpressiveScreensScreenshotTest' --tests '*CajuzConversationSystemBarsTest' --tests '*CajuzImmersiveChromeTest' --tests '*CajuzWorkspaceSearchPolishTest' --tests '*KanbanPolishTest' --tests '*NoteWorkspaceTest' --tests '*NoteWorkspaceUiTest' --tests '*CajuzWorkspaceControlsTest' --tests '*SharedKanbanStagesTest' --tests '*CajuzToastTest' --tests '*SingleWhatsAppSessionUiTest' --tests '*CajuzProfileQuickToolsTest' --tests '*CajuzExpandedSheetTest' --tests '*CajuzGlobalSearchIndexTest' --tests '*CajuzGlobalSearchPanelTest' --tests '*CajuzRecentSearchesTest' --tests '*RealtimeChannelRoutingTest' --tests '*UnreadSyncResolutionTest' --tests '*KanbanTaskEditorTest' --tests '*QuickScheduleSheetTest' --tests '*SchedulingDateControlsTest' --tests '*CajuzDatePickerPanelTest' --tests '*CajuzLinkSetupTest' --tests '*CajuzLockedPinSheetTest' --tests '*CajuzAccountMenuTest' --tests '*CajuzSimplifiedSettingsTest' --tests '*CajuzProfileReconnectTest' --tests '*CajuzGoogleIntegrationPanelTest' --tests '*AgendaDisplayPolishTest' --tests '*FinancePolishTest' --tests '*VoiceNoteWaveformScreenshotTest' --tests '*VoiceNotePlaybackPolicyTest' --tests '*FinanceFabLaneTest' --tests '*ChatAttachmentPullTest' --tests '*AttachmentPullTrackerTest' --tests '*ComposerAttachmentGridScreenshotTest' --tests '*DocumentMediaPreviewTest' --tests '*DocumentMediaCardScreenshotTest' --tests '*DocumentMessageUtilsTest' --tests '*DocumentDownloadAndApkTest' --tests '*MessageTimeLayoutTest' --tests '*HomeChatRowScreenshotTest' --tests '*DateFormatCacheTest' --tests '*CajuzExpressiveThemeTest' --tests '*MaterialKolorThemeTest' --tests '*WuppThemeContrastTest' --tests '*SocialDriveContractTest' --tests '*CajuzUpdatesFeedTest' --tests '*CajuzFeedScreenshotTest' --tests '*FeedChannelDaoTest' --tests '*NewsletterMigrationTest' --tests '*NewsletterReactionsTest' --tests '*ForwardedMigrationTest' --tests '*QuotedTypeMigrationTest' --tests '*OutboxMigrationTest' --tests '*MessageOutboxTest' --tests '*OutboxDaoTest' --tests '*NotesVisibleBackupTest' --tests '*InteractiveMessageMigrationTest' --tests '*StatusUtilsTest' --tests '*StatusPreviewTest' --tests '*ChatLockSyncTest' --tests '*AppLockSecretCodePolicyTest' --tests '*AgendaSyncNoticeTest' --tests '*IncomingAlertModeTest' --tests '*MessageNotificationChannelTest' --tests '*NotificationActionPolicyTest' --tests '*WatchdogPowerPolicyTest' --tests '*NetworkReactionTest' --tests '*CajuzInboxCalendarTest' --tests '*CajuzHomeAgendaTest' --tests '*CajuzMessageNoteTest' --tests '*CajuzPersonalNotePolicyTest' --tests '*IcalRecurrenceTest' --tests '*CajuzPullRefreshBoxTest' --tests '*CajuzChatRowLabelTest' --tests '*CajuzIcalAgendaTest' --tests '*GoogleOnlyAgendaTest' --tests '*GoogleAgendaCacheTest' --tests '*CajuzProfileIntegrationLinksTest' --tests '*CajuzSearchResultsTest' --tests '*CajuzStatusSearchUiTest' --tests '*CajuzLightThemeTest' --tests '*ChromeSurfaceStyleTest' --tests '*WatusiFeaturesUnitTest' --tests '*CajuzRetroGamesTest' --tests '*HomeNavCustomizationTest' --tests '*BrazilianDateLabelsTest' --tests '*DriveSyncTest' --tests '*EncryptedDriveJournalTest' --tests '*DriveListPageTest' --tests '*TravelDriveTest' --tests '*TravelAgendaTest' --tests '*TravelDetailsTest' --tests '*TravelMediaTest' --tests '*TravelCoverTest' --tests '*FinanceMoneyTest' --tests '*FinanceWalletTest' --tests '*FinanceCashBookTest' --tests '*FinanceLedgerTest' --tests '*PassportSnapshotTest' --tests '*PassportIntegrationTest' --tests '*FinanceAppearanceTest' --tests '*OfflineMailCacheTest' --tests '*HomeAppearanceManagerTest' --tests '*HomeTabFilterTest' --tests '*SmartInboxTest' --tests '*RemoteLabelsSmartInboxTest' --tests '*OfficialWhatsAppReminderTest' --tests '*InteractiveMessageCardTest' --tests '*OfficialWhatsAppHelperTest' --tests '*AppLockSecretCodePolicyTest' --tests '*ChatReminderTest' --tests '*ChatDraftManagerTest' --tests '*CajuzInboxReturnTest' -Proborazzi.record=true -PWUPP_VERSION_NAME=0.1.186 -PWUPP_VERSION_CODE=28600
       - name: Preserve actual Compose screenshot captures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: carluz-wa-expressive-actual-render-0.1.185
+          name: carluz-wa-expressive-actual-render-0.1.186
           path: |
             app/build/outputs/roborazzi/cajuz_conversation_*.png
             app/build/outputs/roborazzi/cajuz_document_preview_*.png
@@ -122,12 +124,12 @@ jobs:
       - name: Verify Material vector pruning on JVM fixtures
         run: python3 -m unittest discover -s tools -p test_trim_material_icons.py -v
       - name: Assemble release
-        run: gradle assembleRelease -PcarluzTrimIcons=true -PWUPP_GITHUB_REPO=oicarluz/cajuzwa -PWUPP_VERSION_NAME=0.1.185 -PWUPP_VERSION_CODE=28500
+        run: gradle assembleRelease -PcarluzTrimIcons=true -PWUPP_GITHUB_REPO=oicarluz/cajuzwa -PWUPP_VERSION_NAME=0.1.186 -PWUPP_VERSION_CODE=28600
       - name: Preserve test reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: CARLUZ-WA-GOOGLE-PILOT-0.1.185-test-reports
+          name: CARLUZ-WA-GOOGLE-PILOT-0.1.186-test-reports
           path: app/build/test-results/testDebugUnitTest/*.xml
           if-no-files-found: ignore
       - name: Inspect non-minified release DEX
@@ -138,7 +140,7 @@ jobs:
           python3 tools/check_release_dex.py "$APK" "$ANDROID_SDK_ROOT/build-tools/36.0.0/dexdump"
           python3 tools/check_icon_dex.py "$APK"
       - name: Sign and verify ARM64 APK
-        if: github.ref == 'refs/heads/feature/wa-0.1.185-passport-autolink'
+        if: github.ref == 'refs/heads/feature/wa-0.1.186-realtime-interface'
         env:
           SIGNING_CONFIG: ${{ secrets.CAJUZ_WA_SIGNING_CONFIG }}
         run: |
@@ -154,8 +156,8 @@ jobs:
           TOOLS="$ANDROID_SDK_ROOT/build-tools/36.0.0"
           mkdir -p dist
           "$TOOLS/zipalign" -P 16 -f 4 "$APK" "$RUNNER_TEMP/aligned.apk"
-          "$TOOLS/apksigner" sign --ks "$KS" --ks-type PKCS12 --ks-key-alias cajuzwa --ks-pass env:KS_PASS --key-pass env:KS_PASS --out dist/CARLUZ-WA-GOOGLE-PILOT-0.1.185-arm64.apk "$RUNNER_TEMP/aligned.apk"
-          "$TOOLS/apksigner" verify --verbose --print-certs dist/CARLUZ-WA-GOOGLE-PILOT-0.1.185-arm64.apk | tee "$RUNNER_TEMP/cert.txt"
+          "$TOOLS/apksigner" sign --ks "$KS" --ks-type PKCS12 --ks-key-alias cajuzwa --ks-pass env:KS_PASS --key-pass env:KS_PASS --out dist/CARLUZ-WA-GOOGLE-PILOT-0.1.186-arm64.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" verify --verbose --print-certs dist/CARLUZ-WA-GOOGLE-PILOT-0.1.186-arm64.apk | tee "$RUNNER_TEMP/cert.txt"
           grep -Fqi "Signer #1 certificate SHA-256 digest: 4c207a4b5e2d7d587f88559bac44221d8864954b71dc4168098110dba991c5d8" "$RUNNER_TEMP/cert.txt"
           (cd dist && sha256sum *.apk | tee SHA256SUMS.txt)
           # Transfer chunks only if the full artifact is larger than the connector limit.
@@ -164,9 +166,9 @@ jobs:
             split -b 24m -d -a 2 dist/*.apk dist-parts/part-
           fi
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/feature/wa-0.1.185-passport-autolink'
+        if: github.ref == 'refs/heads/feature/wa-0.1.186-realtime-interface'
         with:
-          name: CARLUZ-WA-GOOGLE-PILOT-0.1.185-arm64-signed
+          name: CARLUZ-WA-GOOGLE-PILOT-0.1.186-arm64-signed
           path: dist/
           if-no-files-found: error
 
@@ -174,7 +176,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() && hashFiles('dist-parts/part-00') != ''
         with:
-          name: CARLUZ-WA-0.1.185-part-00
+          name: CARLUZ-WA-0.1.186-part-00
           path: dist-parts/part-00
           compression-level: 0
           if-no-files-found: error
@@ -182,7 +184,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() && hashFiles('dist-parts/part-01') != ''
         with:
-          name: CARLUZ-WA-0.1.185-part-01
+          name: CARLUZ-WA-0.1.186-part-01
           path: dist-parts/part-01
           compression-level: 0
           if-no-files-found: error
@@ -190,7 +192,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() && hashFiles('dist-parts/part-02') != ''
         with:
-          name: CARLUZ-WA-0.1.185-part-02
+          name: CARLUZ-WA-0.1.186-part-02
           path: dist-parts/part-02
           compression-level: 0
           if-no-files-found: error
@@ -198,7 +200,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() && hashFiles('dist-parts/part-03') != ''
         with:
-          name: CARLUZ-WA-0.1.185-part-03
+          name: CARLUZ-WA-0.1.186-part-03
           path: dist-parts/part-03
           compression-level: 0
           if-no-files-found: error

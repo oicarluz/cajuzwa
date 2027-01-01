@@ -38,4 +38,16 @@
     <string name="carluz_passport_review_remaining">%1$d transactions need review</string>
     <string name="carluz_passport_savings">Savings account</string>
     <string name="carluz_passport_checking">Checking account</string>
+    <string name="carluz_passport_waiting">Waiting to import</string>
+    <string name="carluz_passport_offline">Offline; will import when connected.</string>
+    <string name="carluz_passport_authorize">Authorize Google Drive to import into Finance.</string>
+    <string name="carluz_passport_reading">Reading private bank snapshot…</string>
+    <string name="carluz_passport_fetching">Checking existing Finance journal…</string>
+    <string name="carluz_passport_drive_error">Could not retrieve Finance history from Drive. Try again.</string>
+    <string name="carluz_passport_conflict">Resolve existing Finance history conflicts before importing.</string>
+    <string name="carluz_passport_importing">Reconciling and saving accounts and transactions…</string>
+    <string name="carluz_passport_plan_error">Could not safely reconcile this snapshot. No ambiguous transaction was guessed.</string>
+    <string name="carluz_passport_write_error">Could not save all reconciled transactions. Retry to resume.</string>
+    <string name="carluz_passport_ready">Integrated into Finance</string>
+    <string name="carluz_passport_import_status">%1$d linked · %2$d new · %3$d matched · %4$d to review</string>
 </resources>

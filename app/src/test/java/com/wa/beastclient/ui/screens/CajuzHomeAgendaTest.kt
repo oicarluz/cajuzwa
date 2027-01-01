@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -186,5 +187,41 @@ class CajuzHomeAgendaTest {
         ui.onNodeWithText("Entrada").performClick().assertIsSelected()
     }
 
+
+
+    @Test fun compactProfilePreservesTapAndLongPressAsSeparateActions() {
+        var profileOpens = 0
+        var toggles = 0
+        ui.setContent {
+            var offline by remember { mutableStateOf(false) }
+            CajuzHomeHeaderRow {
+                CajuzHeaderActionPill(null, true) {
+                    CajuzProfileAvatarAction(null, null, true, offline, true,
+                        onOpenProfile = { profileOpens++ },
+                        onToggleOffline = { offline = !offline; toggles++ })
+                }
+            }
+        }
+        ui.onNodeWithTag("cajuz-header-profile").performClick()
+        ui.runOnIdle { assertEquals(1, profileOpens); assertEquals(0, toggles) }
+        ui.onNodeWithTag("cajuz-header-profile").performTouchInput { longClick() }
+        ui.runOnIdle { assertEquals(1, profileOpens); assertEquals(1, toggles) }
+        ui.onNodeWithTag("cajuz-header-profile").performTouchInput { longClick() }
+        ui.runOnIdle { assertEquals(1, profileOpens); assertEquals(2, toggles) }
+    }
+
+    @Test fun selectedSegmentHasSameCompactWidthWithoutCheck() {
+        ui.setContent {
+            Column {
+                CajuzConversationSegment("Todas", selected = true, first = false, last = false,
+                    reducedMotion = true, modifier = Modifier.testTag("selected-pill"))
+                CajuzConversationSegment("Todas", selected = false, first = false, last = false,
+                    reducedMotion = true, modifier = Modifier.testTag("unselected-pill"))
+            }
+        }
+        val selected = ui.onNodeWithTag("selected-pill").getBoundsInRoot()
+        val unselected = ui.onNodeWithTag("unselected-pill").getBoundsInRoot()
+        assertEquals(unselected.right - unselected.left, selected.right - selected.left)
+    }
 
 }

@@ -89,7 +89,7 @@ internal fun PassportPane(profile:String,owner:GoogleOwner,isCurrent:suspend (Go
                             style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if(loading)CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)
-                    else IconButton(onClick={attempt++},enabled=uri!=null){Icon(Icons.Rounded.Refresh,stringResource(R.string.carluz_passport_refresh))}
+                    else IconButton(onClick={attempt++;refresh()},enabled=uri!=null){Icon(Icons.Rounded.Refresh,stringResource(R.string.carluz_passport_refresh))}
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     Button(onClick={picker.launch(arrayOf("application/json","text/plain","application/octet-stream"))},enabled=!loading){

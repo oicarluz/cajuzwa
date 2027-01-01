@@ -247,7 +247,14 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         }
     }
 
-    private suspend fun syncLocked(remote: DriveRemote, checkAccount: suspend () -> Unit) {
+    /** Pull complete remote history but do not wait for unrelated pending local writes.
+     * Passport must plan from both fresh remote and local pending operations. A later
+     * ordinary sync publishes the validated journal, with exactly the usual retry IDs. */
+    suspend fun pull(remote: DriveRemote, checkAccount: suspend () -> Unit) = mutex.withLock {
+        syncLocked(remote, checkAccount, publishPending = false)
+    }
+
+    private suspend fun syncLocked(remote: DriveRemote, checkAccount: suspend () -> Unit, publishPending: Boolean = true) {
         suspend fun guard() {
             currentCoroutineContext().ensureActive()
             checkAccount()
@@ -278,6 +285,7 @@ internal class DriveSync(private val journal: DriveJournal, private val mutex: M
         } while (start != null && seenPages.add(start))
         if (start != null) throw DriveIntegrityException()
         driveHeads(records.values.map { it.op }) // reject corrupt cross-entity links, not legitimate conflicts.
+        if (!publishPending) return
         for (pending in records.values.toList().filter { it.pending }) {
             guard()
             val id = pending.fileId ?: remote.reserve().also { reserved ->

@@ -53,6 +53,25 @@ class DriveSyncTest {
         else DriveOp.create("note", previous.entityId, listOf(previous.opId),
             mapOf("title" to title, "body" to "Exemplo"))
 
+    @Test fun pullImportsRemoteHistoryWithoutPublishingPendingEdits() = runBlocking {
+        val journal=Journal()
+        val remote=Cloud()
+        val sync=DriveSync(journal)
+        val pending=note("Pending")
+        val existing=note("Remote")
+        remote.files["already"]=existing
+        sync.enqueue(pending)
+        sync.pull(remote){}
+        assertEquals(2,journal.records().size)
+        assertTrue(journal.records().single{it.op.sameContent(pending)}.pending)
+        assertFalse(journal.records().single{it.op.sameContent(existing)}.pending)
+        assertEquals(0,remote.reservations)
+        assertEquals(1,remote.files.size)
+        sync.sync(remote){}
+        assertEquals(2,remote.files.size)
+        assertTrue(journal.records().none{it.pending})
+    }
+
     @Test fun capturedMessageIsDurableOfflineAndPublishesOnlyOnceOnReconnect() = runBlocking {
         val journal = Journal()
         val cloud = Cloud()

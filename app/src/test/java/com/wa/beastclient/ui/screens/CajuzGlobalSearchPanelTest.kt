@@ -63,11 +63,40 @@ class CajuzGlobalSearchPanelTest(private val dark:Boolean,private val largeFont:
         }
         ui.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_global_search_nav_${mode}.png")
         ui.onNodeWithTag("global-search-button").performClick()
+        ui.onNodeWithText("Pesquisar").assertExists()
+        ui.onNodeWithTag("global-search-screen").assertExists()
+        ui.onNodeWithTag("cajuz-expanded-sheet").assertDoesNotExist()
         ui.onNodeWithTag("global-search-input").performClick().performTextInput("reuniao")
         ui.waitUntil(10000){ui.onAllNodesWithText("Reunião de projeto").fetchSemanticsNodes().isNotEmpty()}
-        ui.onNodeWithTag("cajuz-expanded-sheet").captureRoboImage("build/outputs/roborazzi/cajuz_global_search_panel_${mode}.png")
+        ui.onNodeWithTag("global-search-screen").captureRoboImage("build/outputs/roborazzi/cajuz_global_search_panel_${mode}.png")
         ui.onNodeWithText("Reunião de projeto").performClick()
         ui.runOnIdle{assertEquals(note,route);assertEquals(0,selectedTab);assertFalse(opened)}
+    }
+
+    @Test fun showsRecentSearchAndRemovesOnlyTheChosenItem() {
+        AppStrings.init(RuntimeEnvironment.getApplication())
+        val memory=CajuzRecentSearches().apply {
+            activate("fixture",1L)
+            use("fixture",1L,"Escuro",GlobalSearchModule.SETTINGS,
+                GlobalSearchTarget(GlobalSearchModule.SETTINGS,"APPEARANCE"),false,emptySet())
+            use("fixture",1L,"Notificações",GlobalSearchModule.SETTINGS,
+                GlobalSearchTarget(GlobalSearchModule.SETTINGS,"ALERTS"),false,emptySet())
+        }
+        var query by mutableStateOf("")
+        ui.setContent {
+            WuppTheme(themeMode=if(dark)WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
+                accentColor=WuppAccentColor.EMERALD,useSystemFont=true,assetManager=LocalContext.current.assets) {
+                CajuzGlobalSearchPanel("fixture",1L,query,{query=it},emptyList(),false,false,{}, {}, {},
+                    recents=memory)
+            }
+        }
+        ui.onNodeWithText("Buscas recentes").assertExists()
+        ui.onNodeWithText("Notificações").assertExists()
+        ui.onNodeWithText("Escuro").assertExists()
+        ui.onNodeWithContentDescription("Remover Notificações das buscas recentes").performClick()
+        ui.onNodeWithText("Notificações").assertDoesNotExist()
+        ui.onNodeWithText("Escuro").performClick()
+        ui.runOnIdle{assertEquals("Escuro",query)}
     }
 
     @Test fun detachedDiscoveryOpensFeedThenSearchWithoutTimedDoubleTap() {

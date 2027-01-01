@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_local_star_scope">Marcados en esta app</string>
+    <string name="carluz_local_star_add">Destacar mensaje en esta app</string>
+    <string name="carluz_local_star_remove">Quitar de favoritos</string>
+    <string name="carluz_local_star_empty">Mantén pulsado un mensaje y márcalo como favorito.</string>
+    <string name="carluz_local_star_media">Contenido multimedia · abrir mensaje original</string>
+    <string name="carluz_local_star_change_failed">No se pudieron actualizar los favoritos.</string>
+    <string name="carluz_favorite_chats_title">Conversaciones favoritas</string>
+    <string name="carluz_sync_mode_active">Sincronización activa</string>
+    <string name="carluz_toggle_offline_mode">Cambiar modo sin conexión</string>
+</resources>

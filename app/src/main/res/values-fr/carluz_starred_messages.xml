@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="carluz_local_star_scope">Marqués dans cette appli</string>
+    <string name="carluz_local_star_add">Marquer le message dans cette appli</string>
+    <string name="carluz_local_star_remove">Retirer des favoris</string>
+    <string name="carluz_local_star_empty">Appuyez longuement sur un message pour le mettre en favori.</string>
+    <string name="carluz_local_star_media">Média · ouvrir le message original</string>
+    <string name="carluz_local_star_change_failed">Impossible de mettre à jour les favoris.</string>
+    <string name="carluz_favorite_chats_title">Conversations favorites</string>
+    <string name="carluz_sync_mode_active">Synchronisation active</string>
+    <string name="carluz_toggle_offline_mode">Basculer le mode hors ligne</string>
+</resources>

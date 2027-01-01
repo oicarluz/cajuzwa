@@ -166,6 +166,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
+import com.wa.beastclient.domain.lists.LocalStarredMessages
+import com.wa.beastclient.data.db.WaUiDatabase
 import com.wa.beastclient.ui.icons.Icon
 import com.wa.beastclient.ui.icons.WuppGlyphs
 import com.wa.beastclient.ui.components.TypingBubble
@@ -480,6 +482,9 @@ fun ChatScreen(
     val contact by remember(chatJid) { viewModel.observeContact(chatJid) }.collectAsStateWithLifecycle(initialValue = null)
     val pinnedMessages by remember(chatJid) { viewModel.observePinnedMessages(chatJid) }.collectAsStateWithLifecycle(initialValue = emptyList())
     var pinDurationDialogTarget by remember(chatJid) { mutableStateOf<MessageEntity?>(null) }
+    val localStarredIds by remember(productivityAccount, productivityGeneration) {
+        LocalStarredMessages.observe(context, productivityAccount)
+    }.collectAsStateWithLifecycle(initialValue = emptySet())
     val isChannel = chatJid.endsWith("@newsletter")
     // Who's typing here: the bubble under the newest message and the header line both use it.
     val typingSenderNames by WaRealtimeService.typingSenderNames.collectAsStateWithLifecycle()
@@ -1730,6 +1735,35 @@ fun ChatScreen(
                 actionMenuTarget = null
                 showMoreReactionEmojis = false
             }
+            SelectionBarAction.STAR_LOCAL_MESSAGE -> {
+                actionMenuTarget = null
+                showMoreReactionEmojis = false
+                if (productivityChatIsPublic && LocalStarredMessages.canStar(selectedMsg)) {
+                    val current = {
+                        viewModel.activeAccountId.value == productivityAccount &&
+                            viewModel.accountGeneration.value == productivityGeneration &&
+                            !viewModel.isAppLocked.value && !viewModel.isSwitchingAccount.value &&
+                            !isCajuzSearchProtected(chatJid, viewModel.hiddenLockedJids.value,
+                                WaRealtimeService.persistedLidToPn)
+                    }
+                    scope.launch {
+                        val applied = withContext(Dispatchers.IO) {
+                            if (!current()) false else {
+                                val db = WaUiDatabase.getInstance(context).waDao()
+                                val stored = db.getMessage(selectedMsg.id)
+                                if (stored != null && stored.chatJid == chatJid &&
+                                    db.getChat(chatJid)?.isLocked == false &&
+                                    LocalStarredMessages.canStar(stored)) {
+                                    LocalStarredMessages.toggle(context, productivityAccount,
+                                        productivityGeneration, stored.id, current)
+                                } else false
+                            }
+                        }
+                        if (!applied && current()) CajuzActionToast.makeText(context,
+                            appString(R.string.carluz_local_star_change_failed), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
             SelectionBarAction.SAVE_NOTE -> {
                 if (productivityAccount.isNotBlank() && productivityChatIsPublic && canSavePersonalNoteFromMessage(selectedMsg, isChannel)) {
                     noteTarget = selectedMsg
@@ -1806,6 +1840,7 @@ fun ChatScreen(
             SelectionBarAction.EDIT -> Icons.Rounded.Edit
             SelectionBarAction.COPY -> Icons.Rounded.ContentCopy
             SelectionBarAction.REMIND_CHAT -> Icons.Rounded.Schedule
+            SelectionBarAction.STAR_LOCAL_MESSAGE -> Icons.Rounded.StarBorder
             SelectionBarAction.SAVE_NOTE -> Icons.Rounded.EventNote
             SelectionBarAction.SAVE_MEDIA -> Icons.Rounded.Download
             SelectionBarAction.MESSAGE_INFO -> Icons.Rounded.Info
@@ -1828,6 +1863,9 @@ fun ChatScreen(
             SelectionBarAction.EDIT -> appString(R.string.scheduled_messages_edit)
             SelectionBarAction.COPY -> appString(R.string.ui_git_hub_copy)
             SelectionBarAction.REMIND_CHAT -> appString(R.string.cajuz_reminder_action)
+            SelectionBarAction.STAR_LOCAL_MESSAGE -> appString(
+                if (selectedMsg.id in localStarredIds) R.string.carluz_local_star_remove
+                else R.string.carluz_local_star_add)
             SelectionBarAction.SAVE_NOTE -> appString(R.string.cajuz_notes_from_message)
             SelectionBarAction.SAVE_MEDIA -> if (isSelectedDoc) {
                 context.getString(R.string.chat_doc_save_downloads)
@@ -3499,6 +3537,7 @@ fun ChatScreen(
                                         isDocument = isTargetDoc,
                                         allowReminder = reminderAllowed,
                                         allowNote = productivityChatIsPublic && productivityAccount.isNotBlank(),
+                                        allowLocalStar = productivityChatIsPublic && productivityAccount.isNotBlank(),
                                     )
                                 }
                                 val maxMenuHeightDp = with(overlayDensity) {
@@ -6569,6 +6608,7 @@ internal enum class SelectionBarAction {
     SELECT_TEXT,
     REMIND_CHAT,
     SAVE_NOTE,
+    STAR_LOCAL_MESSAGE,
     DELETE
 }
 
@@ -6628,6 +6668,7 @@ internal fun resolveFloatingContextActions(
     @Suppress("UNUSED_PARAMETER") allowTask: Boolean = false,
     allowReminder: Boolean = false,
     allowNote: Boolean = false,
+    allowLocalStar: Boolean = false,
 ): Pair<List<SelectionBarAction>, List<SelectionBarAction>> {
     val primary = buildList {
         if (!isChannel && !isGroupAnnounceLocked) add(SelectionBarAction.REPLY)
@@ -6637,6 +6678,7 @@ internal fun resolveFloatingContextActions(
         if (msg.body.isNotBlank()) add(SelectionBarAction.COPY)
         if (allowReminder && !isChannel && !msg.isDeletedBySender) add(SelectionBarAction.REMIND_CHAT)
         if (allowNote && canSavePersonalNoteFromMessage(msg, isChannel)) add(SelectionBarAction.SAVE_NOTE)
+        if (allowLocalStar && !isChannel && LocalStarredMessages.canStar(msg)) add(SelectionBarAction.STAR_LOCAL_MESSAGE)
         if (msg.isFromMe && msg.msgType == "TEXT") add(SelectionBarAction.EDIT)
         add(SelectionBarAction.DELETE)
         add(SelectionBarAction.MESSAGE_INFO)
@@ -8405,6 +8447,18 @@ private fun ContextMenuActionGlyph(
                 drawCircle(tint, w * .31f, center = Offset(w * .5f, h * .5f), style = stroke)
                 drawLine(tint, Offset(w * .5f, h * .29f), Offset(w * .5f, h * .51f), sw, StrokeCap.Round)
                 drawLine(tint, Offset(w * .5f, h * .51f), Offset(w * .65f, h * .59f), sw, StrokeCap.Round)
+            }
+            SelectionBarAction.STAR_LOCAL_MESSAGE -> {
+                val path = Path()
+                repeat(10) { index ->
+                    val angle = -Math.PI / 2 + index * Math.PI / 5
+                    val radius = if (index % 2 == 0) w * .38f else w * .17f
+                    val x = w * .5f + (kotlin.math.cos(angle) * radius).toFloat()
+                    val y = h * .5f + (kotlin.math.sin(angle) * radius).toFloat()
+                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+                drawPath(path, tint, style = stroke)
             }
             SelectionBarAction.SAVE_NOTE -> {
                 drawRoundRect(tint, Offset(w * .2f, h * .18f), Size(w * .59f, h * .64f),

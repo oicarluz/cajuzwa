@@ -3,12 +3,17 @@ package com.wa.beastclient.ui.components
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.core.i18n.appString
 
+import android.animation.ValueAnimator
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,10 +54,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -63,14 +70,19 @@ import androidx.compose.ui.unit.dp
 import com.wa.beastclient.R
 import com.wa.beastclient.data.db.MessageEntity
 import com.wa.beastclient.data.media.VoiceNotePlaybackManager
+import com.wa.beastclient.data.media.VoiceNotePlaybackState
+import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.LocalWaMonoFamily
 import com.wa.beastclient.ui.theme.LocalWuppShowSeconds
 import com.wa.beastclient.ui.theme.LocalWuppUse24Hour
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.max
 import com.wa.beastclient.ui.theme.WuppTextSize
 import com.wa.beastclient.data.db.WaUiDatabase
@@ -93,6 +105,36 @@ private fun voiceWaveformContrast(foreground: Color, background: Color): Float {
     return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
 }
 
+/**
+ * Only the note being played needs position updates at the playback ticker cadence.
+ * Inactive bubbles still receive global changes to the playback speed.
+ */
+internal fun voiceStateForBubble(state: VoiceNotePlaybackState, messageId: String): VoiceNotePlaybackState =
+    if (state.activeMessageId == messageId) state else VoiceNotePlaybackState(speedIndex = state.speedIndex)
+
+/** Continuous progress across one real waveform slot, including fractional progress. */
+internal fun voiceWaveformFillAt(index: Int, count: Int, fraction: Float): Float {
+    if (count <= 0 || index !in 0 until count) return 0f
+    return (fraction.coerceIn(0f, 1f) * count - index).coerceIn(0f, 1f)
+}
+
+/**
+ * A small horizontal emphasis moves along the real waveform with the player clock.
+ * Heights never change, so the effect is not mistaken for additional audio amplitude.
+ * No frame-driven loop: playback, pause and seeks all come from the real player.
+ */
+internal fun voiceWaveformWidthAt(
+    index: Int,
+    count: Int,
+    fraction: Float,
+    motionEnabled: Boolean,
+    hasPeak: Boolean
+): Float {
+    if (!motionEnabled || !hasPeak || count <= 0 || index !in 0 until count) return 1f
+    val distance = abs(fraction.coerceIn(0f, 1f) * count - (index + 0.5f))
+    return 1f + 0.18f * (1f - distance / 1.4f).coerceIn(0f, 1f)
+}
+
 /** Shown until a real waveform is known: an even row of dots, never a made-up shape. */
 private val FLAT_WAVEFORM = List(VOICE_WAVEFORM_BARS) { 0f }
 
@@ -101,6 +143,7 @@ private val FLAT_WAVEFORM = List(VOICE_WAVEFORM_BARS) { 0f }
  * progress track, and compact duration/speed/delivery metadata below.
  * Playback, download and Ghost Audio receipt behavior are intentionally unchanged.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun VoiceNoteBubble(
     msg: MessageEntity,
@@ -158,7 +201,22 @@ fun VoiceNoteBubble(
         }
     }
 
-    val playbackState by VoiceNotePlaybackManager.state.collectAsStateWithLifecycle()
+    val bubblePlayback = remember(msg.id) {
+        VoiceNotePlaybackManager.state
+            .map { voiceStateForBubble(it, msg.id) }
+            .distinctUntilChanged()
+    }
+    val playbackState by bubblePlayback.collectAsStateWithLifecycle(
+        initialValue = voiceStateForBubble(VoiceNotePlaybackManager.state.value, msg.id)
+    )
+    val reducedMotionFlow = remember {
+        HomeAppearanceManager.config.map { it.reducedMotion }.distinctUntilChanged()
+    }
+    val userReducedMotion by reducedMotionFlow.collectAsStateWithLifecycle(
+        initialValue = HomeAppearanceManager.config.value.reducedMotion
+    )
+    val reducedMotion = userReducedMotion || !ValueAnimator.areAnimatorsEnabled()
+    val motion = MaterialTheme.motionScheme
     val isThisActive = playbackState.activeMessageId == msg.id
     val isPlaying = isThisActive && playbackState.isPlaying
 
@@ -270,7 +328,7 @@ fun VoiceNoteBubble(
             modifier = Modifier
                 .widthIn(min = 48.dp)
                 .heightIn(min = 36.dp)
-                .expressivePressScale(speedInteraction, pressedScale = 0.94f)
+                .then(if (reducedMotion) Modifier else Modifier.expressivePressScale(speedInteraction, pressedScale = 0.94f))
                 .clip(CircleShape)
                 .clickable(
                     interactionSource = speedInteraction,
@@ -306,15 +364,26 @@ fun VoiceNoteBubble(
 
     val playButtonSlot: @Composable () -> Unit = {
         val playInteraction = remember { MutableInteractionSource() }
+        val pressed by playInteraction.collectIsPressedAsState()
+        val playRadius by animateDpAsState(
+            targetValue = when {
+                pressed && !reducedMotion -> 12.dp
+                isPlaying -> 10.dp
+                else -> 18.dp
+            },
+            animationSpec = if (reducedMotion) snap() else motion.fastSpatialSpec(),
+            label = "voice_play_corner"
+        )
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .expressivePressScale(playInteraction, pressedScale = 0.94f)
-                .clip(RoundedCornerShape(18.dp))
+                .then(if (reducedMotion) Modifier else Modifier.expressivePressScale(playInteraction, pressedScale = 0.94f))
+                .clip(RoundedCornerShape(playRadius))
                 .background(buttonColor)
                 .clickable(
                     interactionSource = playInteraction,
-                    indication = null
+                    indication = null,
+                    role = Role.Button
                 ) {
                     if (mediaFileExists && !msg.localMediaPath.isNullOrBlank()) {
                         VoiceNotePlaybackManager.togglePlayPause(
@@ -353,17 +422,27 @@ fun VoiceNoteBubble(
                     modifier = Modifier.size(22.dp),
                     color = buttonInk
                 )
-            } else {
+            } else if (!mediaFileExists) {
                 Icon(
-                    imageVector = when {
-                        isPlaying -> Icons.Rounded.Pause
-                        !mediaFileExists -> Icons.Rounded.Download
-                        else -> Icons.Rounded.PlayArrow
-                    },
+                    imageVector = Icons.Rounded.Download,
                     contentDescription = null,
                     tint = buttonInk,
-                    modifier = Modifier.size(if (!mediaFileExists) 22.dp else 28.dp)
+                    modifier = Modifier.size(22.dp)
                 )
+            } else {
+                // The touch target and spoken action stay put during the glyph transition.
+                Crossfade(
+                    targetState = isPlaying,
+                    animationSpec = if (reducedMotion) snap() else motion.fastEffectsSpec(),
+                    label = "voice_play_pause"
+                ) { playing ->
+                    Icon(
+                        imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = buttonInk,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
             }
         }
     }
@@ -447,13 +526,26 @@ fun VoiceNoteBubble(
                             val ratio = (idx + 0.5f) / barCount.toFloat()
                             val clamped = normAmp.coerceIn(0f, 1f)
                             val barH = minBarH + clamped * (maxBarH - minBarH)
-                            val x = padH + idx * slotW + (slotW - barW) / 2f
+                            val widthScale = voiceWaveformWidthAt(
+                                idx, barCount, playbackFraction,
+                                motionEnabled = isPlaying && !isScrubbing && !reducedMotion,
+                                hasPeak = clamped > 0f
+                            )
+                            val drawnW = (barW * widthScale).coerceAtMost(slotW)
+                            val x = padH + idx * slotW + (slotW - drawnW) / 2f
                             val active = ratio <= playbackFraction && (playbackFraction > 0f || isPlaying || isScrubbing)
+                            // A passing playhead gently widens / lights each real peak. Once
+                            // paused or scrubbing, restore the static geometry immediately.
+                            val fill = if (reducedMotion) {
+                                if (active) 1f else 0f
+                            } else {
+                                voiceWaveformFillAt(idx, barCount, playbackFraction)
+                            }
                             drawRoundRect(
-                                color = if (active) activeBarColor else inactiveBarColor,
+                                color = lerp(inactiveBarColor, activeBarColor, fill),
                                 topLeft = Offset(x, centerY - barH / 2f),
-                                size = Size(barW, barH),
-                                cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                                size = Size(drawnW, barH),
+                                cornerRadius = CornerRadius(drawnW / 2f, drawnW / 2f)
                             )
                         }
 

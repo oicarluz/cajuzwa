@@ -819,6 +819,9 @@ interface WaDao {
     @Query("SELECT * FROM messages WHERE id = :messageId LIMIT 1")
     suspend fun getMessage(messageId: String): MessageEntity?
 
+    @Query("SELECT m.* FROM messages m JOIN chats c ON c.jid = m.chat_jid WHERE m.id IN (:ids) AND c.is_locked = 0 AND m.is_view_once = 0 AND m.is_ephemeral = 0 AND m.is_deleted_by_sender = 0 ORDER BY m.timestamp ASC")
+    fun observeLocalStarredMessages(ids: List<String>): Flow<List<MessageEntity>>
+
     @Query("SELECT DISTINCT sender_jid FROM messages WHERE chat_jid = :chatJid AND sender_jid != ''")
     suspend fun getDistinctSenders(chatJid: String): List<String>
 
@@ -2337,7 +2340,7 @@ interface WaDao {
             // An older history chunk can't clear a count that newer messages set.
             incomingUnreadCount == 0 &&
                 existingUnreadCount > 0 &&
-                incomingLastTimestamp in 1 until existingLastTimestamp -> existingUnreadCount
+                incomingLastTimestamp < existingLastTimestamp -> existingUnreadCount
             incomingUnreadCount > 0 &&
                 existingLastFromMe &&
                 existingUnreadCount == 0 &&

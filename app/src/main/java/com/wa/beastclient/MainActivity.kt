@@ -257,6 +257,7 @@ open class MainActivity : FragmentActivity() {
         if (getSharedPreferences("wupp_setup_prefs", Context.MODE_PRIVATE)
                 .getBoolean("setup_completed_v1", false)) {
             messageNotificationAccess = WaRealtimeService.readMessageNotificationAccess(this)
+            if (Whatsbridge.isNativeLoaded) WaRealtimeService.ensureStarted(this)
         }
         com.wa.beastclient.ui.theme.applyHighRefreshRate(
             this,

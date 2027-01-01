@@ -20,6 +20,28 @@ class ChatLockSyncTest {
     private val jid = "123@s.whatsapp.net"
     private val alias = "456@lid"
 
+    @Test fun pendingDecryptionAppearsUnreadAndResolutionDoesNotDuplicate() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), WaUiDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val dao = db.waDao()
+            val placeholder = MessageEntity(id = "pending-1", chatJid = jid, senderJid = jid,
+                senderName = "Test", isFromMe = false, body = "Waiting", timestamp = 1500L,
+                msgType = "UNDECRYPTABLE", deliveryStatus = "DELIVERED")
+            assertTrue(dao.upsertIncomingMessageAndRefreshChat(placeholder, "Test", false, true, lockOverride = false))
+            assertEquals(1, dao.getChat(jid)?.unreadCount)
+            assertFalse(dao.upsertIncomingMessageAndRefreshChat(placeholder, "Test", false, true))
+            val decrypted = placeholder.copy(body = "Resolved", msgType = "TEXT")
+            assertFalse(dao.upsertIncomingMessageAndRefreshChat(decrypted, "Test", false, true))
+            assertEquals("Resolved", dao.getMessage(placeholder.id)?.body)
+            assertEquals(1, dao.getChat(jid)?.unreadCount)
+            assertEquals("Resolved", dao.getChat(jid)?.lastMessagePreview)
+        } finally {
+            db.close()
+        }
+        Unit
+    }
+
     @Test fun explicitLockAndUnlockAreVersionedAndSnapshotsCannotUndoThem() {
         val locked = ChatLockRules.acceptRemote(null, true, 1000L, false, false, 1001L)!!
         assertTrue(locked.locked)

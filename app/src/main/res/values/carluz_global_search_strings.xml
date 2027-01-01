@@ -17,4 +17,7 @@
     <string name="carluz_search_calendar_failed">Calendar unavailable or partially searched. Check the connection.</string>
     <string name="carluz_search_not_available">This item is no longer available. Refresh and try again.</string>
     <string name="carluz_search_legacy_entry">Entry details</string>
+    <string name="carluz_search_page_title">Search</string>
+    <string name="carluz_search_recent">Recent searches</string>
+    <string name="carluz_search_recent_remove">Remove %1$s from recent searches</string>
 </resources>
