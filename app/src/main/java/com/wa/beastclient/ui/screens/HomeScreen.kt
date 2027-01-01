@@ -1100,7 +1100,7 @@ fun HomeScreen(
         selectionOverflowExpanded = false
     }
 
-    val backdropState = rememberWuppBackdropState()
+    val backdropState = rememberWuppBackdropState(immersiveChrome = true)
     val homeAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
     val bottomItemOrder = remember(
         showChannelsTab,

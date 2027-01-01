@@ -33,7 +33,7 @@ internal fun cajuzImmersiveTint(surface: Color, accent: Color): Color =
 
 /** Only the outside edge is frosted; the inner edge is completely transparent. */
 internal fun cajuzImmersiveMask(top: Boolean): List<Pair<Float, Float>> =
-    if (top) listOf(0f to 1f, 0.48f to 1f, 0.78f to 0.58f, 1f to 0f)
+    if (top) listOf(0f to 1f, 0.84f to 1f, 0.94f to 0.60f, 1f to 0f)
     else listOf(0f to 0f, 0.28f to 0.58f, 0.56f to 1f, 1f to 1f)
 
 @Composable
@@ -45,7 +45,7 @@ internal fun Modifier.cajuzImmersiveBand(
     val colors = LocalWaColors.current
     val live = state?.live == true
     val tint = cajuzImmersiveTint(fallbackSurface, colors.accentGreen)
-    val alpha = if (live) (if (colors.isDark) .58f else .66f) else .94f
+    val alpha = if (live) (if (colors.isDark) .58f else .66f) else .98f
     val stops = remember(top) { cajuzImmersiveMask(top) }
     if (!live) {
         // No graphics-layer allocation for the performance/older-device fallback.
@@ -64,7 +64,7 @@ internal fun Modifier.cajuzImmersiveBand(
             Modifier.drawBackdrop(
                 backdrop = liveBackdropOrEmpty(state),
                 shape = { RectangleShape },
-                effects = { blur(22.dp.toPx()) },
+                effects = { blur((if (top) 26.dp else 22.dp).toPx()) },
                 highlight = { Highlight(width = 0.dp, alpha = 0f, style = HighlightStyle.Default) },
                 shadow = { Shadow(radius = 0.dp, color = Color.Transparent) },
                 innerShadow = { InnerShadow(radius = 0.dp, alpha = 0f) },
@@ -105,15 +105,15 @@ internal fun CajuzPinnedChrome(
     }
     val density = LocalDensity.current
     var fixedHeightPx by remember { mutableIntStateOf(0) }
-    val surface = LocalWaColors.current.appSurface
     Box(modifier) {
         CompositionLocalProvider(LocalCajuzScrollTop provides top + with(density) { fixedHeightPx.toDp() }) {
             Column(Modifier.fillMaxSize(), content = body)
         }
         Column(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = top)
-                .onSizeChanged { fixedHeightPx = it.height }
-                .background(surface),
+                // The individual controls paint their own pills; this parent must not
+                // paint a rectangular row. The scrollable content remains visible in every gap.
+                .onSizeChanged { fixedHeightPx = it.height },
             content = fixed
         )
     }
@@ -135,7 +135,7 @@ internal fun CajuzImmersiveForm(
     footer: @Composable () -> Unit = {},
     body: @Composable () -> Unit,
 ) {
-    val backdrop = rememberWuppBackdropState()
+    val backdrop = rememberWuppBackdropState(immersiveChrome = true)
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

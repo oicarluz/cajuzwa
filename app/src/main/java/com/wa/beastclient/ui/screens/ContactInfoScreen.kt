@@ -499,7 +499,7 @@ fun ContactInfoScreen(
         viewModel.requestFullProfilePicture(chatJid)
     }
 
-    val infoBackdropState = rememberWuppBackdropState()
+    val infoBackdropState = rememberWuppBackdropState(immersiveChrome = true)
     val classicMode = stealthConfig.classicFlatLook
 
     Scaffold(

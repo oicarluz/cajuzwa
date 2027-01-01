@@ -298,7 +298,7 @@ fun NavBarEditorDialog(
                         Icon(navTabIcon(CAJUZ_SEARCH_ACTION_ID), contentDescription = null,
                             tint = if (visible) colors.textPrimary else colors.textSecondary, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(12.dp))
-                        Text(stringResource(R.string.carluz_feed) + " · " + navTabLabel(CAJUZ_SEARCH_ACTION_ID),
+                        Text(navTabLabel(CAJUZ_SEARCH_ACTION_ID),
                             color = if (visible) colors.textPrimary else colors.textSecondary,
                             fontSize = 14.5.sp, modifier = Modifier.weight(1f))
                         Switch(checked = visible, onCheckedChange = null,

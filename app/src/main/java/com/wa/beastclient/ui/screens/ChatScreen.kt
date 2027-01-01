@@ -1601,7 +1601,7 @@ fun ChatScreen(
         } else emptyList()
     }
 
-    val wallpaperBackdropState = rememberWuppBackdropState()
+    val wallpaperBackdropState = rememberWuppBackdropState(immersiveChrome = true)
     val overlayDensity = LocalDensity.current
     var bottomOverlayPx by remember(chatJid) { mutableIntStateOf(-1) }
     val bottomOverlayInsetDp = if (bottomOverlayPx >= 0) with(overlayDensity) { bottomOverlayPx.toDp() } else 58.dp

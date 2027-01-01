@@ -76,6 +76,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import com.wa.beastclient.core.perf.DevicePerformance
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
@@ -230,11 +232,23 @@ class WuppBackdropState internal constructor(
 )
 
 @Composable
-fun rememberWuppBackdropState(): WuppBackdropState {
+fun rememberWuppBackdropState(immersiveChrome: Boolean = false): WuppBackdropState {
     val layerBackdrop = rememberLayerBackdrop()
-    val live = !LocalWuppSmoothMode.current && isRenderEffectSupported()
+    val context = LocalContext.current
+    val tier = remember(context) { DevicePerformance.tier(context) }
+    // Personal WA locks the old general Smooth setting to ON. Honor it for
+    // unrelated surfaces, but allow a single shared backdrop for the requested
+    // edge/dock effect on modern capable GPUs. Keep low-end Android on fallback.
+    val live = canRenderCajuzBackdrop(
+        supported = isRenderEffectSupported(), smooth = LocalWuppSmoothMode.current,
+        immersiveChrome = immersiveChrome, tier = tier
+    )
     return remember(layerBackdrop, live) { WuppBackdropState(layerBackdrop, live) }
 }
+
+internal fun canRenderCajuzBackdrop(
+    supported: Boolean, smooth: Boolean, immersiveChrome: Boolean, tier: DevicePerformance.Tier
+): Boolean = supported && (!smooth || (immersiveChrome && tier != DevicePerformance.Tier.LOW))
 
 /** The live backdrop to sample, or an empty one when [state] isn't live. */
 internal fun liveBackdropOrEmpty(state: WuppBackdropState?): Backdrop =
