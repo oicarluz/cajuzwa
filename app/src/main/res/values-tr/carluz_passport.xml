@@ -33,4 +33,9 @@
     <string name="carluz_passport_import_refresh">Yeni işlemleri içe aktar</string>
     <string name="carluz_passport_import_report">İçe aktarılan: %1$d · Eşleştirilen: %2$d · İnceleme: %3$d</string>
     <string name="carluz_passport_reported_available">Bankanın bildirdiği kullanılabilir limit</string>
+    <string name="carluz_passport_import_retry">Open Finance içe aktarımını yeniden dene</string>
+    <string name="carluz_passport_link_remaining">%1$d hesap veya kart eşleştirme gerektiriyor</string>
+    <string name="carluz_passport_review_remaining">%1$d işlem inceleme gerektiriyor</string>
+    <string name="carluz_passport_savings">Tasarruf hesabı</string>
+    <string name="carluz_passport_checking">Vadesiz hesap</string>
 </resources>

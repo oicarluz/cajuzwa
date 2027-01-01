@@ -33,4 +33,9 @@
     <string name="carluz_passport_import_refresh">استيراد المعاملات الجديدة</string>
     <string name="carluz_passport_import_report">مستوردة: %1$d · مطابقة: %2$d · للمراجعة: %3$d</string>
     <string name="carluz_passport_reported_available">الحد المتاح حسب البنك</string>
+    <string name="carluz_passport_import_retry">إعادة محاولة استيراد Open Finance</string>
+    <string name="carluz_passport_link_remaining">%1$d حسابات أو بطاقات تحتاج إلى ربط</string>
+    <string name="carluz_passport_review_remaining">%1$d معاملات تحتاج إلى مراجعة</string>
+    <string name="carluz_passport_savings">حساب توفير</string>
+    <string name="carluz_passport_checking">حساب جارٍ</string>
 </resources>

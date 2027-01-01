@@ -1,3 +1,9 @@
+## 0.1.185 — Open Finance direto em Finanças
+
+- Incorporação automática na Carteira ao abrir Finanças ou selecionar a fonte; espera a primeira sincronização sem perder a tentativa.
+- Bancos e cartões sem ambiguidade são vinculados aos cadastros existentes. Poupança é uma conta distinta; PF/PJ são separados pelo tipo informado da titularidade, sem armazenar CPF/CNPJ. Se não houver identificação segura, confirmação fica na própria Visão Geral.
+- Não duplica conta existente, não apaga histórico ou reativa conta arquivada. Mostra revisão/falha na tela principal.
+
 ## 0.1.184 — Open Finance integrado à Carteira
 
 - Vincula contas e cartões capturados pelo Passport à Carteira existente, com histórico de 90 dias, conciliação e saldo bancário datado.

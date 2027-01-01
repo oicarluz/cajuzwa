@@ -35,4 +35,7 @@ assert.equal(cardSnap.transactions[0].billDueDate,'2027-01-22');
 assert.equal(cardSnap.transactions[0].billCloseDate,'2027-01-15');
 const fallback=ctx.makeSnapshot(p=>p.startsWith('/bills/')?(()=>{throw Error('unavailable')})():cardFake(p),[item],'fake@example.com',new Date('2027-01-01T00:00:00Z'));
 assert.equal(fallback.transactions.length,1);assert.equal(fallback.transactions[0].billDueDate,'');
+assert.equal(ctx.holderKind({taxNumber:'123.456.789-01'}),'PF');
+assert.equal(ctx.holderKind({taxNumber:'12.345.678/0001-99'}),'PJ');
+assert.equal(ctx.holderKind({taxNumber:'***'}),'');
 console.log('Passport exporter: assertions passed; only synthetic data');

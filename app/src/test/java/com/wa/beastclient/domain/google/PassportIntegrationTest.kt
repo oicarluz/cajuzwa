@@ -89,6 +89,57 @@ class PassportIntegrationTest {
         assertEquals(-5100L,result.postings.single().signed)
         assertEquals(java.time.YearMonth.of(2027,1),ledgerCycleOf(result.postings.single(),result.cards.single()))
     }
+    @Test fun automaticBindingFeedsNormalOverviewAndNeverCreatesDuplicates(){
+        val b=bank("Banco do Brasil");val cc=card(b)
+        val checking=account("checking").copy(name="BANCO DO BRASIL S/A",subtype="CHECKING_ACCOUNT")
+        val savings=account("saving",2000).copy(name="BANCO DO BRASIL S/A",subtype="SAVINGS_ACCOUNT")
+        val credit=account("credit",5000,"CREDIT").copy(name="OUROCARD VISA",brand="VISA")
+        val s=snapshot(listOf(savings,checking,credit),listOf(row("pix",checking,1200),row("buy",credit,900)))
+        val base=listOf(b,cc)
+        val ops=passportAutoBindings(s,base,emptyList(),today,now)
+        assertEquals(3,ops.size)
+        val adopted=apply(base,ops)
+        val v=projectFinanceLedger(adopted,emptyList())
+        assertEquals(b.op.entityId,passportBoundAccount(adopted,v,checking)!!.id)
+        assertEquals(cc.op.entityId,passportBoundAccount(adopted,v,credit)!!.id)
+        assertEquals(2,v.banks.size)
+        assertEquals("Banco do Brasil · Poupança",passportBoundAccount(adopted,v,savings)!!.title)
+        val p=plan(s,adopted)
+        val result=projectFinanceLedger(apply(adopted,p.wallet),emptyList())
+        assertEquals(10000L,ledgerBalance(result.banks.single{it.id==b.op.entityId},result,today))
+        assertTrue(result.postings.any{it.target==cc.op.entityId&&it.signed==-900L})
+        assertTrue(passportAutoBindings(s,adopted,emptyList(),today,now).isEmpty())
+    }
+    @Test fun multipleNuAccountsRequireChoiceThenCreditFollowsBoundBank(){
+        val pf=bank("Nubank PF");val pj=bank("Nu PJ")
+        val pc=card(pf);val jc=card(pj)
+        val checking=account("nu").copy(name="Nu Pagamentos S.A.",subtype="CHECKING_ACCOUNT")
+        val credit=account("card",1000,"CREDIT").copy(name="gold",brand="MASTERCARD")
+        val s=snapshot(listOf(checking,credit),emptyList())
+        val base=listOf(pf,pj,pc,jc)
+        assertTrue(passportAutoBindings(s,base,emptyList(),today,now).isEmpty())
+        val chosen=bind(base,s,checking,pf)
+        val ops=passportAutoBindings(s,chosen,emptyList(),today,now)
+        val after=apply(chosen,ops)
+        assertEquals(1,ops.size)
+        assertEquals(pc.op.entityId,passportBoundAccount(after,projectFinanceLedger(after,emptyList()),credit)!!.id)
+        assertNull(passportBinding(after,FinanceItem(pj.op)))
+    }
+    @Test fun reportedPersonalHolderNeverBindsBusinessAccount(){
+        val pf=bank("Nubank PF");val pj=bank("Nu PJ")
+        val a=account("nu").copy(name="Nu Pagamentos",subtype="CHECKING_ACCOUNT",holderKind="PF")
+        val s=snapshot(listOf(a),emptyList())
+        val rows=apply(listOf(pf,pj),passportAutoBindings(s,listOf(pf,pj),emptyList(),today,now))
+        assertEquals(pf.op.entityId,passportBoundAccount(rows,projectFinanceLedger(rows,emptyList()),a)!!.id)
+    }
+    @Test fun noAutomaticRebindingOfArchivedOrReconnectedAccount(){
+        val b=bank("Banco do Brasil")
+        val old=account("old").copy(name="Banco do Brasil",subtype="CHECKING_ACCOUNT")
+        val s=snapshot(listOf(old),emptyList())
+        val base=bind(listOf(b),s,old,b)
+        val newer=old.copy(id="new")
+        assertTrue(passportAutoBindings(s.copy(accounts=listOf(newer)),base,emptyList(),today,now).isEmpty())
+    }
     @Test fun ambiguousManualAndStaleConnectionDoNotCreateEntries(){
         val a=account("A");val b=bank("A");val t=row("t",a,1000)
         val s=snapshot(listOf(a),listOf(t))

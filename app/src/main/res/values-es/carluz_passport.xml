@@ -33,4 +33,9 @@
     <string name="carluz_passport_import_refresh">Importar movimientos nuevos</string>
     <string name="carluz_passport_import_report">Importados: %1$d · Conciliados: %2$d · Revisar: %3$d</string>
     <string name="carluz_passport_reported_available">Límite disponible informado por el banco</string>
+    <string name="carluz_passport_import_retry">Reintentar importación de Open Finance</string>
+    <string name="carluz_passport_link_remaining">%1$d cuentas o tarjetas necesitan vinculación</string>
+    <string name="carluz_passport_review_remaining">%1$d movimientos necesitan revisión</string>
+    <string name="carluz_passport_savings">Cuenta de ahorro</string>
+    <string name="carluz_passport_checking">Cuenta corriente</string>
 </resources>

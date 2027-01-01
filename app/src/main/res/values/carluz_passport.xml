@@ -33,4 +33,9 @@
     <string name="carluz_passport_import_refresh">Import new transactions</string>
     <string name="carluz_passport_import_report">Imported: %1$d · Linked: %2$d · Review: %3$d</string>
     <string name="carluz_passport_reported_available">Bank-reported available limit</string>
+    <string name="carluz_passport_import_retry">Retry Open Finance import</string>
+    <string name="carluz_passport_link_remaining">%1$d accounts or cards need linking</string>
+    <string name="carluz_passport_review_remaining">%1$d transactions need review</string>
+    <string name="carluz_passport_savings">Savings account</string>
+    <string name="carluz_passport_checking">Checking account</string>
 </resources>

@@ -82,6 +82,12 @@ function referenceHash(value) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, ref, Utilities.Charset.UTF_8)
     .map(b=>((b+256)%256).toString(16).padStart(2,'0')).join('');
 }
+// Keep only the kind of holder; a CPF/CNPJ must never be exported.
+function holderKind(account) {
+  const value=typeof account.taxNumber==='string'?account.taxNumber:'';
+  const digits=value.replace(/[^0-9]/g,'');
+  return digits.length===11?'PF':digits.length===14?'PJ':'';
+}
 function makeSnapshot(get, ids, email, now) {
   const to = Utilities.formatDate(now, 'America/Maceio', 'yyyy-MM-dd');
   const from = Utilities.formatDate(new Date(now.getTime() - 90*86400000), 'America/Maceio', 'yyyy-MM-dd');
@@ -100,7 +106,7 @@ function makeSnapshot(get, ids, email, now) {
       accounts.push({id:a.id, itemId, type:a.type, name:cleanText(a.name || a.marketingName, 100) || connectionName,
         balanceCents:cents(a.balance), creditLimitCents:cents(a.creditData && a.creditData.creditLimit),
         availableCreditLimitCents:cents(a.creditData && a.creditData.availableCreditLimit),
-        subtype:cleanText(a.subtype,40),brand:cleanText(a.creditData && a.creditData.brand,40),
+        subtype:cleanText(a.subtype,40),brand:cleanText(a.creditData && a.creditData.brand,40),holderKind:holderKind(a),
         closeDate:isoDay(a.creditData && a.creditData.balanceCloseDate),
         dueDate:isoDay(a.creditData && a.creditData.balanceDueDate)});
       for (const t of listTransactions(get, a.id, from, to)) {

@@ -14,7 +14,7 @@ private const val MAX_PASSPORT_BYTES = 8 * 1024 * 1024
 internal data class PassportConnection(val id:String,val name:String,val status:String,val updatedAt:String)
 internal data class PassportAccount(val id:String,val itemId:String,val type:String,val name:String,
                                    val balance:Long?,val limit:Long?,val available:Long?,
-                                   val subtype:String="",val brand:String="",val closeDate:LocalDate?=null,val dueDate:LocalDate?=null)
+                                   val subtype:String="",val brand:String="",val closeDate:LocalDate?=null,val dueDate:LocalDate?=null,val holderKind:String="")
 internal data class PassportTransaction(val id:String,val accountId:String,val providerId:String,val day:LocalDate,
     val cents:Long,val direction:String,val status:String,val title:String,val category:String,
     val installmentNumber:Int?,val totalInstallments:Int?,val paymentMethod:String,
@@ -77,7 +77,8 @@ internal fun parsePassportSnapshot(text:String,ownerEmail:String,now:Instant=Ins
     val accounts=root.rows("accounts",100){ a->
         PassportAccount(a.strictId("id"),a.strictId("itemId"),a.strictText("type",6),a.strictText("name",100),
             a.strictCents("balanceCents",true),a.strictCents("creditLimitCents",true),a.strictCents("availableCreditLimitCents",true),
-            a.optionalText("subtype",40),a.optionalText("brand",40),a.optionalDay("closeDate"),a.optionalDay("dueDate"))
+            a.optionalText("subtype",40),a.optionalText("brand",40),a.optionalDay("closeDate"),a.optionalDay("dueDate"),
+            a.optionalText("holderKind",2).also{require(it in setOf("","PF","PJ"))})
     }
     require(accounts.map{it.id}.distinct().size==accounts.size&&accounts.all{it.itemId in ids&&it.type in setOf("BANK","CREDIT")})
     val accountIds=accounts.map{it.id}.toSet()

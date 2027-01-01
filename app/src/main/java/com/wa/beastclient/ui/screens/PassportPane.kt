@@ -55,7 +55,7 @@ internal fun PassportPane(profile:String,owner:GoogleOwner,isCurrent:suspend (Go
                 check(guard(owner))
                 withContext(Dispatchers.IO){doc.select(picked)}
                 check(guard(owner))
-                snapshot=value;uri=picked;failed=false
+                snapshot=value;uri=picked;failed=false;refresh()
                 selectedAccount="";selectedTarget="";selectedRow=null;page=0
             }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
             finally{loading=false}
@@ -223,6 +223,48 @@ internal fun PassportPane(profile:String,owner:GoogleOwner,isCurrent:suspend (Go
         }
     }
 }
+/** Used by the main Finance overview only for genuinely ambiguous identities.
+ * The imported data goes directly into the existing account/card ledger. */
+@Composable
+internal fun PassportQuickLinkDialog(snapshot:PassportSnapshot,source:PassportAccount,view:FinanceLedgerView,
+    base:List<DriveRecord>,enabled:Boolean,dismiss:()->Unit,adopt:(PassportAdoptRequest)->Unit) {
+    val eligible=passportEligibleTargets(base,view,snapshot,source)
+    val linkedBanks=view.banks.filterNot{archivedFinance(it,base,view.accounts)}
+    val proposedBank=snapshot.accounts.filter{it.itemId==source.itemId&&it.type=="BANK"&&it.subtype!="SAVINGS_ACCOUNT"}
+        .mapNotNull{passportBoundAccount(base,view,it)}.singleOrNull()
+    var selection by remember(source.id){mutableStateOf(eligible.singleOrNull()?.id.orEmpty())}
+    var title by remember(source.id){mutableStateOf(passportSuggestedTitle(snapshot,source))}
+    var bankId by remember(source.id){mutableStateOf(proposedBank?.id.orEmpty())}
+    var closing by remember(source.id){mutableStateOf((source.closeDate?:snapshot.transactions.filter{it.accountId==source.id}.mapNotNull{it.billCloseDate}.maxOrNull())?.dayOfMonth?.toString().orEmpty())}
+    var due by remember(source.id){mutableStateOf(source.dueDate?.dayOfMonth?.toString().orEmpty())}
+    val valid=eligible.any{it.id==selection}||selection=="new"&&title.isNotBlank()&&
+        (if(source.type=="BANK")source.balance!=null else source.limit!=null&&source.limit>=0&&linkedBanks.any{it.id==bankId}&&
+            (closing.toIntOrNull()?:0) in 1..31&&(due.toIntOrNull()?:0) in 1..31)
+    AlertDialog(onDismissRequest={if(enabled)dismiss()},title={Text(stringResource(R.string.carluz_passport_target))},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(source.name,style=MaterialTheme.typography.titleMedium)
+                Text(if(source.subtype=="SAVINGS_ACCOUNT")stringResource(R.string.carluz_passport_savings) else
+                    if(source.type=="CREDIT")stringResource(R.string.carluz_passport_card_info) else stringResource(R.string.carluz_passport_checking),
+                    style=MaterialTheme.typography.bodySmall)
+                PassportChoice(R.string.carluz_passport_target,selection,eligible.map{it.id to it.title}+
+                    listOf("new" to stringResource(R.string.carluz_passport_create_account))){selection=it}
+                if(selection=="new"){
+                    OutlinedTextField(title,{title=it.take(200)},label={Text(stringResource(R.string.carluz_passport_account_name))},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    if(source.type=="CREDIT"){
+                        PassportChoice(R.string.carluz_passport_bank,bankId,linkedBanks.map{it.id to it.title}){bankId=it}
+                        PassportChoice(R.string.carluz_passport_close,closing,(1..31).map{it.toString() to it.toString()}){closing=it}
+                        PassportChoice(R.string.carluz_passport_due,due,(1..31).map{it.toString() to it.toString()}){due=it}
+                    }
+                }
+            }
+        },confirmButton={
+            TextButton(enabled=enabled&&valid,onClick={adopt(PassportAdoptRequest(source,snapshot,selection.takeUnless{it=="new"},
+                title,bankId,closing.toIntOrNull(),due.toIntOrNull(),maxOf(snapshot.from,LocalDate.now().minusDays(90))))}){
+                Text(stringResource(R.string.carluz_passport_import))}
+        },dismissButton={TextButton(enabled=enabled,onClick=dismiss){Text(stringResource(android.R.string.cancel))}})
+}
+
 @Composable
 private fun PassportChoice(label:Int,selected:String,options:List<Pair<String,String>>,choose:(String)->Unit){
     var open by remember{mutableStateOf(false)}

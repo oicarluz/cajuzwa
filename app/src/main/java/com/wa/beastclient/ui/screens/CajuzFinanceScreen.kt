@@ -396,15 +396,20 @@ internal fun FinancePersonalPane(
             if(financeReview==null&&!saveError)notifySaved()
         }
     }
-    // Only bound accounts are incorporated. The private Passport document remains
-    // read-only; the normal wallet/ledger journals are the single shared book.
+    // Finance is the single ledger. When the private document was already selected,
+    // adopt safe identities immediately on opening any Finance screen, not only Passport.
     val passportDoc=remember(account,owner.subject){PassportDocument(context,account,owner.subject)}
-    suspend fun importPassport(request:PassportAdoptRequest?=null,announce:Boolean=false) {
-        if(busy||remote==null||ledgerRemote==null||categoryRemote==null||passportDoc.selected()==null)return
+    var passportSnapshot by remember(journal){mutableStateOf<PassportSnapshot?>(null)}
+    var passportImportFailed by remember(journal){mutableStateOf(false)}
+    var passportNeedsChoice by remember(journal){mutableStateOf(false)}
+    var passportReviewCount by remember(journal){mutableIntStateOf(0)}
+    suspend fun importPassport(request:PassportAdoptRequest?=null,announce:Boolean=false):Boolean {
+        if(busy||remote==null||ledgerRemote==null||categoryRemote==null||passportDoc.selected()==null)return false
         busy=true;saveError=false
         try{
             val snap=passportDoc.read(owner.email)
             checkAccount()
+            passportSnapshot=snap
             val report=financeIo{
                 sync.sync(remote,::checkAccount)
                 moneySync.sync(ledgerRemote,::checkAccount)
@@ -422,28 +427,51 @@ internal fun FinancePersonalPane(
                         latest=journal.records()
                     }else require(existing.id==request.existingId)
                 }
+                val automaticallyBound=passportAutoBindings(snap,latest,money,LocalDate.now())
+                sync.enqueueBatch(automaticallyBound,::checkAccount)
+                latest=journal.records()
                 val plan=planPassportIntegration(snap,latest,money,cats,LocalDate.now())
-                // Account checkpoints are written last. Interrupted imports can safely
-                // resume using the stable provider identity hashes.
+                // No shadow accounts. All operations enter the normal ledger; checkpoints last.
                 sync.enqueueBatch(plan.wallet.filter{it.kind=="financeWalletEntry"},::checkAccount)
                 moneySync.enqueueBatch(plan.ledger,::checkAccount)
                 sync.enqueueBatch(plan.wallet.filter{it.kind!="financeWalletEntry"},::checkAccount)
                 plan
             }
             reload()
+            passportReviewCount=report.review
+            passportImportFailed=false
             if(announce)cajuzToast(context,context.getString(R.string.carluz_passport_import_report,report.imported,report.matched,report.review))
-        }catch(e:CancellationException){throw e}catch(_:Exception){if(announce)notifySaveFailed();runCatching{reload()}}
-        finally{busy=false}
+            return true
+        }catch(e:CancellationException){throw e}catch(_:Exception){
+            passportImportFailed=true
+            if(announce)notifySaveFailed()
+            runCatching{reload()}
+            return false
+        }finally{busy=false}
     }
     fun adoptPassport(request:PassportAdoptRequest){scope.launch{importPassport(request,true)}}
-    fun refreshPassport(){scope.launch{importPassport(announce=true)}}
+    fun refreshPassport(){scope.launch{while(busy)delay(250);importPassport(announce=true)}}
     LaunchedEffect(journal,access,online){
-        delay(4_000)
+        if(remote==null)return@LaunchedEffect
         while(true){
-            if(editor==null&&ledgerEditor==null&&launchEditor==null&&categoryEditor==null&&financeReview==null)
-                importPassport()
-            delay(300_000)
+            // Initial remote journal loading can take longer than four seconds.
+            // Wait for it rather than losing the first import for five minutes.
+            if(passportDoc.selected()==null){delay(30_000);continue}
+            if(busy||editor!=null||ledgerEditor!=null||launchEditor!=null||categoryEditor!=null||financeReview!=null){
+                delay(1_000);continue
+            }
+            val imported=importPassport()
+            delay(if(imported)300_000 else 30_000)
         }
+    }
+    val passportUnlinked=passportSnapshot?.accounts?.filter{source->
+        passportFresh(passportSnapshot!!,source)&&passportBoundAccount(base,view,source)==null
+    }?.sortedBy{if(it.type=="BANK")0 else 1}.orEmpty()
+    if(passportNeedsChoice&&passportSnapshot!=null){
+        val current=passportUnlinked.firstOrNull()
+        if(current!=null)PassportQuickLinkDialog(passportSnapshot!!,current,view,base,!busy&&remote!=null,
+            dismiss={passportNeedsChoice=false},adopt={request->adoptPassport(request)})
+        else LaunchedEffect(passportNeedsChoice,passportUnlinked.size){passportNeedsChoice=false}
     }
     fun recordPassport(source:PassportAccount,target:FinanceItem,row:PassportTransaction,category:String,existing:FinancePosting?) {
         scope.launch {
@@ -603,11 +631,27 @@ internal fun FinancePersonalPane(
                             summary = if (loaded!=null) ({
                                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                                     FinancePriorityCashOverview(cashBook,::amount)
-                                    Surface(onClick={onManage(FinanceManagementSection.PASSPORT)},shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainerLow){
-                                        Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                            Icon(Icons.Rounded.AccountBalance,null)
-                                            Text(stringResource(R.string.carluz_passport),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
-                                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight,null)
+                                    if(passportUnlinked.isNotEmpty()||passportImportFailed||passportReviewCount>0){
+                                        Surface(onClick={
+                                            when{
+                                                passportImportFailed->refreshPassport()
+                                                passportUnlinked.isNotEmpty()->passportNeedsChoice=true
+                                                else->onManage(FinanceManagementSection.PASSPORT)
+                                            }
+                                        },shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainerLow){
+                                            Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                                Icon(Icons.Rounded.AccountBalance,null)
+                                                Text(when{
+                                                    passportImportFailed->stringResource(R.string.carluz_passport_import_retry)
+                                                    passportUnlinked.isNotEmpty()->stringResource(R.string.carluz_passport_link_remaining,passportUnlinked.size)
+                                                    else->stringResource(R.string.carluz_passport_review_remaining,passportReviewCount)
+                                                },Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight,null)
+                                            }
+                                        }
+                                    }else if(passportDoc.selected()==null){
+                                        TextButton(onClick={onManage(FinanceManagementSection.PASSPORT)}){
+                                            Text(stringResource(R.string.carluz_passport))
                                         }
                                     }
                                 }
