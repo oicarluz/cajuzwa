@@ -2,6 +2,8 @@ package com.wa.beastclient.ui.screens
 
 import android.app.Application
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -148,7 +150,7 @@ class FinancePolishTest(private val dark:Boolean) {
         assertEquals(144.dp,financeListBottomInset(64.dp,true))
         assertEquals(64.dp,financeListBottomInset(64.dp,false))
     }
-    @Test fun overviewUsesCompactSelectorAndPreservesBankNavigation(){
+    @Test fun prioritiesShareOneScrollAndPreserveActions(){
         configure()
         val records=listOf(
             DriveRecord(DriveOp.create("financeBank",data=mapOf("wallet" to "personal","title" to "Nubank","color" to "#820AD1","opening" to "152340")),false),
@@ -159,53 +161,50 @@ class FinancePolishTest(private val dark:Boolean) {
         val amount={value:Long->java.text.NumberFormat.getCurrencyInstance(java.util.Locale.forLanguageTag("pt-BR"))
             .format(java.math.BigDecimal.valueOf(value,2))}
         val ctx=RuntimeEnvironment.getApplication()
-        val labels=listOf(R.string.carluz_fin_ledger_summary,R.string.carluz_fin_ledger_goals,R.string.carluz_fin_ledger_recurring).map{ctx.getString(it)}
-        var chosen=0
         var opened:String?=null
+        var goalOpened=false
+        var confirmed=false
         ui.setContent { Theme {
-            var selected by remember { mutableIntStateOf(0) }
             Column(Modifier.fillMaxSize()){
                 FinanceSectionStrip(listOf(stringResource(R.string.carluz_finance_overview),
                     stringResource(R.string.carluz_fin_ledger_current),stringResource(R.string.carluz_finance_cards)),0,true){}
-                Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),
-                    verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    FinanceOverviewToolbar(selected,true){selected=it;chosen=it}
-                    when(selected){
-                        0->{
-                            FinanceCashOverview(cash,amount)
-                            FinanceCategoryBars(listOf("Moradia" to 183400L,"Alimentação" to 41910L),amount,remember{mutableStateOf(1f)})
-                            androidx.compose.material3.Text(stringResource(R.string.carluz_finance_banks),
-                                style=androidx.compose.material3.MaterialTheme.typography.titleMedium)
-                            banks.forEach{bank->FinanceBankRow(bank,amount(bank.number("opening")),records){opened=bank.id}}
-                        }
-                        else->androidx.compose.material3.Text("body-$selected")
-                    }
+                FinanceScrollableBody(rememberLazyListState(),0.dp,true,Modifier.weight(1f)){
+                    financePrioritiesOverview(
+                        summary={FinancePriorityCashOverview(cash,amount)},
+                        recurrences={item{
+                            FinancePlannedRow("Internet",amount(-7500),"Nubank",java.time.LocalDate.of(2026,12,27),
+                                false,true,priority=true){confirmed=true}
+                        }},
+                        goals={item{FinancePriorityGoalRow("Reserva","Nubank",120000,300000,amount){goalOpened=true}}},
+                        chart={FinanceCategoryBars(listOf("Moradia" to 183400L,"Alimentação" to 41910L),amount,remember{mutableStateOf(1f)})},
+                        banks={items(banks,key={it.id}){bank->FinancePriorityBankRow(bank,amount(bank.number("opening")),records){opened=bank.id}}},
+                        cards={item{androidx.compose.material3.Text("Faturas")}},
+                        history={item{androidx.compose.material3.Text("Recorrência confirmada")}},
+                    )
                 }
             }
         } }
-        val summary=ui.onNodeWithContentDescription(labels[0])
-        summary.assertIsDisplayed().assertIsSelected()
+        ui.onNodeWithTag("finance-overview-toolbar").assertDoesNotExist()
         ui.onNodeWithText(amount(cash.currentBankBalance)).assertIsDisplayed()
         ui.onNodeWithText(amount(cash.income)).assertIsDisplayed()
-        // The same total appears in the cash summary and category chart by design.
-        val expenseTotals=ui.onAllNodesWithText(amount(cash.expense))
-        expenseTotals.assertCountEquals(2)
-        expenseTotals[0].assertIsDisplayed()
-        expenseTotals[1].assertIsDisplayed()
-        val active=ui.onNodeWithTag("finance-overview-segment-0").fetchSemanticsNode().boundsInRoot
-        val inactive=ui.onNodeWithTag("finance-overview-segment-1").fetchSemanticsNode().boundsInRoot
-        assertTrue(active.width>inactive.width)
-        assertTrue(active.right<=inactive.left)
+        val summary=ui.onNodeWithTag("finance-priority-summary").getBoundsInRoot()
+        val due=ui.onNodeWithTag("finance-next-priority").getBoundsInRoot()
+        val goal=ui.onNodeWithText("Reserva").getBoundsInRoot()
+        assertTrue(summary.bottom<=due.top)
+        assertTrue(due.bottom<=goal.top)
         ui.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_finance_overview_$modeName.png")
+        ui.onNodeWithText(ctx.getString(R.string.carluz_fin_ledger_confirm)).performClick()
+        ui.runOnIdle{assertTrue(confirmed)}
+        ui.onNodeWithText("Reserva").assertHasClickAction().performClick()
+        ui.runOnIdle{assertTrue(goalOpened)}
+        val scroll=ui.onNodeWithTag("finance-scroll-body")
+        scroll.performScrollToNode(hasTestTag("finance-priority-chart"))
+        ui.onNodeWithText("Moradia").assertIsDisplayed()
+        scroll.performScrollToNode(hasText("Banco do Brasil"))
         ui.onNodeWithText("Banco do Brasil").assertIsDisplayed().assertHasClickAction().performClick()
         ui.runOnIdle{assertEquals(banks.first{it.title=="Banco do Brasil"}.id,opened)}
-        for(index in listOf(1,2,0)){
-            ui.onNodeWithContentDescription(labels[index]).assertIsDisplayed().performClick().assertIsSelected()
-            ui.runOnIdle{assertEquals(index,chosen)}
-            labels.filterIndexed{i,_->i!=index}.forEach{other->
-                ui.onNodeWithContentDescription(other).assertIsNotSelected()
-            }
-            if(index!=0)ui.onNodeWithText("body-$index").assertIsDisplayed()
-        }
+        scroll.performScrollToNode(hasText("Recorrência confirmada"))
+        ui.onNodeWithText("Recorrência confirmada").assertIsDisplayed()
     }
+
 }

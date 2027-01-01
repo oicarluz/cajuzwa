@@ -317,29 +317,24 @@ class FinanceAppearanceTest {
         ui.onNodeWithText("body-2026-12").assertExists()
     }
 
-    @Test fun overviewUsesOneCompactIconSelectorWithSelectedSectionName() {
-        val context=RuntimeEnvironment.getApplication()
-        val labels=listOf(R.string.carluz_fin_ledger_summary,R.string.carluz_fin_ledger_goals,
-            R.string.carluz_fin_ledger_recurring).map{context.getString(it)}
+    @Test fun prioritySummaryKeepsAllAmountsReadableOnNarrowDisplay() {
+        val cash=FinanceCashBook(428000,240000,92000)
+        val amount={value:Long->java.text.NumberFormat.getCurrencyInstance(java.util.Locale.forLanguageTag("pt-BR"))
+            .format(java.math.BigDecimal.valueOf(value,2))}
         ui.setContent {
             WuppTheme(themeMode=WuppThemeMode.AMOLED,useSystemFont=true,assetManager=LocalContext.current.assets) {
-                var selected by remember{mutableIntStateOf(0)}
-                Column(Modifier.fillMaxSize().padding(horizontal=16.dp)) {
-                    FinanceOverviewToolbar(selected,true){selected=it}
-                    Text("body-$selected")
+                Column(Modifier.width(280.dp).padding(12.dp)) {
+                    FinancePriorityCashOverview(cash,amount)
                 }
             }
         }
-        for(index in labels.indices){
-            ui.onNodeWithContentDescription(labels[index]).assertIsDisplayed().performClick().assertIsSelected()
-            ui.onNodeWithText(labels[index],useUnmergedTree=true).assertIsDisplayed()
-            ui.onNodeWithText("body-$index").assertExists()
-            labels.filterIndexed{i,_->i!=index}.forEach{other->
-                ui.onNodeWithContentDescription(other).assertIsNotSelected()
-                ui.onNodeWithText(other,useUnmergedTree=true).assertDoesNotExist()
-            }
+        listOf(cash.currentBankBalance,cash.income,cash.expense).forEach { value ->
+            val node=ui.onNodeWithText(amount(value),useUnmergedTree=true).assertIsDisplayed()
+            val layouts=mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult){it(layouts)}
+            assertFalse(layouts.single().hasVisualOverflow)
         }
-        ui.onNodeWithContentDescription(labels.last()).performClick().assertIsSelected()
+        ui.onNodeWithTag("finance-overview-toolbar").assertDoesNotExist()
     }
 
     @Test fun cardToolbarSelectsCardsAcrossBanksWithoutBankFilter() {

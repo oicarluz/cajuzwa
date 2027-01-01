@@ -4,7 +4,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -13,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -106,7 +106,6 @@ private enum class FinanceTab(val label: Int) {
     OVERVIEW(R.string.carluz_finance_overview), STATEMENT(R.string.carluz_finance_statement), BANKS(R.string.carluz_finance_banks), CARDS(R.string.carluz_finance_cards)
 }
 private val financeTabs = listOf(FinanceTab.OVERVIEW, FinanceTab.STATEMENT, FinanceTab.CARDS)
-private val financeOverviewTabs = listOf("summary", "goals", "recurrences")
 internal enum class FinanceManagementSection(val label: Int) {
     BANKS(R.string.carluz_finance_banks), CARDS(R.string.carluz_finance_cards),
     POCKETS(R.string.carluz_finance_pockets), CATEGORIES(R.string.carluz_fin_ledger_categories),
@@ -159,9 +158,7 @@ internal fun FinancePersonalPane(
     var cardId by rememberSaveable(account, owner.subject) { mutableStateOf<String?>(null) }
     var categoryFilter by remember(journal) { mutableStateOf("") }
     var targetFilter by remember(journal) { mutableStateOf("") }
-    var overview by rememberSaveable(account, owner.subject) { mutableStateOf("summary") }
     var management by rememberSaveable(account, owner.subject, managementStart) { mutableStateOf(managementStart) }
-    LaunchedEffect(overview) { if (overview !in financeOverviewTabs) overview = "summary" }
     var editor by remember(journal) { mutableStateOf<FinanceEditor?>(null) }
     var ledgerEditor by remember(journal) { mutableStateOf<LedgerEditor?>(null) }
     var financeReview by remember(journal){mutableStateOf<FinanceConflictReview?>(null)}
@@ -373,7 +370,7 @@ internal fun FinancePersonalPane(
                     "financeTransfer"->{tab=FinanceTab.STATEMENT.name;cardId=null;month=YearMonth.from(LocalDate.parse(data.getValue("day").toString()))}
                     "financePayment"->{tab=FinanceTab.CARDS.name;bankId=null;targetFilter="";cardId=data["cardId"].toString();month=month}
                     "financeInstallment"->{tab=FinanceTab.CARDS.name;bankId=null;targetFilter="";cardId=data["cardId"].toString();month=YearMonth.parse(data["firstCycle"].toString())}
-                    "financeRecurring","financeConfirmation"->{tab=FinanceTab.OVERVIEW.name;overview="recurrences"}
+                    "financeRecurring","financeConfirmation"->{tab=FinanceTab.OVERVIEW.name}
                 }
                 ledgerEditor=null;launchEditor=null
             }catch(e:CancellationException){throw e}catch(_:Exception){notifySaveFailed()}finally{busy=false}
@@ -420,16 +417,11 @@ internal fun FinancePersonalPane(
         slide(homeNavigationStep(financeTabs.indexOf(activeTab),financeTabs.indexOf(next)))
         tab=next.name;bankId=null;cardId=null;targetFilter="";categoryFilter="";tagFilter=""
     }
-    fun selectOverview(next:String) {
-        if(next==overview)return
-        slide(homeNavigationStep(financeOverviewTabs.indexOf(overview),financeOverviewTabs.indexOf(next)))
-        overview=next
-    }
     val bodyMotion=homeSectionSlideModifier(sectionSlide,FinanceSectionSlide::direction,true,!reducedMotion){
         if(sectionSlide===it)sectionSlide=null
     }
     LaunchedEffect(reducedMotion){if(reducedMotion)sectionSlide=null}
-    LaunchedEffect(activeTab,overview,bankId,cardId,management){listState.scrollToItem(0)}
+    LaunchedEffect(activeTab,bankId,cardId,management){listState.scrollToItem(0)}
     // Keep the animation above the lazy list: scrolling or a sync banner must not recreate it.
     val uncategorized=stringResource(R.string.carluz_fin_ledger_uncategorized)
     val cashIds=activeCashIds
@@ -500,37 +492,67 @@ internal fun FinancePersonalPane(
                     }
                 }else when(activeTab){
                     FinanceTab.OVERVIEW->{
-                        item(key="finance-overview-toolbar"){
-                            FinanceOverviewToolbar(financeOverviewTabs.indexOf(overview).coerceAtLeast(0),reducedMotion){selectOverview(financeOverviewTabs[it])}
-                        }
-                        if(activeBanks.isEmpty()&&loaded!=null)item{TextButton(onClick={onManage(FinanceManagementSection.BANKS)}){Text(stringResource(R.string.carluz_finance_new_bank))}}
-                        when(overview){
-                            "goals" -> {
-                                if(activePockets.isEmpty())item{FinanceEmpty(R.string.carluz_fin_empty_goals)}
-                                items(activePockets,key={it.id}){p->FinanceGoalCard(p.title,banks.firstOrNull{it.id==p.field("bankId")}?.title.orEmpty(),ledgerBalance(p,view,today),financeGoal(p,base),::amount){onManage(FinanceManagementSection.POCKETS)}}
-                            }
-                            "recurrences"->{
-                                val confirmed=view.confirmations.map(::confirmationKey).toSet()
-                                val planned=view.recurring.flatMap{r->financeOccurrenceDays(r,month).map{r to it}}.filter{(r,d)->r.entityId+"|"+d !in confirmed}.sortedBy{it.second}
-                                val upcoming=view.recurring.mapNotNull{r->nextFinanceOccurrence(r,month,confirmed)?.let{r to it}}.sortedBy{it.second}
-                                item{Text(stringResource(R.string.carluz_fin_planned_month),style=MaterialTheme.typography.titleMedium)}
-                                if(planned.isEmpty())item{FinanceEmpty(R.string.carluz_fin_empty_planned)}
-                                items(planned,key={"planned-"+it.first.entityId+"|"+it.second}){(r,d)->
-                                    FinancePlannedRow(r.ledgerField("title"),amount(r.ledgerField("cents").toLong()),targetName(r.ledgerField("target")).orEmpty(),d,activeTargets.none{it.id==r.ledgerField("target")},d<=today&&activeTargets.any{it.id==r.ledgerField("target")}){startLedger(LedgerEditor("financeConfirmation",template=r,occurrence=d))}
+                        val confirmed = view.confirmations.map(::confirmationKey).toSet()
+                        val planned = view.recurring.flatMap { r ->
+                            financeOccurrenceDays(r,month).map { r to it }
+                        }.filter { (r,d) -> r.entityId+"|"+d !in confirmed }
+                            .sortedWith(compareBy<Pair<DriveOp,LocalDate>> { it.second }.thenBy { it.first.entityId })
+                        val upcoming = view.recurring.mapNotNull { r ->
+                            nextFinanceOccurrence(r,month,confirmed)?.let { r to it }
+                        }.sortedWith(compareBy<Pair<DriveOp,LocalDate>> { it.second }.thenBy { it.first.entityId })
+                        val highlighted = (planned+upcoming).firstOrNull { (r,_) ->
+                            activeTargets.any { it.id==r.ledgerField("target") }
+                        }?.let { (r,d) -> r.entityId+"|"+d }
+                        fun dueKey(r:DriveOp,d:LocalDate)=r.entityId+"|"+d
+                        fun dueValue(r:DriveOp)=amount(r.ledgerField("cents").toLong() *
+                            if(r.ledgerField("direction")=="income") 1L else -1L)
+                        financePrioritiesOverview(
+                            summary = if (loaded!=null) ({ FinancePriorityCashOverview(cashBook,::amount) }) else null,
+                            recurrences = {
+                                if(planned.isNotEmpty())item(key="overview-planned-heading"){
+                                    FinancePriorityHeading(R.string.carluz_fin_planned_month,Icons.Rounded.Event)
                                 }
-                                if(upcoming.isNotEmpty())item{Text(stringResource(R.string.carluz_fin_upcoming),style=MaterialTheme.typography.titleMedium)}
-                                items(upcoming,key={"upcoming-"+it.first.entityId+"|"+it.second}){(r,d)->FinancePlannedRow(r.ledgerField("title"),amount(r.ledgerField("cents").toLong()),targetName(r.ledgerField("target")).orEmpty(),d,activeTargets.none{it.id==r.ledgerField("target")},false){}}
-                                items(view.postings.filter{it.recurring&&it.source.ledgerField("occurrence").startsWith(month.toString())},key={it.key}){e->FinancePostingRow(e,targetName(e.target),categoryLabel(e.category,e.wallet),::amount,tags(e.source),targets.firstOrNull{it.id==e.target},base){startLedger(LedgerEditor(e.source.kind,e.source))}}
-                            }
-                            else->{
-                                if(loaded!=null)item(key="finance-overview-charts"){
-                                    FinanceCashOverview(cashBook,::amount)
-                                    if(spending.isNotEmpty()){Spacer(Modifier.height(8.dp));FinanceCategoryBars(spending,::amount,spendingSweep)}
+                                items(planned,key={"planned-"+dueKey(it.first,it.second)}){(r,d)->
+                                    val paused=activeTargets.none{it.id==r.ledgerField("target")}
+                                    FinancePlannedRow(r.ledgerField("title"),dueValue(r),targetName(r.ledgerField("target")).orEmpty(),d,paused,d<=today&&!paused,
+                                        priority=highlighted==dueKey(r,d)){
+                                        startLedger(LedgerEditor("financeConfirmation",template=r,occurrence=d))
+                                    }
                                 }
-                                if(activePockets.isNotEmpty())item{Text(stringResource(R.string.carluz_finance_pockets),style=MaterialTheme.typography.titleMedium)}
-                                items(activePockets,key={"overview-pocket-"+it.id}){p->val balance=ledgerBalance(p,view,today);val goal=financeGoal(p,base);Surface(onClick={onManage(FinanceManagementSection.POCKETS)},shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainer){Column(Modifier.fillMaxWidth().padding(14.dp)){Text(p.title);Text(amount(balance));if(goal>0){Text(stringResource(R.string.carluz_fin_ledger_goal_amount,amount(goal)));LinearProgressIndicator(progress={(balance.toDouble()/goal).toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())}}}}
-                                if(activeBanks.isNotEmpty())item{Text(stringResource(R.string.carluz_finance_banks),style=MaterialTheme.typography.titleMedium)}
-                                items(activeBanks,key={it.id}){b->FinanceBankRow(b,amount(ledgerBalance(b,view,today)),base){selectTab(FinanceTab.STATEMENT);bankId=b.id;targetFilter=""}}
+                                if(upcoming.isNotEmpty())item(key="overview-upcoming-heading"){
+                                    FinancePriorityHeading(R.string.carluz_fin_upcoming,Icons.Rounded.Repeat)
+                                }
+                                items(upcoming,key={"upcoming-"+dueKey(it.first,it.second)}){(r,d)->
+                                    FinancePlannedRow(r.ledgerField("title"),dueValue(r),targetName(r.ledgerField("target")).orEmpty(),d,
+                                        activeTargets.none{it.id==r.ledgerField("target")},false,priority=highlighted==dueKey(r,d)){}
+                                }
+                            },
+                            goals = {
+                                if(activePockets.isNotEmpty())item(key="overview-goals-heading"){
+                                    FinancePriorityHeading(R.string.carluz_fin_ledger_goals,Icons.Rounded.Flag)
+                                }
+                                items(activePockets,key={"overview-pocket-"+it.id}){p->
+                                    FinancePriorityGoalRow(p.title,banks.firstOrNull{it.id==p.field("bankId")}?.title.orEmpty(),
+                                        ledgerBalance(p,view,today),financeGoal(p,base),::amount){
+                                        onManage(FinanceManagementSection.POCKETS)
+                                    }
+                                }
+                            },
+                            chart = if(loaded!=null&&spending.isNotEmpty()) ({ FinanceCategoryBars(spending,::amount,spendingSweep) }) else null,
+                            banks = {
+                                if(activeBanks.isEmpty()&&loaded!=null)item(key="overview-add-bank"){
+                                    TextButton(onClick={onManage(FinanceManagementSection.BANKS)}){Text(stringResource(R.string.carluz_finance_new_bank))}
+                                }
+                                if(activeBanks.isNotEmpty())item(key="overview-banks-heading"){
+                                    FinancePriorityHeading(R.string.carluz_finance_banks,Icons.Rounded.AccountBalance)
+                                }
+                                items(activeBanks,key={"overview-bank-"+it.id}){b->
+                                    FinancePriorityBankRow(b,amount(ledgerBalance(b,view,today)),base){
+                                        selectTab(FinanceTab.STATEMENT);bankId=b.id;targetFilter=""
+                                    }
+                                }
+                            },
+                            cards = {
                                 if(activeCards.isNotEmpty()){
                                     item{Text(stringResource(R.string.carluz_finance_cards),style=MaterialTheme.typography.titleMedium)}
                                     item(key="finance-overview-card-list"){
@@ -560,8 +582,20 @@ internal fun FinancePersonalPane(
                                             })
                                     }
                                 }
+                            },
+                            history = {
+                                // Confirmations from the selected month remain editable; keep them below
+                                // the actual priorities (and never count them again as planned).
+                                val rows=view.postings.filter{it.recurring&&it.source.ledgerField("occurrence").startsWith(month.toString())}
+                                if(rows.isNotEmpty())item(key="overview-recurring-history-heading"){
+                                    FinancePriorityHeading(R.string.carluz_fin_ledger_recurring,Icons.Rounded.Repeat)
+                                }
+                                items(rows,key={"overview-confirmed-"+it.key}){e->
+                                    FinancePostingRow(e,targetName(e.target),categoryLabel(e.category,e.wallet),::amount,tags(e.source),
+                                        targets.firstOrNull{it.id==e.target},base){startLedger(LedgerEditor(e.source.kind,e.source))}
+                                }
                             }
-                        }
+                        )
                     }
                     FinanceTab.STATEMENT,FinanceTab.BANKS->{
                         item{FinanceCashToolbar(bank?.title,bankId.orEmpty(),activeBanks.map{it.id to it.title},targetFilter,(activeBanks+activePockets).filter{bankId==null||it.id==bankId||it.field("bankId")==bankId}.map{it.id to it.title},categoryFilter,categories.map{it.name to it.label},tagFilter,tagOptions.map{financeTagKey(it) to it},onBank={bankId=it.ifEmpty{null};targetFilter=""},onTarget={targetFilter=it},onCategory={categoryFilter=it},onTag={tagFilter=it},onAdd=null)}
@@ -744,6 +778,124 @@ internal fun FinanceMonthSummary(net: String, income: String, expense: String) {
             Text(stringResource(R.string.carluz_finance_totals, income, expense),
                 color = financeReadableInk(scheme.onSurfaceVariant, scheme.surfaceContainer, scheme.onSurface),
                 style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** One overview, one lazy scroll: no independent Summary/Goals/Recurrences selector or pager. */
+internal fun LazyListScope.financePrioritiesOverview(
+    summary: (@Composable () -> Unit)?,
+    recurrences: LazyListScope.() -> Unit,
+    goals: LazyListScope.() -> Unit,
+    chart: (@Composable () -> Unit)?,
+    banks: LazyListScope.() -> Unit,
+    cards: LazyListScope.() -> Unit,
+    history: LazyListScope.() -> Unit,
+) {
+    if(summary!=null)item(key="finance-overview-summary"){Box(Modifier.testTag("finance-priority-summary")){summary()}}
+    recurrences()
+    goals()
+    if(chart!=null)item(key="finance-overview-charts"){Box(Modifier.testTag("finance-priority-chart")){chart()}}
+    banks()
+    cards()
+    history()
+}
+
+@Composable
+internal fun FinancePriorityHeading(label:Int,icon:ImageVector){
+    Row(Modifier.fillMaxWidth().padding(top=4.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        Icon(icon,null,tint=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(18.dp))
+        Text(stringResource(label),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold)
+    }
+}
+
+@Composable
+internal fun FinancePriorityCashOverview(cash:FinanceCashBook,amount:(Long)->String){
+    val scheme=MaterialTheme.colorScheme
+    val surface=scheme.surfaceContainer
+    val muted=financeReadableInk(scheme.onSurfaceVariant,surface,scheme.onSurface)
+    val incomeInk=financeReadableInk(
+        if(LocalWaColors.current.isDark)Color(0xFF84DBA1)else Color(0xFF166E3A),surface,scheme.primary)
+    val expenseInk=financeReadableInk(scheme.error,surface,scheme.onSurface)
+    val balance:@Composable ()->Unit={
+        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Row(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
+                Icon(Icons.Rounded.AccountBalanceWallet,null,tint=muted,modifier=Modifier.size(18.dp))
+                Text(stringResource(R.string.carluz_finance_bank_balance),style=MaterialTheme.typography.labelMedium,color=muted)
+            }
+            Text(amount(cash.currentBankBalance),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+        }
+    }
+    val movement:@Composable (Boolean,Long)->Unit={incoming,cents->
+        val ink=if(incoming)incomeInk else expenseInk
+        Row(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
+            Icon(if(incoming)Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,null,
+                tint=ink,modifier=Modifier.size(18.dp))
+            Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(stringResource(if(incoming)R.string.carluz_finance_income else R.string.carluz_finance_expense),
+                    style=MaterialTheme.typography.labelMedium,color=muted)
+                Text(amount(cents),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold,color=ink)
+            }
+        }
+    }
+    Surface(shape=RoundedCornerShape(22.dp),color=surface,contentColor=scheme.onSurface,modifier=Modifier.fillMaxWidth()){
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)){
+            if(maxWidth>=310.dp&&LocalDensity.current.fontScale<=1.15f){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+                    Box(Modifier.weight(1.25f)){balance()}
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        movement(true,cash.income);movement(false,cash.expense)
+                    }
+                }
+            }else{
+                Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    balance()
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                        Box(Modifier.weight(1f)){movement(true,cash.income)}
+                        Box(Modifier.weight(1f)){movement(false,cash.expense)}
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FinancePriorityGoalRow(title:String,bank:String,balance:Long,goal:Long,amount:(Long)->String,open:()->Unit){
+    val scheme=MaterialTheme.colorScheme
+    val progress=if(goal>0)(balance.toDouble()/goal).coerceIn(0.0,1.0).toFloat() else 0f
+    Surface(onClick=open,shape=RoundedCornerShape(18.dp),color=scheme.surfaceContainer){
+        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                Icon(Icons.Rounded.Flag,null,tint=scheme.primary,modifier=Modifier.size(20.dp))
+                Column(Modifier.weight(1f)){
+                    Text(title,style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
+                    if(bank.isNotBlank())Text(bank,style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)
+                }
+                Text(amount(balance),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.End)
+            }
+            if(goal>0){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                    LinearProgressIndicator(progress={progress},modifier=Modifier.weight(1f))
+                    Text(((progress*100).toInt()).toString()+"%",style=MaterialTheme.typography.labelMedium)
+                }
+                Text(stringResource(R.string.carluz_fin_ledger_goal_amount,amount(goal)),style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)
+            }else Text(stringResource(R.string.carluz_fin_set_goal),style=MaterialTheme.typography.labelMedium,color=scheme.primary)
+        }
+    }
+}
+
+@Composable
+internal fun FinancePriorityBankRow(bank:FinanceItem,balance:String,base:List<DriveRecord>,open:()->Unit){
+    val scheme=MaterialTheme.colorScheme
+    Surface(onClick=open,shape=RoundedCornerShape(16.dp),color=scheme.surfaceContainer,contentColor=scheme.onSurface){
+        Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(horizontal=12.dp,vertical=8.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            FinanceAccountBadge(bank,base,true)
+            Text(bank.title,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+            Text(balance,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.End)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight,null,tint=scheme.onSurfaceVariant,modifier=Modifier.size(18.dp))
         }
     }
 }
@@ -1423,45 +1575,6 @@ internal fun FinanceManagementToolbar(selected:FinanceManagementSection,reducedM
 }
 
 @Composable
-internal fun FinanceOverviewToolbar(selected:Int,reducedMotion:Boolean,onSelect:(Int)->Unit){
-    val labels=listOf(R.string.carluz_fin_ledger_summary,R.string.carluz_fin_ledger_goals,
-        R.string.carluz_fin_ledger_recurring)
-    val icons=listOf(Icons.Rounded.BarChart,Icons.Rounded.Flag,Icons.Rounded.Repeat)
-    val current=selected.coerceIn(labels.indices)
-    val scheme=MaterialTheme.colorScheme
-    val colors=LocalWaColors.current
-    val inactiveSurface=cajuzConversationSegmentSurface(colors)
-    // A single compact expressive selector. Only the active segment expands to show its name.
-    // Reserve 48dp for each touch target; the visual pills are intentionally shorter.
-    Row(Modifier.fillMaxWidth().selectableGroup().testTag("finance-overview-toolbar"),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp,Alignment.CenterHorizontally)){
-        labels.forEachIndexed{index,label->
-            val active=index==current
-            val title=stringResource(label)
-            val fill by animateColorAsState(if(active)scheme.primary else inactiveSurface,
-                animationSpec=tween(if(reducedMotion)0 else 160),label="overview-icon-fill")
-            val inner by animateDpAsState(if(active)20.dp else 4.dp,
-                animationSpec=tween(if(reducedMotion)0 else 160),label="overview-icon-corner")
-            val shape=RoundedCornerShape(topStart=if(index==0)20.dp else inner,bottomStart=if(index==0)20.dp else inner,
-                topEnd=if(index==labels.lastIndex)20.dp else inner,bottomEnd=if(index==labels.lastIndex)20.dp else inner)
-            val ink=if(active)scheme.onPrimary else financeReadableInk(colors.textPrimary,inactiveSurface,scheme.onSurface)
-            val width=if(active)Modifier.weight(1f,fill=false).widthIn(min=48.dp) else Modifier.width(48.dp)
-            Box(width.heightIn(min=48.dp).selectable(selected=active,role=Role.Tab,onClick={if(!active)onSelect(index)})
-                .semantics{contentDescription=title}.testTag("finance-overview-segment-$index"),
-                contentAlignment=Alignment.Center){
-                Row(Modifier.widthIn(min=48.dp).heightIn(min=38.dp).clip(shape).background(fill)
-                    .padding(horizontal=12.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,
-                    horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)){
-                    Icon(icons[index],null,tint=ink,modifier=Modifier.size(20.dp))
-                    if(active)Text(title,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,
-                        color=ink,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.widthIn(max=160.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun FinanceCardToolbar(selectedTitle:String?,selectedCard:String,cardOptions:List<Pair<String,String>>,
     selectedCategory:String,categoryOptions:List<Pair<String,String>>,onCard:(String)->Unit,onCategory:(String)->Unit,onAdd:(()->Unit)?=null,selectedTag:String="",tagOptions:List<Pair<String,String>> = emptyList(),onTag:(String)->Unit={}){
     val all=stringResource(R.string.carluz_fin_ledger_all)
@@ -1986,12 +2099,26 @@ internal fun FinanceRecurringCard(title:String,value:String,target:String,freque
     }
 }
 @Composable
-internal fun FinancePlannedRow(title:String,value:String,target:String,day:LocalDate,paused:Boolean,canConfirm:Boolean,confirm:()->Unit){
-    Surface(shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.surfaceContainer){
-        Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            Column(Modifier.weight(1f)){Text(title,style=MaterialTheme.typography.bodyLarge);Text(day.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))+(if(target.isEmpty())"" else " · "+target),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);if(paused)Text(stringResource(R.string.carluz_fin_paused),style=MaterialTheme.typography.labelSmall)}
-            Text(value,style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold)
-            if(canConfirm)TextButton(onClick=confirm){Text(stringResource(R.string.carluz_fin_ledger_confirm))}
+internal fun FinancePlannedRow(title:String,value:String,target:String,day:LocalDate,paused:Boolean,canConfirm:Boolean,priority:Boolean=false,confirm:()->Unit){
+    val scheme=MaterialTheme.colorScheme
+    val ink=if(priority)scheme.onPrimaryContainer else scheme.onSurface
+    val surface=if(priority)scheme.primaryContainer else scheme.surfaceContainer
+    val muted=financeReadableInk(if(priority)ink else scheme.onSurfaceVariant,surface,ink)
+    Surface(shape=RoundedCornerShape(16.dp),color=surface,contentColor=ink,
+        modifier=Modifier.fillMaxWidth().then(if(priority)Modifier.testTag("finance-next-priority")else Modifier)){
+        Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            if(priority)Icon(Icons.Rounded.Event,null,tint=ink,modifier=Modifier.size(22.dp))
+            Column(Modifier.weight(1f)){
+                Text(title,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold)
+                Text(day.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))+(if(target.isEmpty())"" else " · "+target),style=MaterialTheme.typography.bodySmall,color=muted)
+                if(paused)Text(stringResource(R.string.carluz_fin_paused),style=MaterialTheme.typography.labelSmall)
+            }
+            Column(horizontalAlignment=Alignment.End){
+                Text(value,style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold)
+                if(canConfirm)TextButton(onClick=confirm,colors=ButtonDefaults.textButtonColors(contentColor=ink)){
+                    Text(stringResource(R.string.carluz_fin_ledger_confirm))
+                }
+            }
         }
     }
 }
