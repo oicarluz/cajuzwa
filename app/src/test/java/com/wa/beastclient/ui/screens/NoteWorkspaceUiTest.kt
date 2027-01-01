@@ -163,4 +163,52 @@ class NoteWorkspaceUiTest(private val dark: Boolean) {
         composeRule.onNodeWithText("Fixada B").performClick()
         composeRule.runOnIdle { assertEquals("b", opened) }
     }
+    @Test fun tonalCardsPreservePinChecklistAndSyncActions() {
+        RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h860dp-xxhdpi")
+        com.wa.beastclient.core.i18n.AppStrings.init(RuntimeEnvironment.getApplication())
+        val context = RuntimeEnvironment.getApplication()
+        var notes by mutableStateOf(listOf(
+            CajuzWallNote("fixed", "Lista fixa", "- [ ] Frutas", DriveNoteStyle(pinned = true),
+                NoteDriveStatus.CONFIRMED, "Projeto"),
+            CajuzWallNote("plain", "", "Uma nota sem título", driveStatus = NoteDriveStatus.OFFLINE),
+            CajuzWallNote("colored", "Referências", "Paleta e tipos", DriveNoteStyle(tone = "lilac"),
+                NoteDriveStatus.PENDING),
+        ))
+        var opened = ""
+        composeRule.setContent {
+            WuppTheme(themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
+                assetManager = LocalContext.current.assets) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                    CajuzNotesWall(notes, 0.dp, ready = true, busy = false, showSearch = false,
+                        onNew = {}, onOpen = { opened = it.id },
+                        onPin = { target ->
+                            notes = notes.map {
+                                if (it.id == target.id) it.copy(style = it.style.copy(pinned = !it.style.pinned)) else it
+                            }
+                        },
+                        onToggle = { target, body ->
+                            notes = notes.map { if (it.id == target.id) it.copy(body = body) else it }
+                        })
+                }
+            }
+        }
+        composeRule.onAllNodesWithText("Uma nota sem título", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.carluz_note_synced),
+            useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.carluz_note_offline),
+            useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.carluz_note_pending),
+            useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.cajuz_notes_pin),
+            useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_notes_tonal_${if (dark) "dark" else "light"}.png")
+        composeRule.onNode(isToggleable()).performClick()
+        composeRule.runOnIdle { assertEquals("- [x] Frutas", notes.first { it.id == "fixed" }.body) }
+        composeRule.onNodeWithTag("note-card-plain").performTouchInput { longClick(center) }
+        composeRule.onNodeWithText(context.getString(R.string.cajuz_notes_pin)).assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertTrue(notes.first { it.id == "plain" }.style.pinned) }
+        composeRule.onNodeWithTag("note-card-plain").performClick()
+        composeRule.runOnIdle { assertEquals("plain", opened) }
+    }
+
 }

@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.SolidColor
 import com.wa.beastclient.ui.components.CajuzFab
 import com.wa.beastclient.ui.components.CajuzExpressiveSearchField
 import com.wa.beastclient.ui.components.cajuzFabInset
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -29,12 +29,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -91,7 +93,7 @@ private fun NoteDriveDot(status: NoteDriveStatus) {
         NoteDriveStatus.LOCAL -> MaterialTheme.colorScheme.outline
     }
     val label = stringResource(status.label)
-    Box(Modifier.padding(start = 6.dp, end = 4.dp).size(8.dp).background(color, CircleShape)
+    Box(Modifier.size(7.dp).background(color, CircleShape)
         .semantics { contentDescription = label })
 }
 
@@ -105,6 +107,7 @@ internal data class CajuzWallNote(
 )
 
 internal val cajuzNoteShape = RoundedCornerShape(24.dp)
+private val cajuzWallCardShape = RoundedCornerShape(16.dp)
 
 @StringRes
 internal fun noteToneLabel(tone: String): Int = when (tone) {
@@ -173,49 +176,92 @@ internal fun CajuzNotesWall(
     val others = results.filterNot { it.style.pinned }
     val colors = MaterialTheme.colorScheme
     val card: @Composable (CajuzWallNote) -> Unit = { note ->
-        OutlinedCard(
-            onClick = { onOpen(note) },
-            enabled = !busy,
-            shape = cajuzNoteShape,
-            // Custom note tones aren't Material surface tokens, so don't inherit the parent ink.
-            colors = CardDefaults.outlinedCardColors(
-                containerColor = noteToneColor(note.style.tone),
-                contentColor = colors.onSurface,
-                disabledContentColor = colors.onSurface,
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(start = 12.dp, top = 6.dp, end = 8.dp, bottom = 12.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(note.title.ifBlank {
-                        note.body.lineSequence().firstOrNull { it.isNotBlank() }?.let { line ->
-                            noteTask.matchEntire(line)?.groupValues?.get(2) ?: line
-                        }.orEmpty().ifBlank { stringResource(R.string.cajuz_wall_untitled) }
-                    },
-                        Modifier.weight(1f), color = colors.onSurface, style = MaterialTheme.typography.titleSmall,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    if (note.driveStatus != NoteDriveStatus.LOCAL) NoteDriveDot(note.driveStatus)
-                    if (onPin != null) IconToggleButton(note.style.pinned, { onPin(note) }, enabled = !busy) {
-                        Icon(Icons.Rounded.PushPin,
-                            stringResource(if (note.style.pinned) R.string.cajuz_notes_unpin else R.string.cajuz_notes_pin),
-                            tint = if (note.style.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp))
+        // Plain notes use a quiet Material tonal surface. A chosen note color is
+        // the only reason to use a colored card. Stored styles remain unchanged.
+        val container = if (note.style.tone == "plain") colors.surfaceContainerHigh
+            else noteToneColor(note.style.tone)
+        val pinLabel = stringResource(
+            if (note.style.pinned) R.string.cajuz_notes_unpin else R.string.cajuz_notes_pin
+        )
+        var pinMenu by remember(note.id) { mutableStateOf(false) }
+        Box(Modifier.fillMaxWidth()) {
+            Card(
+                shape = cajuzWallCardShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = container, contentColor = colors.onSurface,
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier.fillMaxWidth().clip(cajuzWallCardShape)
+                    .testTag("note-card-${note.id}")
+                    .combinedClickable(
+                        enabled = !busy,
+                        onClick = { onOpen(note) },
+                        onLongClickLabel = if (onPin != null) pinLabel else null,
+                        onLongClick = if (onPin != null) ({ pinMenu = true }) else null,
+                    ),
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // Status stays at a predictable corner without competing with
+                    // the title or squeezing long names. Unpinned cards have no pin glyph.
+                    if (note.driveStatus != NoteDriveStatus.LOCAL || note.style.pinned) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (note.driveStatus != NoteDriveStatus.LOCAL) NoteDriveDot(note.driveStatus)
+                            Spacer(Modifier.weight(1f))
+                            if (note.style.pinned) {
+                                if (onPin != null) {
+                                    IconButton(
+                                        onClick = { onPin(note) },
+                                        enabled = !busy,
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.PushPin, pinLabel,
+                                            tint = colors.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp))
+                                    }
+                                } else {
+                                    Icon(Icons.Rounded.PushPin, stringResource(R.string.cajuz_wall_pinned),
+                                        tint = colors.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                    if (note.title.isNotBlank() || note.body.isBlank()) {
+                        Text(
+                            note.title.ifBlank { stringResource(R.string.cajuz_wall_untitled) },
+                            color = colors.onSurface, style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    // Titleless notes show their body exactly once, as in Keep.
+                    CajuzNotePreview(
+                        note.body,
+                        if (!busy && onToggle != null) ({ newBody -> onToggle(note, newBody) }) else null,
+                        compact = true,
+                    )
+                    note.workspaceTitle?.takeIf { it.isNotBlank() }?.let { title ->
+                        Surface(
+                            modifier = Modifier.testTag("note-workspace-${note.id}"),
+                            shape = CircleShape, color = colors.surfaceContainerHighest,
+                            contentColor = colors.onSurfaceVariant,
+                        ) {
+                            Text(title, Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
-                CajuzNotePreview(note.body, if (!busy && onToggle != null) ({ newBody -> onToggle(note, newBody) }) else null)
-                note.workspaceTitle?.takeIf { it.isNotBlank() }?.let { title ->
-                    Spacer(Modifier.height(6.dp))
-                    Surface(
-                        modifier = Modifier.testTag("note-workspace-${note.id}"),
-                        shape = RoundedCornerShape(8.dp), color = colors.secondaryContainer,
-                        contentColor = colors.onSecondaryContainer,
-                    ) {
-                        Text(title, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                    }
-                }
+            }
+            DropdownMenu(expanded = pinMenu && !busy, onDismissRequest = { pinMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text(pinLabel) },
+                    leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
+                    onClick = { pinMenu = false; onPin?.invoke(note) },
+                )
             }
         }
     }
@@ -224,9 +270,9 @@ internal fun CajuzNotesWall(
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Adaptive(146.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = bottom + 88.dp),
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-        verticalItemSpacing = 10.dp,
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottom + 88.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalItemSpacing = 8.dp,
     ) {
         if (showSearch) item("search", span = StaggeredGridItemSpan.FullLine) {
             CajuzExpressiveSearchField(query, { query = it },
@@ -238,13 +284,13 @@ internal fun CajuzNotesWall(
         }
         if (pinned.isNotEmpty()) {
             item("pinned", span = StaggeredGridItemSpan.FullLine) {
-                Text(stringResource(R.string.cajuz_wall_pinned), color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.cajuz_wall_pinned), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             }
             items(pinned, key = { it.id }, itemContent = { card(it) })
         }
         if (pinned.isNotEmpty() && others.isNotEmpty()) {
             item("notes", span = StaggeredGridItemSpan.FullLine) {
-                Text(stringResource(R.string.cajuz_wall_title), color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.cajuz_wall_title), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             }
         }
         items(others, key = { it.id }, itemContent = { card(it) })
@@ -269,9 +315,11 @@ internal fun CajuzNotesWall(
 }
 
 @Composable
-internal fun CajuzNotePreview(body: String, onToggle: ((String) -> Unit)? = null) {
+internal fun CajuzNotePreview(
+    body: String, onToggle: ((String) -> Unit)? = null, compact: Boolean = false,
+) {
     val lines = remember(body) { body.split('\n') }
-    for ((index, line) in lines.take(9).withIndex()) {
+    for ((index, line) in lines.take(if (compact) 6 else 9).withIndex()) {
         val item = noteTask.matchEntire(line)
         if (item == null) {
             if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall,
@@ -291,6 +339,10 @@ internal fun CajuzNotePreview(body: String, onToggle: ((String) -> Unit)? = null
                     textDecoration = if (checked) TextDecoration.LineThrough else TextDecoration.None)
             }
         }
+    }
+    if (compact && lines.size > 6 && lines.drop(6).any { it.isNotBlank() }) {
+        Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall)
     }
 }
 
