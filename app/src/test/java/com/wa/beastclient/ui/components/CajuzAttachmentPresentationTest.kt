@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
@@ -65,64 +66,105 @@ class CajuzAttachmentPresentationTest(private val dark: Boolean) {
                 mimeType = if (i in 1..2) "video/mp4" else "image/jpeg")
         }
         val plan = buildAttachmentAlbumPlan(sequence, null, { _, _ -> true })
-        assertEquals(listOf(2,1,0), plan.members(0))
-        assertEquals(listOf(4,3), plan.members(3))
-        assertEquals(0, plan.anchor(2))
+        val rows = sequence.indices.reversed().mapNotNull(plan::row)
+        assertEquals(listOf(listOf(4,3), listOf(2,1), listOf(0)), rows.map { it.positions })
+        assertEquals(setOf("media4"), rows.map { it.albumId }.toSet())
+        assertTrue(rows.first().first)
+        assertTrue(rows.last().last)
+        assertEquals(1, rows.count { it.first })
+        assertEquals(1, rows.count { it.last })
+        assertEquals(1, plan.anchor(2))
         assertEquals(3, plan.anchor(4))
         val divider = buildAttachmentAlbumPlan(sequence, "media1", { _, _ -> true })
-        assertEquals(listOf(1,0), divider.members(0))
-        assertEquals(listOf(4,3,2), divider.members(2))
+        assertEquals(listOf(1,0), divider.row(0)?.positions)
+        assertEquals(listOf(4,3), divider.row(3)?.positions)
+        assertNotEquals(divider.row(0)?.albumId,divider.row(3)?.albumId)
         val missing = buildAttachmentAlbumPlan(listOf(sequence[0], null, sequence[2]), null, { _, _ -> true })
-        assertNull(missing.members(0))
-        assertNull(missing.members(2))
+        assertNull(missing.row(0))
+        assertNull(missing.row(2))
         val duplicate = buildAttachmentAlbumPlan(listOf(sequence[0], sequence[1], sequence[0]), null, { _, _ -> true })
-        assertNull(duplicate.members(0))
+        assertNull(duplicate.row(0))
         val otherDay = buildAttachmentAlbumPlan(sequence.take(2), null, { _, _ -> false })
-        assertNull(otherDay.members(0))
+        assertNull(otherDay.row(0))
+    }
+
+    @Test fun longSequencesHaveNoCountLimitAndEveryTileKeepsItsAddress() {
+        for (count in listOf(2,3,4,5,7,8,9,25,100,101)) {
+            val sequence = List(count) { i -> base.copy(id="long$i", timestamp=base.timestamp+(count-i)*1000L) }
+            val plan = buildAttachmentAlbumPlan(sequence, null, { _, _ -> true })
+            val rows = sequence.indices.reversed().mapNotNull(plan::row)
+            assertEquals("one album for $count items",1,rows.map { it.albumId }.distinct().size)
+            assertEquals(sequence.indices.reversed().toList(),rows.flatMap { it.positions })
+            assertEquals(1,rows.count { it.first })
+            assertEquals(1,rows.count { it.last })
+            assertTrue(rows.all { it.positions.size <= 2 })
+            sequence.indices.forEach { index ->
+                assertTrue(plan.row(plan.anchor(index))!!.positions.contains(index))
+            }
+            assertEquals((count+1)/2,rows.size)
+        }
     }
 
     @Test fun actualAlbumGridPlacesTilesSideBySideAndKeepsActions() {
         RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h1000dp-xxhdpi")
         val context = RuntimeEnvironment.getApplication()
-        val messages = (0..3).map { i ->
+        val messages = (0..6).map { i ->
             base.copy(id="album$i", timestamp=base.timestamp+i*1000L,
                 msgType=if(i==1)"VIDEO" else "IMAGE", durationSec=if(i==1)12 else 0)
         }
         messages.forEachIndexed { i, m ->
             MediaThumbs.cacheBlurredPreview(m.id, fixture(MediaThumbs.file(context,m.id),
-                listOf(0xff82c7f0,0xff8d8bbb,0xffca956c,0xff6ca9b5)[i].toInt()))
+                listOf(0xff82c7f0,0xff8d8bbb,0xffca956c,0xff6ca9b5,0xffbc718b,0xff87af79,0xff8295dc)[i].toInt()))
         }
+        val newestFirst = messages.reversed()
+        val plan = buildAttachmentAlbumPlan(newestFirst, null, { _, _ -> true })
         val bounds=mutableMapOf<String,Rect>()
         val clicks=mutableListOf<String>()
         try {
             rule.setContent {
                 WuppTheme(themeMode=if(dark)WuppThemeMode.AMOLED else WuppThemeMode.LIGHT, assetManager=LocalContext.current.assets) {
-                    Column(Modifier.fillMaxSize().background(LocalWaColors.current.chatCanvas).padding(16.dp)) {
-                        CajuzAttachmentAlbumGrid(messages,Modifier.width(276.dp)) { msg,height ->
-                            MessageBubbleRow(msg=msg,isGroup=false,showTail=false,ghostPlayedActive=false,
-                                onClickEditBadge={},onManualSendPlayedReceipt={},onOpenMedia={},
-                                onRequestDownload={clicks.add(msg.id)},onLongPress={},
-                                albumTileHeight=height,onBubbleBoundsChanged={bounds[msg.id]=it})
+                    LazyColumn(
+                        Modifier.fillMaxSize().background(LocalWaColors.current.chatCanvas).padding(16.dp),
+                        reverseLayout=true
+                    ) {
+                        items(count=newestFirst.size,key={newestFirst[it].id}) { index ->
+                            val row = plan.row(index) ?: return@items
+                            Column {
+                                Spacer(Modifier.height(if(row.first)8.dp else 3.dp))
+                                CajuzAttachmentAlbumGrid(row.positions.map { newestFirst[it] },
+                                    Modifier.width(276.dp), firstRow=row.first,lastRow=row.last) { msg,height ->
+                                    MessageBubbleRow(msg=msg,isGroup=false,showTail=false,ghostPlayedActive=false,
+                                        onClickEditBadge={},onManualSendPlayedReceipt={},onOpenMedia={},
+                                        onRequestDownload={clicks.add(msg.id)},onLongPress={},
+                                        albumTileHeight=height,onBubbleBoundsChanged={bounds[msg.id]=it})
+                                }
+                            }
                         }
                     }
                 }
             }
-            rule.waitUntil(10000){ bounds.size==4 }
+            rule.waitUntil(10000){ bounds.size==7 }
             rule.waitForIdle()
             rule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_attachment_album_${if(dark)"dark" else "light"}.png")
             rule.runOnIdle {
                 val a=bounds.getValue("album0");val b=bounds.getValue("album1")
                 val c=bounds.getValue("album2");val d=bounds.getValue("album3")
+                val e=bounds.getValue("album4");val f=bounds.getValue("album5");val g=bounds.getValue("album6")
                 assertEquals(a.top,b.top,2f)
                 assertTrue(a.right<b.left)
                 assertEquals(c.top,d.top,2f)
+                assertEquals(e.top,f.top,2f)
                 assertTrue(c.top>a.bottom)
+                assertEquals(c.top-a.bottom,e.top-c.bottom,2f)
+                assertEquals(e.top-c.bottom,g.top-e.bottom,2f)
                 assertEquals(a.width,b.width,2f)
                 assertEquals(a.height,c.height,2f)
+                assertEquals(a.left,g.left,2f)
+                assertEquals(b.right,g.right,2f)
             }
-            val target=bounds.getValue("album1").center
+            val target=bounds.getValue("album6").center
             rule.onRoot().performTouchInput { click(target) }
-            rule.runOnIdle { assertEquals(listOf("album1"),clicks) }
+            rule.runOnIdle { assertEquals(listOf("album6"),clicks) }
         } finally { messages.forEach {MediaThumbs.delete(context,it.id)} }
     }
     private fun fixture(file: File, color: Int): ImageBitmap {

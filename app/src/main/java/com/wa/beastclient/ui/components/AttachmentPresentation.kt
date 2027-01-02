@@ -43,14 +43,22 @@ internal fun attachmentRunShape(position: AttachmentRunPosition, radius: Dp): Ro
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
-/** Original paged indices stay stable; a group occupies its newest slot, with older slots
- * represented inside the same grid. Never bridge unloaded items, dividers or another sender. */
+/** A row of a single logical album. It is rendered lazily (at most two previews),
+ * but only the outside edges of the whole run have large corner radii. */
+internal data class AttachmentAlbumRow(
+    val positions: List<Int>,
+    val albumId: String,
+    val first: Boolean,
+    val last: Boolean
+)
+
+/** Original paged indices stay stable, including the target of every individual message. */
 internal class AttachmentAlbumPlan(
     private val anchors: Map<Int, Int>,
-    private val members: Map<Int, List<Int>>
+    private val rows: Map<Int, AttachmentAlbumRow>
 ) {
     fun anchor(index: Int): Int = anchors[index] ?: index
-    fun members(index: Int): List<Int>? = members[index]
+    fun row(index: Int): AttachmentAlbumRow? = rows[index]
 }
 
 internal fun buildAttachmentAlbumPlan(
@@ -60,7 +68,7 @@ internal fun buildAttachmentAlbumPlan(
     eligible: (MessageEntity) -> Boolean = { true }
 ): AttachmentAlbumPlan {
     val anchors = mutableMapOf<Int, Int>()
-    val members = mutableMapOf<Int, List<Int>>()
+    val rows = mutableMapOf<Int, AttachmentAlbumRow>()
     // Repeated paging records may occur when history shifts. Keep them out of albums;
     // the ordinary row renderer already suppresses the duplicate itself.
     val counts = items.filterNotNull().groupingBy { it.id }.eachCount()
@@ -82,38 +90,52 @@ internal fun buildAttachmentAlbumPlan(
                 !canJoinAttachmentRun(older, newer) || !seen.add(older.id)) break
             end++
         }
-        // Bound decoding/composition to four previews per lazy row. Avoid an orphan
-        // when the sequence is 5, 9, ... items (3+2, 4+3+2, etc.).
-        var cursor = start
-        while (end - cursor >= 2) {
-            val left = end - cursor
-            val size = if (left == 5) 3 else minOf(4, left)
-            val positions = (cursor until cursor + size).toList()
-            members[cursor] = positions.reversed() // chronological, top-left to bottom-right
-            positions.forEach { anchors[it] = cursor }
-            cursor += size
+        if (end - start >= 2) {
+            // The entire run is ONE album, regardless of length. Only its rendering is
+            // distributed into lazy rows, avoiding eager composition of hundreds of images.
+            // Pair oldest to newest so sending another attachment doesn't rearrange existing rows.
+            val albumId = items[end - 1]!!.id
+            var cursor = end - 1
+            while (cursor >= start) {
+                val positions = if (cursor > start) listOf(cursor, cursor - 1) else listOf(cursor)
+                val anchor = positions.last()
+                rows[anchor] = AttachmentAlbumRow(
+                    positions = positions,
+                    albumId = albumId,
+                    first = cursor == end - 1,
+                    last = anchor == start
+                )
+                positions.forEach { anchors[it] = anchor }
+                cursor = anchor - 1
+            }
         }
         start = end
     }
-    return AttachmentAlbumPlan(anchors, members)
+    return AttachmentAlbumPlan(anchors, rows)
 }
 
 @Composable
 internal fun CajuzAttachmentAlbumGrid(
     messages: List<MessageEntity>,
     modifier: Modifier = Modifier,
+    firstRow: Boolean = true,
+    lastRow: Boolean = true,
     tile: @Composable (MessageEntity, Dp) -> Unit
 ) {
     val gap = 3.dp
     BoxWithConstraints(modifier) {
         val side = (maxWidth - gap) / 2
         val height = side.coerceAtLeast(72.dp)
+        val outerTop = if (firstRow) 16.dp else 5.dp
+        val outerBottom = if (lastRow) 16.dp else 5.dp
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(
+                topStart = outerTop, topEnd = outerTop,
+                bottomStart = outerBottom, bottomEnd = outerBottom
+            )),
             verticalArrangement = Arrangement.spacedBy(gap)
         ) {
-            val rows = if (messages.size == 3) listOf(messages.take(2), messages.drop(2))
-                else messages.chunked(2)
+            val rows = messages.chunked(2)
             rows.forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     row.forEach { msg ->

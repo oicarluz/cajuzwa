@@ -2658,8 +2658,9 @@ fun ChatScreen(
                     ) { index ->
                         val pagedMsg = pagedItems[index] ?: return@items
                         if (albumPlan.anchor(index) != index) return@items
-                        val albumPositions = albumPlan.members(index)
-                        if (albumPositions != null) {
+                        val albumRow = albumPlan.row(index)
+                        if (albumRow != null) {
+                            val albumPositions = albumRow.positions
                             val members = albumPositions.mapNotNull { pagedItems[it] }
                             if (members.size == albumPositions.size) {
                                 val oldest = members.first()
@@ -2674,15 +2675,16 @@ fun ChatScreen(
                                     }
                                     olderIndex++
                                 }
-                                val showDate = (olderIndex >= pagedItems.itemCount || older != null) &&
+                                val showDate = albumRow.first &&
+                                    (olderIndex >= pagedItems.itemCount || older != null) &&
                                     (older == null || !isSameCalendarDay(oldest.timestamp, older.timestamp))
                                 val incomingGroup = chat?.isGroup == true && !newest.isFromMe
                                 Column(Modifier.fillMaxWidth().reportRowHeight(readingKeeper, pagedMsg.id, index)) {
                                     if (showDate) DateHeaderPill(oldest.timestamp)
-                                    chatUnreadDivider?.takeIf { it.firstUnreadMessageId == oldest.id }?.let {
+                                    chatUnreadDivider?.takeIf { albumRow.first && it.firstUnreadMessageId == oldest.id }?.let {
                                         UnreadMessagesDividerPill(unreadCount = it.unreadCount)
                                     }
-                                    Spacer(Modifier.height(8.dp))
+                                    Spacer(Modifier.height(if (albumRow.first) 8.dp else 3.dp))
                                     Column(
                                         Modifier.fillMaxWidth().padding(
                                             start = if (newest.isFromMe) 52.dp else if (incomingGroup) 34.dp else 0.dp,
@@ -2690,7 +2692,7 @@ fun ChatScreen(
                                         ),
                                         horizontalAlignment = if (newest.isFromMe) Alignment.End else Alignment.Start
                                     ) {
-                                        if (incomingGroup) {
+                                        if (incomingGroup && albumRow.first) {
                                             val sender = resolveSenderDisplayInfo(
                                                 rawJidOrText = oldest.senderJid,
                                                 explicitName = oldest.senderName,
@@ -2713,7 +2715,9 @@ fun ChatScreen(
                                         }
                                         CajuzAttachmentAlbumGrid(
                                             messages = members,
-                                            modifier = Modifier.widthIn(max = 276.dp).fillMaxWidth()
+                                            modifier = Modifier.widthIn(max = 276.dp).fillMaxWidth(),
+                                            firstRow = albumRow.first,
+                                            lastRow = albumRow.last
                                         ) { original, height ->
                                             val selected = actionMenuTarget?.id == original.id || selectedMessages.containsKey(original.id)
                                             val selectMode = actionMenuTarget != null || selectedMessages.isNotEmpty()
