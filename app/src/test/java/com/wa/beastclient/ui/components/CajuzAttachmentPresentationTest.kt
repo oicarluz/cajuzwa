@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -54,14 +56,14 @@ class CajuzAttachmentPresentationTest(private val dark: Boolean) {
         assertEquals(AttachmentRunPosition.FIRST,attachmentRunPosition(false,true))
         assertEquals(AttachmentRunPosition.LAST,attachmentRunPosition(true,false))
     }
-    private fun fixture(file: File, color: Int) {
+    private fun fixture(file: File, color: Int): ImageBitmap {
         file.parentFile?.mkdirs()
         val bmp=Bitmap.createBitmap(180,320,Bitmap.Config.ARGB_8888)
         val canvas=Canvas(bmp); canvas.drawColor(color)
         canvas.drawCircle(125f,75f,29f,Paint().apply{this.color=0xffffd285.toInt()})
         canvas.drawRect(0f,196f,180f,320f,Paint().apply{this.color=0xff277968.toInt()})
         file.outputStream().use{bmp.compress(Bitmap.CompressFormat.JPEG,92,it)}
-        bmp.recycle()
+        return bmp.asImageBitmap()
     }
     @Test fun actualBubbleMediaAndFileWithQuote() {
         RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h1100dp-xxhdpi")
@@ -69,7 +71,11 @@ class CajuzAttachmentPresentationTest(private val dark: Boolean) {
         val portrait=MediaThumbs.file(context,base.id)
         val video=MediaThumbs.file(context,"video2")
         val doc=MediaThumbs.file(context,"doc3")
-        fixture(portrait,0xff82c7f0.toInt());fixture(video,0xff8d8bbb.toInt());fixture(doc,0xffca956c.toInt())
+        // Use the actual cache-hit path for photo/video: native Robolectric bitmap JNI aborts
+        // when the blurred-thumbnail pixel conversion is first initialized on Dispatchers.IO.
+        MediaThumbs.cacheBlurredPreview(base.id, fixture(portrait,0xff82c7f0.toInt()))
+        MediaThumbs.cacheBlurredPreview("video2", fixture(video,0xff8d8bbb.toInt()))
+        fixture(doc,0xffca956c.toInt())
         val second=base.copy(id="video2",msgType="VIDEO",mimeType="video/mp4",isFromMe=true,
             quotedId="text-q",quotedBody="Confira essa foto",quotedSender="Marina",quotedType="TEXT",durationSec=24,deliveryStatus="DELIVERED")
         val third=base.copy(id="doc3",msgType="DOCUMENT",body="foto_original.jpg",fileSize=1900000)
@@ -95,6 +101,6 @@ class CajuzAttachmentPresentationTest(private val dark: Boolean) {
                 assertEquals(a.width,b.width,2f)
                 assertTrue("portrait quote must not stretch media to max width", c.width<a.width)
             }
-        } finally { portrait.delete();video.delete();doc.delete() }
+        } finally { MediaThumbs.delete(context,base.id);MediaThumbs.delete(context,"video2");MediaThumbs.delete(context,"doc3") }
     }
 }

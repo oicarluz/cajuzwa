@@ -53,6 +53,11 @@ internal object MediaThumbs {
     /** Already-loaded blurred preview, without touching the disk. */
     fun cachedBlurred(messageId: String): ImageBitmap? = blurredCache.get(messageId)
 
+    /** Store an already rendered preview (also permits deterministic UI screenshot fixtures). */
+    internal fun cacheBlurredPreview(messageId: String, preview: ImageBitmap) {
+        if (messageId.isNotBlank()) blurredCache.put(messageId, preview)
+    }
+
     /** Already-loaded reply-bar preview, without touching the disk. */
     fun cachedSharp(messageId: String): ImageBitmap? = sharpCache.get(messageId)
 
@@ -68,7 +73,7 @@ internal object MediaThumbs {
         val soft = boxBlur(boxBlur(px, w, h, BLUR_RADIUS_PX), w, h, BLUR_RADIUS_PX)
         val out = Bitmap.createBitmap(soft, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
         small.recycle()
-        blurredCache.put(messageId, out)
+        cacheBlurredPreview(messageId, out)
         return out
     }
 

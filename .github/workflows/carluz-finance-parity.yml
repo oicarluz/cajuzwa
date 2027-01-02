@@ -93,6 +93,7 @@ jobs:
             app/build/outputs/roborazzi/cajuz_conversation_*.png
             app/build/outputs/roborazzi/cajuz_document_preview_*.png
             app/build/outputs/roborazzi/cajuz_attachment_grid_*.png
+            app/build/outputs/roborazzi/cajuz_attachment_presentation_*.png
             app/build/outputs/roborazzi/cajuz_feed_*.png
             app/build/outputs/roborazzi/cajuz_agenda_event_editor_*.png
             app/build/outputs/roborazzi/cajuz_agenda_display_*.png
