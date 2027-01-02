@@ -81,7 +81,7 @@ class CajuzAttachmentPresentationTest(private val dark: Boolean) {
                     Column(Modifier.fillMaxSize().background(colors.chatCanvas).padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                         for((msg,group) in listOf(base to AttachmentRunPosition.FIRST,third to AttachmentRunPosition.LAST, second to AttachmentRunPosition.SINGLE)) {
                             MessageBubbleRow(msg=msg,isGroup=false,showTail=true,ghostPlayedActive=false,
-                                onClickEditBadge={},onManualSendPlayedReceipt={},onLongPress={},
+                                onClickEditBadge={},onManualSendPlayedReceipt={},onOpenMedia={},onLongPress={},
                                 mediaRunPosition=group,onBubbleBoundsChanged={bounds[msg.id]=it})
                         }
                     }
