@@ -56,6 +56,75 @@ class CajuzAttachmentPresentationTest(private val dark: Boolean) {
         assertEquals(AttachmentRunPosition.FIRST,attachmentRunPosition(false,true))
         assertEquals(AttachmentRunPosition.LAST,attachmentRunPosition(true,false))
     }
+    @Test fun albumPlanKeepsChronologicalTilesAndJumpTargetsAcrossMixedMedia() {
+        val sequence = (0..4).map { i ->
+            base.copy(id = "media$i", timestamp = base.timestamp + (4-i)*1000L,
+                isFromMe = true, senderJid = if(i == 0) "me@s.whatsapp.net" else "me@lid",
+                msgType = if (i == 1) "DOCUMENT" else if (i == 2) "VIDEO" else "IMAGE",
+                body = if (i == 1) "original.mp4" else "",
+                mimeType = if (i in 1..2) "video/mp4" else "image/jpeg")
+        }
+        val plan = buildAttachmentAlbumPlan(sequence, null, { _, _ -> true })
+        assertEquals(listOf(2,1,0), plan.members(0))
+        assertEquals(listOf(4,3), plan.members(3))
+        assertEquals(0, plan.anchor(2))
+        assertEquals(3, plan.anchor(4))
+        val divider = buildAttachmentAlbumPlan(sequence, "media1", { _, _ -> true })
+        assertEquals(listOf(1,0), divider.members(0))
+        assertEquals(listOf(4,3,2), divider.members(2))
+        val missing = buildAttachmentAlbumPlan(listOf(sequence[0], null, sequence[2]), null, { _, _ -> true })
+        assertNull(missing.members(0))
+        assertNull(missing.members(2))
+        val duplicate = buildAttachmentAlbumPlan(listOf(sequence[0], sequence[1], sequence[0]), null, { _, _ -> true })
+        assertNull(duplicate.members(0))
+        val otherDay = buildAttachmentAlbumPlan(sequence.take(2), null, { _, _ -> false })
+        assertNull(otherDay.members(0))
+    }
+
+    @Test fun actualAlbumGridPlacesTilesSideBySideAndKeepsActions() {
+        RuntimeEnvironment.setQualifiers("pt-rBR-w411dp-h1000dp-xxhdpi")
+        val context = RuntimeEnvironment.getApplication()
+        val messages = (0..3).map { i ->
+            base.copy(id="album$i", timestamp=base.timestamp+i*1000L,
+                msgType=if(i==1)"VIDEO" else "IMAGE", durationSec=if(i==1)12 else 0)
+        }
+        messages.forEachIndexed { i, m ->
+            MediaThumbs.cacheBlurredPreview(m.id, fixture(MediaThumbs.file(context,m.id),
+                listOf(0xff82c7f0,0xff8d8bbb,0xffca956c,0xff6ca9b5)[i].toInt()))
+        }
+        val bounds=mutableMapOf<String,Rect>()
+        val clicks=mutableListOf<String>()
+        try {
+            rule.setContent {
+                WuppTheme(themeMode=if(dark)WuppThemeMode.AMOLED else WuppThemeMode.LIGHT, assetManager=LocalContext.current.assets) {
+                    Column(Modifier.fillMaxSize().background(LocalWaColors.current.chatCanvas).padding(16.dp)) {
+                        CajuzAttachmentAlbumGrid(messages,Modifier.width(276.dp)) { msg,height ->
+                            MessageBubbleRow(msg=msg,isGroup=false,showTail=false,ghostPlayedActive=false,
+                                onClickEditBadge={},onManualSendPlayedReceipt={},onOpenMedia={},
+                                onRequestDownload={clicks.add(msg.id)},onLongPress={},
+                                albumTileHeight=height,onBubbleBoundsChanged={bounds[msg.id]=it})
+                        }
+                    }
+                }
+            }
+            rule.waitUntil(10000){ bounds.size==4 }
+            rule.waitForIdle()
+            rule.onRoot().captureRoboImage("build/outputs/roborazzi/cajuz_attachment_album_${if(dark)"dark" else "light"}.png")
+            rule.runOnIdle {
+                val a=bounds.getValue("album0");val b=bounds.getValue("album1")
+                val c=bounds.getValue("album2");val d=bounds.getValue("album3")
+                assertEquals(a.top,b.top,2f)
+                assertTrue(a.right<b.left)
+                assertEquals(c.top,d.top,2f)
+                assertTrue(c.top>a.bottom)
+                assertEquals(a.width,b.width,2f)
+                assertEquals(a.height,c.height,2f)
+            }
+            val target=bounds.getValue("album1").center
+            rule.onRoot().performTouchInput { click(target) }
+            rule.runOnIdle { assertEquals(listOf("album1"),clicks) }
+        } finally { messages.forEach {MediaThumbs.delete(context,it.id)} }
+    }
     private fun fixture(file: File, color: Int): ImageBitmap {
         file.parentFile?.mkdirs()
         val bmp=Bitmap.createBitmap(180,320,Bitmap.Config.ARGB_8888)

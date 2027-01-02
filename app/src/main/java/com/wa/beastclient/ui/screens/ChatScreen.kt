@@ -211,6 +211,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -294,6 +295,10 @@ import com.wa.beastclient.data.media.OutboundQualityMode
 import com.wa.beastclient.ui.components.CallBackConfirmSheet
 import com.wa.beastclient.ui.components.MediaBubbleSizing
 import com.wa.beastclient.ui.components.AttachmentRunPosition
+import com.wa.beastclient.ui.components.buildAttachmentAlbumPlan
+import com.wa.beastclient.ui.components.CajuzAttachmentAlbumGrid
+import com.wa.beastclient.ui.components.DocumentMediaKind
+import com.wa.beastclient.ui.components.documentMediaKind
 import com.wa.beastclient.ui.components.attachmentRunPosition
 import com.wa.beastclient.ui.components.attachmentRunShape
 import com.wa.beastclient.ui.components.canJoinAttachmentRun
@@ -386,6 +391,7 @@ import com.wa.beastclient.ui.components.rememberWuppBackdropState
 import com.wa.beastclient.ui.components.resolvePopupGlassAlpha
 import com.wa.beastclient.ui.components.resolvePopupScrimAlpha
 import com.wa.beastclient.ui.components.resolveDocumentDisplayName
+import com.wa.beastclient.ui.components.resolveDocumentTitleLine
 import com.wa.beastclient.ui.components.resolveDocumentMimeType
 import com.wa.beastclient.ui.components.ContactMessageCard
 import com.wa.beastclient.ui.components.ContactSharingHelper
@@ -783,6 +789,28 @@ fun ChatScreen(
         }
     }
 
+    val activeUnreadDivider by viewModel.activeUnreadDivider.collectAsStateWithLifecycle()
+    // The "N unread messages" line. The service works it out with a database query after the
+    // chat opens, which landed a moment after the messages and pushed them down. The first page
+    // of messages already holds the answer (same rule), so it's there on the first frame, and
+    // the service's copy takes over once it arrives.
+    val unreadBeforeOpen = remember(chatJid) { viewModel.cachedChat(chatJid)?.unreadCount ?: 0 }
+    // A plain holder, not state: it's filled while this frame is built and read right after.
+    val localUnreadDivider = remember(chatJid) { arrayOfNulls<com.wa.beastclient.core.service.UnreadDividerState>(1) }
+    if (localUnreadDivider[0] == null && unreadBeforeOpen > 0 && pagedItems.itemCount > 0) {
+        localUnreadDivider[0] = localUnreadDividerFrom(chatJid, unreadBeforeOpen, pagedItems.itemSnapshotList.items)
+    }
+    val chatUnreadDivider = activeUnreadDivider?.takeIf { it.chatJid == chatJid } ?: localUnreadDivider[0]
+    val albumSnapshot = pagedItems.itemSnapshotList
+    val albumPlan = remember(albumSnapshot, chatUnreadDivider?.firstUnreadMessageId, isChannel, announcementReplies, threadsEnabled, groupAdminJids) {
+        if (isChannel) buildAttachmentAlbumPlan(emptyList(), null, ::isSameCalendarDay)
+        else buildAttachmentAlbumPlan(albumSnapshot, chatUnreadDivider?.firstUnreadMessageId, ::isSameCalendarDay) { m ->
+            !isHiddenPlaceholderMessage(m) && !isAnnouncementReply(m) &&
+                announcementReplies[m.id].isNullOrEmpty() && m.mentionsCsv.isBlank()
+        }
+    }
+    val latestAlbumPlan by rememberUpdatedState(albumPlan)
+
     val jumpToQuotedMessage: (String) -> Unit = { rawQuotedId ->
         val qid = rawQuotedId.trim()
         if (qid.isNotEmpty()) {
@@ -791,9 +819,9 @@ fun ChatScreen(
                 val immediateIdx = findLoadedQuotedItemIndex(pagedItems.itemSnapshotList, qid)
                 if (immediateIdx >= 0) {
                     if (abs(immediateIdx - listState.firstVisibleItemIndex) <= 35) {
-                        listState.animateScrollToItem(immediateIdx)
+                        listState.animateScrollToItem(latestAlbumPlan.anchor(immediateIdx))
                     } else {
-                        listState.scrollToItem(immediateIdx)
+                        listState.scrollToItem(latestAlbumPlan.anchor(immediateIdx))
                     }
                     highlightedMessageId = qid
                     return@launch
@@ -834,9 +862,9 @@ fun ChatScreen(
 
                 if (foundIdx >= 0) {
                     if (abs(foundIdx - listState.firstVisibleItemIndex) <= 35) {
-                        listState.animateScrollToItem(foundIdx)
+                        listState.animateScrollToItem(latestAlbumPlan.anchor(foundIdx))
                     } else {
-                        listState.scrollToItem(foundIdx)
+                        listState.scrollToItem(latestAlbumPlan.anchor(foundIdx))
                     }
                     highlightedMessageId = qid
                 } else {
@@ -868,9 +896,9 @@ fun ChatScreen(
                 val immediateIdx = findLoadedQuotedItemIndex(pagedItems.itemSnapshotList, mid)
                 if (immediateIdx >= 0) {
                     if (abs(immediateIdx - listState.firstVisibleItemIndex) <= 35) {
-                        listState.animateScrollToItem(immediateIdx)
+                        listState.animateScrollToItem(latestAlbumPlan.anchor(immediateIdx))
                     } else {
-                        listState.scrollToItem(immediateIdx)
+                        listState.scrollToItem(latestAlbumPlan.anchor(immediateIdx))
                     }
                     highlightedMessageId = mid
                     viewModel.markMentionSeen(chatJid, mid)
@@ -912,9 +940,9 @@ fun ChatScreen(
 
                 if (foundIdx >= 0) {
                     if (abs(foundIdx - listState.firstVisibleItemIndex) <= 35) {
-                        listState.animateScrollToItem(foundIdx)
+                        listState.animateScrollToItem(latestAlbumPlan.anchor(foundIdx))
                     } else {
-                        listState.scrollToItem(foundIdx)
+                        listState.scrollToItem(latestAlbumPlan.anchor(foundIdx))
                     }
                     highlightedMessageId = mid
                 }
@@ -934,18 +962,6 @@ fun ChatScreen(
             }
         }
     }
-    val activeUnreadDivider by viewModel.activeUnreadDivider.collectAsStateWithLifecycle()
-    // The "N unread messages" line. The service works it out with a database query after the
-    // chat opens, which landed a moment after the messages and pushed them down. The first page
-    // of messages already holds the answer (same rule), so it's there on the first frame, and
-    // the service's copy takes over once it arrives.
-    val unreadBeforeOpen = remember(chatJid) { viewModel.cachedChat(chatJid)?.unreadCount ?: 0 }
-    // A plain holder, not state: it's filled while this frame is built and read right after.
-    val localUnreadDivider = remember(chatJid) { arrayOfNulls<com.wa.beastclient.core.service.UnreadDividerState>(1) }
-    if (localUnreadDivider[0] == null && unreadBeforeOpen > 0 && pagedItems.itemCount > 0) {
-        localUnreadDivider[0] = localUnreadDividerFrom(chatJid, unreadBeforeOpen, pagedItems.itemSnapshotList.items)
-    }
-    val chatUnreadDivider = activeUnreadDivider?.takeIf { it.chatJid == chatJid } ?: localUnreadDivider[0]
     var didScrollToUnreadDivider by remember(chatJid) { mutableStateOf(false) }
     LaunchedEffect(chatJid, chatUnreadDivider?.firstUnreadMessageId, pagedItems.itemCount) {
         val divider = chatUnreadDivider ?: return@LaunchedEffect
@@ -983,7 +999,7 @@ fun ChatScreen(
         }
         didScrollToUnreadDivider = true
         if (foundIdx >= 0) {
-            listState.scrollToItem(foundIdx)
+            listState.scrollToItem(latestAlbumPlan.anchor(foundIdx))
         }
     }
     var initialUnreadCount by remember(chatJid) { mutableStateOf<Int?>(null) }
@@ -1018,7 +1034,7 @@ fun ChatScreen(
                 unreadCount = chatUnreadDivider?.unreadCount ?: chat?.unreadCount ?: 0,
                 itemCount = pagedItems.itemCount
             )
-            if (target != null && target > 0) listState.requestScrollToItem(target)
+            if (target != null && target > 0) listState.requestScrollToItem(latestAlbumPlan.anchor(target))
         }
     }
     LaunchedEffect(chatJid, latestVisibleMsg?.id, pagedItems.itemCount) {
@@ -1037,11 +1053,11 @@ fun ChatScreen(
                 )
                 if (immediateIdx >= 0) {
                     didScrollToUnreadDivider = true
-                    listState.scrollToItem(immediateIdx)
+                    listState.scrollToItem(latestAlbumPlan.anchor(immediateIdx))
                 }
             } else if (unread > 1 && pagedItems.itemCount > 0) {
                 val targetIndex = (unread - 1).coerceIn(0, pagedItems.itemCount - 1)
-                listState.scrollToItem(targetIndex)
+                listState.scrollToItem(latestAlbumPlan.anchor(targetIndex))
             } else if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
                 listState.scrollToItem(0)
             }
@@ -2641,6 +2657,126 @@ fun ChatScreen(
                         contentType = { index -> messageRowContentType(pagedItems.peek(index)) }
                     ) { index ->
                         val pagedMsg = pagedItems[index] ?: return@items
+                        if (albumPlan.anchor(index) != index) return@items
+                        val albumPositions = albumPlan.members(index)
+                        if (albumPositions != null) {
+                            val members = albumPositions.mapNotNull { pagedItems[it] }
+                            if (members.size == albumPositions.size) {
+                                val oldest = members.first()
+                                val newest = members.last()
+                                var olderIndex = albumPositions.first() + 1
+                                var older: MessageEntity? = null
+                                while (olderIndex < pagedItems.itemCount) {
+                                    val candidate = pagedItems.peek(olderIndex) ?: break
+                                    if (!isHiddenPlaceholderMessage(candidate) && !isAnnouncementReply(candidate)) {
+                                        older = candidate
+                                        break
+                                    }
+                                    olderIndex++
+                                }
+                                val showDate = (olderIndex >= pagedItems.itemCount || older != null) &&
+                                    (older == null || !isSameCalendarDay(oldest.timestamp, older.timestamp))
+                                val incomingGroup = chat?.isGroup == true && !newest.isFromMe
+                                Column(Modifier.fillMaxWidth().reportRowHeight(readingKeeper, pagedMsg.id, index)) {
+                                    if (showDate) DateHeaderPill(oldest.timestamp)
+                                    chatUnreadDivider?.takeIf { it.firstUnreadMessageId == oldest.id }?.let {
+                                        UnreadMessagesDividerPill(unreadCount = it.unreadCount)
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(
+                                            start = if (newest.isFromMe) 52.dp else if (incomingGroup) 34.dp else 0.dp,
+                                            end = if (newest.isFromMe) 0.dp else 48.dp
+                                        ),
+                                        horizontalAlignment = if (newest.isFromMe) Alignment.End else Alignment.Start
+                                    ) {
+                                        if (incomingGroup) {
+                                            val sender = resolveSenderDisplayInfo(
+                                                rawJidOrText = oldest.senderJid,
+                                                explicitName = oldest.senderName,
+                                                isSelf = false,
+                                                participantMeta = participantMeta,
+                                                chatsByJid = chatsByJid,
+                                                senderPushByJid = senderPushByJid
+                                            )
+                                            Text(
+                                                StealthMatrixManager.maskGroupSenderIfHidden(
+                                                    sender.primary, stealthConfig.hidesNamesIn(chatJid)
+                                                ),
+                                                fontSize = WuppTextSize.BodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colors.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(bottom = 4.dp)
+                                            )
+                                        }
+                                        CajuzAttachmentAlbumGrid(
+                                            messages = members,
+                                            modifier = Modifier.widthIn(max = 276.dp).fillMaxWidth()
+                                        ) { original, height ->
+                                            val selected = actionMenuTarget?.id == original.id || selectedMessages.containsKey(original.id)
+                                            val selectMode = actionMenuTarget != null || selectedMessages.isNotEmpty()
+                                            val docKind = documentMediaKind(original, original.mimeType)
+                                            // A visual document is still the original file on the wire and for all actions.
+                                            // Only its display adapts to a preview tile.
+                                            val visual = when(docKind) {
+                                                DocumentMediaKind.IMAGE -> original.copy(msgType = "IMAGE", body = "")
+                                                DocumentMediaKind.VIDEO -> original.copy(msgType = "VIDEO", body = "")
+                                                null -> original
+                                            }
+                                            val tile: @Composable () -> Unit = {
+                                                Column(Modifier.fillMaxWidth()) {
+                                                    MessageBubbleRow(
+                                                        msg = visual,
+                                                        isGroup = false,
+                                                        showTail = false,
+                                                        showSenderHeader = false,
+                                                        ghostPlayedActive = playedReceiptsBlocked(effectivePrivacy?.sendPlayedReceipts),
+                                                        isDownloadingMedia = downloadingMediaIds.contains(original.id),
+                                                        mediaDownloadError = failedMediaIds[original.id],
+                                                        isSelectionMode = selectMode,
+                                                        isSelected = selected || highlightedMessageId == original.id,
+                                                        onToggleSelect = { toggleMessageSelection(original) },
+                                                        onBubbleBoundsChanged = { messageBoundsInRoot[original.id] = it },
+                                                        onClickReaction = { reactionDetailsTarget = original },
+                                                        reactionBadgeText = formatReactionBadgeSummary(
+                                                            original.reactionSummary, chatReactionCounts[original.id].orEmpty()
+                                                        ),
+                                                        onClickEditBadge = { editHistoryTarget = original },
+                                                        onClickQuoted = jumpToQuotedMessage,
+                                                        onManualSendPlayedReceipt = {},
+                                                        onAutoRequestDownload = { viewModel.requestMediaDownload(original, userInitiated = false) },
+                                                        onRequestDownload = { viewModel.requestMediaDownload(original, userInitiated = true) },
+                                                        onOpenMedia = {
+                                                            val local = original.localMediaPath?.let(::File)
+                                                            if (docKind != null && local != null && local.isFile && local.length() > 0) {
+                                                                openDocumentNatively(context, original, local) { pdf ->
+                                                                    pdfViewerTarget = pdf to resolveDocumentDisplayName(original, resolveDocumentMimeType(original, pdf), pdf)
+                                                                }
+                                                            } else if (docKind != null) {
+                                                                viewModel.requestMediaDownload(original, userInitiated = true)
+                                                            } else mediaLightboxTarget = original
+                                                        },
+                                                        onLongPress = { toggleMessageSelection(original) },
+                                                        albumTileHeight = height,
+                                                        albumFileName = if (docKind != null) resolveDocumentTitleLine(original.body) else null
+                                                    )
+                                                    if (original.isFromMe && original.deliveryStatus == OutboxStatus.FAILED) {
+                                                        NotSentRetryPill(onClick = { viewModel.retryUnsentMessage(original.id) })
+                                                    }
+                                                }
+                                            }
+                                            if (!isGroupComposerBlocked && !selectMode) {
+                                                SwipeToReplyBox(onReply = { startReplyTo(original) }) { tile() }
+                                            } else tile()
+                                        }
+                                    }
+                                    if (index == 0) TypingBubble(kind = typingKindState.value, senderName = typingSenderNameState.value)
+                                }
+                                return@items
+                            }
+                        }
                         // Meta AI types its answer as a run of edits; that isn't an "Edited"
                         // message. Answers saved before this fix still carry the flag.
                         val msg = if (isBotChat && pagedMsg.isEdited && !pagedMsg.isFromMe) {
@@ -6792,7 +6928,9 @@ internal fun MessageBubbleRow(
     hideProfilePictures: Boolean = false,
     pollVoterName: (com.wa.beastclient.data.db.PollVoteEntity) -> String = { it.voterJid.substringBefore("@") },
     onPollVote: ((List<String>) -> Unit)? = null,
-    mediaRunPosition: AttachmentRunPosition = AttachmentRunPosition.SINGLE
+    mediaRunPosition: AttachmentRunPosition = AttachmentRunPosition.SINGLE,
+    albumTileHeight: Dp? = null,
+    albumFileName: String? = null
 ) {
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
@@ -7013,11 +7151,13 @@ internal fun MessageBubbleRow(
             )
             .padding(
                 start = when {
+                    albumTileHeight != null -> 0.dp
                     isChannel -> 4.dp
                     effectiveOutgoing -> 52.dp
                     else -> nonTailStartAlign
                 },
                 end = when {
+                    albumTileHeight != null -> 0.dp
                     isChannel -> 4.dp
                     effectiveOutgoing -> nonTailEndAlign
                     showGroupGutter -> 34.dp
@@ -7087,6 +7227,7 @@ internal fun MessageBubbleRow(
         Box(
             modifier = Modifier
                 .then(when {
+                    albumTileHeight != null -> Modifier.fillMaxWidth()
                     isChannel -> Modifier.fillMaxWidth().widthIn(max = 390.dp)
                     floatingAttachment && floatingMediaSize != null -> Modifier.width(floatingMediaSize.widthDp.dp)
                     isDocCard && mediaRunPosition != AttachmentRunPosition.SINGLE -> Modifier.width(minOf(232f, MediaBubbleSizing.maxWidthFor(mediaScreenWidthDp)).dp)
@@ -7703,7 +7844,9 @@ internal fun MessageBubbleRow(
                         }
                         val mediaCornerRadius = if (isChannel) WuppRadius.Medium
                             else LocalWuppBubbleRadiusDp.current.dp
-                        val mediaBoxSizeMod = if (mediaWidthDp != null) {
+                        val mediaBoxSizeMod = if (albumTileHeight != null) {
+                            Modifier.fillMaxWidth().height(albumTileHeight)
+                        } else if (mediaWidthDp != null) {
                             Modifier.width(mediaWidthDp).height(mediaHeightDp)
                         } else {
                             Modifier.fillMaxWidth().height(mediaHeightDp)
@@ -7712,7 +7855,7 @@ internal fun MessageBubbleRow(
                             modifier = mediaBoxSizeMod
                                 // So the full-screen viewer can grow out of this bubble.
                                 .trackMediaOrigin(msg.id)
-                                .clip(attachmentRunShape(mediaRunPosition, mediaCornerRadius))
+                                .clip(if (albumTileHeight != null) RoundedCornerShape(5.dp) else attachmentRunShape(mediaRunPosition, mediaCornerRadius))
                                 .combinedClickable(
                                     onClick = {
                                         if (isSelectionMode) {
@@ -7790,7 +7933,7 @@ internal fun MessageBubbleRow(
                                         )
                                     }
                                 }
-                                if (isHdMedia || (isVideo && msg.durationSec > 0)) {
+                                if ((isHdMedia && albumFileName == null) || (isVideo && msg.durationSec > 0)) {
                                     Row(
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
@@ -7798,7 +7941,7 @@ internal fun MessageBubbleRow(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        if (isHdMedia) {
+                                        if (isHdMedia && albumFileName == null) {
                                             HdMediaBadge()
                                         }
                                         if (isVideo && msg.durationSec > 0) {
@@ -7927,6 +8070,20 @@ internal fun MessageBubbleRow(
                                         }
                                     }
                                 }
+                            }
+                            if (albumFileName != null) {
+                                Text(
+                                    text = albumFileName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = Color.White,
+                                    fontSize = WuppTextSize.Micro,
+                                    modifier = Modifier.align(Alignment.TopStart).fillMaxWidth()
+                                        .background(Color.Black.copy(alpha = 0.54f)).padding(4.dp)
+                                )
+                            }
+                            if (albumTileHeight != null && isSelected) {
+                                Box(Modifier.matchParentSize().background(colors.brightGreen.copy(alpha = 0.28f)))
                             }
                             if (msg.body.isBlank()) {
                                 Box(
