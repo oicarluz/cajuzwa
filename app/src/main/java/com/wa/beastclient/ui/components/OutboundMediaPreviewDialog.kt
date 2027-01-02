@@ -104,7 +104,10 @@ data class StagedOutboundMedia(
     val mimeType: String,
     val isVideo: Boolean,
     val durationSec: Int,
-    val fileSize: Long
+    val fileSize: Long,
+    /** Unmodified input for ORIGINAL; only set when a separate upright preview was necessary. */
+    val originalFile: File? = null,
+    val originalMimeType: String? = null
 )
 
 /**
@@ -142,15 +145,7 @@ fun OutboundMediaPreviewDialog(
     }
     val caption = captionsByPath[staged.file.absolutePath].orEmpty()
     var isViewOnce by remember(stagedItems) { mutableStateOf(false) }
-    var qualityMode by remember(stagedItems) {
-        mutableStateOf(
-            if (staged.isVideo && initialQualityMode == OutboundQualityMode.ORIGINAL) {
-                OutboundQualityMode.HD
-            } else {
-                initialQualityMode
-            }
-        )
-    }
+    var qualityMode by remember(stagedItems) { mutableStateOf(initialQualityMode) }
 
     // Transient centered status notice (e.g. "Media set to view once", "HD quality enabled")
     var statusNoticeText by remember(staged.file.absolutePath) { mutableStateOf<String?>(null) }
@@ -182,7 +177,13 @@ fun OutboundMediaPreviewDialog(
 
     val previewBitmap = remember(staged.file.absolutePath, staged.isVideo) {
         if (!staged.isVideo) {
-            runCatching { BitmapFactory.decodeFile(staged.file.absolutePath)?.asImageBitmap() }.getOrNull()
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(staged.file.absolutePath, bounds)
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+                BitmapFactory.decodeFile(staged.file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+            }.getOrNull()
         } else {
             null
         }
@@ -247,7 +248,7 @@ fun OutboundMediaPreviewDialog(
                     val payload = activeItems.mapIndexed { idx, item ->
                         val itemCaption = captionsByPath[item.file.absolutePath].orEmpty().trim()
                         val finalItem = if (idx == safeIndex && editedFile != item.file) {
-                            item.copy(file = editedFile, fileSize = editedFile.length())
+                            item.copy(file = editedFile, mimeType = "image/jpeg", fileSize = editedFile.length(), originalFile = null, originalMimeType = null)
                         } else {
                             item
                         }
@@ -329,7 +330,7 @@ fun OutboundMediaPreviewDialog(
                 val current = activeItems.getOrNull(idx)
                 if (current != null) {
                     val movedCaption = captionsByPath.remove(current.file.absolutePath)
-                    activeItems[idx] = current.copy(file = cropped, mimeType = "image/jpeg", fileSize = cropped.length())
+                    activeItems[idx] = current.copy(file = cropped, mimeType = "image/jpeg", fileSize = cropped.length(), originalFile = null, originalMimeType = null)
                     if (movedCaption != null) captionsByPath[cropped.absolutePath] = movedCaption
                 }
             }
@@ -588,34 +589,24 @@ fun OutboundMediaPreviewDialog(
                         )
                     }
 
-                    // Monochrome Boxed HD / RAW / SD Quality Orb
+                    // Quality applies to both photos and videos; original is the default.
                     val isHdActive = qualityMode != OutboundQualityMode.STANDARD
-                    val qualityBadgeLabel = when {
-                        staged.isVideo -> "HD"
-                        qualityMode == OutboundQualityMode.ORIGINAL -> "RAW"
+                    val qualityBadgeLabel = when (qualityMode) {
+                        OutboundQualityMode.ORIGINAL -> "ORIG"
+                        OutboundQualityMode.STANDARD -> "SD"
                         else -> "HD"
                     }
                     val hdColor = if (isHdActive) Color.White else Color.White.copy(alpha = 0.48f)
                     PreviewGlassOrbButton(
                         onClick = {
-                            if (!staged.isVideo) {
-                                qualityMode = when (qualityMode) {
-                                    OutboundQualityMode.STANDARD -> OutboundQualityMode.HD
-                                    OutboundQualityMode.HD -> if (isViewOnce) OutboundQualityMode.STANDARD else OutboundQualityMode.ORIGINAL
-                                    OutboundQualityMode.ORIGINAL,
-                                    OutboundQualityMode.STICKER,
-                                    OutboundQualityMode.GIF -> OutboundQualityMode.STANDARD
-                                }
-                                showStatusNotice(
-                                    when (qualityMode) {
-                                        OutboundQualityMode.HD -> appString(R.string.outbound_media_preview_photo_set_to_hd_quality)
-                                        OutboundQualityMode.ORIGINAL -> appString(R.string.outbound_media_preview_photo_set_to_original_quality)
-                                        else -> appString(R.string.outbound_media_preview_photo_set_to_standard_quality)
-                                    }
-                                )
+                            qualityMode = when (qualityMode) {
+                                OutboundQualityMode.STANDARD -> OutboundQualityMode.HD
+                                OutboundQualityMode.HD -> if (isViewOnce) OutboundQualityMode.STANDARD else OutboundQualityMode.ORIGINAL
+                                else -> OutboundQualityMode.STANDARD
                             }
+                            showStatusNotice(appString(R.string.chat_media_quality, qualityMode.label))
                         },
-                        enabled = !staged.isVideo,
+                        enabled = true,
                         bgColor = darkOrbBg,
                         borderColor = if (isHdActive) Color.White.copy(alpha = 0.24f) else darkOrbBorder
                     ) {

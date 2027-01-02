@@ -45,6 +45,7 @@ import com.wa.beastclient.data.media.OutboundVideoPreparer
 import com.wa.beastclient.data.media.OutboundVideoResult
 import com.wa.beastclient.data.media.VideoSendAction
 import com.wa.beastclient.data.media.VideoSendPolicy
+import com.wa.beastclient.data.media.OriginalVisualSendPolicy
 import com.wa.beastclient.data.media.OpusOggVoiceRecorder
 import com.wa.beastclient.data.media.OutboundQualityMode
 import com.wa.beastclient.data.media.hasExtractableAudioTrack
@@ -2583,6 +2584,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val detectedMime = runCatching { appContext.contentResolver.getType(uri) }.getOrNull()
         val resolvedMime = resolveEffectiveMediaMimeType(rawMimeType, detectedMime)
         val ext = when {
+            resolvedMime.contains("heic", ignoreCase = true) -> "heic"
+            resolvedMime.contains("heif", ignoreCase = true) -> "heif"
+            resolvedMime.contains("avif", ignoreCase = true) -> "avif"
+            resolvedMime.contains("tiff", ignoreCase = true) -> "tiff"
+            resolvedMime.contains("bmp", ignoreCase = true) -> "bmp"
             resolvedMime.contains("png", ignoreCase = true) -> "png"
             resolvedMime.contains("webp", ignoreCase = true) -> "webp"
             resolvedMime.contains("gif", ignoreCase = true) -> "gif"
@@ -2597,33 +2603,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             resolvedMime.startsWith("image/", ignoreCase = true) -> "jpg"
             else -> "bin"
         }
-        val copied = EagerMediaVault.copyUriToCacheFile(appContext, uri, ext)
+        val copied = EagerMediaVault.copyUriToCacheFile(appContext, uri, ext, preserveDisplayName = true)
         if (copied == null) {
             showToast(appString(R.string.main_view_model_unable_to_read_selected_file))
             return null
         }
         var stagedMime = resolvedMime
+        var previewFile = copied
+        var untouchedOriginal: File? = null
         if (resolvedMime.startsWith("image/", ignoreCase = true) &&
             !resolvedMime.contains("png", ignoreCase = true) &&
             !resolvedMime.contains("webp", ignoreCase = true) &&
-            !resolvedMime.contains("gif", ignoreCase = true)
+            !resolvedMime.contains("gif", ignoreCase = true) &&
+            withContext(Dispatchers.IO) { EagerMediaVault.hasNonIdentityExifOrientation(copied) }
         ) {
-            // Bake the EXIF rotation into the pixels so preview, editor, compression and the
-            // receiver all see the same upright picture (#292).
-            if (EagerMediaVault.normalizeImageOrientation(copied)) stagedMime = "image/jpeg"
+            // Normalize only a preview copy. Original bytes, resolution and EXIF never change.
+            val upright = withContext(Dispatchers.IO) {
+                runCatching { copied.copyTo(File(copied.parentFile, "preview_${java.util.UUID.randomUUID()}.jpg")) }.getOrNull()
+            }
+            if (upright != null) {
+                if (EagerMediaVault.normalizeImageOrientation(upright)) {
+                    previewFile = upright
+                    untouchedOriginal = copied
+                    stagedMime = "image/jpeg"
+                } else {
+                    withContext(Dispatchers.IO) { upright.delete() }
+                }
+            }
         }
         val isVideo = stagedMime.startsWith("video/", ignoreCase = true)
         val durationSec = if (isVideo) {
-            withContext(Dispatchers.IO) { probeVideoMetadata(copied).durationSec }
-        } else {
-            0
-        }
+            withContext(Dispatchers.IO) { probeVideoMetadata(previewFile).durationSec }
+        } else 0
         return StagedOutboundMedia(
-            file = copied,
+            file = previewFile,
             mimeType = stagedMime,
             isVideo = isVideo,
             durationSec = durationSec,
-            fileSize = copied.length()
+            fileSize = previewFile.length(),
+            originalFile = untouchedOriginal,
+            originalMimeType = untouchedOriginal?.let { resolvedMime }
         )
     }
 
@@ -2652,8 +2671,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         file: File,
         mimeType: String,
         isVideo: Boolean,
-        isViewOnce: Boolean
+        isViewOnce: Boolean,
+        qualityMode: OutboundQualityMode = OutboundQualityMode.STANDARD
     ): OutboundSendPlan? {
+        if (qualityMode == OutboundQualityMode.ORIGINAL && !isViewOnce) {
+            val forceDocument = if (isVideo) {
+                val probe = withContext(Dispatchers.IO) { OutboundVideoPreparer.probe(file, mimeType) }
+                OriginalVisualSendPolicy.videoNeedsDocument(probe, file.length())
+            } else if (mimeType.startsWith("image/", ignoreCase = true)) {
+                val rotated = withContext(Dispatchers.IO) { EagerMediaVault.hasNonIdentityExifOrientation(file) }
+                OriginalVisualSendPolicy.imageNeedsDocument(mimeType, file.length(), rotated)
+            } else false
+            return OutboundSendPlan(file, mimeType, forceDocument = forceDocument)
+        }
         if (!isVideo) return OutboundSendPlan(file, mimeType)
         val probe = withContext(Dispatchers.IO) { OutboundVideoPreparer.probe(file, mimeType) }
         if (VideoSendPolicy.decide(probe) == VideoSendAction.TRANSCODE) {
@@ -2746,9 +2776,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         allowUnsavedColdStart: Boolean,
         quoted: MessageEntity? = null
     ) {
-        val plan = planOutboundSend(staged.file, staged.mimeType, staged.isVideo, isViewOnce) ?: return
+        val preserve = qualityMode == OutboundQualityMode.ORIGINAL && !isViewOnce
+        val source = if (preserve) staged.originalFile ?: staged.file else staged.file
+        val sourceMime = if (preserve) staged.originalMimeType ?: staged.mimeType else staged.mimeType
+        val plan = planOutboundSend(source, sourceMime, staged.isVideo, isViewOnce, qualityMode) ?: return
         if (sendPlanned(chatJid, staged, plan, caption, qualityMode, isViewOnce, allowUnsavedColdStart, quoted)) {
             deleteReplacedOriginal(plan)
+            deleteUnusedOriginalPreview(staged, plan.file)
+        }
+    }
+
+    private fun deleteUnusedOriginalPreview(staged: StagedOutboundMedia, sent: File) {
+        val raw = staged.originalFile ?: return
+        for (unused in listOf(raw, staged.file)) {
+            if (unused.absolutePath != sent.absolutePath) runCatching { unused.delete() }
         }
     }
 
@@ -2780,12 +2821,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         if (targets.isEmpty()) return
         viewModelScope.launch {
-            val plan = planOutboundSend(staged.file, staged.mimeType, staged.isVideo, isViewOnce) ?: return@launch
+            val preserve = qualityMode == OutboundQualityMode.ORIGINAL && !isViewOnce
+            val source = if (preserve) staged.originalFile ?: staged.file else staged.file
+            val sourceMime = if (preserve) staged.originalMimeType ?: staged.mimeType else staged.mimeType
+            val plan = planOutboundSend(source, sourceMime, staged.isVideo, isViewOnce, qualityMode) ?: return@launch
             var anySent = false
             for (jid in targets) {
                 if (sendPlanned(jid, staged, plan, caption, qualityMode, isViewOnce, allowUnsavedColdStart)) anySent = true
             }
-            if (anySent) deleteReplacedOriginal(plan)
+            if (anySent) { deleteReplacedOriginal(plan); deleteUnusedOriginalPreview(staged, plan.file) }
         }
     }
 

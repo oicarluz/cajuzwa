@@ -160,19 +160,44 @@ object EagerMediaVault {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    suspend fun copyUriToCacheFile(context: Context, uri: Uri, extHint: String = "bin"): File? =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                ensureDirectories(context)
-                val dest = File(mediaDir(context), "picked_${System.currentTimeMillis()}.$extHint")
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(dest).use { output ->
-                        input.copyTo(output)
-                    }
-                } ?: return@withContext null
-                dest
-            }.getOrNull()
+    suspend fun copyUriToCacheFile(
+        context: Context,
+        uri: Uri,
+        extHint: String = "bin",
+        preserveDisplayName: Boolean = false
+    ): File? = withContext(Dispatchers.IO) {
+        var dest: File? = null
+        try {
+            ensureDirectories(context)
+            val safeExtension = extHint.filter { it.isLetterOrDigit() }.take(12).ifBlank { "bin" }
+            val suppliedName = if (preserveDisplayName) runCatching {
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { c -> if(c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull() else null
+            val safeName = suppliedName.orEmpty().replace('\\', '/').substringAfterLast('/')
+                .filterNot { it.isISOControl() }.trim().takeLast(120).takeIf { it.isNotBlank() && it != "." && it != ".." }
+                ?.let { if (it.substringAfterLast('.', "").isBlank()) "$it.$safeExtension" else it }
+            val dir = mediaDir(context)
+            val preferred = safeName?.let { File(dir, it) }
+            dest = if (preferred != null && preferred.createNewFile()) preferred else {
+                val name = if (safeName != null) "${java.util.UUID.randomUUID()}_$safeName"
+                    else "picked_${java.util.UUID.randomUUID()}.$safeExtension"
+                File(dir, name).also { check(it.createNewFile()) }
+            }
+            val target = checkNotNull(dest)
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(target).use { output -> input.copyTo(output) }
+            } ?: throw java.io.IOException("Media input unavailable")
+            check(target.length() > 0L)
+            target
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            dest?.delete()
+            throw e
+        } catch (_: Exception) {
+            dest?.delete()
+            null
         }
+    }
 
     private fun readExifOrientation(path: String): Int = runCatching {
         android.media.ExifInterface(path).getAttributeInt(
@@ -180,6 +205,9 @@ object EagerMediaVault {
             android.media.ExifInterface.ORIENTATION_NORMAL
         )
     }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
+
+    internal fun hasNonIdentityExifOrientation(file: File): Boolean =
+        !ImageOrientation.transformFor(readExifOrientation(file.absolutePath)).isIdentity
 
     /** Rotates/flips [bmp] to be upright for [exifOrientation]; recycles [bmp] when a copy is made. */
     private fun applyExifOrientation(bmp: Bitmap, exifOrientation: Int): Bitmap {
@@ -303,13 +331,11 @@ object EagerMediaVault {
         }
 
         val lowerMime = mimeType.lowercase()
-        val isDirectInlineImage = lowerMime == "image/jpeg" ||
-            lowerMime == "image/jpg" ||
-            lowerMime == "image/png"
-        val keepOriginalUntouched = mode == OutboundQualityMode.GIF ||
+        val keepOriginalUntouched = mode == OutboundQualityMode.ORIGINAL ||
+            mode == OutboundQualityMode.GIF ||
             lowerMime == "image/webp" ||
-            !lowerMime.startsWith("image/") ||
-            (mode == OutboundQualityMode.ORIGINAL && isDirectInlineImage && sourceFile.length() in 1L..(15L * 1024L * 1024L))
+            !lowerMime.startsWith("image/")
+
 
         if (keepOriginalUntouched) {
             val outFile = if (sourceFile.parentFile == mediaDir(context)) {
@@ -322,7 +348,7 @@ object EagerMediaVault {
                         else -> "bin"
                     }
                 }
-                File(mediaDir(context), "orig_${System.currentTimeMillis()}.$ext").also { dest ->
+                File(mediaDir(context), "orig_${java.util.UUID.randomUUID()}.$ext").also { dest ->
                     sourceFile.copyTo(dest, overwrite = true)
                 }
             }

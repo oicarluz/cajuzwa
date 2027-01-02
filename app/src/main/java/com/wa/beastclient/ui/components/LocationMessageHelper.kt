@@ -401,7 +401,10 @@ fun LocationMessageCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp)
+                .padding(top = 3.dp)
+                .clip(RoundedCornerShape(WuppRadius.Medium))
+                .background(colors.appSurface)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
             Text(
                 text = payload.title,

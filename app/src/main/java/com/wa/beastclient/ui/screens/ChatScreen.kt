@@ -293,6 +293,10 @@ import com.wa.beastclient.data.db.MessageReactionEntity
 import com.wa.beastclient.data.media.OutboundQualityMode
 import com.wa.beastclient.ui.components.CallBackConfirmSheet
 import com.wa.beastclient.ui.components.MediaBubbleSizing
+import com.wa.beastclient.ui.components.AttachmentRunPosition
+import com.wa.beastclient.ui.components.attachmentRunPosition
+import com.wa.beastclient.ui.components.attachmentRunShape
+import com.wa.beastclient.ui.components.canJoinAttachmentRun
 import com.wa.beastclient.data.media.MediaThumbs
 import com.wa.beastclient.data.media.StickerSoundPlayer
 import com.wa.beastclient.data.media.isStickerMatchedByFavoriteKeys
@@ -1233,7 +1237,7 @@ fun ChatScreen(
             }
         }
     }
-    var qualityMode by remember { mutableStateOf(OutboundQualityMode.HD) }
+    var qualityMode by remember { mutableStateOf(OutboundQualityMode.ORIGINAL) }
     var showAttachTray by remember(chatJid) { mutableStateOf(false) }
     var showEmojiPicker by remember(chatJid) { mutableStateOf(false) }
     var holdDockForIme by remember(chatJid) { mutableStateOf(false) }
@@ -1474,7 +1478,7 @@ fun ChatScreen(
                     uri = uri,
                     mimeType = mime,
                     caption = draftValue.text.trim(),
-                    qualityMode = qualityMode,
+                    qualityMode = OutboundQualityMode.STANDARD,
                     allowUnsavedColdStart = allowUnsavedColdStartFlag,
                     quoted = replyTarget
                 )
@@ -2703,6 +2707,14 @@ fun ChatScreen(
                             below.isFromMe != msg.isFromMe ||
                             (msgSenderKey.isBlank() && belowSenderKey.isNotBlank()) ||
                             belowSenderKey != msgSenderKey
+                        val joinsAbove = !isChannel && !showDateHeader &&
+                            chatUnreadDivider?.firstUnreadMessageId != msg.id &&
+                            canJoinAttachmentRun(above, msg)
+                        val joinsBelow = !isChannel && below != null &&
+                            isSameCalendarDay(msg.timestamp, below.timestamp) &&
+                            chatUnreadDivider?.firstUnreadMessageId != below.id &&
+                            canJoinAttachmentRun(msg, below)
+                        val mediaRun = attachmentRunPosition(joinsAbove, joinsBelow)
                         val isSelected = actionMenuTarget?.id == msg.id || selectedMessages.containsKey(msg.id)
                         val isHighlighted = highlightedMessageId == msg.id
                         val rowBgColor by animateColorAsState(
@@ -2735,7 +2747,7 @@ fun ChatScreen(
                             if (unreadDividerForMsg != null) {
                                 UnreadMessagesDividerPill(unreadCount = unreadDividerForMsg.unreadCount)
                             }
-                            Spacer(modifier = Modifier.height(cajuzMessageClusterSpacing(isFirstInCluster || showDateHeader || unreadDividerForMsg != null)))
+                            Spacer(modifier = Modifier.height(when { joinsAbove -> 3.dp; mediaRun == AttachmentRunPosition.FIRST -> 8.dp; else -> cajuzMessageClusterSpacing(isFirstInCluster || showDateHeader || unreadDividerForMsg != null) }))
 
                             if (msg.msgType == "SYSTEM") {
                                 SystemNoticePill(text = msg.body)
@@ -2979,7 +2991,8 @@ fun ChatScreen(
                                         hideContactNames = stealthConfig.hidesNamesIn(chatJid),
                                         hideProfilePictures = stealthConfig.hidesDpsIn(chatJid),
                                         pollVoterName = pollVoterName,
-                                        onPollVote = onPollVote
+                                        onPollVote = onPollVote,
+                                        mediaRunPosition = mediaRun
                                     )
                                 } else {
                                     SwipeToReplyBox(onReply = { startReplyTo(msg) }) {
@@ -3038,7 +3051,8 @@ fun ChatScreen(
                                             hideContactNames = stealthConfig.hidesNamesIn(chatJid),
                                             hideProfilePictures = stealthConfig.hidesDpsIn(chatJid),
                                             pollVoterName = pollVoterName,
-                                            onPollVote = onPollVote
+                                            onPollVote = onPollVote,
+                                        mediaRunPosition = mediaRun
                                         )
                                     }
                                 }
@@ -6205,7 +6219,7 @@ fun ChatScreen(
             onDismiss = { pendingOutboundPreviews = emptyList() },
             onSendBatch = { items, chosenQuality, isViewOnce ->
                 pendingOutboundPreviews = emptyList()
-                qualityMode = chosenQuality
+                qualityMode = OutboundQualityMode.ORIGINAL
                 runWithOutboundGuard {
                     scrollToBottomPending = true
                     viewModel.sendStagedMediaBatch(
@@ -6719,6 +6733,14 @@ private fun ActionSheetRow(
     }
 }
 
+private data class VisualAttachmentPreview(
+    val localFile: File?,
+    val isImageGif: Boolean,
+    val isVideo: Boolean,
+    val isPureVideo: Boolean,
+    val meta: MediaPreviewMeta?
+)
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MessageBubbleRow(
@@ -6769,7 +6791,8 @@ internal fun MessageBubbleRow(
     hideContactNames: Boolean = false,
     hideProfilePictures: Boolean = false,
     pollVoterName: (com.wa.beastclient.data.db.PollVoteEntity) -> String = { it.voterJid.substringBefore("@") },
-    onPollVote: ((List<String>) -> Unit)? = null
+    onPollVote: ((List<String>) -> Unit)? = null,
+    mediaRunPosition: AttachmentRunPosition = AttachmentRunPosition.SINGLE
 ) {
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
@@ -6782,12 +6805,23 @@ internal fun MessageBubbleRow(
         !msg.isViewOnce &&
         msg.msgType != "VIEW_ONCE_STRIPPED" &&
         !msg.isDeletedBySender
-    // A photo/video with nothing else in the bubble (no caption, reply or group sender name).
-    // It is drawn without a frame: no outline, and its corners follow the bubble.
-    val isBareMedia = isMediaCard && !isChannel &&
-        msg.body.isBlank() &&
-        msg.quotedId.isNullOrBlank() &&
-        !(isGroup && !effectiveOutgoing && showSenderHeader)
+    val isDocCard = remember(msg.id, msg.msgType, msg.mimeType, msg.body, msg.isViewOnce, msg.isDeletedBySender) {
+        isDocumentMessage(msg)
+    }
+    val isContactCard = remember(msg.id, msg.msgType, msg.isDeletedBySender) {
+        isContactMessage(msg)
+    }
+    val parsedLocation = remember(msg.id, msg.msgType, msg.body, msg.mimeType, msg.isDeletedBySender) {
+        if (msg.msgType == "LOCATION" && !msg.isDeletedBySender) {
+            parseLocationPayload(msg.body, msg.mimeType)
+        } else {
+            null
+        }
+    }
+    val isLocationCard = parsedLocation != null
+
+    // Visual attachments float directly on the chat; only their own controls and text have a surface.
+    val floatingAttachment = !isChannel && (isMediaCard || isDocCard || isLocationCard)
     // One to three emoji and nothing else: drawn big with no bubble behind them, like WhatsApp.
     // In groups the sender name sits above them with no bubble, as for stickers. A reply keeps
     // the bubble so the quoted message has a card (the emoji are still big).
@@ -6803,21 +6837,20 @@ internal fun MessageBubbleRow(
         bubbleStyle == com.wa.beastclient.ui.theme.WuppBubbleStyle.AUTO
     val outlineBubbles = bubbleStyle == com.wa.beastclient.ui.theme.WuppBubbleStyle.OUTLINE && !isSticker && !isBareJumboEmoji && !isChannel
     // Only the classic style draws a tail; the others keep the same footprint without one.
-    val drawTail = showTail && classicBubbles
+    val drawTail = showTail && classicBubbles && !floatingAttachment
     val bubbleColor = when {
-        isSticker || isBareJumboEmoji -> Color.Transparent
-        outlineBubbles && isBareMedia -> Color.Transparent
+        isSticker || isBareJumboEmoji || floatingAttachment -> Color.Transparent
         outlineBubbles -> colors.chatCanvas.copy(alpha = 0.88f)
         effectiveOutgoing -> colors.outgoingBubble
         else -> colors.incomingBubble
     }
     val bubbleBorderColor = when {
-        !outlineBubbles || isBareMedia -> Color.Transparent
+        !outlineBubbles || floatingAttachment -> Color.Transparent
         effectiveOutgoing -> colors.accentGreen.copy(alpha = 0.75f)
         else -> colors.textSecondary.copy(alpha = 0.38f)
     }
     val shape = when {
-        isSticker || isBareJumboEmoji -> RoundedCornerShape(0.dp)
+        isSticker || isBareJumboEmoji || floatingAttachment -> RoundedCornerShape(0.dp)
         isChannel -> RoundedCornerShape(WuppRadius.Medium)
         else -> styledBubbleShape(
             style = bubbleStyle,
@@ -6869,38 +6902,85 @@ internal fun MessageBubbleRow(
             ).show()
         }
     }
-    val isDocCard = remember(msg.id, msg.msgType, msg.mimeType, msg.body, msg.isViewOnce, msg.isDeletedBySender) {
-        isDocumentMessage(msg)
-    }
-    val isContactCard = remember(msg.id, msg.msgType, msg.isDeletedBySender) {
-        isContactMessage(msg)
-    }
-    val parsedLocation = remember(msg.id, msg.msgType, msg.body, msg.mimeType, msg.isDeletedBySender) {
-        if (msg.msgType == "LOCATION" && !msg.isDeletedBySender) {
-            parseLocationPayload(msg.body, msg.mimeType)
+    val visualPreview = if (msg.msgType in setOf("IMAGE", "VIDEO", "GIF") && !msg.isViewOnce) {
+        val localFile = remember(msg.localMediaPath) {
+            msg.localMediaPath?.takeIf { it.isNotBlank() }?.let { p ->
+                File(p).takeIf { it.exists() && it.length() > 0L }
+            }
+        }
+        val isImageGif = msg.mimeType.equals("image/gif", ignoreCase = true) ||
+            localFile?.extension.equals("gif", ignoreCase = true) == true
+        val isVideo = !isImageGif && (
+            msg.msgType == "VIDEO" ||
+                msg.msgType == "GIF" ||
+                msg.mimeType.startsWith("video/", ignoreCase = true)
+            )
+        val isPureVideo = msg.msgType == "VIDEO" ||
+            (msg.mimeType.startsWith("video/", ignoreCase = true) && msg.msgType != "GIF")
+        // Cached previews show at once and at their real size when a bubble scrolls
+        // back in; before, every bubble re-decoded its photo (or re-extracted a video
+        // frame) each time it appeared, and jumped in size when that finished.
+        val previewKey = if (localFile != null && !isImageGif) {
+            mediaPreviewCacheKey(localFile.absolutePath, isVideo)
         } else {
             null
         }
-    }
-    val isLocationCard = parsedLocation != null
+        val mediaScreenSettled = LocalScreenSettled.current
+        val previewMeta by produceState(
+            initialValue = previewKey?.let { MediaPreviewCache.get(it) },
+            key1 = localFile?.absolutePath,
+            key2 = isVideo,
+            key3 = isImageGif
+        ) {
+            value = if (localFile == null || isImageGif || previewKey == null) {
+                null
+            } else {
+                MediaPreviewCache.get(previewKey) ?: run {
+                    // A photo that isn't cached yet decodes after the chat has slid in,
+                    // so the slide doesn't stutter. Its box already has the right size.
+                    awaitScreenSettled(mediaScreenSettled)
+                    withContext(Dispatchers.IO) {
+                        loadMediaPreviewMeta(localFile.absolutePath, isVideo)
+                    }
+                }
+            }
+        }
+        VisualAttachmentPreview(localFile, isImageGif, isVideo, isPureVideo, previewMeta)
+    } else null
+    val previewWidth = visualPreview?.meta?.origWidth?.takeIf { it > 0 }
+        ?: visualPreview?.meta?.bitmap?.width?.takeIf { it > 0 } ?: msg.mediaWidth
+    val previewHeight = visualPreview?.meta?.origHeight?.takeIf { it > 0 }
+        ?: visualPreview?.meta?.bitmap?.height?.takeIf { it > 0 } ?: msg.mediaHeight
+    val mediaScreenWidthDp = LocalConfiguration.current.screenWidthDp.toFloat()
+    val floatingMediaSize = if (visualPreview != null && !isChannel) {
+        if (mediaRunPosition == AttachmentRunPosition.SINGLE) {
+            MediaBubbleSizing.fit(previewWidth, previewHeight, MediaBubbleSizing.maxWidthFor(mediaScreenWidthDp))
+        } else {
+            // Flush, equal-width tiles form an album-like strip without merging the underlying messages.
+            val width = minOf(232f, MediaBubbleSizing.maxWidthFor(mediaScreenWidthDp))
+            val naturalHeight = if (previewWidth > 0 && previewHeight > 0)
+                width * previewHeight.toFloat() / previewWidth else 176f
+            com.wa.beastclient.ui.components.MediaBubbleSize(width, naturalHeight.coerceIn(124f, 224f))
+        }
+    } else null
 
     val tailOffsetDp = 5.5.dp
     val sideStartPad = when {
-        isSticker -> 0.dp
+        isSticker || floatingAttachment -> 0.dp
         isBareJumboEmoji -> 2.dp
         isMediaCard || isLocationCard -> if (!isChannel && drawTail && !effectiveOutgoing) 8.5.dp else 3.dp
         isDocCard || isContactCard -> if (!isChannel && drawTail && !effectiveOutgoing) 11.5.dp else 6.dp
         else -> if (!isChannel && drawTail && !effectiveOutgoing) 15.5.dp else 10.dp
     }
     val sideEndPad = when {
-        isSticker -> 0.dp
+        isSticker || floatingAttachment -> 0.dp
         isBareJumboEmoji -> 2.dp
         isMediaCard || isLocationCard -> if (!isChannel && drawTail && effectiveOutgoing) 8.5.dp else 3.dp
         isDocCard || isContactCard -> if (!isChannel && drawTail && effectiveOutgoing) 11.5.dp else 6.dp
         else -> if (!isChannel && drawTail && effectiveOutgoing) 15.5.dp else 10.dp
     }
     val topBottomPad = when {
-        isSticker -> 0.dp
+        isSticker || floatingAttachment -> 0.dp
         isBareJumboEmoji -> 2.dp
         isMediaCard || isLocationCard -> 3.dp
         isDocCard || isContactCard -> 5.dp
@@ -6916,8 +6996,8 @@ internal fun MessageBubbleRow(
         else -> 305.dp
     }
     val showGroupGutter = isGroup && !effectiveOutgoing
-    val nonTailStartAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && !effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
-    val nonTailEndAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
+    val nonTailStartAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && !floatingAttachment && !effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
+    val nonTailEndAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && !floatingAttachment && effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
 
     Row(
         modifier = Modifier
@@ -6982,7 +7062,7 @@ internal fun MessageBubbleRow(
                 Spacer(modifier = Modifier.width(34.dp))
             }
         }
-        if (effectiveOutgoing && isMediaCard && hasVaultFile && onQuickForward != null && !isSelectionMode && !isChannel) {
+        if (effectiveOutgoing && isMediaCard && hasVaultFile && onQuickForward != null && !isSelectionMode && !isChannel && mediaRunPosition == AttachmentRunPosition.SINGLE) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterVertically)
@@ -7006,13 +7086,18 @@ internal fun MessageBubbleRow(
         ) {
         Box(
             modifier = Modifier
-                .then(if (isChannel) Modifier.fillMaxWidth().widthIn(max = 390.dp) else Modifier.widthIn(max = bubbleMaxW))
+                .then(when {
+                    isChannel -> Modifier.fillMaxWidth().widthIn(max = 390.dp)
+                    floatingAttachment && floatingMediaSize != null -> Modifier.width(floatingMediaSize.widthDp.dp)
+                    isDocCard && mediaRunPosition != AttachmentRunPosition.SINGLE -> Modifier.width(minOf(232f, MediaBubbleSizing.maxWidthFor(mediaScreenWidthDp)).dp)
+                    else -> Modifier.widthIn(max = bubbleMaxW)
+                })
                 .onGloballyPositioned { coords ->
                     onBubbleBoundsChanged?.invoke(coords.boundsInRoot())
                 }
                 .clip(shape)
                 .background(bubbleColor)
-                .then(if (outlineBubbles && !isBareMedia) Modifier.border(1.2.dp, bubbleBorderColor, shape) else Modifier)
+                .then(if (outlineBubbles && !floatingAttachment) Modifier.border(1.2.dp, bubbleBorderColor, shape) else Modifier)
                 .combinedClickable(
                     onClick = {
                         if (isSelectionMode) {
@@ -7038,7 +7123,7 @@ internal fun MessageBubbleRow(
                 msg.msgType != "PTT" && msg.msgType != "AUDIO"
             // Forced right-to-left text needs the bubble to size itself first so short text can
             // sit on the right edge of a wider bubble (media, quotes, headers).
-            val useRtlIntrinsicWidth = !useTightIntrinsicWidth && !isContactCard &&
+            val useRtlIntrinsicWidth = !useTightIntrinsicWidth && !floatingAttachment && !isContactCard &&
                 msg.msgType != "PTT" && msg.msgType != "AUDIO" &&
                 com.wa.beastclient.ui.theme.LocalWuppChatTextDirection.current ==
                 com.wa.beastclient.domain.stealth.ChatTextDirection.RTL
@@ -7060,7 +7145,7 @@ internal fun MessageBubbleRow(
                     val colorKey = senderDisplay?.keyForColor?.takeIf {
                         it.isNotBlank() && it != "participant" && it != "group"
                     } ?: cleanSenderJid.takeIf { it.isNotBlank() } ?: msg.senderName.ifBlank { msg.id }
-                    val c = cajuzGroupSenderColor(colorKey, colors.isDark, colors.textPrimary, if (isBareMedia || isSticker || isBareJumboEmoji) colors.chatCanvas else bubbleColor)
+                    val c = cajuzGroupSenderColor(colorKey, colors.isDark, colors.textPrimary, if (floatingAttachment || isSticker || isBareJumboEmoji) colors.chatCanvas else bubbleColor)
                     val resolvedPrimary = StealthMatrixManager.maskGroupSenderIfHidden(senderPrimary, hideContactNames)
                     val resolvedPhone = if (hideContactNames) "" else senderDisplay?.secondaryPhone.orEmpty()
                     Row(
@@ -7215,16 +7300,16 @@ internal fun MessageBubbleRow(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(min = 148.dp)
+                            .widthIn(min = if (isMediaCard && floatingAttachment) 0.dp else 148.dp)
                             .padding(
-                                start = if (isMediaCard) 3.dp else 0.dp,
-                                end = if (isMediaCard) 3.dp else 0.dp,
+                                start = if (isMediaCard && !floatingAttachment) 3.dp else 0.dp,
+                                end = if (isMediaCard && !floatingAttachment) 3.dp else 0.dp,
                                 bottom = 5.dp
                             )
                             .height(IntrinsicSize.Min)
                             .heightIn(min = 46.dp, max = 56.dp)
                             .clip(RoundedCornerShape(WuppRadius.Small))
-                            .background(colors.quotedBg)
+                            .background(if (floatingAttachment) colors.appSurface else colors.quotedBg)
                             .combinedClickable(
                                 onClick = {
                                     if (isSelectionMode) {
@@ -7562,48 +7647,11 @@ internal fun MessageBubbleRow(
 
                     // Photo / Video / GIF (auto-download images/GIFs; videos stay tap-to-download)
                     msg.msgType == "IMAGE" || msg.msgType == "VIDEO" || msg.msgType == "GIF" -> {
-                        val localFile = remember(msg.localMediaPath) {
-                            msg.localMediaPath?.takeIf { it.isNotBlank() }?.let { p ->
-                                File(p).takeIf { it.exists() && it.length() > 0L }
-                            }
-                        }
-                        val isImageGif = msg.mimeType.equals("image/gif", ignoreCase = true) ||
-                            localFile?.extension.equals("gif", ignoreCase = true) == true
-                        val isVideo = !isImageGif && (
-                            msg.msgType == "VIDEO" ||
-                                msg.msgType == "GIF" ||
-                                msg.mimeType.startsWith("video/", ignoreCase = true)
-                            )
-                        val isPureVideo = msg.msgType == "VIDEO" ||
-                            (msg.mimeType.startsWith("video/", ignoreCase = true) && msg.msgType != "GIF")
-                        // Cached previews show at once and at their real size when a bubble scrolls
-                        // back in; before, every bubble re-decoded its photo (or re-extracted a video
-                        // frame) each time it appeared, and jumped in size when that finished.
-                        val previewKey = if (localFile != null && !isImageGif) {
-                            mediaPreviewCacheKey(localFile.absolutePath, isVideo)
-                        } else {
-                            null
-                        }
-                        val mediaScreenSettled = LocalScreenSettled.current
-                        val previewMeta by produceState(
-                            initialValue = previewKey?.let { MediaPreviewCache.get(it) },
-                            key1 = localFile?.absolutePath,
-                            key2 = isVideo,
-                            key3 = isImageGif
-                        ) {
-                            value = if (localFile == null || isImageGif || previewKey == null) {
-                                null
-                            } else {
-                                MediaPreviewCache.get(previewKey) ?: run {
-                                    // A photo that isn't cached yet decodes after the chat has slid in,
-                                    // so the slide doesn't stutter. Its box already has the right size.
-                                    awaitScreenSettled(mediaScreenSettled)
-                                    withContext(Dispatchers.IO) {
-                                        loadMediaPreviewMeta(localFile.absolutePath, isVideo)
-                                    }
-                                }
-                            }
-                        }
+                        val localFile = visualPreview?.localFile
+                        val isImageGif = visualPreview?.isImageGif == true
+                        val isVideo = visualPreview?.isVideo == true
+                        val isPureVideo = visualPreview?.isPureVideo == true
+                        val previewMeta = visualPreview?.meta
                         LaunchedEffect(msg.id, localFile != null) {
                             // Never auto-request full VIDEO on scroll so large videos never auto-download
                             if (localFile == null && !isPureVideo && !isDownloadingMedia && mediaDownloadError == null) {
@@ -7647,27 +7695,14 @@ internal fun MessageBubbleRow(
                         }
                         // Real shape inside a max box: uses the decoded file when we have it, else the
                         // size the sender reported, so the bubble is right before download and doesn't jump.
-                        val mediaScreenWidthDp = LocalConfiguration.current.screenWidthDp.toFloat()
                         val (mediaWidthDp, mediaHeightDp) = if (isChannel) {
                             null to (mediaRatio?.let { (340f / it).coerceIn(170f, 340f).dp } ?: 220.dp)
                         } else {
-                            val knownW = if (origW > 0 && origH > 0) origW else msg.mediaWidth
-                            val knownH = if (origW > 0 && origH > 0) origH else msg.mediaHeight
-                            val fitted = MediaBubbleSizing.fit(
-                                mediaWidth = knownW,
-                                mediaHeight = knownH,
-                                maxWidthDp = MediaBubbleSizing.maxWidthFor(mediaScreenWidthDp)
-                            )
+                            val fitted = floatingMediaSize ?: MediaBubbleSizing.fit(msg.mediaWidth, msg.mediaHeight, MediaBubbleSizing.maxWidthFor(mediaScreenWidthDp))
                             fitted.widthDp.dp to fitted.heightDp.dp
                         }
-                        // Image corners follow the bubble: inset by the thin edge, or flush when the
-                        // outline style draws no frame around a bare photo.
-                        val bubbleRadiusDp = LocalWuppBubbleRadiusDp.current.toFloat()
-                        val mediaCornerRadius = when {
-                            isChannel -> WuppRadius.Medium
-                            outlineBubbles && isBareMedia -> bubbleRadiusDp.dp
-                            else -> (bubbleRadiusDp - 3f).coerceAtLeast(4f).dp
-                        }
+                        val mediaCornerRadius = if (isChannel) WuppRadius.Medium
+                            else LocalWuppBubbleRadiusDp.current.dp
                         val mediaBoxSizeMod = if (mediaWidthDp != null) {
                             Modifier.width(mediaWidthDp).height(mediaHeightDp)
                         } else {
@@ -7677,7 +7712,7 @@ internal fun MessageBubbleRow(
                             modifier = mediaBoxSizeMod
                                 // So the full-screen viewer can grow out of this bubble.
                                 .trackMediaOrigin(msg.id)
-                                .clip(RoundedCornerShape(mediaCornerRadius))
+                                .clip(attachmentRunShape(mediaRunPosition, mediaCornerRadius))
                                 .combinedClickable(
                                     onClick = {
                                         if (isSelectionMode) {
@@ -7915,7 +7950,10 @@ internal fun MessageBubbleRow(
                             }
                         }
                         if (msg.body.isNotBlank()) {
-                            Box(modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)) {
+                            Box(modifier = Modifier.then(if (floatingAttachment) Modifier.fillMaxWidth().padding(top = 3.dp)
+                                .clip(RoundedCornerShape(WuppRadius.Medium))
+                                .background(if (effectiveOutgoing) colors.outgoingBubble else colors.incomingBubble) else Modifier)
+                                .padding(horizontal = 7.dp, vertical = 4.dp)) {
                                 InlineTimestampMessage(
                                     msg = msg,
                                     mentionDisplayResolver = mentionDisplayResolver
@@ -8105,25 +8143,22 @@ internal fun MessageBubbleRow(
                                 else onRequestDownload()
                             },
                             onLongClick = onLongPress,
-                            onSaveToDownloads = if (localDocFile != null && !isSelectionMode) onSaveDocument else null
+                            onSaveToDownloads = if (localDocFile != null && !isSelectionMode) onSaveDocument else null,
+                            cardBackground = if (floatingAttachment) colors.appSurface else colors.quotedBg,
+                            cardShape = attachmentRunShape(mediaRunPosition, WuppRadius.Medium),
+                            metaCluster = {
+                                MessageMetaCluster(
+                                    timeText = formatMessageClock(msg.timestamp, includeSeconds = showSeconds, use24Hour = use24Hour),
+                                    isEdited = msg.isEdited,
+                                    isEphemeral = msg.isEphemeral,
+                                    isDeleted = msg.isDeletedBySender,
+                                    deletedAtMs = msg.deletedAt,
+                                    isFromMe = msg.isFromMe,
+                                    deliveryStatus = msg.deliveryStatus,
+                                    isPinned = msg.isPinned
+                                )
+                            }
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.End)
-                                .padding(horizontal = 4.dp)
-                        ) {
-                            MessageMetaCluster(
-                                timeText = formatMessageClock(msg.timestamp, includeSeconds = showSeconds, use24Hour = use24Hour),
-                                isEdited = msg.isEdited,
-                                isEphemeral = msg.isEphemeral,
-                                isDeleted = msg.isDeletedBySender,
-                                deletedAtMs = msg.deletedAt,
-                                isFromMe = msg.isFromMe,
-                                deliveryStatus = msg.deliveryStatus,
-                                isPinned = msg.isPinned
-                            )
-                        }
                     }
 
                     // Sticker message (transparent borderless, WebP render, floating timestamp pill)
@@ -8224,7 +8259,7 @@ internal fun MessageBubbleRow(
             }
         }
         }
-        if (!effectiveOutgoing && isMediaCard && hasVaultFile && onQuickForward != null && !isSelectionMode && !isChannel) {
+        if (!effectiveOutgoing && isMediaCard && hasVaultFile && onQuickForward != null && !isSelectionMode && !isChannel && mediaRunPosition == AttachmentRunPosition.SINGLE) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterVertically)

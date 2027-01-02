@@ -74,11 +74,10 @@ class DocumentMediaCardScreenshotTest(private val dark: Boolean) {
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((msg, file) in listOf(incoming to null, outgoing to localPhoto)) {
                             Box(Modifier.fillMaxWidth(), contentAlignment = if (msg.isFromMe) Alignment.CenterEnd else Alignment.CenterStart) {
-                                Box(Modifier.width(285.dp).clip(RoundedCornerShape(15.dp))
-                                    .background(if (msg.isFromMe) colors.outgoingBubble else colors.incomingBubble).padding(6.dp)) {
+                                Box(Modifier.width(285.dp)) {
                                     DocumentMessageCard(msg, file, colors, false, null,
                                         onClick = { if (msg.isFromMe) openCalls++ else downloadCalls++ },
-                                        onSaveToDownloads = if (msg.isFromMe) ({}) else null)
+                                        onSaveToDownloads = if (msg.isFromMe) ({}) else null, cardBackground = colors.appSurface)
                                 }
                             }
                         }

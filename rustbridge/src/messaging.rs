@@ -2567,6 +2567,11 @@ pub async fn send_media_message(
             } else {
                 mime_type.into()
             });
+            if let Some(ref meta) = media_meta {
+                if !meta.jpeg_thumbnail.is_empty() {
+                    doc.jpeg_thumbnail = Some(meta.jpeg_thumbnail.clone());
+                }
+            }
             doc.file_name = Some(file_name.clone());
             doc.title = Some(file_name);
             if !caption.is_empty() {

@@ -378,7 +378,10 @@ fun DocumentMessageCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
     onSaveToDownloads: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cardBackground: Color = colors.quotedBg,
+    cardShape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(WuppRadius.Medium),
+    metaCluster: (@Composable () -> Unit)? = null
 ) {
     val resolvedMime = remember(msg.mimeType, msg.body, localFile?.absolutePath) {
         resolveDocumentMimeType(msg, localFile)
@@ -450,8 +453,8 @@ fun DocumentMessageCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(WuppRadius.Medium))
-            .background(colors.quotedBg)
+            .clip(cardShape)
+            .background(cardBackground)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -587,6 +590,11 @@ fun DocumentMessageCard(
                 ),
                 modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
             )
+        }
+        if (metaCluster != null) {
+            Row(Modifier.align(Alignment.End).padding(end = 9.dp, bottom = 6.dp)) {
+                metaCluster()
+            }
         }
     }
 }

@@ -18,7 +18,7 @@ class OutboundMediaDispatchTest {
     @Test
     fun resolveOutboundMediaDispatch_keepsVideosAsVideoEvenInOriginalMode() {
         assertEquals(
-            "VIDEO" to "hd",
+            "VIDEO" to "original",
             resolveOutboundMediaDispatch("video/mp4", OutboundQualityMode.ORIGINAL, isVoiceNote = false)
         )
         assertEquals(

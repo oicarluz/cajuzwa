@@ -131,14 +131,7 @@ internal fun resolveOutboundMediaDispatch(
     isVoiceNote -> "PTT" to qualityMode.wireValue
     qualityMode == OutboundQualityMode.GIF -> "VIDEO" to OutboundQualityMode.GIF.wireValue
     qualityMode == OutboundQualityMode.STICKER || (mimeType.equals("image/webp", ignoreCase = true) && qualityMode.wireValue == "sticker") -> "STICKER" to "sticker"
-    mimeType.startsWith("video/", ignoreCase = true) -> {
-        val wireMode = if (qualityMode == OutboundQualityMode.ORIGINAL) {
-            OutboundQualityMode.HD.wireValue
-        } else {
-            qualityMode.wireValue
-        }
-        "VIDEO" to wireMode
-    }
+    mimeType.startsWith("video/", ignoreCase = true) -> "VIDEO" to qualityMode.wireValue
     mimeType.equals("text/vcard", ignoreCase = true) || mimeType.equals("text/x-vcard", ignoreCase = true) -> "CONTACT" to "document"
     mimeType.startsWith("image/", ignoreCase = true) -> "IMAGE" to qualityMode.wireValue
     qualityMode == OutboundQualityMode.ORIGINAL -> "DOCUMENT" to OutboundQualityMode.ORIGINAL.wireValue
@@ -7508,8 +7501,11 @@ class WaRealtimeService : Service() {
 
                 // Photos and videos carry their size and a tiny preview, like WhatsApp's own (#285).
                 // The preview file stays until the message has gone out.
-                val outMeta = if (!isVoiceNote && (msgType == "IMAGE" || msgType == "VIDEO")) {
-                    com.wa.beastclient.data.media.OutboundMediaMeta.build(prepared.file, isVideo = msgType == "VIDEO", cacheDir = context.applicationContext.cacheDir)
+                val visualDocument = msgType == "DOCUMENT" &&
+                    (prepared.mimeType.startsWith("image/", ignoreCase = true) || prepared.mimeType.startsWith("video/", ignoreCase = true))
+                val outMeta = if (!isVoiceNote && (msgType == "IMAGE" || msgType == "VIDEO" || visualDocument)) {
+                    com.wa.beastclient.data.media.OutboundMediaMeta.build(prepared.file,
+                        isVideo = prepared.mimeType.startsWith("video/", ignoreCase = true), cacheDir = context.applicationContext.cacheDir)
                 } else {
                     null
                 }
@@ -7527,6 +7523,8 @@ class WaRealtimeService : Service() {
                     localMediaPath = prepared.file.absolutePath,
                     mediaSha256 = prepared.sha256,
                     fileSize = prepared.fileSize,
+                    mediaWidth = outMeta?.width ?: 0,
+                    mediaHeight = outMeta?.height ?: 0,
                     durationSec = effectiveDurationSec,
                     waveformCsv = waveformCsv,
                     isViewOnce = voActive,

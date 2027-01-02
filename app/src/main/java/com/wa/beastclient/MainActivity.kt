@@ -902,7 +902,9 @@ open class MainActivity : FragmentActivity() {
                                                 targets = targetJids,
                                                 staged = staged,
                                                 caption = data.text.orEmpty(),
-                                                qualityMode = com.wa.beastclient.data.media.OutboundQualityMode.STANDARD
+                                                qualityMode = if (staged.mimeType.startsWith("image/") || staged.isVideo)
+                                                    com.wa.beastclient.data.media.OutboundQualityMode.ORIGINAL
+                                                else com.wa.beastclient.data.media.OutboundQualityMode.STANDARD
                                             )
                                         }
                                     }
